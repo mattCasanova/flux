@@ -41,8 +41,9 @@ when unset).
 - `crates/flux-file`: reads Flux's own TOML files, and writes one
   line of one back, leaving the rest as you wrote it.
 - `crates/flux-config`: the settings file, `~/.config/flux/config.toml`,
-  the same one the old Flux reads. A sidebar width you drag to is
-  saved there.
+  the same one the old Flux reads. It is made, with every setting
+  explained, the first time Flux starts with none. A sidebar width
+  you drag to is saved there.
 - `crates/flux-window`: the window and its event loop.
 - `crates/flux-renderer`: drawing with the GPU: rects, text and
   icons (Lucide's, ISC licensed: `crates/flux-renderer/lucide/`).

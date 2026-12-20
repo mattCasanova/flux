@@ -1,6 +1,9 @@
 use flux_file::Format;
 
 pub(crate) const FILE: &str = "config.toml";
+// The old Flux's default settings file, as it shipped: what a person
+// with no settings file is given at the first start, to change.
+pub(crate) const DEFAULT_FILE: &str = include_str!("../default-config.toml");
 pub(crate) const THEMES: &str = "themes";
 // The settings file's format: at version 1, the old Flux's, with no
 // migration yet. A file may be a megabyte: the old Flux's default

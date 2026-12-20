@@ -1,16 +1,16 @@
 use std::fmt::Display;
 use std::path::Path;
 
-use flux_file::FileError;
+use flux_file::{CreateError, FileError};
 use flux_math::Size;
 use flux_math::num::f32_from_f64;
 use toml::{Table, Value};
 
 use crate::config::{Config, Sidebar, Window};
 use crate::constants::{
-    DEFAULT_HEIGHT, DEFAULT_SIDEBAR_SHOWN, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TITLE, DEFAULT_WIDTH,
-    FORMAT, HEIGHT, KEYS, LATER, NAME, SIDEBAR, SIDEBAR_WIDTH, THEME, THEME_COLORS, TITLE, USED,
-    VISIBLE, WIDTH, WINDOW, WINDOW_SIDE,
+    DEFAULT_FILE, DEFAULT_HEIGHT, DEFAULT_SIDEBAR_SHOWN, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TITLE,
+    DEFAULT_WIDTH, FORMAT, HEIGHT, KEYS, LATER, NAME, SIDEBAR, SIDEBAR_WIDTH, THEME, THEME_COLORS,
+    TITLE, USED, VISIBLE, WIDTH, WINDOW, WINDOW_SIDE,
 };
 use crate::error::{Problem, Wanted};
 
@@ -22,12 +22,19 @@ pub struct Loaded {
     pub later: Vec<String>,
 }
 
-// None when there is no file: Flux runs on its defaults and writes
-// nothing, so the old Flux's file is never touched. A file that
-// cannot be read at all (`flux-file` says why) is an error, and every
-// setting is then the default.
+// None when there is no file. A file that cannot be read at all
+// (`flux-file` says why) is an error, and every setting is then the
+// default; the file is left as it is.
 pub fn read(file: &Path) -> Result<Option<Loaded>, FileError> {
     Ok(flux_file::read(file, &FORMAT)?.map(|table| settings(&table)))
+}
+
+// The old Flux's: where there is no settings file, its default one is
+// written, comments and all, so a person has a file to change and
+// Flux one to save in. Never over a file that is there. What it
+// holds is given back, as `read` would give it.
+pub fn create_default(file: &Path) -> Result<Loaded, CreateError> {
+    flux_file::create(file, DEFAULT_FILE, &FORMAT).map(|table| settings(&table))
 }
 
 #[cfg(test)]
@@ -274,12 +281,9 @@ mod tests {
     use flux_testdir::Scratch;
     use log::Level;
 
-    use super::{Loaded, parse, read};
+    use super::{Loaded, create_default, parse, read};
     use crate::config::Config;
-
-    // The old Flux's default settings file, as it shipped: the new
-    // Flux reads the same file, so every setting in it must be known.
-    const OLD_DEFAULT: &str = include_str!("../old-default-config.toml");
+    use crate::constants::DEFAULT_FILE;
 
     fn loaded(text: &str) -> Loaded {
         parse(text).unwrap_or_else(|error| panic!("{error}"))
@@ -293,7 +297,7 @@ mod tests {
 
     #[test]
     fn the_old_flux_s_default_file_reads_with_no_problem_and_its_values() {
-        let loaded = loaded(OLD_DEFAULT);
+        let loaded = loaded(DEFAULT_FILE);
         assert_eq!(said(&loaded), Vec::<String>::new());
         let defaults = Config::default();
         assert_eq!(loaded.config.window, defaults.window);
@@ -524,5 +528,32 @@ mod tests {
     fn with_no_file_there_is_nothing_to_read() {
         let missing = PathBuf::from("/no/such/folder/config.toml");
         assert!(matches!(read(&missing), Ok(None)));
+    }
+
+    #[test]
+    fn with_no_file_the_default_one_is_written_as_it_shipped_and_reads_as_the_defaults() {
+        let scratch = Scratch::new("config-first-run");
+        let file = scratch.path().join("flux").join("config.toml");
+        let made = create_default(&file).unwrap_or_else(|error| panic!("{error}"));
+        let on_disk = std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(on_disk, DEFAULT_FILE);
+        assert_eq!(made.problems, []);
+        assert_eq!(made.config.window, Config::default().window);
+        assert_eq!(made.config.sidebar, Config::default().sidebar);
+        let read_back = read(&file).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(read_back, Some(made));
+    }
+
+    #[test]
+    fn a_settings_file_that_is_there_is_not_written_over_by_the_default() {
+        let scratch = Scratch::with_files("config-not-first-run", &[("config.toml", "# mine\n")]);
+        let file = scratch.path().join("config.toml");
+        let refused = create_default(&file);
+        assert!(
+            matches!(refused, Err(flux_file::CreateError::Exists)),
+            "{refused:?}"
+        );
+        let on_disk = std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(on_disk, "# mine\n");
     }
 }

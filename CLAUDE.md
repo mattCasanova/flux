@@ -106,8 +106,10 @@ renderer turns points back into pixels as it draws.
   a link. The new text is written beside the file and moved into
   place, so a failure leaves the old file whole. A file `read`
   would refuse, one in an older format, a read-only one, or none at
-  all is not written (`WriteError`): Flux makes no file of its own
-  accord. A `Writer` is one file as something to send changes to:
+  all is not written (`WriteError`). `create` makes a file where
+  there is none, with its folder, holding text that is first read
+  as `parse` reads it; it never writes over a file that is there
+  (`CreateError`). A `Writer` is one file as something to send changes to:
   a thread of its own writes them with `set`, so whoever asks (the
   thread that draws) never waits on the disk. Changes that pile up
   while one is written go in together, and of several for one key
@@ -142,7 +144,12 @@ renderer turns points back into pixels as it draws.
   works a folder out. It depends on nothing.
 - `flux-config`: the settings file, ported from the old Flux's: the
   same `config.toml` in the same folder (which `main` hands it), so
-  the old and the new Flux read one file. Flux writes it only to
+  the old and the new Flux read one file. Where there is none,
+  `create_default` writes the old Flux's default file, comments and
+  all (`default-config.toml`, compiled in), so a person has a file
+  to change and Flux one to save in. The old Flux also wrote its
+  default over a file it could not read, after a backup; this one
+  leaves such a file as it is. Otherwise Flux writes it only to
   keep a setting the person changed in the window: one line, through
   `flux-file`'s `Writer`. `SettingsFile` is the file as something to
   save in, with a method for each such setting
@@ -309,7 +316,8 @@ renderer turns points back into pixels as it draws.
   `flux-paths` for the state and settings folders, starts the log,
   and reads the
   settings (`settings.rs`) before the window opens, as its title and
-  size are settings, then gives `flux_window::run` a window config
+  size are settings (at the first start there is no file, and the
+  default one is made there), then gives `flux_window::run` a window config
   and `Engine::start`; the engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It decides nothing: `State` (`state.rs`)

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use flux_config::{Config, Loaded, SettingsFile, WriteError, Written};
+use flux_config::{Config, CreateError, Loaded, SettingsFile, WriteError, Written};
 use flux_keys::Keymap;
 use flux_paths::NoFolder;
 use flux_theme::{DEFAULT_THEME, Theme, ThemeError, Themes};
@@ -24,8 +24,47 @@ pub(crate) fn read_config(folder: Result<&Path, &NoFolder>) -> Config {
             say(&loaded);
             loaded.config
         }
+        Ok(None) => first_start(&file),
+        Err(error) => {
+            log::warn!(
+                "settings file: {}; Flux runs on its defaults",
+                flux_log::chain(&error)
+            );
+            Config::default()
+        }
+    }
+}
+
+// The old Flux's: with no settings file, its default one is written,
+// for the person to change and for Flux to save in.
+fn first_start(file: &Path) -> Config {
+    match flux_config::create_default(file) {
+        Ok(loaded) => {
+            log::info!("no settings file was there: made one with Flux's defaults");
+            say(&loaded);
+            loaded.config
+        }
+        // Another Flux, starting at the same moment, made it between
+        // the look and the write: it is the settings file now.
+        Err(CreateError::Exists) => made_meanwhile(file),
+        Err(error) => {
+            log::warn!(
+                "no settings file is there, and none could be made: {}; Flux runs on its defaults",
+                flux_log::chain(&error)
+            );
+            Config::default()
+        }
+    }
+}
+
+fn made_meanwhile(file: &Path) -> Config {
+    match flux_config::read(file) {
+        Ok(Some(loaded)) => {
+            say(&loaded);
+            loaded.config
+        }
         Ok(None) => {
-            log::info!("no settings file there: Flux runs on its defaults");
+            log::warn!("a settings file was there and is gone again: Flux runs on its defaults");
             Config::default()
         }
         Err(error) => {
@@ -181,19 +220,62 @@ mod tests {
     }
 
     #[test]
-    fn with_no_settings_file_flux_runs_on_its_defaults_and_says_where_it_looked() {
+    fn with_no_settings_file_the_default_one_is_made_and_the_log_says_so() {
         let scratch = Scratch::with_files("settings-none", &[]);
-        let folder = scratch.path();
-        let (config, lines) = logged(|| read_config(Ok(folder)));
-        assert_eq!(config, Config::default());
+        let folder = scratch.path().join("flux");
+        let (config, lines) = logged(|| read_config(Ok(&folder)));
+        assert_eq!(config.window, Config::default().window);
+        assert_eq!(config.sidebar, Config::default().sidebar);
+        assert_eq!(config.theme.as_deref(), Some(DEFAULT_THEME));
+        let said = at(&lines, Level::Info);
         assert_eq!(
-            at(&lines, Level::Info),
+            said[..2],
             [
-                format!("settings: {}", folder.join("config.toml").display()),
-                "no settings file there: Flux runs on its defaults".to_owned(),
+                format!("settings: {}", folder.join("config.toml").display()).as_str(),
+                "no settings file was there: made one with Flux's defaults",
             ]
         );
         assert_eq!(at(&lines, Level::Warn), Vec::<&str>::new());
+
+        let made = std::fs::read_to_string(folder.join("config.toml"))
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert!(made.starts_with("# Flux Terminal Configuration"), "{made}");
+        let (again, second) = logged(|| read_config(Ok(&folder)));
+        assert_eq!(again, config, "the file made reads as it was given");
+        assert!(
+            !at(&second, Level::Info)
+                .contains(&"no settings file was there: made one with Flux's defaults")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_settings_file_that_cannot_be_made_is_a_warning_and_the_defaults_stand_in() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let scratch = Scratch::new("settings-locked");
+        let folder = scratch.path();
+        let lock = |mode| {
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode))
+                .unwrap_or_else(|error| panic!("{error}"));
+        };
+        lock(0o555);
+        let (config, lines) = logged(|| read_config(Ok(folder)));
+        lock(0o755);
+        assert_eq!(config, Config::default());
+        let warned = at(&lines, Level::Warn);
+        assert_eq!(warned.len(), 1, "{warned:?}");
+        assert!(
+            warned[0].starts_with(
+                "no settings file is there, and none could be made: the file could not be written: "
+            ),
+            "{warned:?}"
+        );
+        assert!(
+            warned[0].ends_with("; Flux runs on its defaults"),
+            "{warned:?}"
+        );
+        assert!(!folder.join("config.toml").exists());
     }
 
     #[test]
@@ -389,6 +471,9 @@ mod tests {
     fn a_settings_folder_gives_a_file_to_save_in_whether_or_not_the_file_is_there() {
         let scratch = Scratch::new("settings-to-save-in");
         assert!(file_to_save_in(Some(scratch.path())).is_some());
-        assert!(!scratch.path().join("config.toml").exists(), "none is made");
+        assert!(
+            !scratch.path().join("config.toml").exists(),
+            "reading at start makes the file; this does not"
+        );
     }
 }

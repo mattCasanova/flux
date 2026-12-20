@@ -1,4 +1,5 @@
 mod constants;
+mod create;
 mod error;
 mod format;
 mod read;
@@ -6,6 +7,7 @@ mod write;
 mod write_error;
 mod writer;
 
+pub use create::{CreateError, create};
 pub use error::FileError;
 pub use format::{Format, Migration};
 pub use read::{parse, read};
