@@ -55,9 +55,17 @@ renderer turns points back into pixels as it draws.
   settings file's `[keys]` (`with_overrides`). A line there naming
   one of the old Flux's actions that Flux has not yet
   (`LATER_ACTIONS`) is no mistake: it waits for the action. The views
-  use `Action` for buttons; the window will for the menu bar. An
+  use `Action` for buttons, and the window for the menu bar. An
   action is something worth a key, a menu line or a palette line: a
   setting's control, or a press on one tab's row, is not one.
+  `menu.rs` says which action is in which menu (`MENUS` in
+  `constants.rs`, the old Flux's plan less the lines whose actions
+  Flux has not yet; Edit and Help come back with their first
+  action): plain data, the same on every system, with the lines the
+  system provides itself (`SystemItem`: About, Hide, Minimize).
+  Every action is in one menu and no more, and a test keeps a new
+  one from being left out. Quit is Flux's own action, never the
+  system's line, which would end Flux without asking.
 - `flux-mux`: tabs and panes, the model only, ported from the old
   Flux's (which was 12,000 lines; a piece comes over when its step
   does). A `Mux` holds every `Tab` in the sidebar's order and which
@@ -259,7 +267,20 @@ renderer turns points back into pixels as it draws.
   only its red, yellow and green buttons (`shell.rs`, the old Flux's
   window options); `buttons_width` says how far from the left they
   reach, in points, and is nothing elsewhere. `set_pointer` shows a
-  `PointerShape` as the system's cursor.
+  `PointerShape` as the system's cursor. On a Mac it builds the
+  menu bar (`menu/mac.rs`) from `flux-keys`' plan, with the app's
+  name, its version and the `Keymap` that `main` hands it
+  (`MenuConfig`): a line shows the key the keymap gives its action,
+  if that key has Cmd in it, so a menu never takes a key that
+  would be typed. A key muda cannot show (the plus key) is a
+  warning in the log, and the line has none. A line picked is sent
+  to the loop, which wakes and hands the app its action
+  (`App::pick`). Elsewhere there is no menu bar (`menu/none.rs`):
+  on Linux muda would pull in GTK. The only crate that names muda.
+  muda keeps one handler for a pick in the whole process, as `log`
+  keeps one logger; `menu/mac.rs` is the only place that sets it.
+  With no menu bar (one that could not be built is an error in the
+  log) Flux still runs.
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
@@ -474,7 +495,13 @@ renderer turns points back into pixels as it draws.
   lands on is the one drawn; the engine hands it the renderer. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
-  another), a button, and later the menu and the command palette. A
+  another), a button, a line of the menu bar (`State::pick`), and
+  later the command palette. The system may send one press of a
+  chord that is also a menu line's key as the key, as the menu's
+  pick, or as both: `MenuLink` (`menu_link.rs`, the old Flux's)
+  keeps the last action each ran and when, and each asks it first,
+  so the action runs once (two within 30 milliseconds are one
+  press). A
   press on anything else goes to its part (`State::press`). A key
   goes to the keymap first: a chord's action runs whatever has the
   keys, and only a key with no action is typing, which goes to the
@@ -482,8 +509,9 @@ renderer turns points back into pixels as it draws.
   gives it the keys; Escape, a press anywhere else, or hiding the
   sidebar takes them away, and what was typed stays. Nothing is
   searched yet: that waits for groups. Every way out
-  goes through `State::quit`, where Flux will ask first while a
-  program runs. New, close, next and previous tab are the mux's,
+  (the Quit action, the window's close button, the last pane
+  closing) goes through `State::quit`, where Flux will ask first
+  while a program runs. New, close, next and previous tab are the mux's,
   run from here, as split right, split down, close pane and the
   four that move the focus are (an arrow goes by the room the views
   say the panes are drawn in); a press on a pane gives it the

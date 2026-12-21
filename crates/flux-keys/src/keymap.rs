@@ -513,12 +513,12 @@ mod tests {
 
     #[test]
     fn an_action_the_old_flux_had_waits_and_is_no_mistake() {
-        let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("quit", "cmd+q")]);
+        let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("pick_theme", "cmd+k")]);
         assert_eq!(
             said(&problems),
             [
                 "[keys] new_group: Flux has no such action yet; kept for when it does",
-                "[keys] quit: Flux has no such action yet; kept for when it does",
+                "[keys] pick_theme: Flux has no such action yet; kept for when it does",
             ]
         );
         assert!(!problems.iter().any(OverrideProblem::is_mistake));

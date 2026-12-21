@@ -12,6 +12,9 @@ publish = false
 [workspace.dependencies]
 winit = "0.30"
 raw-window-handle = "0.6"
+# The menu bar, on a Mac only: without its default features it leaves
+# GTK out.
+muda = { version = "0.22", default-features = false }
 
 wgpu = "29"
 pollster = "0.4"

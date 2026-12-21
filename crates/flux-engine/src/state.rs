@@ -13,6 +13,8 @@ use flux_notices::{Notice, Notices};
 use flux_theme::Theme;
 use flux_views::{Context, Hit, MainArea, Root, Sidebar, SidebarHit, View};
 
+use crate::menu_link::MenuLink;
+
 // What the views need of the window: its size, and how much of its
 // top left the system's own buttons cover.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +39,7 @@ pub(crate) struct State {
     sidebar: Sidebar,
     main_area: MainArea,
     notices: Notices,
+    menu: MenuLink,
     quitting: bool,
 }
 
@@ -60,6 +63,7 @@ impl State {
             sidebar: Sidebar::new(sidebar.shown, sidebar.width),
             main_area: MainArea::new(),
             notices: Notices::new(),
+            menu: MenuLink::new(),
             quitting: false,
         }
     }
@@ -118,18 +122,31 @@ impl State {
     // the keymap gives no action is typing.
     fn key(&mut self, key: &KeyInput, now: Instant) -> bool {
         if let Some(action) = self.keymap.action_for(key, self.modifiers) {
-            self.run(action, now);
-            return true;
+            return self.menu.key_may_run(action, now) && {
+                self.run(action, now);
+                true
+            };
         }
         self.sidebar.key(key, self.modifiers)
     }
 
+    // A line picked in the menu bar, by the mouse or by its key. It
+    // does what its key does. True when what is drawn has changed.
+    #[must_use]
+    pub(crate) fn pick(&mut self, action: Action, now: Instant) -> bool {
+        self.menu.menu_may_run(action, now) && {
+            self.run(action, now);
+            true
+        }
+    }
+
     // Every way to do something that has a name ends here: a key, a
-    // button, and later the menu and the command palette.
+    // button, a line of the menu bar, and later the command palette.
     pub(crate) fn run(&mut self, action: Action, now: Instant) {
         log::debug!("action: {action:?}");
         match action {
             Action::ToggleSidebar => self.sidebar.toggle(),
+            Action::Quit => self.quit(),
             Action::NewTab => {
                 if let Err(full) = self.mux.new_tab() {
                     self.refuse("no new tab", &full, now);
@@ -397,6 +414,7 @@ mod tests {
     use log::Level;
 
     use super::{State, WindowShape};
+    use crate::constants::SAME_PRESS;
     use crate::fakes::HalfItsSize;
 
     const HOME: &str = "/Users/someone";
@@ -465,22 +483,26 @@ mod tests {
             .unwrap_or_else(|| panic!("{action:?} has no chord"))
     }
 
-    fn press(state: &mut State, chord: Chord) -> bool {
+    fn key_of(chord: Chord) -> Input {
         let key = match chord.key {
             KeySpec::Char(letter) => Key::Character(letter.to_string()),
             KeySpec::Named(named) => Key::Named(named),
         };
-        assert!(
-            !state.given(Input::Modifiers(chord.modifiers)),
-            "a modifier alone draws nothing"
-        );
-        state.given(Input::Key(KeyInput {
+        Input::Key(KeyInput {
             logical: key.clone(),
             unmodified: key,
             text: None,
             press: Press::Pressed,
             repeat: false,
-        }))
+        })
+    }
+
+    fn press(state: &mut State, chord: Chord) -> bool {
+        assert!(
+            !state.given(Input::Modifiers(chord.modifiers)),
+            "a modifier alone draws nothing"
+        );
+        state.given(key_of(chord))
     }
 
     fn click(state: &mut State, at: Point) -> bool {
@@ -1813,6 +1835,69 @@ mod tests {
             ["no new tab: 64 tabs are open, the most there may be"]
         );
         assert_eq!(ids(&state).len(), 64);
+    }
+
+    #[test]
+    fn the_quit_chord_quits() {
+        let mut state = flux();
+        let _drawn = press(&mut state, chord_of(Action::Quit));
+        assert!(state.quitting());
+    }
+
+    #[test]
+    fn a_line_picked_in_the_menu_bar_does_what_its_key_does() {
+        for action in Action::ALL {
+            let mut by_key = flux();
+            let _drawn = press(&mut by_key, chord_of(*action));
+            let mut by_menu = flux();
+            assert!(by_menu.pick(*action, Instant::now()), "{action:?} draws");
+            assert_eq!(by_menu.drawn(), by_key.drawn(), "{action:?}");
+            assert_eq!(by_menu.quitting(), by_key.quitting(), "{action:?}");
+            assert_eq!(by_menu.mux, by_key.mux, "{action:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_whose_key_is_unbound_still_runs_from_the_menu_bar() {
+        let (keymap, _problems) =
+            Keymap::defaults().with_overrides(&[("new_tab".to_owned(), String::new())]);
+        assert_eq!(keymap.chord_for(Action::NewTab), None);
+        let mut state = flux();
+        state.keymap = keymap;
+        assert!(state.pick(Action::NewTab, Instant::now()));
+        assert_eq!(state.mux.tabs().len(), 2);
+    }
+
+    // The system may send one press of Cmd+T as the key, as the
+    // menu's pick, or as both.
+    #[test]
+    fn a_chord_sent_as_a_key_and_as_a_pick_runs_its_action_once() {
+        let pressed = Instant::now();
+        let soon = pressed + Duration::from_millis(5);
+        let chord = chord_of(Action::NewTab);
+
+        let mut key_first = flux();
+        assert!(!key_first.given(Input::Modifiers(chord.modifiers)));
+        assert!(key_first.input(key_of(chord), &HalfItsSize, pressed));
+        assert!(!key_first.pick(Action::NewTab, soon), "nothing new to draw");
+        assert_eq!(key_first.mux.tabs().len(), 2, "one press, one tab");
+
+        let mut pick_first = flux();
+        assert!(!pick_first.given(Input::Modifiers(chord.modifiers)));
+        assert!(pick_first.pick(Action::NewTab, pressed));
+        assert!(!pick_first.input(key_of(chord), &HalfItsSize, soon));
+        assert_eq!(pick_first.mux.tabs().len(), 2, "one press, one tab");
+    }
+
+    #[test]
+    fn the_same_chord_pressed_again_later_runs_again() {
+        let pressed = Instant::now();
+        let chord = chord_of(Action::NewTab);
+        let mut state = flux();
+        assert!(!state.given(Input::Modifiers(chord.modifiers)));
+        assert!(state.input(key_of(chord), &HalfItsSize, pressed));
+        assert!(state.pick(Action::NewTab, pressed + SAME_PRESS));
+        assert_eq!(state.mux.tabs().len(), 3);
     }
 
     const TOO_SMALL: &str = "the pane in focus is too small to split";

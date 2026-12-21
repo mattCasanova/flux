@@ -130,6 +130,7 @@ mod tests {
         assert_eq!(Action::FocusPaneUp.name(), "focus_pane_up");
         assert_eq!(Action::FocusPaneDown.name(), "focus_pane_down");
         assert_eq!(Action::ToggleSidebar.name(), "toggle_sidebar");
-        assert_eq!(Action::ALL.len(), 12, "a new action? add its name here");
+        assert_eq!(Action::Quit.name(), "quit");
+        assert_eq!(Action::ALL.len(), 13, "a new action? add its name here");
     }
 }

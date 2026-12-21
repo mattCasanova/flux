@@ -9,10 +9,19 @@ publish.workspace = true
 
 [dependencies]
 flux-input = { workspace = true }
+flux-keys = { workspace = true }
 flux-math = { workspace = true }
 winit = { workspace = true }
 raw-window-handle = { workspace = true }
 log = { workspace = true }
+
+# A Mac only: on Linux muda would pull in GTK, and Flux has no menu
+# bar there.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { workspace = true }
 
 [lints]
 workspace = true

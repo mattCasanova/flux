@@ -2,6 +2,7 @@ use flux_input::{Modifiers, NamedKey};
 
 use crate::action::actions;
 use crate::chord::{Chord, KeySpec, Spelling};
+use crate::menu::{Entry, Menu, Role, SystemItem};
 
 actions! {
     Tabs: "Tabs" {
@@ -21,13 +22,80 @@ actions! {
     }
     View: "View" {
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
+        Quit => "quit", "Quit Flux";
     }
 }
+
+// The old Flux's menu bar, left to right, less the lines whose
+// actions Flux has not yet. Edit and Help come back with the first
+// action of theirs. Every action is in one menu and no more: a test
+// keeps a new one from being left out.
+pub const MENUS: [Menu; 5] = [
+    Menu {
+        title: "Flux",
+        role: Role::App,
+        entries: &[
+            Entry::System(SystemItem::About),
+            Entry::Separator,
+            Entry::System(SystemItem::Services),
+            Entry::Separator,
+            Entry::System(SystemItem::Hide),
+            Entry::System(SystemItem::HideOthers),
+            Entry::System(SystemItem::ShowAll),
+            Entry::Separator,
+            // Flux's own, not the system's: the system's ends the
+            // app without asking, whatever is running in it.
+            Entry::Action(Action::Quit),
+        ],
+    },
+    Menu {
+        title: "Shell",
+        role: Role::Plain,
+        entries: &[
+            Entry::Action(Action::NewTab),
+            Entry::Action(Action::SplitRight),
+            Entry::Action(Action::SplitDown),
+            Entry::Separator,
+            Entry::Action(Action::ClosePane),
+            Entry::Action(Action::CloseTab),
+        ],
+    },
+    Menu {
+        title: "View",
+        role: Role::Plain,
+        entries: &[
+            Entry::Action(Action::ToggleSidebar),
+            Entry::Separator,
+            Entry::System(SystemItem::Fullscreen),
+        ],
+    },
+    Menu {
+        title: "Go",
+        role: Role::Plain,
+        entries: &[
+            Entry::Action(Action::NextTab),
+            Entry::Action(Action::PrevTab),
+            Entry::Separator,
+            Entry::Action(Action::FocusPaneLeft),
+            Entry::Action(Action::FocusPaneRight),
+            Entry::Action(Action::FocusPaneUp),
+            Entry::Action(Action::FocusPaneDown),
+        ],
+    },
+    Menu {
+        title: "Window",
+        role: Role::Window,
+        entries: &[
+            Entry::System(SystemItem::Minimize),
+            Entry::System(SystemItem::Zoom),
+        ],
+    },
+];
 
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 42] = [
+pub(crate) const LATER_ACTIONS: [&str; 41] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -69,7 +137,6 @@ pub(crate) const LATER_ACTIONS: [&str; 42] = [
     "open_settings",
     "open_config",
     "pick_theme",
-    "quit",
 ];
 
 // Flux's own keys lead with Cmd on a Mac. On Linux, Super belongs to
@@ -111,7 +178,7 @@ const CONTROL: Modifiers = Modifiers {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 12] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 13] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -162,6 +229,7 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 12] {
             Action::ToggleSidebar,
             Chord::new(leader, KeySpec::Char('b')),
         ),
+        (Action::Quit, Chord::new(leader, KeySpec::Char('q'))),
     ]
 }
 

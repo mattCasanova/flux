@@ -3,6 +3,7 @@ mod chord;
 mod constants;
 mod error;
 mod keymap;
+pub mod menu;
 
 pub use action::{ActionInfo, Category};
 pub use chord::{Chord, KeySpec};

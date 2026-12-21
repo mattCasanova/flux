@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
+use flux_keys::{Action, Keymap};
 use flux_math::PixelSize;
 use flux_renderer::Renderer;
 use flux_theme::Themes;
@@ -30,6 +31,7 @@ impl Engine<Window, Renderer, SystemClock> {
     pub(crate) fn start(
         window: Window,
         config: &Config,
+        keymap: Keymap,
         themes: &Themes,
         saved: Saved,
     ) -> Result<Self, StartError> {
@@ -43,7 +45,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 size: window.size(),
                 buttons_width: window.buttons_width(),
             },
-            settings::keymap(&config.keys),
+            keymap,
             home,
             settings::theme(themes, config.theme.as_deref())?,
             config.sidebar,
@@ -63,6 +65,23 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             state,
             pointer_shape: PointerShape::default(),
             saved,
+        }
+    }
+
+    // After the state has taken an input or a pick: a frame if what
+    // is drawn changed, the settings file told what is at rest, and
+    // the window told the pointer's shape if that changed.
+    fn settle(&mut self, changed: bool) {
+        if changed {
+            self.window.request_redraw();
+        }
+        if let Some(width) = self.state.sidebar_width_at_rest() {
+            self.saved.keep_sidebar_width(width);
+        }
+        let shape = self.state.pointer_shape(&self.renderer);
+        if shape != self.pointer_shape {
+            self.window.set_pointer(shape);
+            self.pointer_shape = shape;
         }
     }
 }
@@ -95,17 +114,17 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
-        if self.state.input(input, &self.renderer, self.clock.now()) {
-            self.window.request_redraw();
-        }
-        if let Some(width) = self.state.sidebar_width_at_rest() {
-            self.saved.keep_sidebar_width(width);
-        }
-        let shape = self.state.pointer_shape(&self.renderer);
-        if shape != self.pointer_shape {
-            self.window.set_pointer(shape);
-            self.pointer_shape = shape;
-        }
+        let changed = self.state.input(input, &self.renderer, self.clock.now());
+        self.settle(changed);
+    }
+
+    // As an input is: it ends a resize, and the state is handed the
+    // moment of it.
+    fn pick(&mut self, action: Action) {
+        log::debug!("picked in the menu bar: {action:?}");
+        self.renderer.end_resize();
+        let changed = self.state.pick(action, self.clock.now());
+        self.settle(changed);
     }
 
     fn draw(&mut self) {
@@ -145,6 +164,7 @@ mod tests {
     use flux_window::App as _;
 
     use super::Engine;
+    use crate::constants::SAME_PRESS;
     use crate::fakes::{
         Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, HalfItsSize, WindowRecord,
     };
@@ -447,5 +467,72 @@ mod tests {
         let mut running = running();
         running.engine.input(Input::QuitRequested);
         assert!(running.engine.quitting());
+    }
+
+    // How many tabs the frame the engine draws now has rows for.
+    fn rows_drawn(running: &mut Running) -> usize {
+        let _before = running.asked();
+        running.engine.draw();
+        running
+            .asked()
+            .iter()
+            .map(|asked| match asked {
+                Asked::Draw { list, .. } => list.texts().filter(|text| text.content == "~").count(),
+                Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) => 0,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_line_picked_in_the_menu_bar_runs_its_action_and_asks_for_a_frame() {
+        let mut running = running();
+        assert_eq!(rows_drawn(&mut running), 1);
+        running.engine.pick(Action::NewTab);
+        assert_eq!(running.window.redraws_asked.get(), 2);
+        assert_eq!(rows_drawn(&mut running), 2);
+        running.engine.pick(Action::Quit);
+        assert!(running.engine.quitting());
+    }
+
+    // As an input does: macOS sends nothing but sizes while a window
+    // is dragged to a new size, so a pick is the end of that.
+    #[test]
+    fn a_pick_ends_a_resize_before_it_does_anything_else() {
+        let mut running = running();
+        running.engine.resized(PixelSize {
+            width: 2000,
+            height: 1200,
+        });
+        let _resized = running.asked();
+        running.engine.pick(Action::ToggleSidebar);
+        assert_eq!(running.asked(), [Asked::EndResize]);
+    }
+
+    // The system may send one press of a chord as the key and as the
+    // menu's pick. The engine hands the state the clock's moment
+    // with each, so the state can tell one press from two.
+    #[test]
+    fn a_key_and_its_pick_at_one_moment_run_once_and_a_moment_later_twice() {
+        let mut running = running();
+        let chord = Keymap::defaults()
+            .chord_for(Action::NewTab)
+            .unwrap_or_else(|| panic!("new tab has no chord"));
+        let KeySpec::Char(letter) = chord.key else {
+            panic!("the new tab chord is a letter");
+        };
+        running.engine.input(Input::Modifiers(chord.modifiers));
+        running.engine.input(Input::Key(KeyInput {
+            logical: Key::Character(letter.to_string()),
+            unmodified: Key::Character(letter.to_string()),
+            text: None,
+            press: Press::Pressed,
+            repeat: false,
+        }));
+        running.engine.pick(Action::NewTab);
+        assert_eq!(rows_drawn(&mut running), 2, "one press, one tab");
+        assert_eq!(running.window.redraws_asked.get(), 2, "and one frame");
+        running.clock.set(running.clock.get() + SAME_PRESS);
+        running.engine.pick(Action::NewTab);
+        assert_eq!(rows_drawn(&mut running), 3, "another press");
     }
 }

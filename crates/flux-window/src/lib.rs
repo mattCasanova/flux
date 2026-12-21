@@ -1,4 +1,5 @@
 mod constants;
+mod menu;
 mod os_input;
 mod shell;
 mod window;
@@ -8,6 +9,7 @@ use std::fmt;
 use std::time::Instant;
 
 use flux_input::Input;
+use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Size};
 pub use window::Window;
 
@@ -15,12 +17,26 @@ pub use window::Window;
 pub struct WindowConfig {
     pub title: String,
     pub size: Size,
+    pub menu: MenuConfig,
+}
+
+// What the menu bar needs that the window does not know: the app's
+// name and version, for the lines the system words ("About Flux"),
+// and the keymap, so the key beside a line is the one that runs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuConfig {
+    pub app_name: &'static str,
+    pub version: &'static str,
+    pub keymap: Keymap,
 }
 
 pub trait App {
     fn resized(&mut self, size: PixelSize);
 
     fn input(&mut self, input: Input);
+
+    // A line of the menu bar was picked, by the mouse or by its key.
+    fn pick(&mut self, action: Action);
 
     fn draw(&mut self);
 

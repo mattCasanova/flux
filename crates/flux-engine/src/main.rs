@@ -2,6 +2,7 @@ mod constants;
 mod engine;
 #[cfg(test)]
 mod fakes;
+mod menu_link;
 mod parts;
 mod saved;
 mod settings;
@@ -10,9 +11,9 @@ mod state;
 use std::error::Error;
 use std::process::ExitCode;
 
-use flux_window::WindowConfig;
+use flux_window::{MenuConfig, WindowConfig};
 
-use crate::constants::{APP_NAME, FOLDER, LOG};
+use crate::constants::{APP_NAME, FOLDER, LOG, VERSION};
 use crate::engine::Engine;
 use crate::saved::Saved;
 
@@ -36,12 +37,19 @@ fn main() -> ExitCode {
     let config = settings::read_config(folder.as_deref());
     let themes = settings::themes(folder.as_deref().ok());
     let saved = Saved::new(settings::file_to_save_in(folder.as_deref().ok()), &config);
+    // Made once: the menu bar shows the keys the state runs.
+    let keymap = settings::keymap(&config.keys);
     let window = WindowConfig {
         title: config.window.title.clone(),
         size: config.window.size,
+        menu: MenuConfig {
+            app_name: APP_NAME,
+            version: VERSION,
+            keymap: keymap.clone(),
+        },
     };
     match flux_window::run(window, move |window| {
-        Engine::start(window, &config, &themes, saved)
+        Engine::start(window, &config, keymap, &themes, saved)
     }) {
         Ok(()) => {
             log::info!("{APP_NAME} closed");
