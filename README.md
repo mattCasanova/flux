@@ -11,7 +11,9 @@ the right and Cmd+Shift+Enter below it; Cmd and an arrow, or a
 click, moves the focus to another pane, and the line between two
 panes can be dragged. The panes are empty, as no shell runs yet.
 Cmd+W closes a pane, and with a tab's last pane the tab, and with
-the last tab Flux.
+the last tab Flux. A split or a tab that Flux refuses (a pane too
+small to split, too many tabs) is said in a notice at the top of
+the main area for a few seconds.
 It logs the keys and mouse it gets (`RUST_LOG=info,flux=debug`).
 
 ## Build and run

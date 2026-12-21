@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Instant;
 
 use flux_color::Color;
 use flux_drawlist::DrawList;
@@ -7,7 +8,7 @@ use flux_font::{Font, Measure};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Scale, Size};
 
-use crate::parts::{EngineRenderer, EngineWindow};
+use crate::parts::{Clock, EngineRenderer, EngineWindow};
 use crate::saved::Settings;
 
 // Stand-ins for the tests: each does nothing but note what it was
@@ -103,6 +104,24 @@ impl EngineRenderer for FakeRenderer {
             background,
             list: list.clone(),
         });
+    }
+}
+
+// Says the moment the test last set, and stays there until it sets
+// another.
+#[derive(Debug)]
+pub(crate) struct FakeClock(Rc<Cell<Instant>>);
+
+impl FakeClock {
+    pub(crate) fn new() -> (Self, Rc<Cell<Instant>>) {
+        let moment = Rc::new(Cell::new(Instant::now()));
+        (Self(Rc::clone(&moment)), moment)
+    }
+}
+
+impl Clock for FakeClock {
+    fn now(&self) -> Instant {
+        self.0.get()
     }
 }
 

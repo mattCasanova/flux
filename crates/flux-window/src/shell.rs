@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
@@ -14,9 +16,7 @@ where
     S: FnOnce(Window) -> Result<A, StartError>,
 {
     let event_loop = EventLoop::new().map_err(|error| RunError::EventLoop(error.to_string()))?;
-    // Flux draws only when something changes, so the loop sleeps until
-    // the system sends an event.
-    event_loop.set_control_flow(ControlFlow::Wait);
+    event_loop.set_control_flow(sleep_until(None));
     let mut shell = Shell {
         config,
         start: Some(start),
@@ -123,5 +123,39 @@ where
         if running.app.quitting() {
             event_loop.exit();
         }
+    }
+
+    // Also where the loop comes round to once the moment it slept
+    // until has come, so what was due then is done here.
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(running) = &mut self.running else {
+            return;
+        };
+        event_loop.set_control_flow(sleep_until(running.app.before_sleep()));
+    }
+}
+
+// Flux draws only when something changes, so with nothing on a clock
+// the loop sleeps until the system sends an event.
+const fn sleep_until(wake: Option<Instant>) -> ControlFlow {
+    match wake {
+        Some(at) => ControlFlow::WaitUntil(at),
+        None => ControlFlow::Wait,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use winit::event_loop::ControlFlow;
+
+    use super::sleep_until;
+
+    #[test]
+    fn the_loop_sleeps_until_the_moment_the_app_names_or_until_an_event() {
+        let at = Instant::now() + Duration::from_secs(4);
+        assert_eq!(sleep_until(Some(at)), ControlFlow::WaitUntil(at));
+        assert_eq!(sleep_until(None), ControlFlow::Wait);
     }
 }

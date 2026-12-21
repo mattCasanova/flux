@@ -1,4 +1,6 @@
+use std::fmt;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use flux_config::Sidebar as SidebarSettings;
 use flux_drawlist::DrawList;
@@ -7,6 +9,7 @@ use flux_input::{Button, Input, KeyInput, Modifiers, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Axis, Mux, Step, Toward};
+use flux_notices::{Notice, Notices};
 use flux_theme::Theme;
 use flux_views::{Context, Hit, MainArea, Root, Sidebar, SidebarHit, View};
 
@@ -33,6 +36,7 @@ pub(crate) struct State {
     theme: Theme,
     sidebar: Sidebar,
     main_area: MainArea,
+    notices: Notices,
     quitting: bool,
 }
 
@@ -55,6 +59,7 @@ impl State {
             theme,
             sidebar: Sidebar::new(sidebar.shown, sidebar.width),
             main_area: MainArea::new(),
+            notices: Notices::new(),
             quitting: false,
         }
     }
@@ -69,10 +74,11 @@ impl State {
 
     // True when what is drawn has changed. `text` measures for the
     // layout, here as in `draw_list`, so a click lands on what is drawn.
+    // `now` is the moment of the input: the state never asks the time.
     #[must_use]
-    pub(crate) fn input(&mut self, input: Input, text: &dyn Measure) -> bool {
+    pub(crate) fn input(&mut self, input: Input, text: &dyn Measure, now: Instant) -> bool {
         match input {
-            Input::Key(key) => self.key(&key),
+            Input::Key(key) => self.key(&key, now),
             Input::Modifiers(modifiers) => {
                 self.modifiers = modifiers;
                 false
@@ -82,7 +88,7 @@ impl State {
             Input::Button {
                 button: Button::Left,
                 press: Press::Pressed,
-            } => self.press(text),
+            } => self.press(text, now),
             // What was held is let go, and what is under the pointer
             // is marked again. The window losing the keyboard lets go
             // too: the button's release may go to another window.
@@ -110,9 +116,9 @@ impl State {
 
     // A chord's action comes first, whatever has the keys: only a key
     // the keymap gives no action is typing.
-    fn key(&mut self, key: &KeyInput) -> bool {
+    fn key(&mut self, key: &KeyInput, now: Instant) -> bool {
         if let Some(action) = self.keymap.action_for(key, self.modifiers) {
-            self.run(action);
+            self.run(action, now);
             return true;
         }
         self.sidebar.key(key, self.modifiers)
@@ -120,13 +126,13 @@ impl State {
 
     // Every way to do something that has a name ends here: a key, a
     // button, and later the menu and the command palette.
-    pub(crate) fn run(&mut self, action: Action) {
+    pub(crate) fn run(&mut self, action: Action, now: Instant) {
         log::debug!("action: {action:?}");
         match action {
             Action::ToggleSidebar => self.sidebar.toggle(),
             Action::NewTab => {
                 if let Err(full) = self.mux.new_tab() {
-                    log::warn!("no new tab: {full}");
+                    self.refuse("no new tab", &full, now);
                 }
             }
             Action::NextTab => {
@@ -135,8 +141,8 @@ impl State {
             Action::PrevTab => {
                 self.mux.cycle_tab(Step::Previous);
             }
-            Action::SplitRight => self.split(Axis::Across),
-            Action::SplitDown => self.split(Axis::Down),
+            Action::SplitRight => self.split(Axis::Across, now),
+            Action::SplitDown => self.split(Axis::Down, now),
             Action::FocusPaneLeft => self.focus_toward(Toward::Left),
             Action::FocusPaneRight => self.focus_toward(Toward::Right),
             Action::FocusPaneUp => self.focus_toward(Toward::Up),
@@ -155,10 +161,29 @@ impl State {
         }
     }
 
-    fn split(&mut self, axis: Axis) {
+    fn split(&mut self, axis: Axis, now: Instant) {
         if let Err(refused) = MainArea::split(axis, self.panes_room(), &mut self.mux) {
-            log::warn!("no split: {refused}");
+            self.refuse("no split", &refused, now);
         }
+    }
+
+    // A thing asked for and not done is said on screen, in the words
+    // of whatever refused it, and in the log, where `what` says what
+    // was not done.
+    fn refuse(&mut self, what: &str, why: &dyn fmt::Display, now: Instant) {
+        log::warn!("{what}: {why}");
+        self.notices.say(Notice::warning(why.to_string()), now);
+    }
+
+    // What the clock alone has changed since the last look: a notice
+    // whose time is up comes down. True when what is drawn changed.
+    pub(crate) fn tick(&mut self, now: Instant) -> bool {
+        self.notices.expire(now)
+    }
+
+    // The next moment the clock alone will change what is drawn.
+    pub(crate) fn next_wake(&self, now: Instant) -> Option<Instant> {
+        self.notices.deadline(now)
     }
 
     fn focus_toward(&mut self, toward: Toward) {
@@ -176,21 +201,24 @@ impl State {
         self.quitting = true;
     }
 
-    pub(crate) fn draw_list(&self, text: &dyn Measure) -> DrawList {
+    pub(crate) fn draw_list(&self, text: &dyn Measure, now: Instant) -> DrawList {
         let mut list = DrawList::new();
-        self.root()
-            .draw(self.bounds(), self.context(text), &mut list);
+        let context = Context {
+            notice: self.notices.current(now),
+            ..self.context(text)
+        };
+        self.root().draw(self.bounds(), context, &mut list);
         list
     }
 
     // A left press: the views say what is under the pointer, and the
     // part it belongs to says what a press there does. A press off
     // the sidebar takes the keys from its search field.
-    fn press(&mut self, text: &dyn Measure) -> bool {
+    fn press(&mut self, text: &dyn Measure, now: Instant) -> bool {
         match self.under_the_pointer(text) {
             Some(Hit::Button(action)) => {
                 self.sidebar.leave_search();
-                self.run(action);
+                self.run(action, now);
                 true
             }
             Some(Hit::Sidebar(hit)) => self.sidebar.press(hit, &mut self.mux),
@@ -317,6 +345,8 @@ impl State {
             text,
             tabs: &self.mux,
             home: self.home.as_deref(),
+            // Only a draw shows it, and a draw knows the moment.
+            notice: None,
         }
     }
 
@@ -352,6 +382,7 @@ const fn arrows_along(axis: Axis) -> PointerShape {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::time::{Duration, Instant};
 
     use flux_color::Color;
     use flux_config::{Config, Sidebar};
@@ -360,6 +391,7 @@ mod tests {
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_math::{Point, Rect, Scale, Size};
     use flux_mux::{Tab, TabId};
+    use flux_notices::SHOWN_FOR;
     use flux_testlog::{at, logged};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use log::Level;
@@ -379,12 +411,17 @@ mod tests {
     const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
 
     impl State {
+        // Where a test does not turn on the time, any moment does.
         fn given(&mut self, input: Input) -> bool {
-            self.input(input, &HalfItsSize)
+            self.input(input, &HalfItsSize, Instant::now())
         }
 
         fn drawn(&self) -> DrawList {
-            self.draw_list(&HalfItsSize)
+            self.draw_list(&HalfItsSize, Instant::now())
+        }
+
+        fn act(&mut self, action: Action) {
+            self.run(action, Instant::now());
         }
 
         fn shape(&self) -> PointerShape {
@@ -496,7 +533,7 @@ mod tests {
             width: 269.0,
         });
         assert_eq!(sidebar_drawn(&state), None);
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(
             sidebar_drawn(&state),
             Some(Rect::new(0.0, 34.0, 269.0, 566.0))
@@ -506,9 +543,9 @@ mod tests {
     #[test]
     fn running_toggle_sidebar_hides_it_then_shows_it() {
         let mut state = flux();
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(sidebar_drawn(&state), None);
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert!(sidebar_drawn(&state).is_some());
     }
 
@@ -646,7 +683,7 @@ mod tests {
     fn the_button_is_marked_while_the_sidebar_is_shown() {
         let mut state = flux();
         assert_eq!(washes(&state), [WASH]);
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(washes(&state), []);
     }
 
@@ -795,7 +832,7 @@ mod tests {
     #[test]
     fn with_the_sidebar_hidden_no_title_is_drawn() {
         let mut state = flux();
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(state.drawn().texts().count(), 0);
     }
 
@@ -841,7 +878,7 @@ mod tests {
     fn with_tabs(count: usize) -> State {
         let mut state = flux();
         for _ in 1..count {
-            state.run(Action::NewTab);
+            state.act(Action::NewTab);
         }
         state
     }
@@ -864,18 +901,18 @@ mod tests {
     #[test]
     fn next_and_previous_tab_go_round_the_rows() {
         let mut state = with_tabs(3);
-        state.run(Action::NextTab);
+        state.act(Action::NextTab);
         assert_eq!(in_front(&state), [true, false, false]);
-        state.run(Action::PrevTab);
+        state.act(Action::PrevTab);
         assert_eq!(in_front(&state), [false, false, true]);
-        state.run(Action::PrevTab);
+        state.act(Action::PrevTab);
         assert_eq!(in_front(&state), [false, true, false]);
     }
 
     #[test]
     fn the_close_tab_chord_closes_the_tab_in_front_and_flux_stays_open() {
         let mut state = with_tabs(3);
-        state.run(Action::PrevTab);
+        state.act(Action::PrevTab);
         let before = ids(&state);
         assert!(press(&mut state, chord_of(Action::CloseTab)));
         assert_eq!(ids(&state), [before[0], before[2]], "the middle one");
@@ -887,7 +924,7 @@ mod tests {
     fn closing_the_pane_of_a_tab_closes_the_tab_while_others_are_open() {
         let mut state = with_tabs(2);
         let before = ids(&state);
-        state.run(Action::ClosePane);
+        state.act(Action::ClosePane);
         assert_eq!(ids(&state), [before[0]], "the one in front went");
         assert_eq!(in_front(&state), [true]);
         assert!(!state.quitting());
@@ -896,9 +933,9 @@ mod tests {
     #[test]
     fn closing_the_last_tab_quits() {
         let mut state = with_tabs(2);
-        state.run(Action::CloseTab);
+        state.act(Action::CloseTab);
         assert!(!state.quitting());
-        state.run(Action::CloseTab);
+        state.act(Action::CloseTab);
         assert!(state.quitting());
         assert_eq!(rows(&state), [], "no row is left to draw");
     }
@@ -974,7 +1011,7 @@ mod tests {
     fn a_row_that_closes_under_a_still_pointer_leaves_nothing_there_to_press() {
         let mut state = with_tabs(2);
         assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
-        state.run(Action::CloseTab);
+        state.act(Action::CloseTab);
         assert_eq!(in_front(&state), [true], "one row, above the pointer");
         assert_eq!(hovered(&state), []);
         assert!(!state.given(LEFT_PRESS), "no row is under it now");
@@ -986,13 +1023,13 @@ mod tests {
     #[test]
     fn rows_that_slide_under_a_still_pointer_leave_the_mark_on_the_row_now_there() {
         let mut state = with_tabs(3);
-        state.run(Action::NextTab);
+        state.act(Action::NextTab);
         assert_eq!(in_front(&state), [true, false, false]);
         let before = ids(&state);
         let second_row = Rect::new(6.0, 107.0, 218.0, 32.0);
         assert!(state.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
         assert_eq!(hovered(&state), [second_row]);
-        state.run(Action::CloseTab);
+        state.act(Action::CloseTab);
         assert_eq!(ids(&state), [before[1], before[2]]);
         assert_eq!(in_front(&state), [true, false], "the second slid up");
         assert_eq!(hovered(&state), [second_row], "on what was the third");
@@ -1160,9 +1197,9 @@ mod tests {
     #[test]
     fn hiding_the_sidebar_takes_the_keys_from_its_search_field() {
         let mut state = searching();
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert!(!type_key(&mut state, "a"), "into a field no one can see");
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(searched(&state), "");
         assert_eq!(caret(&state), None, "shown again, it waits for a press");
     }
@@ -1228,7 +1265,7 @@ mod tests {
         assert!(!click(&mut state, ON_THE_EDGE));
         assert_eq!(state.shape(), PointerShape::Arrow);
         assert!(!state.given(Input::PointerMoved(Point::new(400.0, 300.0))));
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(sidebar_width(&state), Some(230.0));
     }
 
@@ -1275,7 +1312,7 @@ mod tests {
     fn a_drag_ended_by_hiding_the_sidebar_or_losing_the_keyboard_leaves_its_width_at_rest() {
         let mut hidden = holding_the_edge();
         assert!(hidden.given(Input::PointerMoved(Point::new(300.0, 300.0))));
-        hidden.run(Action::ToggleSidebar);
+        hidden.act(Action::ToggleSidebar);
         assert_eq!(hidden.sidebar_width_at_rest(), Some(300.0));
         let mut unfocused = holding_the_edge();
         assert!(unfocused.given(Input::PointerMoved(Point::new(180.0, 300.0))));
@@ -1360,10 +1397,10 @@ mod tests {
     #[test]
     fn hiding_the_sidebar_while_its_edge_is_held_ends_the_drag() {
         let mut state = holding_the_edge();
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(state.shape(), PointerShape::Arrow);
         assert!(!state.given(Input::PointerMoved(Point::new(400.0, 300.0))));
-        state.run(Action::ToggleSidebar);
+        state.act(Action::ToggleSidebar);
         assert_eq!(sidebar_width(&state), Some(230.0));
     }
 
@@ -1424,8 +1461,8 @@ mod tests {
     #[test]
     fn the_panes_follow_the_sidebar_and_the_window() {
         let mut state = flux();
-        state.run(Action::SplitRight);
-        state.run(Action::ToggleSidebar);
+        state.act(Action::SplitRight);
+        state.act(Action::ToggleSidebar);
         assert_eq!(
             outline_sides(&state).first(),
             Some(&Rect::new(499.0, 34.0, 501.0, 1.0)),
@@ -1441,7 +1478,7 @@ mod tests {
     #[test]
     fn the_close_pane_chord_closes_one_pane_of_several_and_the_tab_stays() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         assert!(press(&mut state, chord_of(Action::ClosePane)));
         assert_eq!(outline_sides(&state), [], "one pane again");
         assert_eq!(ids(&state).len(), 1);
@@ -1453,8 +1490,8 @@ mod tests {
     #[test]
     fn the_close_tab_chord_closes_a_tab_with_all_its_panes() {
         let mut state = with_tabs(2);
-        state.run(Action::SplitRight);
-        state.run(Action::SplitDown);
+        state.act(Action::SplitRight);
+        state.act(Action::SplitDown);
         let before = ids(&state);
         assert!(press(&mut state, chord_of(Action::CloseTab)));
         assert_eq!(ids(&state), [before[0]]);
@@ -1464,10 +1501,10 @@ mod tests {
     #[test]
     fn each_tab_keeps_its_own_panes() {
         let mut state = with_tabs(2);
-        state.run(Action::SplitRight);
-        state.run(Action::PrevTab);
+        state.act(Action::SplitRight);
+        state.act(Action::PrevTab);
         assert_eq!(outline_sides(&state), [], "the first tab was not split");
-        state.run(Action::NextTab);
+        state.act(Action::NextTab);
         assert_eq!(outline_sides(&state).len(), 4);
     }
 
@@ -1485,7 +1522,7 @@ mod tests {
     #[test]
     fn an_arrow_with_the_leader_moves_the_focus_to_the_pane_that_way() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         let on_the_right = outline_sides(&state);
         assert!(press(&mut state, chord_of(Action::FocusPaneLeft)));
         assert_eq!(outline_sides(&state), LEFT_HALF_OUTLINED);
@@ -1498,7 +1535,7 @@ mod tests {
     #[test]
     fn up_and_down_move_the_focus_between_panes_one_over_the_other() {
         let mut state = flux();
-        state.run(Action::SplitDown);
+        state.act(Action::SplitDown);
         let below = outline_sides(&state);
         assert!(press(&mut state, chord_of(Action::FocusPaneUp)));
         assert_eq!(
@@ -1515,9 +1552,9 @@ mod tests {
     #[test]
     fn the_arrows_go_by_where_the_panes_lie_on_screen() {
         let mut state = hidden();
-        state.run(Action::SplitRight);
-        state.run(Action::SplitDown);
-        state.run(Action::FocusPaneLeft);
+        state.act(Action::SplitRight);
+        state.act(Action::SplitDown);
+        state.act(Action::FocusPaneLeft);
         assert_eq!(
             outline_sides(&state).first(),
             Some(&Rect::new(0.0, 34.0, 500.0, 1.0)),
@@ -1534,13 +1571,13 @@ mod tests {
         for (width, the_lower) in [(800.0, false), (1600.0, true)] {
             let mut state = hidden();
             state.resize(Size::new(width, 600.0));
-            state.run(Action::SplitRight);
-            state.run(Action::SplitDown);
-            state.run(Action::SplitRight);
-            state.run(Action::FocusPaneUp);
-            state.run(Action::SplitDown);
+            state.act(Action::SplitRight);
+            state.act(Action::SplitDown);
+            state.act(Action::SplitRight);
+            state.act(Action::FocusPaneUp);
+            state.act(Action::SplitDown);
             assert!(click(&mut state, Point::new(100.0, 300.0)), "onto A");
-            state.run(Action::FocusPaneRight);
+            state.act(Action::FocusPaneRight);
             let top = outline_sides(&state)[0].origin.y;
             assert_eq!(
                 top > 300.0,
@@ -1553,9 +1590,9 @@ mod tests {
     #[test]
     fn a_split_cuts_the_pane_the_focus_was_moved_to() {
         let mut state = flux();
-        state.run(Action::SplitRight);
-        state.run(Action::FocusPaneLeft);
-        state.run(Action::SplitDown);
+        state.act(Action::SplitRight);
+        state.act(Action::FocusPaneLeft);
+        state.act(Action::SplitDown);
         assert_eq!(
             outline_sides(&state).first(),
             Some(&Rect::new(230.0, 316.0, 385.0, 1.0)),
@@ -1566,7 +1603,7 @@ mod tests {
     #[test]
     fn a_click_on_a_pane_gives_it_the_focus() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         assert!(click(&mut state, IN_THE_LEFT_PANE));
         assert_eq!(outline_sides(&state), LEFT_HALF_OUTLINED);
         assert!(
@@ -1582,7 +1619,7 @@ mod tests {
 
     fn holding_the_gap() -> State {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         let _taken = click(&mut state, IN_THE_GAP);
         state
     }
@@ -1595,7 +1632,7 @@ mod tests {
     #[test]
     fn a_press_in_the_gap_between_panes_moves_no_focus_and_draws_nothing_new() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         let before = state.drawn();
         assert!(!click(&mut state, IN_THE_GAP));
         assert_eq!(state.drawn(), before);
@@ -1625,7 +1662,7 @@ mod tests {
         let mut state = holding_the_gap();
         let _moved = moved_to(&mut state, Point::new(712.0, 300.0));
         let _let_go = state.given(LEFT_RELEASE);
-        state.run(Action::SplitDown);
+        state.act(Action::SplitDown);
         assert_eq!(outline_sides(&state)[0].origin.x, 714.0);
         state.resize(Size::new(2000.0, 600.0));
         let left = outline_sides(&state)[0].origin.x;
@@ -1655,7 +1692,7 @@ mod tests {
     #[test]
     fn a_pane_closed_by_a_key_while_its_gap_is_held_ends_the_drag() {
         let mut state = holding_the_gap();
-        state.run(Action::ClosePane);
+        state.act(Action::ClosePane);
         assert!(!moved_to(&mut state, Point::new(712.0, 300.0)));
         assert_eq!(state.shape(), PointerShape::Arrow);
         assert!(
@@ -1669,9 +1706,9 @@ mod tests {
     #[test]
     fn a_drag_ended_by_its_pane_closing_marks_what_the_pointer_comes_free_on() {
         let mut state = with_tabs(2);
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         let _taken = click(&mut state, IN_THE_GAP);
-        state.run(Action::ClosePane);
+        state.act(Action::ClosePane);
         assert!(
             moved_to(&mut state, ON_THE_FIRST_ROW),
             "the row's mark is new"
@@ -1683,12 +1720,12 @@ mod tests {
     #[test]
     fn the_pointer_is_resize_arrows_over_a_gap_the_way_the_gap_moves() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         assert!(!moved_to(&mut state, IN_THE_GAP), "nothing new to draw");
         assert_eq!(state.shape(), PointerShape::SplitAcross);
         assert!(!moved_to(&mut state, IN_THE_RIGHT_PANE));
         assert_eq!(state.shape(), PointerShape::Arrow);
-        state.run(Action::SplitDown);
+        state.act(Action::SplitDown);
         // The right side's gap is from 310 to 324 down.
         assert!(!moved_to(&mut state, Point::new(800.0, 315.0)));
         assert_eq!(state.shape(), PointerShape::SplitDown);
@@ -1706,7 +1743,7 @@ mod tests {
     #[test]
     fn the_pointer_moving_over_the_panes_draws_nothing_new() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         assert!(!state.given(Input::PointerMoved(IN_THE_LEFT_PANE)));
         assert!(!state.given(Input::PointerMoved(IN_THE_RIGHT_PANE)));
     }
@@ -1714,7 +1751,7 @@ mod tests {
     #[test]
     fn a_click_on_a_pane_takes_the_keys_from_the_search_field() {
         let mut state = flux();
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         assert!(click(&mut state, ON_THE_SEARCH));
         assert!(
             click(&mut state, IN_THE_RIGHT_PANE),
@@ -1733,16 +1770,21 @@ mod tests {
     #[test]
     fn a_split_that_would_leave_panes_too_small_is_refused_and_the_log_says_why() {
         let mut state = flux();
-        state.run(Action::SplitDown);
-        state.run(Action::SplitDown);
+        state.act(Action::SplitDown);
+        state.act(Action::SplitDown);
         let before = state.drawn();
-        let ((), lines) = logged(|| state.run(Action::SplitDown));
+        let refused = Instant::now();
+        let ((), lines) = logged(|| state.run(Action::SplitDown, refused));
         assert_eq!(
             at(&lines, Level::Warn),
             ["no split: the pane in focus is too small to split"]
         );
-        assert_eq!(state.drawn(), before);
-        let ((), across) = logged(|| state.run(Action::SplitRight));
+        assert_eq!(
+            state.draw_list(&HalfItsSize, refused + SHOWN_FOR),
+            before,
+            "but for the notice, nothing changed"
+        );
+        let ((), across) = logged(|| state.act(Action::SplitRight));
         assert!(
             at(&across, Level::Warn).is_empty(),
             "across, it has the room: {across:?}"
@@ -1755,21 +1797,125 @@ mod tests {
     fn whether_a_pane_can_split_goes_by_the_room_it_has_on_screen() {
         let mut state = flux();
         state.resize(Size::new(500.0, 600.0));
-        state.run(Action::SplitRight);
+        state.act(Action::SplitRight);
         assert_eq!(outline_sides(&state), [], "270 points: 128 each");
-        state.run(Action::ToggleSidebar);
-        state.run(Action::SplitRight);
+        state.act(Action::ToggleSidebar);
+        state.act(Action::SplitRight);
         assert_eq!(outline_sides(&state).len(), 4, "500 points: 243 each");
     }
 
     #[test]
     fn the_sixty_fifth_tab_is_refused_and_the_log_says_why() {
         let mut state = with_tabs(64);
-        let ((), lines) = logged(|| state.run(Action::NewTab));
+        let ((), lines) = logged(|| state.act(Action::NewTab));
         assert_eq!(
             at(&lines, Level::Warn),
             ["no new tab: 64 tabs are open, the most there may be"]
         );
         assert_eq!(ids(&state).len(), 64);
+    }
+
+    const TOO_SMALL: &str = "the pane in focus is too small to split";
+
+    // A split down refused at `at`: the third, in a window this high.
+    fn refused_a_split(at: Instant) -> State {
+        let mut state = flux();
+        state.act(Action::SplitDown);
+        state.act(Action::SplitDown);
+        state.run(Action::SplitDown, at);
+        state
+    }
+
+    fn said_at(state: &State, at: Instant) -> Vec<String> {
+        state
+            .draw_list(&HalfItsSize, at)
+            .texts()
+            .map(|text| text.content.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_split_refused_is_said_on_screen_for_four_seconds() {
+        let t0 = Instant::now();
+        let state = refused_a_split(t0);
+        let pill = state.theme.ui.notice_bg;
+        let pills = |at| {
+            let list = state.draw_list(&HalfItsSize, at);
+            list.rects().filter(|&(_, color)| color == pill).count()
+        };
+        let shown = t0 + Duration::from_secs(3);
+        assert!(said_at(&state, t0).contains(&TOO_SMALL.to_owned()));
+        assert!(said_at(&state, shown).contains(&TOO_SMALL.to_owned()));
+        assert_eq!(pills(shown), 1);
+        assert!(!said_at(&state, t0 + SHOWN_FOR).contains(&TOO_SMALL.to_owned()));
+        assert_eq!(pills(t0 + SHOWN_FOR), 0);
+    }
+
+    #[test]
+    fn a_tab_refused_is_said_on_screen_too() {
+        let mut state = with_tabs(64);
+        let t0 = Instant::now();
+        state.run(Action::NewTab, t0);
+        let words = "64 tabs are open, the most there may be".to_owned();
+        assert!(said_at(&state, t0).contains(&words));
+    }
+
+    #[test]
+    fn a_split_refused_by_its_key_is_said_at_the_moment_of_the_key() {
+        let mut state = flux();
+        state.act(Action::SplitDown);
+        state.act(Action::SplitDown);
+        let chord = chord_of(Action::SplitDown);
+        let _modifiers = state.given(Input::Modifiers(chord.modifiers));
+        let KeySpec::Named(named) = chord.key else {
+            panic!("the split chord is a named key");
+        };
+        let key = Input::Key(KeyInput {
+            logical: Key::Named(named),
+            unmodified: Key::Named(named),
+            text: None,
+            press: Press::Pressed,
+            repeat: false,
+        });
+        let t0 = Instant::now();
+        assert!(state.input(key, &HalfItsSize, t0), "the notice is new");
+        assert_eq!(state.next_wake(t0), Some(t0 + SHOWN_FOR));
+    }
+
+    #[test]
+    fn the_clock_takes_a_notice_down_once_and_says_when_it_will() {
+        let t0 = Instant::now();
+        let mut state = refused_a_split(t0);
+        let shown = t0 + Duration::from_secs(3);
+        assert_eq!(state.next_wake(t0), Some(t0 + SHOWN_FOR));
+        assert!(!state.tick(shown), "still up: nothing new to draw");
+        assert_eq!(state.next_wake(shown), Some(t0 + SHOWN_FOR));
+        assert!(state.tick(t0 + SHOWN_FOR), "it came down");
+        assert!(!state.tick(t0 + SHOWN_FOR), "once");
+        assert_eq!(state.next_wake(t0 + SHOWN_FOR), None);
+    }
+
+    #[test]
+    fn a_second_refusal_starts_the_notices_time_again() {
+        let t0 = Instant::now();
+        let mut state = refused_a_split(t0);
+        let again = t0 + Duration::from_secs(3);
+        state.run(Action::SplitDown, again);
+        assert_eq!(state.next_wake(again), Some(again + SHOWN_FOR));
+        assert!(
+            !state.tick(t0 + SHOWN_FOR),
+            "the first one's time is not its"
+        );
+        assert!(said_at(&state, t0 + SHOWN_FOR).contains(&TOO_SMALL.to_owned()));
+    }
+
+    #[test]
+    fn with_nothing_said_the_clock_changes_nothing_and_there_is_nothing_to_wake_for() {
+        let mut state = flux();
+        let now = Instant::now();
+        assert!(!state.tick(now));
+        assert_eq!(state.next_wake(now), None);
+        state.act(Action::SplitDown);
+        assert_eq!(state.next_wake(now), None, "a split that was made");
     }
 }

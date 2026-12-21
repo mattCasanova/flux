@@ -1,7 +1,9 @@
 mod constants;
+mod fit;
 mod hit;
 mod icon_button;
 mod main_area;
+mod notice_pill;
 mod root;
 mod sidebar;
 mod text_field;

@@ -19,6 +19,14 @@ pub(crate) const TOOLTIP_GAP: f32 = 8.0;
 pub(crate) const TOOLTIP_DROP: f32 = 4.0;
 pub(crate) const TOOLTIP_MARGIN: f32 = 4.0;
 pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
+// The old Flux's notice: the pill's height, the room inside each end
+// of it, the room above it (kept clear at each end of the main area
+// too), its corners, and the mark where its words are cut.
+pub(crate) const NOTICE_HEIGHT: f32 = 28.0;
+pub(crate) const NOTICE_PADDING: f32 = 14.0;
+pub(crate) const NOTICE_MARGIN: f32 = 8.0;
+pub(crate) const NOTICE_RADIUS: f32 = 7.0;
+pub(crate) const CUT_MARK: char = '…';
 // The lines under the title bar and down the sidebar's edge, in the
 // gaps between panes and round the pane in focus.
 pub(crate) const LINE: f32 = 1.0;

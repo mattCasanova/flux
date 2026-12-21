@@ -112,6 +112,22 @@ renderer turns points back into pixels as it draws.
   old Flux's `PaneFloor`); `least` is what a side of a split works
   out to from it. Of Flux's crates it names only `flux-math`, and a
   test keeps it from naming the window, the GPU or the views.
+- `flux-notices`: what Flux has to say for a few seconds, the rules
+  only, ported from the old Flux's `notices.rs`. A `Notice` is one
+  line of words and a `Tone` (a warning for a thing refused or
+  failed, or information). `Notices` holds the one showing: `say`
+  puts a notice up in place of any other, `current` gives the one
+  showing at a moment, which is none once it has been up 4 seconds
+  (`SHOWN_FOR`), `expire` takes down one whose time is up and says
+  whether it did, and `deadline` is the next moment that changes
+  what shows. It never asks the time: each of these is handed the
+  moment, so its tests use made-up ones. The words are not its
+  own: each error says its own (`NoSplit`, `TabsFull`), and the
+  engine hands them over. Not ported yet, each with the step that
+  needs it: a notice that waits its turn behind the one showing,
+  and the question a second press answers. A toast and a notice
+  are one thing, and "notice" is the word (Matt, 2026-12-21). It
+  depends on nothing.
 - `flux-color`: a color, four channels from 0 to 1, read from and
   written as `#rrggbbaa`. It depends on `flux-math`. Themes use it.
   The draw list uses it. A theme does not depend on the draw list.
@@ -226,7 +242,11 @@ renderer turns points back into pixels as it draws.
   loop. winit lives here and nowhere else, and no winit type is in its
   public API. It opens the window (winit makes one only inside its
   running loop), hands it to the engine, and keeps only the engine,
-  which it calls through the `App` trait. It ends the loop only when
+  which it calls through the `App` trait. Each time the loop is
+  about to sleep it asks the app when to wake it (`before_sleep`,
+  the old Flux's way) and sleeps until then, or until the system
+  sends an event; with nothing on a clock it sleeps until an event.
+  It ends the loop only when
   the app says it is `quitting`: the close button is an input,
   `QuitRequested`, that the app may answer by asking first. The GPU reaches the window
   only through `Window`'s raw handles (`raw-window-handle`). Keys,
@@ -297,7 +317,8 @@ renderer turns points back into pixels as it draws.
   state, takes its input and draws itself (`Sidebar`, `TextField`): no second
   type holds its state for it, and `draw(&self)` cannot change it. A
   thing on screen with none is a plain value built for one draw and
-  dropped (`IconButton`, `Tooltip`, `TitleBar`, `Root`). Nothing that
+  dropped (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
+  `Root`). Nothing that
   can be worked out is stored: the mark under the pointer is worked
   out at each draw. `Root` is the whole window, built for one draw
   or hit from what the engine's state holds
@@ -320,7 +341,16 @@ renderer turns points back into pixels as it draws.
   it. A point in a gap hits the gap (`Hit::Gap`, with the mux's
   `Divider` for it), and one inside a pane hits that pane.
   `Root::panes_room` says where the panes lie, for whoever moves the
-  focus by an arrow. The `Sidebar` (`sidebar.rs`, and
+  focus by an arrow. Over the main area `Root` draws the
+  `NoticePill` (`notice_pill.rs`) while the `Context` has a notice:
+  the old Flux's pill, one line in the middle near the main area's
+  top, in the theme's `notice_bg` for a warning, its words cut with
+  a mark where the main area is too narrow for them. A press on it
+  goes to what is under it. It has no shadow yet: the renderer
+  draws none. Whatever cuts a line of text to the room it has
+  (the pill, the text field) asks `fit.rs`: the longest start or
+  end that fits, or the start with a mark after it. No view
+  searches for the cut itself. The `Sidebar` (`sidebar.rs`, and
   `sidebar/draw.rs` for its drawing) holds whether it shows, how
   wide it is and its search `TextField`, with private fields, and
   says what a press on one of its places does (`press`) and what a
@@ -368,7 +398,9 @@ renderer turns points back into pixels as it draws.
   `Keymap`; `text`, which measures a line of text (`flux-font`'s
   `Measure`; the renderer implements it, and tests use a made-up one);
   and what Flux is about, for whatever shows it: the `flux-mux` `Mux`
-  (`tabs`) and the home folder that cuts its titles short.
+  (`tabs`), the home folder that cuts its titles short, and the
+  `flux-notices` `Notice` showing at the moment of the draw, if
+  any.
   Everything is in points, so no view knows the scale. The views name
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
@@ -389,7 +421,16 @@ renderer turns points back into pixels as it draws.
   input ends a resize first, the window is told the pointer's shape
   only on a change, and `Saved` is handed the width at rest. A new
   thing the engine asks of the window or the renderer is a new
-  method on the trait, and the stand-in notes it. It decides nothing: `State` (`state.rs`)
+  method on the trait, and the stand-in notes it. A third trait
+  there is the `Clock`: the engine is the one thing in Flux that
+  reads the time, and it hands the state the moment with each
+  input, each draw and each `before_sleep`, so no model or view
+  asks the time and each is tested with made-up moments (the
+  engine's own rules with a clock the test sets). At
+  `before_sleep` it asks the state what the clock alone changed
+  (`State::tick`: a notice whose time is up), asks for a frame if
+  anything did, and tells the window the next moment something
+  will (`State::next_wake`). It decides nothing: `State` (`state.rs`)
   holds all of the app's state with no window or GPU, the `flux-mux`
   `Mux` and the `Theme`
   among it and what the views need of the window (`WindowShape`: its
@@ -447,9 +488,11 @@ renderer turns points back into pixels as it draws.
   four that move the focus are (an arrow goes by the room the views
   say the panes are drawn in); a press on a pane gives it the
   focus; a
-  new tab refused (`TabsFull`) or a split refused (`NoSplit`) is a
-  warning in the log. Flux always has a tab with a pane; closing the last
-  pane of the last tab quits. It names neither winit nor wgpu.
+  new tab refused (`TabsFull`) or a split refused (`NoSplit`) is
+  said on screen, a notice in the error's own words, and is a
+  warning in the log (`State::refuse`). Flux always has a tab with
+  a pane; closing the last pane of the last tab quits. It names
+  neither winit nor wgpu.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -516,6 +559,9 @@ small crates, each named for one thing. Matt decides.
   makes the value.
 - Work that waits on something outside Flux (the disk; later the
   shell) is not done on the thread that draws.
+- Only the engine reads the clock (`parts.rs`, `Clock`). Whatever
+  else turns on the time is handed a moment, as a view is handed
+  its bounds (Matt, 2026-12-21).
 
 - One small step at a time. A step ends with something Matt runs and
   sees, the checks below passing, and a commit he says yes to.

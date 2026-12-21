@@ -5,6 +5,7 @@ use flux_font::Measure;
 use flux_keys::Keymap;
 use flux_math::{Point, Rect};
 use flux_mux::Mux;
+use flux_notices::Notice;
 use flux_theme::Theme;
 
 use crate::hit::Hit;
@@ -22,6 +23,8 @@ pub struct Context<'a> {
     // home folder their titles are cut short by.
     pub tabs: &'a Mux,
     pub home: Option<&'a Path>,
+    // What Flux has to say at this moment, if anything.
+    pub notice: Option<&'a Notice>,
 }
 
 // Something on screen. `draw` cannot change it, and `draw` and `hit`
@@ -88,6 +91,7 @@ pub(crate) mod tests {
                 text: &HalfItsSize,
                 tabs: &self.tabs,
                 home: self.home.as_deref(),
+                notice: None,
             }
         }
     }

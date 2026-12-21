@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
 use flux_math::PixelSize;
@@ -5,7 +7,7 @@ use flux_renderer::Renderer;
 use flux_theme::Themes;
 use flux_window::{App, StartError, Window};
 
-use crate::parts::{EngineRenderer, EngineWindow};
+use crate::parts::{Clock, EngineRenderer, EngineWindow, SystemClock};
 use crate::saved::Saved;
 use crate::settings;
 use crate::state::{State, WindowShape};
@@ -13,16 +15,18 @@ use crate::state::{State, WindowShape};
 // The state's link to the window and the GPU: it hands inputs on and
 // draws what the state says, and decides nothing itself. It meets
 // both through traits (`parts.rs`), so it runs in a test with neither.
-pub(crate) struct Engine<W, R> {
+// It alone reads the clock, and hands the state the moment.
+pub(crate) struct Engine<W, R, C> {
     window: W,
     renderer: R,
+    clock: C,
     state: State,
     // What the window was last told, so it is told only of a change.
     pointer_shape: PointerShape,
     saved: Saved,
 }
 
-impl Engine<Window, Renderer> {
+impl Engine<Window, Renderer, SystemClock> {
     pub(crate) fn start(
         window: Window,
         config: &Config,
@@ -44,17 +48,18 @@ impl Engine<Window, Renderer> {
             settings::theme(themes, config.theme.as_deref())?,
             config.sidebar,
         );
-        Ok(Self::new(window, renderer, state, saved))
+        Ok(Self::new(window, renderer, SystemClock, state, saved))
     }
 }
 
-impl<W: EngineWindow, R: EngineRenderer> Engine<W, R> {
+impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
     // Asks for its first frame: nothing has been drawn yet.
-    fn new(window: W, renderer: R, state: State, saved: Saved) -> Self {
+    fn new(window: W, renderer: R, clock: C, state: State, saved: Saved) -> Self {
         window.request_redraw();
         Self {
             window,
             renderer,
+            clock,
             state,
             pointer_shape: PointerShape::default(),
             saved,
@@ -62,7 +67,7 @@ impl<W: EngineWindow, R: EngineRenderer> Engine<W, R> {
     }
 }
 
-impl<W: EngineWindow, R: EngineRenderer> App for Engine<W, R> {
+impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // Drawn before returning, not on a later redraw: while a window is
     // dragged to a new size, macOS stretches the last frame shown to
     // fit, and a frame of the old size wobbles. From here until the
@@ -90,7 +95,7 @@ impl<W: EngineWindow, R: EngineRenderer> App for Engine<W, R> {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
-        if self.state.input(input, &self.renderer) {
+        if self.state.input(input, &self.renderer, self.clock.now()) {
             self.window.request_redraw();
         }
         if let Some(width) = self.state.sidebar_width_at_rest() {
@@ -104,8 +109,19 @@ impl<W: EngineWindow, R: EngineRenderer> App for Engine<W, R> {
     }
 
     fn draw(&mut self) {
-        let list = self.state.draw_list(&self.renderer);
+        let list = self.state.draw_list(&self.renderer, self.clock.now());
         self.renderer.draw(self.state.theme().background, &list);
+    }
+
+    // What the clock alone changed (a notice whose time is up) is
+    // drawn, and the window is told the next moment it will change
+    // something.
+    fn before_sleep(&mut self) -> Option<Instant> {
+        let now = self.clock.now();
+        if self.state.tick(now) {
+            self.window.request_redraw();
+        }
+        self.state.next_wake(now)
     }
 
     fn quitting(&self) -> bool {
@@ -115,19 +131,23 @@ impl<W: EngineWindow, R: EngineRenderer> App for Engine<W, R> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::path::PathBuf;
     use std::rc::Rc;
+    use std::time::{Duration, Instant};
 
     use flux_config::Config;
-    use flux_input::{Button, Input, PointerShape, Press};
-    use flux_keys::Keymap;
+    use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
+    use flux_keys::{Action, KeySpec, Keymap};
     use flux_math::{PixelSize, Point, Scale, Size};
+    use flux_notices::SHOWN_FOR;
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use flux_window::App as _;
 
     use super::Engine;
-    use crate::fakes::{Asked, FakeRenderer, FakeSettings, FakeWindow, HalfItsSize, WindowRecord};
+    use crate::fakes::{
+        Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, HalfItsSize, WindowRecord,
+    };
     use crate::saved::Saved;
     use crate::state::{State, WindowShape};
 
@@ -146,8 +166,10 @@ mod tests {
 
     // An engine on stand-ins, and what each of them was asked.
     struct Running {
-        engine: Engine<FakeWindow, FakeRenderer>,
+        engine: Engine<FakeWindow, FakeRenderer, FakeClock>,
         window: Rc<WindowRecord>,
+        // The moment the engine's clock says, which stays until set.
+        clock: Rc<Cell<Instant>>,
         renderer: Rc<RefCell<Vec<Asked>>>,
         widths_saved: Rc<RefCell<Vec<f32>>>,
     }
@@ -184,9 +206,11 @@ mod tests {
         let (renderer, asked) = FakeRenderer::new();
         let (settings, widths_saved) = FakeSettings::new();
         let saved = Saved::new(Some(Box::new(settings)), &Config::default());
+        let (clock, moment) = FakeClock::new();
         Running {
-            engine: Engine::new(window, renderer, state(), saved),
+            engine: Engine::new(window, renderer, clock, state(), saved),
             window: window_record,
+            clock: moment,
             renderer: asked,
             widths_saved,
         }
@@ -226,7 +250,7 @@ mod tests {
             running.asked(),
             [Asked::Draw {
                 background: theme().background,
-                list: state().draw_list(&HalfItsSize),
+                list: state().draw_list(&HalfItsSize, Instant::now()),
             }]
         );
     }
@@ -253,7 +277,7 @@ mod tests {
                 }),
                 Asked::Draw {
                     background: theme().background,
-                    list: fitted.draw_list(&HalfItsSize),
+                    list: fitted.draw_list(&HalfItsSize, Instant::now()),
                 },
             ]
         );
@@ -339,6 +363,83 @@ mod tests {
             .input(Input::PointerMoved(Point::new(180.0, 300.0)));
         running.engine.input(Input::FocusLost);
         assert_eq!(*running.widths_saved.borrow(), [180.0]);
+    }
+
+    // Three splits down: in a window this high the third is refused,
+    // which is said on screen.
+    fn refuse_a_split(running: &mut Running) {
+        let chord = Keymap::defaults()
+            .chord_for(Action::SplitDown)
+            .unwrap_or_else(|| panic!("split down has no chord"));
+        let KeySpec::Named(named) = chord.key else {
+            panic!("the split chord is a named key");
+        };
+        running.engine.input(Input::Modifiers(chord.modifiers));
+        for _ in 0..3_u8 {
+            running.engine.input(Input::Key(KeyInput {
+                logical: Key::Named(named),
+                unmodified: Key::Named(named),
+                text: None,
+                press: Press::Pressed,
+                repeat: false,
+            }));
+        }
+    }
+
+    const TOO_SMALL: &str = "the pane in focus is too small to split";
+
+    // Whether the frame the engine draws now says a split was refused.
+    fn draws_the_notice(running: &mut Running) -> bool {
+        let _before = running.asked();
+        running.engine.draw();
+        running.asked().iter().any(|asked| match asked {
+            Asked::Draw { list, .. } => list.texts().any(|text| text.content == TOO_SMALL),
+            Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) => false,
+        })
+    }
+
+    #[test]
+    fn with_nothing_on_a_clock_the_engine_asks_for_no_waking_and_no_frame() {
+        let mut running = running();
+        assert_eq!(running.engine.before_sleep(), None);
+        assert_eq!(running.window.redraws_asked.get(), 1, "only its first");
+    }
+
+    #[test]
+    fn the_engine_asks_to_be_woken_when_a_notice_is_due_down_and_then_for_one_frame() {
+        let mut running = running();
+        let t0 = running.clock.get();
+        refuse_a_split(&mut running);
+        let frames = running.window.redraws_asked.get();
+        assert_eq!(running.engine.before_sleep(), Some(t0 + SHOWN_FOR));
+        running.clock.set(t0 + Duration::from_secs(3));
+        assert_eq!(
+            running.engine.before_sleep(),
+            Some(t0 + SHOWN_FOR),
+            "woken early by something else: the same moment"
+        );
+        assert_eq!(running.window.redraws_asked.get(), frames, "still up");
+        running.clock.set(t0 + SHOWN_FOR);
+        assert_eq!(
+            running.engine.before_sleep(),
+            None,
+            "nothing more to wake for"
+        );
+        assert_eq!(running.window.redraws_asked.get(), frames + 1);
+        assert_eq!(running.engine.before_sleep(), None);
+        assert_eq!(running.window.redraws_asked.get(), frames + 1, "one frame");
+    }
+
+    #[test]
+    fn an_input_and_a_frame_are_as_of_the_moment_the_clock_says() {
+        let mut running = running();
+        let t0 = running.clock.get();
+        refuse_a_split(&mut running);
+        assert!(draws_the_notice(&mut running));
+        running.clock.set(t0 + Duration::from_secs(3));
+        assert!(draws_the_notice(&mut running));
+        running.clock.set(t0 + SHOWN_FOR);
+        assert!(!draws_the_notice(&mut running), "its time is up");
     }
 
     #[test]

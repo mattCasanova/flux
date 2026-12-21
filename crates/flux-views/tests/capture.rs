@@ -9,6 +9,7 @@ mod tests {
     use flux_keys::Keymap;
     use flux_math::{PixelSize, Point, Rect, Scale};
     use flux_mux::{Axis, Mux};
+    use flux_notices::Notice;
     use flux_renderer::{Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
     use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, View};
@@ -47,6 +48,15 @@ mod tests {
     }
 
     fn capture_of(sidebar: &Sidebar, mux: &Mux, pointer: Option<Point>) -> Option<Frame> {
+        capture_saying(sidebar, mux, pointer, None)
+    }
+
+    fn capture_saying(
+        sidebar: &Sidebar,
+        mux: &Mux,
+        pointer: Option<Point>,
+        notice: Option<&Notice>,
+    ) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
         let theme = Themes::built_in()
             .load(DEFAULT_THEME)
@@ -62,6 +72,7 @@ mod tests {
             text: &renderer,
             tabs: mux,
             home: Some(Path::new(HOME)),
+            notice,
         };
         let root = Root {
             sidebar,
@@ -92,6 +103,30 @@ mod tests {
             assert!(sidebar.key(&key, Modifiers::default()));
         }
         sidebar
+    }
+
+    // The sidebar hidden, so the main area is the frame below the
+    // title bar. The pill starts 8 below it and is 28 high, in the
+    // middle of the frame.
+    #[test]
+    fn a_notice_is_a_pill_near_the_top_of_the_main_area_over_what_is_there() {
+        let mux = Mux::new(None);
+        let notice = Notice::warning("no room".to_owned());
+        let Some(frame) = capture_saying(&HIDDEN, &mux, None, Some(&notice)) else {
+            return;
+        };
+        let pill = frame.pixel(175, 56).expect("a pixel");
+        assert_ne!(pill, BACKGROUND, "left of its words, inside it");
+        assert_eq!(frame.pixel(225, 44), Some(pill), "and right of them");
+        assert_eq!(frame.pixel(200, 38), Some(BACKGROUND), "above it");
+        assert_eq!(frame.pixel(200, 74), Some(BACKGROUND), "below it");
+        assert_eq!(frame.pixel(100, 56), Some(BACKGROUND), "beside it");
+        let inked = (180..220).any(|x| frame.pixel(x, 57).is_some_and(|ink| ink != pill));
+        assert!(inked, "its words are on it");
+        let Some(bare) = capture_of(&HIDDEN, &mux, None) else {
+            return;
+        };
+        assert_eq!(bare.pixel(175, 56), Some(BACKGROUND), "none with no notice");
     }
 
     // The sidebar hidden, so the main area is the frame below the

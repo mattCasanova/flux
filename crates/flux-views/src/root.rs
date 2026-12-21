@@ -4,6 +4,7 @@ use flux_math::{Point, Rect};
 use crate::constants::TITLE_BAR_HEIGHT;
 use crate::hit::Hit;
 use crate::main_area::MainArea;
+use crate::notice_pill::NoticePill;
 use crate::sidebar::{self, Sidebar};
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
@@ -73,6 +74,9 @@ impl View for Root<'_> {
             self.sidebar.draw(sidebar, context, list);
         }
         self.main_area.draw(layout.main, context, list);
+        if let Some(notice) = context.notice {
+            NoticePill { notice }.draw(layout.main, context, list);
+        }
         // Last, so it lies over whatever is under its button. The
         // pointer is on one button at most, so there is one at most.
         let tooltip = self

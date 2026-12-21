@@ -15,6 +15,7 @@ flux-input = { workspace = true }
 flux-keys = { workspace = true }
 flux-math = { workspace = true }
 flux-mux = { workspace = true }
+flux-notices = { workspace = true }
 flux-theme = { workspace = true }
 log = { workspace = true }
 

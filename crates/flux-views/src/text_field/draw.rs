@@ -1,12 +1,13 @@
 use flux_color::Color;
 use flux_drawlist::{DrawList, Text};
-use flux_font::{Face, Font, Measure, Weight};
+use flux_font::{Face, Font, Weight};
 use flux_math::{Point, Rect};
 
 use super::TextField;
 use crate::constants::{
     CARET_GAP, CARET_PER_TEXT, CARET_ROOM, CARET_WIDTH, FIELD_GAP, ICON_SIZE, TEXT_SIZE,
 };
+use crate::fit;
 use crate::hit::Hit;
 use crate::view::{Context, View};
 
@@ -27,7 +28,7 @@ const FONT: Font = Font {
 fn draw_typing(field: &TextField, words: Rect, context: Context<'_>, list: &mut DrawList) {
     let ui = &context.theme.ui;
     let room = (words.size.width - CARET_ROOM).max(0.0);
-    let before = tail(field.before_caret(), room, context.text);
+    let before = fit::tail(field.before_caret(), FONT, room, context.text);
     write(list, before, words.origin, ui.input_text);
     let caret = words.origin.x + context.text.width(before, FONT);
     let (after, color) = if field.text().is_empty() {
@@ -35,7 +36,7 @@ fn draw_typing(field: &TextField, words: Rect, context: Context<'_>, list: &mut 
     } else {
         (field.after_caret(), ui.input_text)
     };
-    let after = head(after, words.right() - caret, context.text);
+    let after = fit::head(after, FONT, words.right() - caret, context.text);
     write(list, after, Point::new(caret, words.origin.y), color);
     let height = (TEXT_SIZE * CARET_PER_TEXT).round();
     list.rect(
@@ -56,7 +57,7 @@ fn draw_at_rest(field: &TextField, words: Rect, context: Context<'_>, list: &mut
     } else {
         (field.text(), ui.input_text)
     };
-    let said = head(said, words.size.width, context.text);
+    let said = fit::head(said, FONT, words.size.width, context.text);
     write(list, said, words.origin, color);
 }
 
@@ -109,33 +110,15 @@ fn write(list: &mut DrawList, content: &str, origin: Point, color: Color) {
     }
 }
 
-// The longest end of `text` that fits `room`.
-fn tail<'a>(text: &'a str, room: f32, measure: &dyn Measure) -> &'a str {
-    text.char_indices()
-        .filter_map(|(start, _)| text.get(start..))
-        .find(|end| measure.width(end, FONT) <= room)
-        .unwrap_or_default()
-}
-
-// The longest start of `text` that fits `room`.
-fn head<'a>(text: &'a str, room: f32, measure: &dyn Measure) -> &'a str {
-    text.char_indices()
-        .rev()
-        .filter_map(|(last, character)| text.get(..last + character.len_utf8()))
-        .find(|start| measure.width(start, FONT) <= room)
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use flux_drawlist::{DrawList, Icon};
     use flux_math::{Point, Rect};
 
-    use super::{head, tail};
     use crate::hit::{Hit, SidebarHit};
     use crate::text_field::TextField;
     use crate::view::View;
-    use crate::view::tests::{Given, HalfItsSize, given};
+    use crate::view::tests::{Given, given};
 
     // Its words start at 28 and have 163 points; a character of the
     // made-up measure is 6.5 wide.
@@ -270,16 +253,6 @@ mod tests {
         let long = "abcdefghijklmnopqrstuvwxyz0123";
         let list = drawn(&holding(long, 0), false, &given());
         assert_eq!(said(&list), [("abcdefghijklmnopqrstuvwxy", 28.0)]);
-    }
-
-    #[test]
-    fn a_cut_never_splits_a_character_of_several_bytes() {
-        assert_eq!(tail("日本語", 13.0, &HalfItsSize), "本語");
-        assert_eq!(head("日本語", 13.0, &HalfItsSize), "日本");
-        assert_eq!(tail("日本語", 0.0, &HalfItsSize), "");
-        assert_eq!(head("日本語", 0.0, &HalfItsSize), "");
-        assert_eq!(tail("日本語", 100.0, &HalfItsSize), "日本語");
-        assert_eq!(head("日本語", 100.0, &HalfItsSize), "日本語");
     }
 
     #[test]

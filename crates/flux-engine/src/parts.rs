@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_font::Measure;
@@ -21,6 +23,23 @@ pub(crate) trait EngineRenderer: Measure {
     fn end_resize(&mut self);
     fn set_scale(&mut self, scale: Scale);
     fn draw(&mut self, background: Color, list: &DrawList);
+}
+
+// The one thing in Flux that reads the time. Everything else is
+// handed a moment, as a view is handed its bounds, so each rule that
+// turns on the time is tested with made-up moments, and the engine's
+// own with a clock a test sets.
+pub(crate) trait Clock {
+    fn now(&self) -> Instant;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
 }
 
 impl EngineWindow for Window {

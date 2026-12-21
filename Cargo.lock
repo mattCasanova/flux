@@ -608,6 +608,7 @@ dependencies = [
  "flux-log",
  "flux-math",
  "flux-mux",
+ "flux-notices",
  "flux-paths",
  "flux-renderer",
  "flux-testdir",
@@ -671,6 +672,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-notices"
+version = "0.7.0"
+
+[[package]]
 name = "flux-paths"
 version = "0.7.0"
 
@@ -731,6 +736,7 @@ dependencies = [
  "flux-keys",
  "flux-math",
  "flux-mux",
+ "flux-notices",
  "flux-renderer",
  "flux-testgpu",
  "flux-testlog",

@@ -5,6 +5,7 @@ mod window;
 
 use std::error::Error;
 use std::fmt;
+use std::time::Instant;
 
 use flux_input::Input;
 use flux_math::{PixelSize, Size};
@@ -22,6 +23,12 @@ pub trait App {
     fn input(&mut self, input: Input);
 
     fn draw(&mut self);
+
+    // Asked each time the loop is about to sleep, the old Flux's way:
+    // the app does what the clock has made due, and says when it
+    // next wants waking, if at any time. The loop sleeps until then,
+    // or until the system sends an event.
+    fn before_sleep(&mut self) -> Option<Instant>;
 
     // Asked after every event: the loop ends after the one that makes
     // it true. Only the app decides, so it can ask first.
