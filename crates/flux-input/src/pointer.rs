@@ -16,6 +16,8 @@ pub enum PointerShape {
     Arrow,
     // Over, or holding, an edge that moves left and right.
     SplitAcross,
+    // Over, or holding, one that moves up and down.
+    SplitDown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

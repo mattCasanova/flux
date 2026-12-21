@@ -8,7 +8,7 @@ use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
 use flux_mux::{Axis, Mux, Step, Toward};
 use flux_theme::Theme;
-use flux_views::{Context, Hit, Root, Sidebar, SidebarHit, View};
+use flux_views::{Context, Hit, MainArea, Root, Sidebar, SidebarHit, View};
 
 // What the views need of the window: its size, and how much of its
 // top left the system's own buttons cover.
@@ -32,6 +32,7 @@ pub(crate) struct State {
     mux: Mux,
     theme: Theme,
     sidebar: Sidebar,
+    main_area: MainArea,
     quitting: bool,
 }
 
@@ -53,6 +54,7 @@ impl State {
             home,
             theme,
             sidebar: Sidebar::new(sidebar.shown, sidebar.width),
+            main_area: MainArea::new(),
             quitting: false,
         }
     }
@@ -88,7 +90,11 @@ impl State {
                 button: Button::Left,
                 press: Press::Released,
             }
-            | Input::FocusLost => self.sidebar.let_go(),
+            | Input::FocusLost => {
+                let edge = self.sidebar.let_go();
+                let gap = self.main_area.let_go();
+                edge || gap
+            }
             // A new scale: the layout is in points and stays, and the
             // renderer draws it again at the new size. Shown: macOS gives
             // no frame to draw into until the window is on screen, so the
@@ -150,15 +156,13 @@ impl State {
     }
 
     fn split(&mut self, axis: Axis) {
-        if let Err(refused) = self.mux.split(axis) {
+        if let Err(refused) = MainArea::split(axis, self.panes_room(), &mut self.mux) {
             log::warn!("no split: {refused}");
         }
     }
 
-    // By where the panes lie on screen, which is the views' to say.
     fn focus_toward(&mut self, toward: Toward) {
-        let room = self.root().panes_room(self.bounds());
-        self.mux.focus_toward(toward, room);
+        self.mux.focus_toward(toward, self.panes_room());
     }
 
     pub(crate) const fn quitting(&self) -> bool {
@@ -194,6 +198,10 @@ impl State {
                 let left_search = self.sidebar.leave_search();
                 self.mux.focus_pane(pane) || left_search
             }
+            Some(Hit::Gap(gap)) => {
+                self.main_area.take_hold(gap);
+                self.sidebar.leave_search()
+            }
             None => self.sidebar.leave_search(),
         }
     }
@@ -204,14 +212,27 @@ impl State {
     // While a part holds the pointer, a move is that part's and
     // nothing is asked what is under it.
     fn point(&mut self, pointer: Option<Point>, text: &dyn Measure) -> bool {
-        if self.sidebar.holds_pointer() {
+        let Some(held) = self.held() else {
+            let before = self.shown_under_the_pointer(text);
             self.pointer = pointer;
-            // The sidebar's left is the window's.
-            return pointer.is_some_and(|at| self.sidebar.drag(at.x));
-        }
-        let before = self.shown_under_the_pointer(text);
+            return self.shown_under_the_pointer(text) != before;
+        };
         self.pointer = pointer;
-        self.shown_under_the_pointer(text) != before
+        let Some(at) = pointer else {
+            return false;
+        };
+        match held {
+            // The sidebar's left is the window's.
+            Held::SidebarEdge => self.sidebar.drag(at.x),
+            // A gap whose pane closed is let go by this move, which
+            // may bring the pointer, free again, onto a thing that
+            // shows it. While the gap is held nothing is under it.
+            Held::Gap(_) => {
+                let room = self.panes_room();
+                let moved = self.main_area.drag(at, room, &mut self.mux);
+                moved || self.shown_under_the_pointer(text).is_some()
+            }
+        }
     }
 
     // What under the pointer is drawn differently for its being
@@ -229,10 +250,23 @@ impl State {
     }
 
     const fn free_pointer(&self) -> Option<Point> {
-        if self.sidebar.holds_pointer() {
+        if self.held().is_some() {
             None
         } else {
             self.pointer
+        }
+    }
+
+    // Each part keeps its own hold; this is the one place that asks
+    // them all, so a new thing to hold is a new arm wherever a hold
+    // matters.
+    const fn held(&self) -> Option<Held> {
+        if self.sidebar.holds_pointer() {
+            return Some(Held::SidebarEdge);
+        }
+        match self.main_area.held_axis() {
+            Some(axis) => Some(Held::Gap(axis)),
+            None => None,
         }
     }
 
@@ -246,14 +280,23 @@ impl State {
         }
     }
 
-    // The old Flux's: the resize arrows over the sidebar's edge and
-    // for as long as it is held, wherever the pointer goes.
+    // The old Flux's: the resize arrows over the sidebar's edge or a
+    // gap between panes, and for as long as one is held, wherever the
+    // pointer goes.
     pub(crate) fn pointer_shape(&self, text: &dyn Measure) -> PointerShape {
-        let on_the_edge = Some(Hit::Sidebar(SidebarHit::Edge));
-        if self.sidebar.holds_pointer() || self.under_the_pointer(text) == on_the_edge {
-            PointerShape::SplitAcross
-        } else {
-            PointerShape::Arrow
+        match self.held() {
+            Some(Held::SidebarEdge) => PointerShape::SplitAcross,
+            Some(Held::Gap(axis)) => arrows_along(axis),
+            None => match self.under_the_pointer(text) {
+                Some(Hit::Sidebar(SidebarHit::Edge)) => PointerShape::SplitAcross,
+                Some(Hit::Gap(gap)) => arrows_along(gap.axis()),
+                Some(
+                    Hit::Button(_)
+                    | Hit::Pane(_)
+                    | Hit::Sidebar(SidebarHit::Row(_) | SidebarHit::Search),
+                )
+                | None => PointerShape::Arrow,
+            },
         }
     }
 
@@ -261,6 +304,7 @@ impl State {
     const fn root(&self) -> Root<'_> {
         Root {
             sidebar: &self.sidebar,
+            main_area: &self.main_area,
             window_buttons_width: self.window.buttons_width,
         }
     }
@@ -281,6 +325,27 @@ impl State {
             origin: Point::new(0.0, 0.0),
             size: self.window.size,
         }
+    }
+
+    // Where the panes lie on screen, which is the views' to say.
+    fn panes_room(&self) -> Rect {
+        self.root().panes_room(self.bounds())
+    }
+}
+
+// What holds the pointer: every move is its own until it lets go.
+#[derive(Clone, Copy)]
+enum Held {
+    SidebarEdge,
+    Gap(Axis),
+}
+
+// The gap of a split across moves left and right, and of one down, up
+// and down.
+const fn arrows_along(axis: Axis) -> PointerShape {
+    match axis {
+        Axis::Across => PointerShape::SplitAcross,
+        Axis::Down => PointerShape::SplitDown,
     }
 }
 
@@ -1512,14 +1577,130 @@ mod tests {
         assert_ne!(outline_sides(&state), LEFT_HALF_OUTLINED);
     }
 
+    // The gap of a split right is from 608 to 622.
+    const IN_THE_GAP: Point = Point::new(612.0, 300.0);
+
+    fn holding_the_gap() -> State {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        let _taken = click(&mut state, IN_THE_GAP);
+        state
+    }
+
+    // True when the move drew something new.
+    fn moved_to(state: &mut State, at: Point) -> bool {
+        state.given(Input::PointerMoved(at))
+    }
+
     #[test]
-    fn a_click_in_the_gap_between_panes_moves_no_focus() {
+    fn a_press_in_the_gap_between_panes_moves_no_focus_and_draws_nothing_new() {
         let mut state = flux();
         state.run(Action::SplitRight);
         let before = state.drawn();
-        let in_the_gap = Point::new(610.0, 300.0);
-        assert!(!click(&mut state, in_the_gap));
+        assert!(!click(&mut state, IN_THE_GAP));
         assert_eq!(state.drawn(), before);
+    }
+
+    // Moved 100 to the right: the right pane, in focus, starts 100
+    // further right, and so does the left side of its outline.
+    #[test]
+    fn a_gap_pressed_and_moved_follows_the_pointer_until_the_button_is_let_go() {
+        let mut state = holding_the_gap();
+        assert_eq!(outline_sides(&state)[0].origin.x, 614.0);
+        assert!(moved_to(&mut state, Point::new(712.0, 300.0)));
+        assert_eq!(outline_sides(&state)[0].origin.x, 714.0);
+        assert!(
+            !moved_to(&mut state, Point::new(712.0, 500.0)),
+            "along the gap: nothing new to draw"
+        );
+        assert!(moved_to(&mut state, Point::new(512.0, 80.0)));
+        assert_eq!(outline_sides(&state)[0].origin.x, 514.0);
+        assert!(state.given(LEFT_RELEASE));
+        assert!(!moved_to(&mut state, Point::new(800.0, 300.0)));
+        assert_eq!(outline_sides(&state)[0].origin.x, 514.0, "let go: it stays");
+    }
+
+    #[test]
+    fn a_dragged_gap_stays_where_it_was_put_while_panes_split_and_the_window_grows() {
+        let mut state = holding_the_gap();
+        let _moved = moved_to(&mut state, Point::new(712.0, 300.0));
+        let _let_go = state.given(LEFT_RELEASE);
+        state.run(Action::SplitDown);
+        assert_eq!(outline_sides(&state)[0].origin.x, 714.0);
+        state.resize(Size::new(2000.0, 600.0));
+        let left = outline_sides(&state)[0].origin.x;
+        assert!(left > 1300.0, "the same share of a wider room: {left}");
+    }
+
+    #[test]
+    fn while_a_gap_is_held_nothing_else_is_under_the_pointer() {
+        let mut state = holding_the_gap();
+        assert!(moved_to(&mut state, ON_THE_BUTTON), "the gap moved");
+        assert!(
+            !said(&state).contains(&"Toggle sidebar".to_owned()),
+            "no tooltip is shown under a drag"
+        );
+        assert_eq!(washes(&state), [WASH], "the sidebar shows, and no more");
+        assert!(!state.given(LEFT_PRESS), "a second press is no one's");
+    }
+
+    #[test]
+    fn the_window_losing_the_keyboard_lets_a_gap_go() {
+        let mut state = holding_the_gap();
+        assert!(state.given(Input::FocusLost));
+        assert!(!moved_to(&mut state, Point::new(712.0, 300.0)));
+        assert_eq!(outline_sides(&state)[0].origin.x, 614.0);
+    }
+
+    #[test]
+    fn a_pane_closed_by_a_key_while_its_gap_is_held_ends_the_drag() {
+        let mut state = holding_the_gap();
+        state.run(Action::ClosePane);
+        assert!(!moved_to(&mut state, Point::new(712.0, 300.0)));
+        assert_eq!(state.shape(), PointerShape::Arrow);
+        assert!(
+            click(&mut state, ON_THE_SEARCH),
+            "the pointer is free again"
+        );
+    }
+
+    // The move that finds the gap gone is also the one that brings
+    // the pointer, free again, onto the row.
+    #[test]
+    fn a_drag_ended_by_its_pane_closing_marks_what_the_pointer_comes_free_on() {
+        let mut state = with_tabs(2);
+        state.run(Action::SplitRight);
+        let _taken = click(&mut state, IN_THE_GAP);
+        state.run(Action::ClosePane);
+        assert!(
+            moved_to(&mut state, ON_THE_FIRST_ROW),
+            "the row's mark is new"
+        );
+        assert_eq!(hovered(&state), [Rect::new(6.0, 74.0, 218.0, 32.0)]);
+        assert!(!moved_to(&mut state, ON_THE_FIRST_ROW), "and drawn once");
+    }
+
+    #[test]
+    fn the_pointer_is_resize_arrows_over_a_gap_the_way_the_gap_moves() {
+        let mut state = flux();
+        state.run(Action::SplitRight);
+        assert!(!moved_to(&mut state, IN_THE_GAP), "nothing new to draw");
+        assert_eq!(state.shape(), PointerShape::SplitAcross);
+        assert!(!moved_to(&mut state, IN_THE_RIGHT_PANE));
+        assert_eq!(state.shape(), PointerShape::Arrow);
+        state.run(Action::SplitDown);
+        // The right side's gap is from 310 to 324 down.
+        assert!(!moved_to(&mut state, Point::new(800.0, 315.0)));
+        assert_eq!(state.shape(), PointerShape::SplitDown);
+    }
+
+    #[test]
+    fn a_held_gap_keeps_its_arrows_wherever_the_pointer_goes_until_let_go() {
+        let mut state = holding_the_gap();
+        let _moved = moved_to(&mut state, ON_THE_FIRST_ROW);
+        assert_eq!(state.shape(), PointerShape::SplitAcross);
+        let _let_go = state.given(LEFT_RELEASE);
+        assert_eq!(state.shape(), PointerShape::Arrow, "on a row now");
     }
 
     #[test]
@@ -1547,19 +1728,38 @@ mod tests {
         assert_eq!(state.drawn(), typed, "the field no longer has the keys");
     }
 
+    // The main area is 566 high: halves of 276, then 131, then 58.5,
+    // which is under the 80 a pane may be.
     #[test]
-    fn the_thirty_third_pane_is_refused_and_the_log_says_why() {
+    fn a_split_that_would_leave_panes_too_small_is_refused_and_the_log_says_why() {
         let mut state = flux();
-        for _ in 0..31_u8 {
-            state.run(Action::SplitDown);
-        }
+        state.run(Action::SplitDown);
+        state.run(Action::SplitDown);
         let before = state.drawn();
         let ((), lines) = logged(|| state.run(Action::SplitDown));
         assert_eq!(
             at(&lines, Level::Warn),
-            ["no split: the tab has 32 panes, the most one may have"]
+            ["no split: the pane in focus is too small to split"]
         );
         assert_eq!(state.drawn(), before);
+        let ((), across) = logged(|| state.run(Action::SplitRight));
+        assert!(
+            at(&across, Level::Warn).is_empty(),
+            "across, it has the room: {across:?}"
+        );
+    }
+
+    // A narrow window's main area has no room for two panes side by
+    // side; made wider, the same pane splits.
+    #[test]
+    fn whether_a_pane_can_split_goes_by_the_room_it_has_on_screen() {
+        let mut state = flux();
+        state.resize(Size::new(500.0, 600.0));
+        state.run(Action::SplitRight);
+        assert_eq!(outline_sides(&state), [], "270 points: 128 each");
+        state.run(Action::ToggleSidebar);
+        state.run(Action::SplitRight);
+        assert_eq!(outline_sides(&state).len(), 4, "500 points: 243 each");
     }
 
     #[test]

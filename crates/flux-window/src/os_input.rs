@@ -123,6 +123,7 @@ pub(crate) const fn cursor_icon(shape: PointerShape) -> CursorIcon {
     match shape {
         PointerShape::Arrow => CursorIcon::Default,
         PointerShape::SplitAcross => CursorIcon::ColResize,
+        PointerShape::SplitDown => CursorIcon::RowResize,
     }
 }
 
@@ -292,6 +293,7 @@ mod tests {
             cursor_icon(PointerShape::SplitAcross),
             CursorIcon::ColResize
         );
+        assert_eq!(cursor_icon(PointerShape::SplitDown), CursorIcon::RowResize);
     }
 
     #[test]

@@ -12,7 +12,7 @@ mod draw;
 // its place. The editing is the old Flux's line editing, less what
 // only a shell's box needs (history, undo, completion). A character
 // is a `char`, as it was there.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextField {
     icon: Icon,
     placeholder: &'static str,

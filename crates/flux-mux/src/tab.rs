@@ -1,11 +1,12 @@
 use std::path::Path;
 
-use flux_math::Rect;
+use flux_math::{Point, Rect, Size};
 
-use crate::constants::NO_FOLDER_TITLE;
+use crate::constants::{EVEN, NO_FOLDER_TITLE};
+use crate::divider::{Divider, DividerMove, Pull, divider_at, pull_in};
 use crate::pane::{Pane, PaneId};
 use crate::toward::{Toward, nearest};
-use crate::tree::{Axis, Gap, Node, neighbor};
+use crate::tree::{Axis, Gap, Node, halves, neighbor};
 
 // A tab's own, kept while others open, close and move: its place in
 // the list is not.
@@ -15,7 +16,7 @@ pub struct TabId(pub(crate) u64);
 // Its panes, how its room is shared among them, and which has the
 // focus. It starts with one pane and always has one: its last pane
 // closing closes the tab, which is the mux's to do.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tab {
     id: TabId,
     // In the order they were opened. `tree` says where each is.
@@ -97,6 +98,44 @@ impl Tab {
         self.tree.gaps(room)
     }
 
+    // The gap at `at`, for a press there to take hold of.
+    #[must_use]
+    pub fn divider_at(&self, at: Point, room: Rect) -> Option<Divider> {
+        divider_at(&self.tree, room, at)
+    }
+
+    // The gap held goes to `to`, as far as leaves each pane `floor`.
+    pub(crate) fn move_divider(
+        &mut self,
+        held: Divider,
+        to: Point,
+        room: Rect,
+        floor: Size,
+    ) -> DividerMove {
+        pull_in(&mut self.tree, room, &Pull { held, to, floor })
+    }
+
+    // Where the pane in focus is in `room`.
+    #[must_use]
+    pub fn focus_place(&self, room: Rect) -> Option<Rect> {
+        let focus = self.focus();
+        self.tree
+            .places(room)
+            .into_iter()
+            .find(|(id, _)| *id == focus)
+            .map(|(_, place)| place)
+    }
+
+    // Whether the pane in focus, cut in half along `axis`, leaves
+    // each half `floor` along it. Across it a split changes nothing.
+    pub(crate) fn has_room_to_split(&self, axis: Axis, room: Rect, floor: Size) -> bool {
+        self.focus_place(room).is_some_and(|place| {
+            let (first, second) = halves(place, axis, EVEN);
+            let least = axis.extent(floor);
+            axis.extent(first.size) >= least && axis.extent(second.size) >= least
+        })
+    }
+
     // The old Flux's: the pane in focus gives half its room to the
     // new one, which takes the focus.
     pub(crate) fn split(&mut self, axis: Axis, new: Pane) {
@@ -145,7 +184,7 @@ impl Tab {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use flux_math::Rect;
+    use flux_math::{Rect, Size};
     use flux_testlog::{at, logged};
     use log::Level;
 
@@ -285,6 +324,42 @@ mod tests {
         tab.split(Axis::Down, pane(4, "/tmp"));
         assert_eq!(ids(&tab), [1, 4, 2, 3]);
         assert_eq!(tab.focus(), PaneId(4));
+    }
+
+    // ROOM is 1014 by 614: halves of 500 and 300, then 243 and 143.
+    #[test]
+    fn a_pane_has_room_to_split_while_each_half_is_the_floor_along_the_split() {
+        let tab = tab();
+        let fits =
+            |axis, width, height| tab.has_room_to_split(axis, ROOM, Size::new(width, height));
+        assert!(fits(Axis::Across, 500.0, 0.0), "just the floor");
+        assert!(!fits(Axis::Across, 500.5, 0.0));
+        assert!(fits(Axis::Down, 0.0, 300.0));
+        assert!(!fits(Axis::Down, 0.0, 300.5));
+        assert!(
+            fits(Axis::Across, 500.0, 9_000.0),
+            "a split across makes no pane shorter"
+        );
+        assert!(fits(Axis::Down, 9_000.0, 300.0));
+    }
+
+    #[test]
+    fn it_is_the_pane_in_focus_that_must_have_the_room() {
+        let mut tab = tab();
+        tab.split(Axis::Across, pane(2, "/tmp"));
+        let floor = Size::new(250.0, 0.0);
+        assert!(
+            !tab.has_room_to_split(Axis::Across, ROOM, floor),
+            "243 each"
+        );
+        assert!(
+            tab.has_room_to_split(Axis::Down, ROOM, floor),
+            "still 500 wide"
+        );
+        tab.split(Axis::Down, pane(3, "/tmp"));
+        assert!(!tab.has_room_to_split(Axis::Down, ROOM, Size::new(0.0, 150.0)));
+        assert!(tab.focus_on(PaneId(1)));
+        assert!(tab.has_room_to_split(Axis::Down, ROOM, Size::new(0.0, 150.0)));
     }
 
     #[test]

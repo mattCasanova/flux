@@ -1,4 +1,5 @@
 mod constants;
+mod divider;
 mod error;
 mod mux;
 mod pane;
@@ -6,6 +7,7 @@ mod tab;
 mod toward;
 mod tree;
 
+pub use divider::{Divider, DividerMove};
 pub use error::{NoSplit, TabsFull};
 pub use mux::{Mux, Step};
 pub use pane::{Pane, PaneId};

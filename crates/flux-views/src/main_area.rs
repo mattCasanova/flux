@@ -1,17 +1,77 @@
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
-use flux_mux::{Axis, Gap};
+use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId};
 
-use crate::constants::{LINE, PANE_EDGE_SLACK};
+use crate::constants::{LINE, PANE_EDGE_SLACK, PANE_FLOOR};
 use crate::hit::Hit;
 use crate::view::{Context, View};
 
 // Beside the sidebar: the panes of the tab in front, as the old Flux
 // drew them. A line runs down the middle of each gap, and the pane in
 // focus is outlined while there is another to tell it from. A pane is
-// empty until a shell fills it. A point inside a pane hits that pane.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct MainArea;
+// empty until a shell fills it. A point inside a pane hits that pane,
+// and one in a gap hits the gap. A gap can be dragged, as in the old
+// Flux: a press on it takes hold, and until it is let go the gap
+// follows the pointer, as far as leaves each pane its floor.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MainArea {
+    held: Option<Divider>,
+}
+
+impl MainArea {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { held: None }
+    }
+
+    // The pane in focus is split, the panes lying in `room`, if
+    // that leaves each half a pane's floor.
+    pub fn split(axis: Axis, room: Rect, tabs: &mut Mux) -> Result<PaneId, NoSplit> {
+        tabs.split(axis, room, PANE_FLOOR)
+    }
+
+    pub const fn take_hold(&mut self, gap: Divider) {
+        self.held = Some(gap);
+    }
+
+    // While it does, no move is anything else's.
+    #[must_use]
+    pub const fn holds_pointer(&self) -> bool {
+        self.held.is_some()
+    }
+
+    // Which way the gap held moves.
+    #[must_use]
+    pub const fn held_axis(&self) -> Option<Axis> {
+        match self.held {
+            Some(gap) => Some(gap.axis()),
+            None => None,
+        }
+    }
+
+    // The gap held goes to `to`, the panes lying in `room`. True when
+    // it moved. A gap that is no longer there (its tab left the
+    // front, or a pane beside it closed) is let go.
+    pub fn drag(&mut self, to: Point, room: Rect, tabs: &mut Mux) -> bool {
+        let Some(held) = self.held else {
+            return false;
+        };
+        match tabs.move_divider(held, to, room, PANE_FLOOR) {
+            DividerMove::Moved => true,
+            DividerMove::Stayed => false,
+            DividerMove::Gone => {
+                log::debug!("the gap held is gone: let go");
+                self.held = None;
+                false
+            }
+        }
+    }
+
+    // True when a gap was held.
+    pub const fn let_go(&mut self) -> bool {
+        self.held.take().is_some()
+    }
+}
 
 impl View for MainArea {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
@@ -26,10 +86,10 @@ impl View for MainArea {
         let Some(gap) = gaps.first() else {
             return;
         };
-        let focus = tab.focus();
-        let Some((_, pane)) = tab.places(bounds).into_iter().find(|(id, _)| *id == focus) else {
+        let Some(pane) = tab.focus_place(bounds) else {
             log::error!(
-                "the pane in focus, {focus:?}, has no place in its tab: no outline is drawn"
+                "the pane in focus, {:?}, has no place in its tab: no outline is drawn",
+                tab.focus()
             );
             return;
         };
@@ -39,16 +99,15 @@ impl View for MainArea {
         }
     }
 
-    // A pane, anywhere inside it. The gaps between panes are no
-    // pane's.
+    // A gap, else a pane, anywhere inside it. No point is in both.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
-        context
-            .tabs
-            .current_tab()?
-            .places(bounds)
-            .into_iter()
-            .find(|(_, place)| place.contains(at))
-            .map(|(id, _)| Hit::Pane(id))
+        let tab = context.tabs.current_tab()?;
+        tab.divider_at(at, bounds).map(Hit::Gap).or_else(|| {
+            tab.places(bounds)
+                .into_iter()
+                .find(|(_, place)| place.contains(at))
+                .map(|(id, _)| Hit::Pane(id))
+        })
     }
 }
 
@@ -107,7 +166,7 @@ mod tests {
     use flux_color::Color;
     use flux_drawlist::DrawList;
     use flux_math::{Point, Rect};
-    use flux_mux::{Axis, PaneId};
+    use flux_mux::{Axis, Divider, NoSplit, PaneId};
 
     use super::MainArea;
     use crate::hit::Hit;
@@ -118,15 +177,12 @@ mod tests {
     const BOUNDS: Rect = Rect::new(230.0, 34.0, 1014.0, 614.0);
 
     fn split(given: &mut Given, axis: Axis) {
-        given
-            .tabs
-            .split(axis)
-            .unwrap_or_else(|error| panic!("{error}"));
+        MainArea::split(axis, BOUNDS, &mut given.tabs).unwrap_or_else(|error| panic!("{error}"));
     }
 
     fn drawn(given: &Given) -> Vec<(Rect, Color)> {
         let mut list = DrawList::new();
-        MainArea.draw(BOUNDS, given.context(None), &mut list);
+        MainArea::new().draw(BOUNDS, given.context(None), &mut list);
         assert_eq!(
             list.texts().count(),
             0,
@@ -269,7 +325,7 @@ mod tests {
     }
 
     fn hit(given: &Given, at: Point) -> Option<Hit> {
-        MainArea.hit(BOUNDS, given.context(None), at)
+        MainArea::new().hit(BOUNDS, given.context(None), at)
     }
 
     // The panes of the tab in front, left to right and top to bottom.
@@ -306,19 +362,152 @@ mod tests {
         );
     }
 
+    fn gap_at(given: &Given, at: Point) -> Divider {
+        match hit(given, at) {
+            Some(Hit::Gap(gap)) => gap,
+            other => panic!("{at:?} is on {other:?}, not a gap"),
+        }
+    }
+
+    // A, then the gap from 730 to 744, then B over C with their gap
+    // from 334 to 348.
     #[test]
-    fn a_point_in_a_gap_hits_no_pane() {
+    fn a_point_in_a_gap_hits_that_gap_and_no_pane() {
         let mut given = given();
         split(&mut given, Axis::Across);
         split(&mut given, Axis::Down);
-        for in_a_gap in [
-            Point::new(730.0, 300.0),
-            Point::new(736.0, 300.0),
-            Point::new(743.0, 300.0),
-            Point::new(900.0, 340.0),
-        ] {
-            assert_eq!(hit(&given, in_a_gap), None, "{in_a_gap:?}");
+        for x in [730.0, 736.0, 743.0] {
+            let gap = gap_at(&given, Point::new(x, 300.0));
+            assert_eq!(gap.axis(), Axis::Across, "{x}");
         }
+        assert_eq!(gap_at(&given, Point::new(900.0, 340.0)).axis(), Axis::Down);
+        assert_eq!(
+            gap_at(&given, Point::new(736.0, 340.0)).axis(),
+            Axis::Across,
+            "where the two meet, the outer gap has the point"
+        );
+    }
+
+    // How wide each pane of the tab in front is, in order.
+    fn widths(given: &Given) -> Vec<f32> {
+        given.tabs.current_tab().map_or_default(|tab| {
+            tab.places(BOUNDS)
+                .iter()
+                .map(|(_, place)| place.size.width)
+                .collect()
+        })
+    }
+
+    // BOUNDS is 1014 by 614, and a pane's floor is 160 by 80:
+    // across, halves of 500, 243, then 114.5; down, of 300, 143, 64.5.
+    #[test]
+    fn a_split_that_would_leave_panes_under_the_floor_is_refused() {
+        let mut across = given();
+        split(&mut across, Axis::Across);
+        split(&mut across, Axis::Across);
+        assert_eq!(
+            MainArea::split(Axis::Across, BOUNDS, &mut across.tabs),
+            Err(NoSplit::TooSmall)
+        );
+        assert_eq!(widths(&across).len(), 3);
+        let mut down = given();
+        split(&mut down, Axis::Down);
+        split(&mut down, Axis::Down);
+        assert_eq!(
+            MainArea::split(Axis::Down, BOUNDS, &mut down.tabs),
+            Err(NoSplit::TooSmall)
+        );
+        assert!(
+            MainArea::split(Axis::Across, BOUNDS, &mut down.tabs).is_ok(),
+            "across, the same pane has the room"
+        );
+    }
+
+    #[test]
+    fn a_gap_taken_hold_of_is_held_until_let_go() {
+        let mut given = given();
+        split(&mut given, Axis::Down);
+        let mut area = MainArea::new();
+        assert!(!area.holds_pointer());
+        assert_eq!(area.held_axis(), None);
+        assert!(!area.let_go(), "nothing was held");
+        area.take_hold(gap_at(&given, Point::new(600.0, 340.0)));
+        assert!(area.holds_pointer());
+        assert_eq!(area.held_axis(), Some(Axis::Down));
+        assert!(area.let_go());
+        assert!(!area.holds_pointer());
+    }
+
+    // Pressed 4 points into the gap and moved 100 to the right: the
+    // gap goes 100 to the right, and does not jump to the pointer.
+    #[test]
+    fn a_held_gap_follows_the_pointer_and_its_two_sides_share_the_room_anew() {
+        let mut given = given();
+        split(&mut given, Axis::Across);
+        assert_eq!(widths(&given), [500.0, 500.0]);
+        let mut area = MainArea::new();
+        area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
+        assert!(area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+        assert_eq!(widths(&given), [600.0, 400.0]);
+        assert!(
+            !area.drag(Point::new(834.0, 500.0), BOUNDS, &mut given.tabs),
+            "a move along the gap moves nothing"
+        );
+        assert_eq!(
+            of(&drawn(&given), given.theme.ui.divider),
+            [Rect::new(836.0, 34.0, 1.0, 614.0)],
+            "the line is drawn where the gap went"
+        );
+    }
+
+    #[test]
+    fn a_drag_leaves_each_pane_its_floor() {
+        let mut given = given();
+        split(&mut given, Axis::Across);
+        let mut area = MainArea::new();
+        area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
+        assert!(area.drag(Point::new(-5_000.0, 300.0), BOUNDS, &mut given.tabs));
+        assert_eq!(widths(&given), [160.0, 840.0]);
+        assert!(area.drag(Point::new(5_000.0, 300.0), BOUNDS, &mut given.tabs));
+        assert_eq!(widths(&given), [840.0, 160.0]);
+        assert!(area.holds_pointer(), "held at the limit, not let go");
+    }
+
+    #[test]
+    fn a_drag_with_nothing_held_moves_nothing() {
+        let mut given = given();
+        split(&mut given, Axis::Across);
+        let mut area = MainArea::new();
+        assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+        assert_eq!(widths(&given), [500.0, 500.0]);
+    }
+
+    #[test]
+    fn a_held_gap_whose_pane_closes_is_let_go() {
+        let mut given = given();
+        split(&mut given, Axis::Across);
+        let mut area = MainArea::new();
+        area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
+        assert!(!given.tabs.close_pane());
+        assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+        assert!(!area.holds_pointer());
+    }
+
+    #[test]
+    fn a_held_gap_whose_tab_leaves_the_front_is_let_go() {
+        let mut given = given_tabs(2, 0);
+        split(&mut given, Axis::Across);
+        let mut area = MainArea::new();
+        area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
+        given.tabs.select_tab(1);
+        assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+        assert!(!area.holds_pointer());
+        given.tabs.select_tab(0);
+        assert_eq!(
+            widths(&given),
+            [500.0, 500.0],
+            "the other tab's panes are as they were"
+        );
     }
 
     #[test]

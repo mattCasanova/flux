@@ -11,7 +11,7 @@ mod tests {
     use flux_mux::{Axis, Mux};
     use flux_renderer::{Frame, Renderer};
     use flux_theme::{DEFAULT_THEME, Themes};
-    use flux_views::{Context, Root, Sidebar, SidebarHit, View};
+    use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     // The default theme's title bar is its background's color.
@@ -65,6 +65,7 @@ mod tests {
         };
         let root = Root {
             sidebar,
+            main_area: &MainArea::new(),
             window_buttons_width: 78.0,
         };
         root.draw(bounds, context, &mut list);
@@ -99,8 +100,9 @@ mod tests {
     #[test]
     fn panes_are_drawn_with_a_line_in_each_gap_and_the_one_in_focus_outlined() {
         let mut mux = Mux::new(None);
-        mux.split(Axis::Across).expect("room for a pane");
-        mux.split(Axis::Down).expect("room for a pane");
+        let room = Rect::new(0.0, 34.0, 400.0, 266.0);
+        MainArea::split(Axis::Across, room, &mut mux).expect("room for a pane");
+        MainArea::split(Axis::Down, room, &mut mux).expect("room for a pane");
         let Some(frame) = capture_of(&HIDDEN, &mux, None) else {
             return;
         };

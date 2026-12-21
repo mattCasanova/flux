@@ -38,8 +38,9 @@ renderer turns points back into pixels as it draws.
   and `Modifiers` (`key.rs`), mouse buttons and the wheel
   (`pointer.rs`). No window type is in them; the window makes them.
   One thing goes the other way: `PointerShape`, what the pointer is
-  drawn as (the old Flux's shapes, one by one as a step needs it),
-  which the engine hands the window.
+  drawn as (an arrow, or resize arrows across or up and down: the
+  old Flux's shapes, one by one as a step needs it), which the
+  engine hands the window.
   (The old Flux's `flux-input` was its command-line editor; that
   comes back under another name.)
 - `flux-keys`: what Flux can do and which keys do it, ported from the
@@ -75,7 +76,20 @@ renderer turns points back into pixels as it draws.
   Flux's pane held its shell, its program and its activity, and
   none of that is ported here. How the room is shared is the old
   Flux's tree (`tree.rs`): a pane, or a split `Across` or `Down`
-  into two sides that each are one of these, holding ids only.
+  into two sides that each are one of these, holding ids only. A
+  split has a `ratio`, its first side's share of the room less the
+  gap: even when made, and from a twentieth to nineteen twentieths
+  once its gap is dragged (`divider.rs`, the old Flux's, with its
+  tests). A `Divider` is a gap taken hold of (`Tab::divider_at`),
+  named by the pane just before it and the pane just after, so it
+  is the same gap while panes elsewhere change and `Gone` once
+  those two have no split between them; it keeps how far into the
+  gap the press was, so the gap does not jump to the pointer.
+  `Mux::move_divider` gives that one split the ratio that puts its
+  gap under the pointer, as far as leaves each pane the floor it is
+  handed (a split inside a side keeps its own ratio, and sets that
+  side's least), and says `Moved`, `Stayed` or `Gone`. A ratio is
+  not saved: that waits for saved layouts.
   `Mux::split` cuts the pane in focus, of the tab in front, in half:
   the new pane goes on its right or below, starts in its folder and
   takes the focus. `Mux::close_pane` gives a closed pane's room to
@@ -88,11 +102,16 @@ renderer turns points back into pixels as it draws.
   by its id.
   `Tab::places` says where each pane is in a room, and `Tab::gaps`
   where the 14 points left between two sides are (a `Gap`: its rect
-  and its `Axis`). A tab holds 32 panes at most and all of them 128
-  (`NoSplit`): the old Flux held only a saved layout to those, and
-  here a split is too, so no layout is made that would not be read
-  back. Of Flux's crates it names only `flux-math`, and a test keeps
-  it from naming the window, the GPU or the views.
+  and its `Axis`). A split is refused (`NoSplit`) where each half
+  of the pane in focus, as the panes lie in the room given, would
+  be under the floor it is handed: a pane too small to use is not
+  made (Matt, 2026-12-21). A tab holds 32 panes at most, as a
+  backstop: the old Flux held only a saved layout to that, and to
+  128 in all, which is dropped here as the size refuses long
+  before. The least a pane may be is its `floor` in every name (the
+  old Flux's `PaneFloor`); `least` is what a side of a split works
+  out to from it. Of Flux's crates it names only `flux-math`, and a
+  test keeps it from naming the window, the GPU or the views.
 - `flux-color`: a color, four channels from 0 to 1, read from and
   written as `#rrggbbaa`. It depends on `flux-math`. Themes use it.
   The draw list uses it. A theme does not depend on the draw list.
@@ -286,13 +305,20 @@ renderer turns points back into pixels as it draws.
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
   the sidebar and the main area start below it. The `MainArea`
-  (`main_area.rs`) is a plain value: it reads the tab in front from
-  the `Context` and draws its panes as the old Flux did, a line down
-  the middle of each gap (`divider`) and, while the tab has more than
-  one pane, a line round the pane in focus (`pane_accent`) that runs
-  over a gap's line where the pane meets another and along the main
-  area's edge where it does not. A pane is empty until a shell fills
-  it. A point inside a pane hits that pane; a gap is no pane's.
+  (`main_area.rs`) holds one thing, the gap a press took hold of,
+  as the sidebar holds its edge: `take_hold`, then `drag` hands the
+  mux each move (with `PANE_FLOOR`, the least a pane may be, a
+  fixed size until a shell gives a cell's) until `let_go`, or
+  until the mux says the gap is gone. `MainArea::split` splits the
+  pane in focus with that same floor. It reads the tab in front
+  from the `Context` and draws its panes as the old Flux did, a
+  line down the middle of each gap (`divider`) and, while the tab
+  has more than one pane, a line round the pane in focus
+  (`pane_accent`) that runs over a gap's line where the pane meets
+  another and along the main area's edge where it does not. A pane
+  is empty until a shell fills
+  it. A point in a gap hits the gap (`Hit::Gap`, with the mux's
+  `Divider` for it), and one inside a pane hits that pane.
   `Root::panes_room` says where the panes lie, for whoever moves the
   focus by an arrow. The `Sidebar` (`sidebar.rs`, and
   `sidebar/draw.rs` for its drawing) holds whether it shows, how
@@ -383,6 +409,12 @@ renderer turns points back into pixels as it draws.
   pointer, `State` hands it every move and asks nothing what is
   under the pointer, so no row is marked and no tooltip shown;
   the button's release, or the window losing the keyboard, lets go.
+  A gap between panes is held the same way by the main area.
+  Each part keeps its own hold, and `State::held` is the one place
+  that asks them all (`Held`: the sidebar's edge, or a gap), so a
+  new thing to hold is a new arm the compiler asks for. A gap whose
+  pane closed is let go by the next move, and that move redraws if
+  the pointer came free onto something that shows it.
   `State::pointer_shape` says what the pointer is drawn as, and the
   engine tells the window when that changes. `Saved` (`saved.rs`)
   knows what the settings file holds of the settings Flux itself

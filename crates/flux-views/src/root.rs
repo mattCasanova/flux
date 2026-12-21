@@ -13,6 +13,7 @@ use crate::view::{Context, View};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root<'a> {
     pub sidebar: &'a Sidebar,
+    pub main_area: &'a MainArea,
     pub window_buttons_width: f32,
 }
 
@@ -71,7 +72,7 @@ impl View for Root<'_> {
         if let Some(sidebar) = layout.sidebar {
             self.sidebar.draw(sidebar, context, list);
         }
-        MainArea.draw(layout.main, context, list);
+        self.main_area.draw(layout.main, context, list);
         // Last, so it lies over whatever is under its button. The
         // pointer is on one button at most, so there is one at most.
         let tooltip = self
@@ -98,7 +99,7 @@ impl View for Root<'_> {
                     .sidebar
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
             })
-            .or_else(|| MainArea.hit(layout.main, context, at))
+            .or_else(|| self.main_area.hit(layout.main, context, at))
     }
 }
 
@@ -110,6 +111,7 @@ mod tests {
 
     use super::{Layout, Root};
     use crate::hit::{Hit, SidebarHit};
+    use crate::main_area::MainArea;
     use crate::sidebar::Sidebar;
     use crate::view::View;
     use crate::view::tests::{Given, SIDEBAR_CHORD, given};
@@ -118,6 +120,7 @@ mod tests {
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
     const SHOWN: Root<'static> = Root {
         sidebar: &Sidebar::new(true, 230.0),
+        main_area: &MainArea::new(),
         window_buttons_width: 78.0,
     };
     const PLACEHOLDER: &str = "Search tabs...";

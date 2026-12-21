@@ -1,3 +1,5 @@
+use flux_math::Size;
+
 // The old Flux's title bar: its height, and its sidebar button's
 // 16-point icon with the room on each side of it.
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -20,6 +22,12 @@ pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
 // The lines under the title bar and down the sidebar's edge, in the
 // gaps between panes and round the pane in focus.
 pub(crate) const LINE: f32 = 1.0;
+// The least a pane may be: a drag of a gap leaves it this, and no
+// split makes one smaller. The old Flux's (`PaneFloor`) was 20
+// columns of the shell's text, and its input box over 2 rows of
+// output; until a shell gives a cell's size, about what those came
+// to in points.
+pub(crate) const PANE_FLOOR: Size = Size::new(160.0, 80.0);
 // The old Flux's: a pane within this of its room's edge is at it.
 pub(crate) const PANE_EDGE_SLACK: f32 = 1.0;
 // The sidebar's head, from Matt's picture of 2026-12-20: a band as

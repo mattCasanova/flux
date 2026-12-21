@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::constants::{MAX_PANES, MAX_PANES_PER_TAB, MAX_TABS};
+use crate::constants::{MAX_PANES_PER_TAB, MAX_TABS};
 
 // A new tab refused, and nothing changed: as many are open as may be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +21,8 @@ pub enum NoSplit {
     // No tab is open to split in.
     NoTab,
     TabFull,
-    MuxFull,
+    // Each half of the pane in focus would be under a pane's floor.
+    TooSmall,
 }
 
 impl fmt::Display for NoSplit {
@@ -32,7 +33,7 @@ impl fmt::Display for NoSplit {
                 f,
                 "the tab has {MAX_PANES_PER_TAB} panes, the most one may have"
             ),
-            Self::MuxFull => write!(f, "{MAX_PANES} panes are open, the most there may be"),
+            Self::TooSmall => write!(f, "the pane in focus is too small to split"),
         }
     }
 }
@@ -51,8 +52,8 @@ mod tests {
             "the tab has 32 panes, the most one may have"
         );
         assert_eq!(
-            NoSplit::MuxFull.to_string(),
-            "128 panes are open, the most there may be"
+            NoSplit::TooSmall.to_string(),
+            "the pane in focus is too small to split"
         );
     }
 

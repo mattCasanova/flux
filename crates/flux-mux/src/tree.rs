@@ -1,6 +1,6 @@
-use flux_math::Rect;
+use flux_math::{Point, Rect, Size};
 
-use crate::constants::GAP;
+use crate::constants::{EVEN, GAP};
 use crate::pane::PaneId;
 
 // Which way a split cuts its room.
@@ -10,6 +10,28 @@ pub enum Axis {
     Across,
     // One over the other: the new pane below.
     Down,
+}
+
+// A place or a length measured the way the axis cuts: across for
+// panes side by side, down for one over the other.
+impl Axis {
+    pub(crate) const fn along(self, at: Point) -> f32 {
+        match self {
+            Self::Across => at.x,
+            Self::Down => at.y,
+        }
+    }
+
+    pub(crate) const fn start(self, room: Rect) -> f32 {
+        self.along(room.origin)
+    }
+
+    pub(crate) const fn extent(self, size: Size) -> f32 {
+        match self {
+            Self::Across => size.width,
+            Self::Down => size.height,
+        }
+    }
 }
 
 // The room left between the two sides of a split: where its line is
@@ -25,11 +47,14 @@ pub struct Gap {
 // and nothing of the panes themselves, so a pane moves by its id. The
 // old tree held each pane whole, its shell with it, and had to make a
 // false pane to stand where one was being moved.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Node {
     Pane(PaneId),
     Split {
         axis: Axis,
+        // The first side's share of the room, less the gap. Even
+        // until the gap is dragged (`divider.rs`).
+        ratio: f32,
         first: Box<Self>,
         second: Box<Self>,
     },
@@ -67,6 +92,13 @@ impl Node {
         }
     }
 
+    pub(crate) fn last_pane(&self) -> PaneId {
+        match self {
+            Self::Pane(id) => *id,
+            Self::Split { second, .. } => second.last_pane(),
+        }
+    }
+
     // `target` gives up half its room to `new`, which goes after it:
     // on its right, or below. A target that is not here splits
     // nothing.
@@ -75,6 +107,7 @@ impl Node {
             Self::Pane(own) if *own == target => {
                 *self = Self::Split {
                     axis,
+                    ratio: EVEN,
                     first: Box::new(Self::Pane(target)),
                     second: Box::new(Self::Pane(new)),
                 };
@@ -118,10 +151,11 @@ impl Node {
             Self::Pane(id) => places.push((*id, room)),
             Self::Split {
                 axis,
+                ratio,
                 first,
                 second,
             } => {
-                let (before, after) = halves(room, *axis);
+                let (before, after) = halves(room, *axis, *ratio);
                 first.place(before, places);
                 second.place(after, places);
             }
@@ -139,11 +173,12 @@ impl Node {
     fn gap(&self, room: Rect, gaps: &mut Vec<Gap>) {
         if let Self::Split {
             axis,
+            ratio,
             first,
             second,
         } = self
         {
-            let (before, after) = halves(room, *axis);
+            let (before, after) = halves(room, *axis, *ratio);
             gaps.push(Gap {
                 rect: between(before, after, *axis),
                 axis: *axis,
@@ -163,14 +198,14 @@ pub(crate) fn neighbor(ids: &[PaneId], leaving: PaneId) -> Option<PaneId> {
         .copied()
 }
 
-// The two sides of a split of `room`, the old Flux's: half each of
-// what the gap leaves. A room too small for the gap gives sides with
-// no room at all.
-fn halves(room: Rect, axis: Axis) -> (Rect, Rect) {
+// The two sides of a split of `room`, the old Flux's: the first has
+// `ratio` of what the gap leaves, and the second the rest. A room too
+// small for the gap gives sides with no room at all.
+pub(crate) fn halves(room: Rect, axis: Axis, ratio: f32) -> (Rect, Rect) {
     let Rect { origin, size } = room;
     match axis {
         Axis::Across => {
-            let first = ((size.width - GAP) / 2.0).max(0.0);
+            let first = ((size.width - GAP) * ratio).max(0.0);
             let rest = (size.width - first - GAP).max(0.0);
             (
                 Rect::new(origin.x, origin.y, first, size.height),
@@ -178,7 +213,7 @@ fn halves(room: Rect, axis: Axis) -> (Rect, Rect) {
             )
         }
         Axis::Down => {
-            let first = ((size.height - GAP) / 2.0).max(0.0);
+            let first = ((size.height - GAP) * ratio).max(0.0);
             let rest = (size.height - first - GAP).max(0.0);
             (
                 Rect::new(origin.x, origin.y, size.width, first),
@@ -188,7 +223,7 @@ fn halves(room: Rect, axis: Axis) -> (Rect, Rect) {
     }
 }
 
-fn between(before: Rect, after: Rect, axis: Axis) -> Rect {
+pub(crate) fn between(before: Rect, after: Rect, axis: Axis) -> Rect {
     match axis {
         Axis::Across => Rect::new(
             before.right(),
@@ -221,6 +256,7 @@ mod tests {
     fn split(axis: Axis, first: Node, second: Node) -> Node {
         Node::Split {
             axis,
+            ratio: 0.5,
             first: Box::new(first),
             second: Box::new(second),
         }

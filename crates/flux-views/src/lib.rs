@@ -10,6 +10,7 @@ mod tooltip;
 mod view;
 
 pub use hit::{Hit, SidebarHit};
+pub use main_area::MainArea;
 pub use root::Root;
 pub use sidebar::Sidebar;
 pub use text_field::{Answer, TextField};

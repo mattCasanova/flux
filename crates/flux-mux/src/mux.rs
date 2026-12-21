@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use flux_math::Rect;
+use flux_math::{Point, Rect, Size};
 
-use crate::constants::{MAX_PANES, MAX_PANES_PER_TAB, MAX_TABS};
+use crate::constants::{MAX_PANES_PER_TAB, MAX_TABS};
+use crate::divider::{Divider, DividerMove};
 use crate::error::{NoSplit, TabsFull};
 use crate::pane::{Pane, PaneId};
 use crate::tab::{Tab, TabId};
@@ -22,7 +23,7 @@ pub enum Step {
 // group's last. So groups replace these methods; they do not wrap
 // them. It starts with one tab and is empty only once the last has
 // closed, when Flux quits.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Mux {
     tabs: Vec<Tab>,
     current: usize,
@@ -76,9 +77,10 @@ impl Mux {
 
     // The old Flux's: the pane in focus, of the tab in front, gives
     // half its room to a new one, on its right or below, which starts
-    // in its folder and takes the focus.
-    pub fn split(&mut self, axis: Axis) -> Result<PaneId, NoSplit> {
-        let open: usize = self.tabs.iter().map(Tab::pane_count).sum();
+    // in its folder and takes the focus. Refused where each half,
+    // as the panes lie in `room`, would be under `floor`: a pane too
+    // small to use is not made.
+    pub fn split(&mut self, axis: Axis, room: Rect, floor: Size) -> Result<PaneId, NoSplit> {
         let folder = self.folder_in_focus();
         let id = PaneId(self.next_pane);
         let Some(tab) = self.tabs.get_mut(self.current) else {
@@ -87,8 +89,8 @@ impl Mux {
         if tab.pane_count() >= MAX_PANES_PER_TAB {
             return Err(NoSplit::TabFull);
         }
-        if open >= MAX_PANES {
-            return Err(NoSplit::MuxFull);
+        if !tab.has_room_to_split(axis, room, floor) {
+            return Err(NoSplit::TooSmall);
         }
         tab.split(axis, Pane::new(id, folder));
         self.next_pane += 1;
@@ -122,6 +124,24 @@ impl Mux {
         self.tabs
             .get_mut(self.current)
             .is_some_and(|tab| tab.focus_on(id))
+    }
+
+    // A gap of the tab in front, taken hold of with
+    // `Tab::divider_at`, goes to `to`, as far as leaves each pane
+    // `floor`. `Gone` when that tab no longer has the gap: it closed,
+    // another came in front, or a pane beside the gap went.
+    pub fn move_divider(
+        &mut self,
+        held: Divider,
+        to: Point,
+        room: Rect,
+        floor: Size,
+    ) -> DividerMove {
+        self.tabs
+            .get_mut(self.current)
+            .map_or(DividerMove::Gone, |tab| {
+                tab.move_divider(held, to, room, floor)
+            })
     }
 
     fn folder_in_focus(&self) -> Option<PathBuf> {
@@ -181,9 +201,9 @@ impl Mux {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use flux_math::Rect;
+    use flux_math::{Point, Rect, Size};
 
-    use super::{Mux, Step};
+    use super::{DividerMove, Mux, Step};
     use crate::error::{NoSplit, TabsFull};
     use crate::pane::PaneId;
     use crate::tab::{Tab, TabId};
@@ -217,6 +237,8 @@ mod tests {
     }
 
     const ROOM: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
+    // No floor: a split is held by the count alone.
+    const ANY: Size = Size::new(0.0, 0.0);
 
     // The panes of the tab in front, left to right and top to bottom.
     fn panes(mux: &Mux) -> Vec<u64> {
@@ -230,7 +252,7 @@ mod tests {
 
     fn split(mux: &mut Mux, times: usize) {
         for _ in 0..times {
-            mux.split(Axis::Across)
+            mux.split(Axis::Across, ROOM, ANY)
                 .unwrap_or_else(|error| panic!("{error}"));
         }
     }
@@ -268,9 +290,9 @@ mod tests {
     #[test]
     fn a_split_puts_a_new_pane_beside_the_one_in_focus_and_gives_it_the_focus() {
         let mut mux = mux();
-        assert_eq!(mux.split(Axis::Across), Ok(PaneId(1)));
+        assert_eq!(mux.split(Axis::Across, ROOM, ANY), Ok(PaneId(1)));
         assert_eq!((panes(&mux), focus(&mux)), (vec![0, 1], Some(1)));
-        assert_eq!(mux.split(Axis::Down), Ok(PaneId(2)));
+        assert_eq!(mux.split(Axis::Down, ROOM, ANY), Ok(PaneId(2)));
         assert_eq!((panes(&mux), focus(&mux)), (vec![0, 1, 2], Some(2)));
         assert_eq!(ids(&mux), [0], "a split opens no tab");
     }
@@ -296,9 +318,9 @@ mod tests {
     #[test]
     fn a_panes_id_is_its_own_across_every_tab_and_never_used_again() {
         let mut mux = with_tabs(2);
-        assert_eq!(mux.split(Axis::Across), Ok(PaneId(2)));
+        assert_eq!(mux.split(Axis::Across, ROOM, ANY), Ok(PaneId(2)));
         assert!(!mux.close_pane());
-        assert_eq!(mux.split(Axis::Across), Ok(PaneId(3)));
+        assert_eq!(mux.split(Axis::Across, ROOM, ANY), Ok(PaneId(3)));
         assert_eq!(panes(&mux), [1, 3]);
     }
 
@@ -342,31 +364,81 @@ mod tests {
     }
 
     #[test]
+    fn a_gap_of_the_tab_in_front_is_dragged_and_one_of_another_tab_is_gone() {
+        let mut mux = with_tabs(2);
+        split(&mut mux, 1);
+        let on_the_gap = Point::new(500.0, 300.0);
+        let held = mux
+            .current_tab()
+            .and_then(|tab| tab.divider_at(on_the_gap, ROOM))
+            .unwrap_or_else(|| panic!("a gap at {on_the_gap:?}"));
+        let no_floor = Size::new(0.0, 0.0);
+        let to = Point::new(600.0, 300.0);
+        assert_eq!(
+            mux.move_divider(held, to, ROOM, no_floor),
+            DividerMove::Moved
+        );
+        let widths: Vec<f32> = mux.tabs()[1]
+            .places(ROOM)
+            .iter()
+            .map(|(_, place)| place.size.width)
+            .collect();
+        assert_eq!(widths, [593.0, 393.0], "a hundred points to the right");
+        assert_eq!(
+            mux.move_divider(held, to, ROOM, no_floor),
+            DividerMove::Stayed
+        );
+        assert!(mux.select_tab(0));
+        assert_eq!(
+            mux.move_divider(held, on_the_gap, ROOM, no_floor),
+            DividerMove::Gone,
+            "the tab in front has no such gap"
+        );
+        assert!(!mux.close_tab(0));
+        assert!(mux.close_tab(0));
+        assert_eq!(
+            mux.move_divider(held, on_the_gap, ROOM, no_floor),
+            DividerMove::Gone,
+            "no tab at all"
+        );
+    }
+
+    #[test]
     fn the_thirty_third_pane_of_a_tab_is_refused_and_nothing_changes() {
         let mut mux = mux();
         split(&mut mux, 31);
         let before = mux.clone();
-        assert_eq!(mux.split(Axis::Down), Err(NoSplit::TabFull));
+        assert_eq!(mux.split(Axis::Down, ROOM, ANY), Err(NoSplit::TabFull));
         assert_eq!(mux, before);
         assert_eq!(mux.new_tab(), Ok(TabId(1)));
         assert_eq!(
-            mux.split(Axis::Down),
+            mux.split(Axis::Down, ROOM, ANY),
             Ok(PaneId(33)),
             "another tab has room"
         );
     }
 
+    // ROOM is 1000 wide: halves of 493, then of 239.5.
     #[test]
-    fn the_hundred_and_twenty_ninth_pane_in_all_is_refused_and_nothing_changes() {
-        let mut mux = with_tabs(4);
-        for tab in 0..4 {
-            assert!(mux.select_tab(tab) || tab == 3);
-            split(&mut mux, 31);
-        }
-        assert_eq!(mux.new_tab(), Ok(TabId(4)), "a tab is not a split");
+    fn a_split_that_would_leave_panes_under_the_floor_is_refused_and_nothing_changes() {
+        let mut mux = mux();
+        let floor = Size::new(240.0, 100.0);
+        assert_eq!(mux.split(Axis::Across, ROOM, floor), Ok(PaneId(1)));
         let before = mux.clone();
-        assert_eq!(mux.split(Axis::Across), Err(NoSplit::MuxFull));
+        assert_eq!(mux.split(Axis::Across, ROOM, floor), Err(NoSplit::TooSmall));
         assert_eq!(mux, before);
+        assert_eq!(
+            mux.split(Axis::Down, ROOM, floor),
+            Ok(PaneId(2)),
+            "down, there is room"
+        );
+        let wider = Rect::new(0.0, 0.0, 1100.0, 600.0);
+        assert!(mux.focus_pane(PaneId(0)));
+        assert_eq!(
+            mux.split(Axis::Across, wider, floor),
+            Ok(PaneId(3)),
+            "in a wider room the same pane has the room"
+        );
     }
 
     #[test]
@@ -374,7 +446,7 @@ mod tests {
         let mut mux = mux();
         assert!(mux.close_pane());
         let before = mux.clone();
-        assert_eq!(mux.split(Axis::Across), Err(NoSplit::NoTab));
+        assert_eq!(mux.split(Axis::Across, ROOM, ANY), Err(NoSplit::NoTab));
         assert!(mux.close_pane(), "still none");
         assert_eq!(mux, before);
     }
