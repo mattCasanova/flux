@@ -199,6 +199,12 @@ renderer turns points back into pixels as it draws.
   to keep waiting. The only crate that names `toml_edit`, and none
   of its types is in the public API. What it gives back has no `version` line: the reader
   of the table need not know what version the file was.
+  Its public tests are `tests/flux_file_tests/`, a file for each
+  subject; those of what a change does to a file's text make a
+  file of that text and `set` it. The three left at the foot of
+  `writer.rs` are of what is not public: which of several changes
+  to a key is kept (`latest`), the writing thread's loop (`work`),
+  and a writer whose thread has ended.
 - `flux-theme`: themes, ported from the old Flux's: colors and nothing
   else, one file each. The 35 built-in files (`themes/`, with their
   licenses and `NOTICE.md`) are compiled in. A `Theme` holds every
