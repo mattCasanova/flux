@@ -353,6 +353,11 @@ renderer turns points back into pixels as it draws.
   no window: its `capture` draws the same thing into a texture and
   reads it back as a `Frame` of pixels, which can be written as a PNG
   (`png.rs`, no image crate).
+  Its public face is `Renderer`, which needs a GPU, the `Frame` only
+  it makes, and `RenderError`: the pixel tests are `tests/capture.rs`,
+  and its other public tests are two, of `RenderError`
+  (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
+  their files, of what is not public.
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
   itself out in the bounds it is given, adds itself to a `DrawList`
   (`draw`), and says what of it is under a point (`hit`), both from
