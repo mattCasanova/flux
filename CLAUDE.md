@@ -249,6 +249,11 @@ renderer turns points back into pixels as it draws.
   there, never a second reader. Values only: of Flux's crates it
   names only `flux-math` and `flux-file`. With `flux-theme` and
   `flux-file`, the only crates that name `toml`.
+  Its public tests are `tests/flux_config_tests/`, a file for each
+  subject; those of what a file's text reads as make a file of that
+  text and `read` it. The two left at the foot of `write.rs` are of
+  what is not public: how a width is written, and which line of the
+  file it is.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
   and nothing else: `or_skip` runs a test where a GPU opens, skips it
   where none does, and fails it where none does and
