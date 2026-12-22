@@ -584,6 +584,12 @@ renderer turns points back into pixels as it draws.
   It knows nothing of Flux: `main` hands `flux_log::start` a
   `LogConfig` (name, file name, version, commit, issues link) and the
   folder to write in.
+  Its public tests are three, of `chain` and `LogError`
+  (`tests/flux_log_tests.rs`). `start` sets the process's one logger
+  and its panic hook, so no test calls it: the rest stay at the foot
+  of their files, of what is not public, the level the environment
+  names (`logger.rs`) and a crash report's name and text
+  (`crash.rs`).
 
 Logging: every crate calls the `log` macros (`log::info!`, …) and
 none chooses where they go. Only `main` does, first thing, through

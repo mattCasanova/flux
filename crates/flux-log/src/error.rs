@@ -33,22 +33,3 @@ impl Error for LogError {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::error::Error;
-    use std::io;
-
-    use super::LogError;
-
-    #[test]
-    fn a_folder_that_cannot_be_made_keeps_the_systems_reason() {
-        let error = LogError::Folder {
-            path: "/nowhere/flux".into(),
-            cause: io::Error::from(io::ErrorKind::PermissionDenied),
-        };
-        assert_eq!(error.to_string(), "could not make the folder /nowhere/flux");
-        let cause = error.source().expect("the cause is kept");
-        assert_eq!(cause.to_string(), "permission denied");
-    }
-}
