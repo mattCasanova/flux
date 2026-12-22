@@ -219,6 +219,11 @@ renderer turns points back into pixels as it draws.
   (`FORMAT` in `constants.rs`). `Themes` finds a theme by name: a
   built-in one, else `<name>.toml` in the person's themes folder. A
   built-in name always wins, and a file it hides is named in the log.
+  Its public tests are `tests/flux_theme_tests/`, a file for each
+  subject. Most of its tests stay at the foot of their files, of
+  what is not public: the table of built-in themes (`BUILT_IN`),
+  the shades and the contrast (`shade.rs`), the chrome worked out
+  from a palette (`ui.rs`), and `parse` and `tidy`.
 - `flux-paths`: where Flux keeps its files, and the only crate that
   reads the environment for them: `config` gives the settings folder
   (`~/.config/flux`, or under `$XDG_CONFIG_HOME`) and `state` the one

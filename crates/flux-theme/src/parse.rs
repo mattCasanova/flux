@@ -181,79 +181,12 @@ pub(crate) fn tidy(text: &str, most: usize) -> String {
 mod tests {
     use std::error::Error;
 
-    use flux_color::Color;
-
     use super::{Loaded, parse, tidy};
-    use crate::constants::{BLUE, GREEN, RED};
     use crate::shade::contrast;
     use crate::themes::Themes;
 
     fn loaded(text: &str) -> Loaded {
         parse(text, "mine").unwrap_or_else(|error| panic!("{error}"))
-    }
-
-    fn hex(text: &str) -> Color {
-        Color::from_hex(text).unwrap_or_else(|| panic!("{text}"))
-    }
-
-    #[test]
-    fn two_colors_make_a_theme() {
-        let loaded = loaded("background = \"#ffffff\"\nforeground = \"#000000\"\n");
-        assert_eq!(loaded.title, "mine");
-        assert_eq!(loaded.problems, []);
-        let theme = loaded.theme;
-        assert_eq!(theme.background, Color::WHITE);
-        assert_eq!(
-            theme.cursor, theme.foreground,
-            "the cursor follows the text"
-        );
-        // Worked out for a light background, not borrowed from a dark
-        // theme.
-        assert!(theme.ui.tab_bg.r > 0.8, "{:?}", theme.ui.tab_bg);
-        assert!(theme.ui.popup_bg.r > 0.8);
-    }
-
-    #[test]
-    fn a_theme_with_mistakes_still_loads_and_names_each_one() {
-        let loaded = loaded(
-            r##"
-            name = "Half Right"
-            background = "#101010"
-            foreground = "#eeeeee"
-            red = "tomato"
-            blue = 7
-            green = "#00ff00"
-            colour = "#123456"
-            [ui]
-            accent = "#ff00ff"
-            acent = "#ff00ff"
-            divider = "#12"
-        "##,
-        );
-        assert_eq!(loaded.title, "Half Right");
-        assert_eq!(loaded.theme.ansi[GREEN], hex("#00ff00"));
-        assert_eq!(loaded.theme.ui.accent, hex("#ff00ff"));
-        let stock = Themes::built_in()
-            .load("tokyo-night-storm")
-            .unwrap_or_else(|error| panic!("{error}"))
-            .theme;
-        assert_eq!(
-            loaded.theme.ansi[RED], stock.ansi[RED],
-            "red: the dark stock's"
-        );
-        assert_eq!(loaded.theme.ansi[BLUE], stock.ansi[BLUE]);
-        let mut said: Vec<String> = loaded.problems.iter().map(ToString::to_string).collect();
-        said.sort();
-        assert_eq!(
-            said,
-            [
-                "[ui] `acent` is not a color Flux has",
-                "[ui] `divider`: \"#12\" is not a color; write \"#rrggbb\" or \"#rrggbbaa\"",
-                "`blue`: must be a color in quotes, like \"#1a2b3c\"",
-                "`colour` is not a key a theme has",
-                "`red`: \"tomato\" is not a color; write \"#rrggbb\" or \"#rrggbbaa\"",
-            ]
-        );
     }
 
     #[test]
