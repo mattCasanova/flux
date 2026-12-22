@@ -56,30 +56,6 @@ mod tests {
 
     const HOME: &str = "/Users/someone";
 
-    fn title(folder: Option<&str>) -> String {
-        Pane::new(PaneId(0), folder.map(PathBuf::from)).title(Some(Path::new(HOME)))
-    }
-
-    #[test]
-    fn a_folder_is_called_by_its_last_name() {
-        assert_eq!(title(Some("/Users/someone/src/flux")), "flux");
-    }
-
-    #[test]
-    fn home_is_a_tilde() {
-        assert_eq!(title(Some(HOME)), "~");
-    }
-
-    #[test]
-    fn the_root_is_a_slash() {
-        assert_eq!(title(Some("/")), "/");
-    }
-
-    #[test]
-    fn a_pane_with_no_folder_is_a_shell() {
-        assert_eq!(title(None), "shell");
-    }
-
     #[test]
     fn with_no_home_known_home_is_called_by_its_name() {
         let pane = Pane::new(PaneId(7), Some(PathBuf::from(HOME)));

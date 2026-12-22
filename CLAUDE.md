@@ -120,6 +120,12 @@ renderer turns points back into pixels as it draws.
   old Flux's `PaneFloor`); `least` is what a side of a split works
   out to from it. Of Flux's crates it names only `flux-math`, and a
   test keeps it from naming the window, the GPU or the views.
+  Its public tests are `tests/flux_mux_tests/`, a file for each
+  subject, that test among them (`seam.rs`). Most of its tests stay
+  at the foot of their files, as what they test is not public: the
+  tree, a gap's drag, the nearest pane, a `Tab`'s own changes, and
+  the number in a `PaneId` or a `TabId`, which most of `mux.rs`'s
+  name.
 - `flux-notices`: what Flux has to say for a few seconds, the rules
   only, ported from the old Flux's `notices.rs`. A `Notice` is one
   line of words and a `Tone` (a warning for a thing refused or
