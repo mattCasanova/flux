@@ -231,6 +231,10 @@ renderer turns points back into pixels as it draws.
   `$XDG_STATE_HOME`), each a `NoFolder` error when nothing names one.
   `main` asks it and hands each crate its folder; no other crate
   works a folder out. It depends on nothing.
+  `config` and `state` read the real environment, so its one public
+  test is of `NoFolder` (`tests/flux_paths_tests.rs`); the rule that
+  picks a folder is private, handed a made-up environment by the
+  tests at the foot of `folder.rs`.
 - `flux-config`: the settings file, ported from the old Flux's: the
   same `config.toml` in the same folder (which `main` hands it), so
   the old and the new Flux read one file. Where there is none,
