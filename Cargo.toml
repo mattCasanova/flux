@@ -110,8 +110,9 @@ variant_size_differences = "warn"
 #   non_exhaustive_omitted_patterns, multiple_supertrait_upcastable,
 #   ...): stable refuses the name.
 # - dead_code_pub_in_binary: a library's tests build as a program, so
-#   it calls every public item a test does not use dead. In the one
-#   real program (the engine) `unreachable_pub` already forbids `pub`.
+#   it calls every public item a test does not use dead. The one real
+#   program (the engine's `main.rs`) is a call into its library, with
+#   no `pub` in it.
 # - linker_info: the system linker's own chatter.
 # - missing_docs, and clippy's missing_docs_in_private_items: Flux is
 #   an app, not a library, so no one reads its API docs; a doc comment
