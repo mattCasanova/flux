@@ -613,6 +613,17 @@ into a crate, that cut comes first, never a stand-in to move later:
 read the old crate and port its shape (as `flux-keys` was). Many
 small crates, each named for one thing. Matt decides.
 
+## Whose rules these are
+
+A line that ends "(Matt, a date)" is a decision Matt made that day.
+A line with no name was written by a Claude. On 2026-12-22 Matt was
+shown a list of every rule under "Code rules", "How the work goes"
+and "Checks" as they stood, and signed off on them all, for now.
+He decided the named ones and agreed to the rest: say so when
+quoting one. A rule added after that day says whose it is, "Matt"
+with the date or "Claude's, not yet read by Matt", and is not his
+until he has read it.
+
 ## Code rules
 
 - Fixed values (names, sizes, labels, colors, settings) live in the
@@ -665,7 +676,9 @@ small crates, each named for one thing. Matt decides.
   shell) is not done on the thread that draws.
 - Only the engine reads the clock (`parts.rs`, `Clock`). Whatever
   else turns on the time is handed a moment, as a view is handed
-  its bounds (Matt, 2026-12-21).
+  its bounds. (Claude's. It carried Matt's name until 2026-12-22,
+  when he said he never made it: a Claude put the clock in the
+  engine. He lets it stand.)
 
 - One small step at a time. A step ends with something Matt runs and
   sees, the checks below passing, and a commit he says yes to.
