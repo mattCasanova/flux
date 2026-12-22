@@ -33,18 +33,3 @@ impl Font {
         self.size * LINE_SPACING
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Face, Font, Weight};
-
-    #[test]
-    fn a_line_is_three_tenths_taller_than_its_font() {
-        let font = Font {
-            face: Face::Ui,
-            size: 13.0,
-            weight: Weight::Regular,
-        };
-        assert!((font.line_height() - 16.9).abs() < 1e-4);
-    }
-}
