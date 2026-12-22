@@ -17,4 +17,4 @@ pub(crate) const LOG: LogConfig = LogConfig {
 // The old Flux's: how close together a key and a menu pick of one
 // action count as one press sent twice. Far shorter than a held
 // key's repeat.
-pub(crate) const SAME_PRESS: Duration = Duration::from_millis(30);
+pub const SAME_PRESS: Duration = Duration::from_millis(30);

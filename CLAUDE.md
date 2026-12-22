@@ -425,7 +425,9 @@ renderer turns points back into pixels as it draws.
   Everything is in points, so no view knows the scale. The views name
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
-- `flux-engine`: the app, and the `flux` binary. `main` asks
+- `flux-engine`: the app: a library, and the `flux` binary, whose
+  `main` only calls the library's `run` (`run.rs`): what this file
+  says `main` does, `run` does. It asks
   `flux-paths` for the state and settings folders, starts the log,
   and reads the
   settings (`settings.rs`) before the window opens, as its title and
@@ -436,7 +438,8 @@ renderer turns points back into pixels as it draws.
   asks for its own redraws. It meets both through traits
   (`parts.rs`: `EngineWindow`, `EngineRenderer`, what it asks of
   each and no more), which `Window` and `Renderer` implement, so its
-  own rules are tested with stand-ins (`fakes.rs`, for tests only)
+  own rules are tested with stand-ins
+  (`tests/flux_engine_tests/fakes.rs`)
   that note what they were asked: a frame is asked for only when
   an input changed what is drawn, a resize draws at once, every
   input ends a resize first, the window is told the pointer's shape
@@ -520,7 +523,15 @@ renderer turns points back into pixels as it draws.
   said on screen, a notice in the error's own words, and is a
   warning in the log (`State::refuse`). Flux always has a tab with
   a pane; closing the last pane of the last tab quits. It names
-  neither winit nor wgpu.
+  neither winit nor wgpu. The library makes public `run` and what
+  a test drives with stand-ins: `State` and `WindowShape`, `Engine`,
+  `Saved`, the four traits (`EngineWindow`, `EngineRenderer`,
+  `Clock`, `Settings`) and `SAME_PRESS`. Its public tests are
+  `tests/flux_engine_tests/`, a file for each subject, with the
+  stand-ins and, in `drive.rs`, what the tests share to drive a
+  `State`. The tests left at the foot of `state.rs` read the
+  state's private fields (its `Mux`, its search field), and those
+  of `settings.rs` and `menu_link.rs` are of what is not public.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a

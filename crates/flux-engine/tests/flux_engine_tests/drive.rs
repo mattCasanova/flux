@@ -1,0 +1,224 @@
+use std::path::PathBuf;
+use std::time::Instant;
+
+use flux_config::{Config, Sidebar};
+use flux_drawlist::DrawList;
+use flux_engine::{State, WindowShape};
+use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
+use flux_keys::{Action, Chord, KeySpec, Keymap};
+use flux_math::{Point, Rect, Size};
+use flux_theme::{DEFAULT_THEME, Theme, Themes};
+
+use crate::fakes::HalfItsSize;
+
+// A test program cannot add methods to `State`, another crate's
+// type, so the ones the tests call on it are a trait of their own.
+pub(crate) trait Drive {
+    fn given(&mut self, input: Input) -> bool;
+    fn drawn(&self) -> DrawList;
+    fn act(&mut self, action: Action);
+    fn shape(&self) -> PointerShape;
+}
+
+impl Drive for State {
+    // Where a test does not turn on the time, any moment does.
+    fn given(&mut self, input: Input) -> bool {
+        self.input(input, &HalfItsSize, Instant::now())
+    }
+
+    fn drawn(&self) -> DrawList {
+        self.draw_list(&HalfItsSize, Instant::now())
+    }
+
+    fn act(&mut self, action: Action) {
+        self.run(action, Instant::now());
+    }
+
+    fn shape(&self) -> PointerShape {
+        self.pointer_shape(&HalfItsSize)
+    }
+}
+
+pub(crate) const HOME: &str = "/Users/someone";
+// A Mac's: its three buttons cover the title bar's first 78 points.
+pub(crate) const WINDOW: WindowShape = WindowShape {
+    size: Size::new(1000.0, 600.0),
+    buttons_width: 78.0,
+};
+pub(crate) const ON_THE_BUTTON: Point = Point::new(90.0, 17.0);
+pub(crate) const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
+pub(crate) const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
+
+pub(crate) fn said(state: &State) -> Vec<String> {
+    state
+        .drawn()
+        .texts()
+        .map(|text| text.content.clone())
+        .collect()
+}
+
+pub(crate) fn flux() -> State {
+    with_sidebar(Config::default().sidebar)
+}
+
+pub(crate) fn with_sidebar(sidebar: Sidebar) -> State {
+    State::new(
+        WINDOW,
+        Keymap::defaults(),
+        Some(PathBuf::from(HOME)),
+        theme(),
+        sidebar,
+    )
+}
+
+pub(crate) fn theme() -> Theme {
+    Themes::built_in()
+        .load(DEFAULT_THEME)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .theme
+}
+
+// Cmd+B on a Mac, Ctrl+Shift+B on Linux: the chord the keymap shows.
+pub(crate) fn chord_of(action: Action) -> Chord {
+    Keymap::defaults()
+        .chord_for(action)
+        .unwrap_or_else(|| panic!("{action:?} has no chord"))
+}
+
+pub(crate) fn key_of(chord: Chord) -> Input {
+    let key = match chord.key {
+        KeySpec::Char(letter) => Key::Character(letter.to_string()),
+        KeySpec::Named(named) => Key::Named(named),
+    };
+    Input::Key(KeyInput {
+        logical: key.clone(),
+        unmodified: key,
+        text: None,
+        press: Press::Pressed,
+        repeat: false,
+    })
+}
+
+pub(crate) fn press(state: &mut State, chord: Chord) -> bool {
+    assert!(
+        !state.given(Input::Modifiers(chord.modifiers)),
+        "a modifier alone draws nothing"
+    );
+    state.given(key_of(chord))
+}
+
+pub(crate) fn click(state: &mut State, at: Point) -> bool {
+    let _redrawn = state.given(Input::PointerMoved(at));
+    state.given(Input::Button {
+        button: Button::Left,
+        press: Press::Pressed,
+    })
+}
+
+pub(crate) fn hidden() -> State {
+    with_sidebar(Sidebar {
+        shown: false,
+        ..Config::default().sidebar
+    })
+}
+
+// The marks behind icon buttons, told from a tooltip's box by
+// their color: the icon's own, thin.
+pub(crate) fn washes(state: &State) -> Vec<Rect> {
+    let wash = state.theme().ui.tab_text.with_alpha(0.18);
+    state
+        .drawn()
+        .rects()
+        .filter(|&(_, color)| color == wash)
+        .map(|(rect, _)| rect)
+        .collect()
+}
+
+pub(crate) fn sidebar_drawn(state: &State) -> Option<Rect> {
+    state
+        .drawn()
+        .rects()
+        .find(|&(_, color)| color == state.theme().ui.tab_bg)
+        .map(|(rect, _)| rect)
+}
+
+pub(crate) const PLACEHOLDER: &str = "Search tabs...";
+// Top to bottom, where the sidebar's head is: its search field's
+// words are there, and no row's.
+pub(crate) const HEAD: std::ops::Range<f32> = 34.0..68.0;
+
+// Each row's top, in the sidebar's order, and whether it is the
+// one marked as in front.
+pub(crate) fn rows(state: &State) -> Vec<(f32, bool)> {
+    let ui = theme().ui;
+    let marked: Vec<Rect> = state
+        .drawn()
+        .rects()
+        .filter(|&(_, color)| color == ui.tab_focused_bg)
+        .map(|(rect, _)| rect)
+        .collect();
+    state
+        .drawn()
+        .texts()
+        .filter(|text| !HEAD.contains(&text.origin.y))
+        .map(|text| {
+            let in_front = text.color == ui.tab_focused_text;
+            let on_the_mark = marked
+                .iter()
+                .any(|row| row.origin.y < text.origin.y && text.origin.y < row.bottom());
+            assert_eq!(in_front, on_the_mark, "the mark and the color agree");
+            (text.origin.y, in_front)
+        })
+        .collect()
+}
+
+pub(crate) fn in_front(state: &State) -> Vec<bool> {
+    rows(state).into_iter().map(|(_, front)| front).collect()
+}
+
+pub(crate) fn with_tabs(count: usize) -> State {
+    let mut state = flux();
+    for _ in 1..count {
+        state.act(Action::NewTab);
+    }
+    state
+}
+
+pub(crate) const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
+pub(crate) const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
+
+pub(crate) fn hovered(state: &State) -> Vec<Rect> {
+    let ui = theme().ui;
+    let faint = ui.tab_bg.between(ui.tab_focused_bg);
+    state
+        .drawn()
+        .rects()
+        .filter(|&(_, color)| color == faint)
+        .map(|(rect, _)| rect)
+        .collect()
+}
+
+pub(crate) const LEFT_PRESS: Input = Input::Button {
+    button: Button::Left,
+    press: Press::Pressed,
+};
+
+pub(crate) const ON_THE_EDGE: Point = Point::new(231.0, 300.0);
+pub(crate) const LEFT_RELEASE: Input = Input::Button {
+    button: Button::Left,
+    press: Press::Released,
+};
+
+// The sides of the line round the pane in focus: four while a
+// tab has more than one pane, none while it has one.
+pub(crate) fn outline_sides(state: &State) -> Vec<Rect> {
+    let accent = state.theme().ui.pane_accent;
+    state
+        .drawn()
+        .rects()
+        .filter(|&(_, color)| color == accent)
+        .map(|(rect, _)| rect)
+        .collect()
+}
+
+pub(crate) const IN_THE_RIGHT_PANE: Point = Point::new(800.0, 300.0);

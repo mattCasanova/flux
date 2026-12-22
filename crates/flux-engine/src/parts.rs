@@ -11,14 +11,14 @@ use flux_window::Window;
 // What the engine asks of the window and of the renderer: traits, so
 // the engine's own rules are tested with stand-ins that note what
 // they were asked, with no window and no GPU.
-pub(crate) trait EngineWindow {
+pub trait EngineWindow {
     fn size(&self) -> Size;
     fn request_redraw(&self);
     fn set_pointer(&self, shape: PointerShape);
 }
 
 // It measures text too: the layout a click lands on is the one drawn.
-pub(crate) trait EngineRenderer: Measure {
+pub trait EngineRenderer: Measure {
     fn resize(&mut self, size: PixelSize);
     fn end_resize(&mut self);
     fn set_scale(&mut self, scale: Scale);
@@ -29,7 +29,7 @@ pub(crate) trait EngineRenderer: Measure {
 // handed a moment, as a view is handed its bounds, so each rule that
 // turns on the time is tested with made-up moments, and the engine's
 // own with a clock a test sets.
-pub(crate) trait Clock {
+pub trait Clock {
     fn now(&self) -> Instant;
 }
 

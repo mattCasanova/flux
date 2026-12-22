@@ -4,12 +4,10 @@ use std::time::Instant;
 
 use flux_color::Color;
 use flux_drawlist::DrawList;
+use flux_engine::{Clock, EngineRenderer, EngineWindow, Settings};
 use flux_font::{Font, Measure};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Scale, Size};
-
-use crate::parts::{Clock, EngineRenderer, EngineWindow};
-use crate::saved::Settings;
 
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the

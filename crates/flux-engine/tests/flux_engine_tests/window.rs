@@ -1,0 +1,69 @@
+use flux_color::Color;
+use flux_input::Input;
+use flux_math::{Rect, Scale, Size};
+
+use crate::drive::{Drive as _, flux, sidebar_drawn, theme};
+
+#[test]
+fn a_new_scale_redraws_and_the_layout_in_points_stays() {
+    let mut state = flux();
+    assert!(state.given(Input::Scale(Scale(2.0))));
+    assert_eq!(
+        sidebar_drawn(&state),
+        Some(Rect::new(0.0, 34.0, 230.0, 566.0))
+    );
+}
+
+#[test]
+fn the_window_coming_on_screen_redraws_it() {
+    let mut state = flux();
+    assert!(state.given(Input::Shown));
+    assert!(!state.given(Input::Hidden));
+}
+
+#[test]
+fn a_resize_lays_out_again() {
+    let theme = theme();
+    let mut state = flux();
+    state.resize(Size::new(500.0, 300.0));
+    assert_eq!(
+        sidebar_drawn(&state),
+        Some(Rect::new(0.0, 34.0, 230.0, 266.0))
+    );
+    // The default theme's title bar is its background's color.
+    assert_eq!(theme.ui.titlebar_bg, theme.background);
+    let title_bar_head_and_main: Vec<Rect> = state
+        .drawn()
+        .rects()
+        .filter(|&(_, color)| color == theme.background)
+        .map(|(rect, _)| rect)
+        .collect();
+    assert_eq!(
+        title_bar_head_and_main,
+        [
+            Rect::new(0.0, 0.0, 500.0, 34.0),
+            Rect::new(0.0, 34.0, 230.0, 34.0),
+            Rect::new(230.0, 34.0, 270.0, 266.0)
+        ]
+    );
+}
+
+#[test]
+fn the_theme_colors_are_the_ones_drawn() {
+    let theme = theme();
+    let list = flux().drawn();
+    let colors: Vec<Color> = list.rects().map(|(_, color)| color).collect();
+    assert!(colors.contains(&theme.ui.titlebar_bg));
+    assert!(colors.contains(&theme.ui.divider));
+    assert!(colors.contains(&theme.ui.tab_bg));
+    assert!(colors.contains(&theme.background));
+    assert!(colors.contains(&theme.ui.tab_focused_bg));
+    let icons: Vec<Color> = list.icons().map(|(_, _, color)| color).collect();
+    assert_eq!(
+        icons,
+        [theme.ui.tab_text, theme.ui.tab_text, theme.ui.input_dim],
+        "the two buttons and the search field's"
+    );
+    let texts: Vec<Color> = list.texts().map(|text| text.color).collect();
+    assert_eq!(texts, [theme.ui.input_dim, theme.ui.tab_focused_text]);
+}
