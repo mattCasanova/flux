@@ -292,6 +292,12 @@ renderer turns points back into pixels as it draws.
   keeps one logger; `menu/mac.rs` is the only place that sets it.
   With no menu bar (one that could not be built is an error in the
   log) Flux still runs.
+  Its public face is the window and its loop, which a test cannot
+  open, so its public tests are two, of `RunError`
+  (`tests/flux_window_tests.rs`). The rest stay at the foot of
+  their files, of what is not public: what `os_input.rs` makes of
+  winit's events, the menu's keys (`menu/mac.rs`), and how long the
+  loop sleeps (`shell.rs`).
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
