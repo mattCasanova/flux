@@ -573,8 +573,16 @@ small crates, each named for one thing. Matt decides.
   reason. Places are `f32` points from where they enter Flux
   (`os_input.rs`).
 - Unit-test anything that can be tested without a window or a GPU
-  (pull the pure part out into a function if needed). Tests sit in a
-  `#[cfg(test)] mod tests` at the foot of the file. A should-not-happen
+  (pull the pure part out into a function if needed). A test of what
+  a crate makes public goes in the crate's `tests/` folder, where
+  only the public face can be reached; a test of a private function
+  stays in a `#[cfg(test)] mod tests` at the foot of its file. The
+  public tests are the thorough ones, and the private ones are few
+  and small (Matt, 2026-12-22). A crate's public tests are one
+  program, named for the crate: `tests/flux_mux_tests.rs`, or
+  `tests/flux_mux_tests/main.rs` with a file for each subject when
+  one file would be hard to read. Nothing is made public only so
+  that a test can reach it. A should-not-happen
   that is logged before a fallback is checked by a test that reads the
   log (`flux_testlog::logged`).
 
@@ -633,6 +641,12 @@ so there they must run. It also adds clippy for Linux, `cargo machete`
 allowed licenses, no crate with a known security advisory, crates.io
 only). Every warning is an error in the
 checks; a build in progress only warns. There is no CI.
+
+Every run also counts each source file's lines of code, down to its
+`mod tests`: past 400 the check says so and passes, and past 500 it
+fails (Matt, 2026-12-22). It is the one warning in the checks that
+is not an error: a file is told it is getting long while there is
+still time to plan the split. Files in `tests/` are not counted.
 
 The lints are as strict as they go without two asking for opposite
 things: every rustc lint group, clippy's pedantic, nursery and cargo
