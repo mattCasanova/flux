@@ -66,6 +66,11 @@ renderer turns points back into pixels as it draws.
   Every action is in one menu and no more, and a test keeps a new
   one from being left out. Quit is Flux's own action, never the
   system's line, which would end Flux without asking.
+  Its public tests are `tests/flux_keys_tests/`, a file for each
+  subject. The few left at the foot of `keymap.rs` and `chord.rs`
+  name what is not public: each platform's leading modifiers,
+  `LATER_ACTIONS`, the table of named keys, a keymap's bindings, and
+  a chord's label or signs for a platform asked for.
 - `flux-mux`: tabs and panes, the model only, ported from the old
   Flux's (which was 12,000 lines; a piece comes over when its step
   does). A `Mux` holds every `Tab` in the sidebar's order and which

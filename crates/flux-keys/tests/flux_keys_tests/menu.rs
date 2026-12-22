@@ -1,0 +1,56 @@
+use flux_keys::Action;
+use flux_keys::menu::{Entry, MENUS, Role};
+
+fn listed() -> Vec<Action> {
+    MENUS
+        .iter()
+        .flat_map(|menu| menu.entries)
+        .filter_map(|entry| match entry {
+            Entry::Action(action) => Some(*action),
+            Entry::System(_) | Entry::Separator => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_action_is_in_exactly_one_menu() {
+    let listed = listed();
+    for action in Action::ALL {
+        let times = listed.iter().filter(|listed| *listed == action).count();
+        assert_eq!(times, 1, "{action:?} is in {times} menus");
+    }
+    assert_eq!(listed.len(), Action::ALL.len());
+}
+
+#[test]
+fn no_menu_is_empty_or_starts_ends_or_doubles_a_line_between() {
+    for menu in &MENUS {
+        let entries = menu.entries;
+        assert!(!entries.is_empty(), "{} is empty", menu.title);
+        assert_ne!(entries.first(), Some(&Entry::Separator), "{}", menu.title);
+        assert_ne!(entries.last(), Some(&Entry::Separator), "{}", menu.title);
+        assert!(
+            !entries
+                .windows(2)
+                .any(|pair| pair == [Entry::Separator, Entry::Separator]),
+            "{} has two lines together",
+            menu.title
+        );
+    }
+}
+
+#[test]
+fn the_app_menu_is_first_and_ends_in_flux_s_own_quit() {
+    let roles: Vec<Role> = MENUS.iter().map(|menu| menu.role).collect();
+    assert_eq!(roles.first(), Some(&Role::App));
+    assert_eq!(roles.iter().filter(|role| **role == Role::App).count(), 1);
+    assert_eq!(
+        roles.iter().filter(|role| **role == Role::Window).count(),
+        1
+    );
+    assert_eq!(
+        MENUS[0].entries.last(),
+        Some(&Entry::Action(Action::Quit)),
+        "Quit ends the app menu"
+    );
+}
