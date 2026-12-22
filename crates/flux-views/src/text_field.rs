@@ -309,13 +309,6 @@ mod tests {
     }
 
     #[test]
-    fn a_capital_typed_with_shift_goes_in_as_a_capital() {
-        let mut edit = field();
-        assert_eq!(edit.key(&typed("F"), SHIFT), Answer::Edited);
-        assert_eq!(edit.text(), "F");
-    }
-
-    #[test]
     fn the_space_bar_types_a_space() {
         let mut edit = holding("a");
         let space = KeyInput {
@@ -324,29 +317,6 @@ mod tests {
         };
         assert_eq!(edit.key(&space, NONE), Answer::Edited);
         assert_eq!(shown(&edit), "a |");
-    }
-
-    #[test]
-    fn a_held_key_types_again() {
-        let mut edit = field();
-        let held = KeyInput {
-            repeat: true,
-            ..typed("a")
-        };
-        assert_eq!(edit.key(&typed("a"), NONE), Answer::Edited);
-        assert_eq!(edit.key(&held, NONE), Answer::Edited);
-        assert_eq!(edit.text(), "aa");
-    }
-
-    #[test]
-    fn letting_a_key_go_does_nothing() {
-        let mut edit = field();
-        let released = KeyInput {
-            press: Press::Released,
-            ..typed("a")
-        };
-        assert_eq!(edit.key(&released, NONE), Answer::Nothing);
-        assert_eq!(edit.text(), "");
     }
 
     #[test]

@@ -425,6 +425,15 @@ renderer turns points back into pixels as it draws.
   Everything is in points, so no view knows the scale. The views name
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
+  Its public tests are `tests/flux_views_tests/`, a file for each
+  subject, with what they share in `helpers.rs`: the made-up
+  `Measure` and what a `Context` borrows. The pixel tests are
+  `tests/capture.rs`. The tests left at the foot of a file are of
+  what is not public: the views built for one draw (`IconButton`,
+  `Tooltip`, `NoticePill`, `TitleBar`), `fit.rs`, the layout
+  functions of `root.rs` and `sidebar/draw.rs`, and where a text
+  field's caret is. They share the helpers at the foot of `view.rs`,
+  which `helpers.rs` is a copy of.
 - `flux-engine`: the app: a library, and the `flux` binary, whose
   `main` only calls the library's `run` (`run.rs`): what this file
   says `main` does, `run` does. It asks

@@ -1,0 +1,12 @@
+// Clippy counts only what is under `#[cfg(test)]` as test code:
+// without it, it refuses these tests and the panics they use.
+#![cfg(test)]
+
+mod helpers;
+mod hit;
+mod main_area;
+mod root;
+mod sidebar;
+mod sidebar_draw;
+mod text_field;
+mod text_field_draw;
