@@ -7,7 +7,9 @@ use flux_math::{GridSize, Padding, Point, Rect, Size};
 use flux_mux::Tab;
 use flux_testscene::{CELL, HalfItsSize};
 
-use crate::drive::{Drive as _, LEFT_PRESS, WINDOW, click, every_pane, noting_padded};
+use crate::drive::{
+    Drive as _, LEFT_PRESS, WINDOW, click, every_pane, noting_padded, outline_sides,
+};
 
 // The default settings' padding.
 const TEN: Padding = Padding::new(10.0, 10.0);
@@ -141,4 +143,26 @@ fn a_press_in_the_padding_gives_no_pane_the_focus_and_one_just_inside_it_does() 
     assert_eq!(focus(&state), Some(panes[1]), "above it");
     assert!(click(&mut state, Point::new(240.0, 44.0)));
     assert_eq!(focus(&state), Some(panes[0]), "its first point");
+}
+
+// A on the left; on the right, B1 over B2, over C1 beside C2. From
+// A, B2 is straighter ahead and C1 is nearer, and which is nearest
+// turns on the room's shape (`panes.rs`): the upper in a room 800
+// wide, the lower in one 1600 wide. The window is 1600 wide with the
+// sidebar hidden, and 400 points of padding at each side leave the
+// panes 800: the arrow goes by that room, not by the main area.
+#[test]
+fn an_arrow_goes_by_where_the_panes_lie_inside_the_padding() {
+    let wide = Padding::new(400.0, 0.0);
+    let (mut state, _shells) = noting_padded(window(1600.0, 600.0), hidden(), wide, &HalfItsSize);
+    state.act(Action::SplitRight);
+    state.act(Action::SplitDown);
+    state.act(Action::SplitRight);
+    state.act(Action::FocusPaneUp);
+    state.act(Action::SplitDown);
+    assert_eq!(every_pane(&state).len(), 5);
+    assert!(click(&mut state, Point::new(500.0, 300.0)), "onto A");
+    state.act(Action::FocusPaneRight);
+    let top = outline_sides(&state)[0].origin.y;
+    assert!(top < 300.0, "the outline's top is at {top}: C1's, not B2's");
 }
