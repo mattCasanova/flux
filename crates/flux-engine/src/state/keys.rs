@@ -1,0 +1,37 @@
+use std::time::Instant;
+
+use flux_input::KeyInput;
+use flux_keys::Action;
+
+use super::State;
+
+// A chord's action comes first, whatever has the keys: only a key
+// the keymap gives no action is typing.
+pub(super) fn key(state: &mut State, key: &KeyInput, now: Instant) -> bool {
+    match state.keymap.action_for(key, state.modifiers) {
+        Some(action) => {
+            state.menu.key_may_run(action, now) && {
+                state.run(action, now);
+                true
+            }
+        }
+        None => typing(state, key),
+    }
+}
+
+// The menu's side of one press: the system may send a chord that is
+// also a menu line's key here, to `key`, or to both.
+pub(super) fn pick(state: &mut State, action: Action, now: Instant) -> bool {
+    state.menu.menu_may_run(action, now) && {
+        state.run(action, now);
+        true
+    }
+}
+
+// The search field is the one place typing goes today, and it takes
+// no key without the focus. A second place must be chosen here by
+// who has the keys, never tried in turn: what a place gives back is
+// whether what is shown changed, not whether it took the key.
+fn typing(state: &mut State, key: &KeyInput) -> bool {
+    state.sidebar.key(key, state.modifiers)
+}

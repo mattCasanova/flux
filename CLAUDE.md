@@ -558,7 +558,34 @@ renderer turns points back into pixels as it draws.
   The old Flux's app was one type across a hundred files,
   each free to reach every field; here the compiler keeps the parts
   apart. A rule lives in the part or the model crate, never in an
-  arm of `State`. The engine loads the theme at start: the one
+  arm of `State`. `state.rs` is a switchboard and no more: the
+  `State` and its fields, the first switch (`State::input`: what
+  kind of input this is), the clock's two, the way out
+  (`State::quit`) and `State::refuse`. Each kind of input is then
+  handed to a file under `state/`, which says where it goes next:
+  `keys.rs` (a key is an action or typing; `typing` hands it to
+  the search field, the one place it goes today, and is where a
+  second place will be chosen by who has the keys, never tried in
+  turn: what a place gives back is whether what is shown changed,
+  not whether it took the key), `actions.rs` (the switch on
+  `Action`), `pointer.rs` (a move, a press by what is under the
+  pointer, what holds it and what it is drawn as) and `scene.rs`
+  (the views built for one draw or one hit, and the room the panes
+  lie in). Those files hold plain functions that are handed the
+  state (`pointer::moved(state, ..)`), not more `impl State`
+  blocks: a file under `state/` can read the state's private
+  fields and nothing outside can, so no field is made wider, and
+  clippy's `multiple_inherent_impl` has no exception. What another
+  file calls is `pub(super)`, the rest private, and the public
+  methods that belong to one of them (`run`, `pick`, `draw_list`,
+  `pointer_shape`) are one line in `state.rs` that hands on.
+  Errors are handled at the highest level that can; then comes a
+  switch, and each branch hands on to a function or a type in a
+  file of its own, and the same again at each further switch, so
+  no file grows monstrous (Matt, 2026-12-22). A new area adds one
+  field to `State`, a type of its own with private fields, and an
+  arm of a switch is one call (Claude's, not yet read by Matt).
+  The engine loads the theme at start: the one
   `[theme] name` names, else the default; one that cannot be loaded
   is said in the log, and the default stands in. A pointer
   move redraws only when the hit under it that shows the pointer has
@@ -568,15 +595,10 @@ renderer turns points back into pixels as it draws.
   under the pointer, so no row is marked and no tooltip shown;
   the button's release, or the window losing the keyboard, lets go.
   A gap between panes is held the same way by the main area.
-  Each part keeps its own hold, and `State::held` is the one place
-  that asks them all (`Held`: the sidebar's edge, or a gap), so a
-  new thing to hold is a new arm the compiler asks for. The
-  pointer's part of `State` is a file of its own,
-  `state/pointer.rs`, so `state.rs` keeps its room for keys and
-  shells: a second `impl State` block (the one exception to
-  clippy's `multiple_inherent_impl`) with a pointer move, what is
-  under the pointer, what holds it and what it is drawn as. What
-  `state.rs` calls of it is `pub(super)`, and the rest private. A gap whose
+  Each part keeps its own hold, and `held` in `pointer.rs` is the
+  one place that asks them all (`Held`: the sidebar's edge, or a
+  gap), so a new thing to hold is a new arm the compiler asks for.
+  A gap whose
   pane closed is let go by the next move, and that move redraws if
   the pointer came free onto something that shows it.
   `State::pointer_shape` says what the pointer is drawn as, and the
@@ -604,7 +626,8 @@ renderer turns points back into pixels as it draws.
   keeps the last action each ran and when, and each asks it first,
   so the action runs once (two within 30 milliseconds are one
   press). A
-  press on anything else goes to its part (`State::press`). A key
+  press on anything else goes to its part (`press` in
+  `pointer.rs`). A key
   goes to the keymap first: a chord's action runs whatever has the
   keys, and only a key with no action is typing, which goes to the
   sidebar's search field while it has them. A press on the field
