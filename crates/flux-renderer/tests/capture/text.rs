@@ -1,6 +1,5 @@
 use flux_color::Color;
 use flux_drawlist::{DrawList, Text};
-use flux_font::{Font, Weight};
 use flux_math::{PixelSize, Rect, Scale};
 
 use crate::helpers::{RED, capture, capture_at, dark_pixels, word};
@@ -59,6 +58,8 @@ fn text_added_after_a_rect_is_drawn_over_it() {
 #[cfg(target_os = "macos")]
 #[test]
 fn an_emoji_keeps_its_own_colors_whatever_the_texts_color() {
+    use flux_font::{Font, Weight};
+
     let mut list = DrawList::new();
     list.text(Text {
         font: Font::ui(32.0, Weight::Regular),
