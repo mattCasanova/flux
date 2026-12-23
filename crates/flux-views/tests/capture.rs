@@ -5,13 +5,13 @@ mod tests {
     use std::path::Path;
 
     use flux_drawlist::DrawList;
-    use flux_input::{Key, KeyInput, Modifiers, Press};
+    use flux_input::Modifiers;
     use flux_keys::Keymap;
     use flux_math::{PixelSize, Point, Rect, Scale};
     use flux_mux::{Axis, Mux};
     use flux_notices::Notice;
     use flux_renderer::{Frame, Renderer};
-    use flux_theme::{DEFAULT_THEME, Themes};
+    use flux_testscene::{HOME, default_theme, typed};
     use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
@@ -31,7 +31,6 @@ mod tests {
 
     const SHOWN: Sidebar = Sidebar::new(true, 230.0);
     const HIDDEN: Sidebar = Sidebar::new(false, 230.0);
-    const HOME: &str = "/Users/someone";
 
     fn capture(sidebar: &Sidebar, pointer: Option<Point>) -> Option<Frame> {
         capture_with(sidebar, 1, pointer)
@@ -58,10 +57,7 @@ mod tests {
         notice: Option<&Notice>,
     ) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
-        let theme = Themes::built_in()
-            .load(DEFAULT_THEME)
-            .expect("the default theme")
-            .theme;
+        let theme = default_theme();
         let keymap = Keymap::defaults();
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
@@ -87,19 +83,13 @@ mod tests {
         )
     }
 
-    // The sidebar after a press on its search field and `typed`.
-    fn searching(typed: &str) -> Sidebar {
+    // The sidebar after a press on its search field and `text` typed.
+    fn searching(text: &str) -> Sidebar {
         let mut sidebar = SHOWN;
         let mut mux = Mux::new(None);
         assert!(sidebar.press(SidebarHit::Search, &mut mux));
-        for letter in typed.chars() {
-            let key = KeyInput {
-                logical: Key::Character(letter.to_string()),
-                unmodified: Key::Character(letter.to_string()),
-                text: Some(letter.to_string()),
-                press: Press::Pressed,
-                repeat: false,
-            };
+        for letter in text.chars() {
+            let key = typed(&letter.to_string());
             assert!(sidebar.key(&key, Modifiers::default()));
         }
         sidebar

@@ -1,17 +1,13 @@
-use std::path::PathBuf;
-
 use flux_config::{Config, Sidebar};
-use flux_engine::{State, WindowShape};
+use flux_engine::WindowShape;
 use flux_input::{Button, Input, Modifiers, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
 use flux_math::{Point, Rect};
 
 use crate::drive::{
-    Drive as _, HOME, IN_THE_MAIN_AREA, ON_THE_BUTTON, WASH, WINDOW, chord_of, click, flux, hidden,
-    press, said, sidebar_drawn, theme, washes, with_sidebar,
+    Drive as _, IN_THE_MAIN_AREA, ON_THE_BUTTON, ON_THE_WINDOWS_BUTTONS, WASH, WINDOW, chord_of,
+    click, flux, flux_with, hidden, press, said, sidebar_drawn, washes, with_sidebar,
 };
-
-const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
 
 #[test]
 fn flux_opens_with_the_sidebar_shown() {
@@ -83,14 +79,12 @@ fn the_button_is_where_the_window_says_its_own_buttons_end() {
     assert!(!click(&mut state, ON_THE_WINDOWS_BUTTONS));
     assert!(sidebar_drawn(&state).is_some());
 
-    let mut elsewhere = State::new(
+    let mut elsewhere = flux_with(
         WindowShape {
             buttons_width: 0.0,
             ..WINDOW
         },
         Keymap::defaults(),
-        Some(PathBuf::from(HOME)),
-        theme(),
         Config::default().sidebar,
     );
     assert!(click(&mut elsewhere, ON_THE_WINDOWS_BUTTONS));
@@ -160,11 +154,9 @@ fn the_tooltip_shows_a_remapped_key() {
         chord_of(Action::ToggleSidebar).modifiers,
         KeySpec::Char('e'),
     );
-    let mut state = State::new(
+    let mut state = flux_with(
         WINDOW,
         Keymap::new(&[(Action::ToggleSidebar, e)]),
-        Some(PathBuf::from(HOME)),
-        theme(),
         Sidebar {
             shown: false,
             ..Config::default().sidebar
@@ -211,13 +203,7 @@ fn a_remapped_key_runs_the_action_and_the_old_one_does_not() {
     let default = chord_of(Action::ToggleSidebar);
     let e = Chord::new(default.modifiers, KeySpec::Char('e'));
     let remapped = Keymap::new(&[(Action::ToggleSidebar, e)]);
-    let mut state = State::new(
-        WINDOW,
-        remapped,
-        Some(PathBuf::from(HOME)),
-        theme(),
-        Config::default().sidebar,
-    );
+    let mut state = flux_with(WINDOW, remapped, Config::default().sidebar);
     assert!(!press(&mut state, default));
     assert!(sidebar_drawn(&state).is_some());
     assert!(press(&mut state, e));

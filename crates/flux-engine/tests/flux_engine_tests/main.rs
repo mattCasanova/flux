@@ -6,6 +6,7 @@ mod drive;
 mod engine;
 mod fakes;
 mod gaps;
+mod menu;
 mod notices;
 mod panes;
 mod quitting;

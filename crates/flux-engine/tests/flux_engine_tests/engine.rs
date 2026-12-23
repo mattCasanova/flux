@@ -1,20 +1,18 @@
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use flux_config::Config;
 use flux_engine::{Engine, SAME_PRESS, Saved, State, WindowShape};
-use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
-use flux_keys::{Action, KeySpec, Keymap};
+use flux_input::{Button, Input, PointerShape, Press};
+use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Point, Scale, Size};
 use flux_notices::SHOWN_FOR;
-use flux_theme::{DEFAULT_THEME, Theme, Themes};
+use flux_testscene::{HalfItsSize, default_theme};
 use flux_window::App as _;
 
-use crate::fakes::{
-    Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, HalfItsSize, WindowRecord,
-};
+use crate::drive::{chord_of, flux_with, key_of};
+use crate::fakes::{Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, WindowRecord};
 
 const SIZE: Size = Size::new(1000.0, 600.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
@@ -46,22 +44,13 @@ impl Running {
     }
 }
 
-fn theme() -> Theme {
-    Themes::built_in()
-        .load(DEFAULT_THEME)
-        .unwrap_or_else(|error| panic!("{error}"))
-        .theme
-}
-
 fn state() -> State {
-    State::new(
+    flux_with(
         WindowShape {
             size: SIZE,
             buttons_width: 78.0,
         },
         Keymap::defaults(),
-        Some(PathBuf::from("/Users/someone")),
-        theme(),
         Config::default().sidebar,
     )
 }
@@ -114,7 +103,7 @@ fn a_draw_hands_the_renderer_the_themes_background_and_the_states_list() {
     assert_eq!(
         running.asked(),
         [Asked::Draw {
-            background: theme().background,
+            background: default_theme().background,
             list: state().draw_list(&HalfItsSize, Instant::now()),
         }]
     );
@@ -141,7 +130,7 @@ fn a_resize_fits_the_renderer_and_the_state_and_draws_at_once() {
                 height: 1000,
             }),
             Asked::Draw {
-                background: theme().background,
+                background: default_theme().background,
                 list: fitted.draw_list(&HalfItsSize, Instant::now()),
             },
         ]
@@ -233,21 +222,10 @@ fn a_drag_cut_short_by_the_window_losing_the_keyboard_is_saved_too() {
 // Three splits down: in a window this high the third is refused,
 // which is said on screen.
 fn refuse_a_split(running: &mut Running) {
-    let chord = Keymap::defaults()
-        .chord_for(Action::SplitDown)
-        .unwrap_or_else(|| panic!("split down has no chord"));
-    let KeySpec::Named(named) = chord.key else {
-        panic!("the split chord is a named key");
-    };
+    let chord = chord_of(Action::SplitDown);
     running.engine.input(Input::Modifiers(chord.modifiers));
     for _ in 0..3_u8 {
-        running.engine.input(Input::Key(KeyInput {
-            logical: Key::Named(named),
-            unmodified: Key::Named(named),
-            text: None,
-            press: Press::Pressed,
-            repeat: false,
-        }));
+        running.engine.input(key_of(chord));
     }
 }
 
@@ -359,20 +337,9 @@ fn a_pick_ends_a_resize_before_it_does_anything_else() {
 #[test]
 fn a_key_and_its_pick_at_one_moment_run_once_and_a_moment_later_twice() {
     let mut running = running();
-    let chord = Keymap::defaults()
-        .chord_for(Action::NewTab)
-        .unwrap_or_else(|| panic!("new tab has no chord"));
-    let KeySpec::Char(letter) = chord.key else {
-        panic!("the new tab chord is a letter");
-    };
+    let chord = chord_of(Action::NewTab);
     running.engine.input(Input::Modifiers(chord.modifiers));
-    running.engine.input(Input::Key(KeyInput {
-        logical: Key::Character(letter.to_string()),
-        unmodified: Key::Character(letter.to_string()),
-        text: None,
-        press: Press::Pressed,
-        repeat: false,
-    }));
+    running.engine.input(key_of(chord));
     running.engine.pick(Action::NewTab);
     assert_eq!(rows_drawn(&mut running), 2, "one press, one tab");
     assert_eq!(running.window.redraws_asked.get(), 2, "and one frame");

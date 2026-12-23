@@ -7,9 +7,8 @@ use flux_engine::{State, WindowShape};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
 use flux_math::{Point, Rect, Size};
-use flux_theme::{DEFAULT_THEME, Theme, Themes};
-
-use crate::fakes::HalfItsSize;
+use flux_mux::{Tab, TabId};
+use flux_testscene::{HOME, HalfItsSize, default_theme};
 
 // A test program cannot add methods to `State`, another crate's
 // type, so the ones the tests call on it are a trait of their own.
@@ -39,12 +38,12 @@ impl Drive for State {
     }
 }
 
-pub(crate) const HOME: &str = "/Users/someone";
 // A Mac's: its three buttons cover the title bar's first 78 points.
 pub(crate) const WINDOW: WindowShape = WindowShape {
     size: Size::new(1000.0, 600.0),
     buttons_width: 78.0,
 };
+pub(crate) const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
 pub(crate) const ON_THE_BUTTON: Point = Point::new(90.0, 17.0);
 pub(crate) const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
 pub(crate) const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
@@ -62,20 +61,19 @@ pub(crate) fn flux() -> State {
 }
 
 pub(crate) fn with_sidebar(sidebar: Sidebar) -> State {
-    State::new(
-        WINDOW,
-        Keymap::defaults(),
-        Some(PathBuf::from(HOME)),
-        theme(),
-        sidebar,
-    )
+    flux_with(WINDOW, Keymap::defaults(), sidebar)
 }
 
-pub(crate) fn theme() -> Theme {
-    Themes::built_in()
-        .load(DEFAULT_THEME)
-        .unwrap_or_else(|error| panic!("{error}"))
-        .theme
+// Every `State` a test drives is made here, so what `State::new` is
+// handed is written once: a test says only what it changes.
+pub(crate) fn flux_with(window: WindowShape, keymap: Keymap, sidebar: Sidebar) -> State {
+    State::new(
+        window,
+        keymap,
+        Some(PathBuf::from(HOME)),
+        default_theme(),
+        sidebar,
+    )
 }
 
 // Cmd+B on a Mac, Ctrl+Shift+B on Linux: the chord the keymap shows.
@@ -150,7 +148,7 @@ pub(crate) const HEAD: std::ops::Range<f32> = 34.0..68.0;
 // Each row's top, in the sidebar's order, and whether it is the
 // one marked as in front.
 pub(crate) fn rows(state: &State) -> Vec<(f32, bool)> {
-    let ui = theme().ui;
+    let ui = default_theme().ui;
     let marked: Vec<Rect> = state
         .drawn()
         .rects()
@@ -176,6 +174,11 @@ pub(crate) fn in_front(state: &State) -> Vec<bool> {
     rows(state).into_iter().map(|(_, front)| front).collect()
 }
 
+// Every tab is called `~`, so only its id says which is which.
+pub(crate) fn ids(state: &State) -> Vec<TabId> {
+    state.tabs().tabs().iter().map(Tab::id).collect()
+}
+
 pub(crate) fn with_tabs(count: usize) -> State {
     let mut state = flux();
     for _ in 1..count {
@@ -185,10 +188,11 @@ pub(crate) fn with_tabs(count: usize) -> State {
 }
 
 pub(crate) const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
+pub(crate) const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
 pub(crate) const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
 
 pub(crate) fn hovered(state: &State) -> Vec<Rect> {
-    let ui = theme().ui;
+    let ui = default_theme().ui;
     let faint = ui.tab_bg.between(ui.tab_focused_bg);
     state
         .drawn()

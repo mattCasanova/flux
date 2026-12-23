@@ -204,13 +204,14 @@ mod tests {
     use flux_keys::Action;
     use flux_math::{Point, Rect};
     use flux_mux::Mux;
+    use flux_testscene::{Given, given, given_tabs};
 
     use super::{edge, first_row, plus_rect, search_rect, tooltip};
     use crate::constants::SEARCH_PLACEHOLDER;
     use crate::hit::{Hit, SidebarHit};
     use crate::sidebar::Sidebar;
     use crate::view::View;
-    use crate::view::tests::{Given, given, given_tabs};
+    use crate::view::tests::AsContext as _;
 
     const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
     const SIDEBAR: Sidebar = Sidebar::new(true, 230.0);

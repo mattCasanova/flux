@@ -201,8 +201,9 @@ fn fits_a_line(character: char) -> bool {
 #[cfg(test)]
 mod tests {
     use flux_drawlist::Icon;
-    use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
+    use flux_input::{KeyInput, Modifiers, NamedKey};
     use flux_testlog::logged;
+    use flux_testscene::{named, typed};
 
     use super::{Answer, TextField};
     use crate::hit::{Hit, SidebarHit};
@@ -236,26 +237,6 @@ mod tests {
         shift: true,
         ..NONE
     };
-
-    fn typed(text: &str) -> KeyInput {
-        KeyInput {
-            logical: Key::Character(text.to_owned()),
-            unmodified: Key::Character(text.to_lowercase()),
-            text: Some(text.to_owned()),
-            press: Press::Pressed,
-            repeat: false,
-        }
-    }
-
-    fn named(key: NamedKey) -> KeyInput {
-        KeyInput {
-            logical: Key::Named(key),
-            unmodified: Key::Named(key),
-            text: None,
-            press: Press::Pressed,
-            repeat: false,
-        }
-    }
 
     fn holding(text: &str) -> TextField {
         let mut edit = field();

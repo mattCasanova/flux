@@ -43,10 +43,10 @@ fn starts(text: &str) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use flux_font::{Face, Font, Weight};
+    use flux_testscene::HalfItsSize;
 
     use super::{cut, head, tail};
     use crate::constants::TEXT_SIZE;
-    use crate::view::tests::HalfItsSize;
 
     // Each character is 6.5 wide.
     const FONT: Font = Font {

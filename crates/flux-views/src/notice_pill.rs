@@ -82,10 +82,11 @@ mod tests {
     use flux_drawlist::DrawList;
     use flux_math::{Point, Rect};
     use flux_notices::Notice;
+    use flux_testscene::given;
 
     use super::NoticePill;
     use crate::view::View;
-    use crate::view::tests::given;
+    use crate::view::tests::AsContext as _;
 
     // The main area of a window 1000 by 600 beside a sidebar of 230.
     const AREA: Rect = Rect::new(230.0, 34.0, 770.0, 566.0);

@@ -13,20 +13,10 @@ const BLUE: usize = 4;
 // What a person's theme file holding `text` loads as. The file is
 // `mine.toml`, so a theme that gives no name is called "mine".
 fn loaded(text: &str) -> Loaded {
-    let scratch = Scratch::with_files(&folder_of_this_test(), &[("mine.toml", text)]);
+    let scratch = Scratch::for_this_test(&[("mine.toml", text)]);
     Themes::with_folder(scratch.path().to_path_buf())
         .load("mine")
         .unwrap_or_else(|error| panic!("{error}: {:?}", error.source().map(ToString::to_string)))
-}
-
-// The test runner names each test's thread for the test, so tests
-// running at once each have a folder of their own.
-fn folder_of_this_test() -> String {
-    let thread = std::thread::current();
-    let name = thread
-        .name()
-        .unwrap_or_else(|| panic!("a test's thread has no name"));
-    format!("theme-loaded-{}", name.replace("::", "-"))
 }
 
 fn hex(text: &str) -> Color {

@@ -1,8 +1,9 @@
 use flux_drawlist::{DrawList, Icon};
 use flux_math::{Point, Rect};
+use flux_testscene::{Given, given};
 use flux_views::{Hit, SidebarHit, TextField, View};
 
-use crate::helpers::{Given, given};
+use crate::helpers::AsContext as _;
 
 // Its words start at 28 and have 163 points; a character of the
 // made-up measure is 6.5 wide.

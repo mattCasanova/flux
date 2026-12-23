@@ -32,6 +32,7 @@ log = { workspace = true }
 [dev-dependencies]
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }
+flux-testscene = { workspace = true }
 
 [lints]
 workspace = true

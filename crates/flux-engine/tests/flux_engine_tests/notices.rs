@@ -1,12 +1,12 @@
 use std::time::{Duration, Instant};
 
 use flux_engine::State;
-use flux_input::{Input, Key, KeyInput, Press};
-use flux_keys::{Action, KeySpec};
+use flux_input::Input;
+use flux_keys::Action;
 use flux_notices::SHOWN_FOR;
+use flux_testscene::HalfItsSize;
 
-use crate::drive::{Drive as _, chord_of, flux, with_tabs};
-use crate::fakes::HalfItsSize;
+use crate::drive::{Drive as _, chord_of, flux, key_of, with_tabs};
 
 const TOO_SMALL: &str = "the pane in focus is too small to split";
 
@@ -60,18 +60,11 @@ fn a_split_refused_by_its_key_is_said_at_the_moment_of_the_key() {
     state.act(Action::SplitDown);
     let chord = chord_of(Action::SplitDown);
     let _modifiers = state.given(Input::Modifiers(chord.modifiers));
-    let KeySpec::Named(named) = chord.key else {
-        panic!("the split chord is a named key");
-    };
-    let key = Input::Key(KeyInput {
-        logical: Key::Named(named),
-        unmodified: Key::Named(named),
-        text: None,
-        press: Press::Pressed,
-        repeat: false,
-    });
     let t0 = Instant::now();
-    assert!(state.input(key, &HalfItsSize, t0), "the notice is new");
+    assert!(
+        state.input(key_of(chord), &HalfItsSize, t0),
+        "the notice is new"
+    );
     assert_eq!(state.next_wake(t0), Some(t0 + SHOWN_FOR));
 }
 

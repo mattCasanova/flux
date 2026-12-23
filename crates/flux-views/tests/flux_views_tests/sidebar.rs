@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_input::{Modifiers, NamedKey};
 use flux_mux::Mux;
+use flux_testscene::{HOME, named, typed};
 use flux_views::{Sidebar, SidebarHit};
 
-const HOME: &str = "/Users/someone";
 const NONE: Modifiers = Modifiers {
     shift: false,
     control: false,
@@ -22,26 +22,6 @@ fn searching(text: &str) -> Sidebar {
     assert!(sidebar.press(SidebarHit::Search, &mut mux_with_tabs(1)));
     sidebar.key(&typed(text), NONE);
     sidebar
-}
-
-fn typed(text: &str) -> KeyInput {
-    KeyInput {
-        logical: Key::Character(text.to_owned()),
-        unmodified: Key::Character(text.to_owned()),
-        text: Some(text.to_owned()),
-        press: Press::Pressed,
-        repeat: false,
-    }
-}
-
-fn named(key: NamedKey) -> KeyInput {
-    KeyInput {
-        logical: Key::Named(key),
-        unmodified: Key::Named(key),
-        text: None,
-        press: Press::Pressed,
-        repeat: false,
-    }
 }
 
 fn mux_with_tabs(count: usize) -> Mux {

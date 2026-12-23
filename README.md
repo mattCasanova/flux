@@ -63,6 +63,8 @@ when unset).
 - `crates/flux-testdir`: for tests that need files: a folder made
   empty and removed after.
 - `crates/flux-testlog`: for tests: read what the code logged.
+- `crates/flux-testscene`: for tests of the views and the engine: a
+  made-up text measure, the default theme, a keymap, tabs and keys.
 - `old/`: the previous Flux (0.6.0), kept to port from. It still
   builds and runs on its own: `cd old && cargo run`.
 

@@ -622,6 +622,7 @@ dependencies = [
  "flux-renderer",
  "flux-testdir",
  "flux-testlog",
+ "flux-testscene",
  "flux-theme",
  "flux-views",
  "flux-window",
@@ -722,6 +723,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-testscene"
+version = "0.7.0"
+dependencies = [
+ "flux-font",
+ "flux-input",
+ "flux-keys",
+ "flux-mux",
+ "flux-theme",
+]
+
+[[package]]
 name = "flux-theme"
 version = "0.7.0"
 dependencies = [
@@ -749,6 +761,7 @@ dependencies = [
  "flux-renderer",
  "flux-testgpu",
  "flux-testlog",
+ "flux-testscene",
  "flux-theme",
  "log",
 ]

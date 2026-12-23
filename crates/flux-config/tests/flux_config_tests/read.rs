@@ -12,22 +12,12 @@ const DEFAULT_FILE: &str = include_str!("../../default-config.toml");
 
 // What `read` makes of a settings file holding `text`.
 fn parse(text: &str) -> Result<Loaded, FileError> {
-    let scratch = Scratch::with_files(&folder_of_this_test(), &[("config.toml", text)]);
+    let scratch = Scratch::for_this_test(&[("config.toml", text)]);
     read(&scratch.path().join("config.toml")).map(there)
 }
 
 fn there(loaded: Option<Loaded>) -> Loaded {
     loaded.unwrap_or_else(|| panic!("no file was read"))
-}
-
-// The test runner names each test's thread for the test, so tests
-// running at once each have a folder of their own.
-fn folder_of_this_test() -> String {
-    let thread = std::thread::current();
-    let name = thread
-        .name()
-        .unwrap_or_else(|| panic!("a test's thread has no name"));
-    format!("config-parsed-{}", name.replace("::", "-"))
 }
 
 fn loaded(text: &str) -> Loaded {

@@ -107,9 +107,10 @@ mod tests {
     use flux_drawlist::{DrawList, Outline};
     use flux_keys::{Action, Keymap};
     use flux_math::{Point, Rect};
+    use flux_testscene::{Given, SIDEBAR_CHORD, given};
 
     use super::{Layout, Tooltip};
-    use crate::view::tests::{Given, SIDEBAR_CHORD, given};
+    use crate::view::tests::AsContext as _;
     use crate::view::{Context, View};
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);

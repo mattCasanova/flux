@@ -23,6 +23,7 @@ log = { workspace = true }
 flux-renderer = { workspace = true }
 flux-testgpu = { workspace = true }
 flux-testlog = { workspace = true }
+flux-testscene = { workspace = true }
 
 [lints]
 workspace = true

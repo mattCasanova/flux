@@ -8,22 +8,11 @@ use flux_engine::{Clock, EngineRenderer, EngineWindow, Settings};
 use flux_font::{Font, Measure};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Scale, Size};
+use flux_testscene::HalfItsSize;
 
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
 // stand-in over.
-
-// Made up, so the tests need no font: each character is as wide as
-// half the font's size.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HalfItsSize;
-
-impl Measure for HalfItsSize {
-    fn width(&self, content: &str, font: Font) -> f32 {
-        let count = u16::try_from(content.chars().count()).unwrap_or(u16::MAX);
-        f32::from(count) * font.size / 2.0
-    }
-}
 
 #[derive(Debug)]
 pub(crate) struct WindowRecord {

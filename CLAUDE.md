@@ -293,7 +293,25 @@ renderer turns points back into pixels as it draws.
   the old Flux's test harness: a `Scratch` folder for one test's
   files, made empty (with the files asked for) and removed when it is
   dropped, so a test that fails leaves nothing behind. Any test that
-  needs files on disk uses it; none makes its own folder.
+  needs files on disk uses it; none makes its own folder. A test
+  names its folder, or `Scratch::for_this_test` names it for the test
+  that asks (the test runner names each test's thread for the test),
+  for a helper that many tests call. That is one folder a test: a
+  test that needs two at once names them.
+- `flux-testscene`: for tests only, as `flux-testgpu` is: what the
+  tests of the views and of the engine build a scene from, kept
+  once. `HalfItsSize` is the made-up `Measure`, each character as
+  wide as half the font's size. `default_theme` is the built-in
+  default theme. A `Given` is what a view's `Context` borrows: that
+  theme, a keymap of one chord that is the same on every platform
+  (`SIDEBAR_CHORD`), and tabs in a folder under `HOME`, made by
+  `given` and `given_tabs`. `typed` and `named` are the `KeyInput`
+  of a key that types and of one that does not. It names no type of
+  `flux-views` or `flux-engine`: a crate's own unit tests are another
+  build of the crate, whose types are not the ones a helper crate
+  was built against. So each side makes its own `Context` from a
+  `Given`, and `flux-keys`, which this crate depends on, keeps its
+  own key builders. The name is a stand-in until one is chosen.
 - `flux-testlog`: for tests only, as `flux-testgpu` is, ported from
   the old Flux's: `logged(|| work())` gives back what the work
   returned and what it logged on its thread, and `at` keeps one
@@ -490,14 +508,16 @@ renderer turns points back into pixels as it draws.
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
   Its public tests are `tests/flux_views_tests/`, a file for each
-  subject, with what they share in `helpers.rs`: the made-up
-  `Measure` and what a `Context` borrows. The pixel tests are
-  `tests/capture.rs`. The tests left at the foot of a file are of
-  what is not public: the views built for one draw (`IconButton`,
-  `Tooltip`, `NoticePill`, `TitleBar`), `fit.rs`, the layout
-  functions of `root.rs` and `sidebar/draw.rs`, and where a text
-  field's caret is. They share the helpers at the foot of `view.rs`,
-  which `helpers.rs` is a copy of.
+  subject. The pixel tests are `tests/capture.rs`. The tests left at
+  the foot of a file are of what is not public: the views built for
+  one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`),
+  `fit.rs`, the layout functions of `root.rs` and `sidebar/draw.rs`,
+  and where a text field's caret is. Both kinds build their scene
+  from `flux-testscene`, and each makes its own `Context` from a
+  `Given` (`AsContext`, a trait of a dozen lines): at the foot of
+  `view.rs` for the private tests and in `helpers.rs` for the public
+  ones. That much is kept twice, as `flux-testscene` cannot name
+  `Context`.
 - `flux-engine`: the app: a library, and the `flux` binary, whose
   `main` only calls the library's `run` (`run.rs`): what this file
   says `main` does, `run` does. It asks
@@ -550,7 +570,13 @@ renderer turns points back into pixels as it draws.
   A gap between panes is held the same way by the main area.
   Each part keeps its own hold, and `State::held` is the one place
   that asks them all (`Held`: the sidebar's edge, or a gap), so a
-  new thing to hold is a new arm the compiler asks for. A gap whose
+  new thing to hold is a new arm the compiler asks for. The
+  pointer's part of `State` is a file of its own,
+  `state/pointer.rs`, so `state.rs` keeps its room for keys and
+  shells: a second `impl State` block (the one exception to
+  clippy's `multiple_inherent_impl`) with a pointer move, what is
+  under the pointer, what holds it and what it is drawn as. What
+  `state.rs` calls of it is `pub(super)`, and the rest private. A gap whose
   pane closed is let go by the next move, and that move redraws if
   the pointer came free onto something that shows it.
   `State::pointer_shape` says what the pointer is drawn as, and the
@@ -599,12 +625,17 @@ renderer turns points back into pixels as it draws.
   neither winit nor wgpu. The library makes public `run` and what
   a test drives with stand-ins: `State` and `WindowShape`, `Engine`,
   `Saved`, the four traits (`EngineWindow`, `EngineRenderer`,
-  `Clock`, `Settings`) and `SAME_PRESS`. Its public tests are
+  `Clock`, `Settings`) and `SAME_PRESS`. `State` gives two of its
+  parts to read and not to change: its tabs (`State::tabs`, the
+  `Mux`) and its sidebar (`State::sidebar`). The views are handed
+  both already, as `Context.tabs` and `Root.sidebar`; only tests
+  read them from the state today. Its public tests are
   `tests/flux_engine_tests/`, a file for each subject, with the
   stand-ins and, in `drive.rs`, what the tests share to drive a
-  `State`. The tests left at the foot of `state.rs` read the
-  state's private fields (its `Mux`, its search field), and those
-  of `settings.rs` and `menu_link.rs` are of what is not public.
+  `State`; the made-up `Measure`, the default theme and the key
+  builders are `flux-testscene`'s. `state.rs` has no tests at its
+  foot: every test of `State` is public. Those left at the foot of
+  `settings.rs` and `menu_link.rs` are of what is not public.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a

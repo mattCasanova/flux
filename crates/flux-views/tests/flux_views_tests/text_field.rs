@@ -1,5 +1,6 @@
 use flux_drawlist::Icon;
-use flux_input::{Key, KeyInput, Modifiers, Press};
+use flux_input::{KeyInput, Modifiers, Press};
+use flux_testscene::typed;
 use flux_views::{Answer, Hit, SidebarHit, TextField};
 
 // With the keys, as a field must be to take one.
@@ -23,16 +24,6 @@ const SHIFT: Modifiers = Modifiers {
     shift: true,
     ..NONE
 };
-
-fn typed(text: &str) -> KeyInput {
-    KeyInput {
-        logical: Key::Character(text.to_owned()),
-        unmodified: Key::Character(text.to_lowercase()),
-        text: Some(text.to_owned()),
-        press: Press::Pressed,
-        repeat: false,
-    }
-}
 
 #[test]
 fn a_capital_typed_with_shift_goes_in_as_a_capital() {

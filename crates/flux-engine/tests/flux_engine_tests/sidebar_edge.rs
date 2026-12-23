@@ -2,10 +2,11 @@ use flux_engine::State;
 use flux_input::{Input, PointerShape};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
+use flux_testscene::default_theme;
 
 use crate::drive::{
     Drive as _, IN_THE_MAIN_AREA, LEFT_RELEASE, ON_THE_BUTTON, ON_THE_EDGE, ON_THE_FIRST_ROW, WASH,
-    click, flux, hidden, hovered, said, sidebar_drawn, theme, washes, with_tabs,
+    click, flux, hidden, hovered, said, sidebar_drawn, washes, with_tabs,
 };
 
 // Where a test does not ask whether the move drew anything.
@@ -65,7 +66,7 @@ fn dragging_the_edge_makes_the_sidebar_as_wide_as_where_the_pointer_is() {
     );
     assert!(state.given(Input::PointerMoved(Point::new(300.4, 310.0))));
     assert_eq!(sidebar_width(&state), Some(300.0));
-    let theme = theme();
+    let theme = default_theme();
     let main = state
         .drawn()
         .rects()

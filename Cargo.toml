@@ -41,6 +41,7 @@ flux-keys = { path = "crates/flux-keys" }
 flux-testdir = { path = "crates/flux-testdir" }
 flux-testgpu = { path = "crates/flux-testgpu" }
 flux-testlog = { path = "crates/flux-testlog" }
+flux-testscene = { path = "crates/flux-testscene" }
 flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
 flux-file = { path = "crates/flux-file" }

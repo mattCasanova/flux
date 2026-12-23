@@ -4,9 +4,10 @@ use flux_font::Weight;
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 use flux_mux::Mux;
+use flux_testscene::{Given, given, given_tabs};
 use flux_views::{Hit, Sidebar, SidebarHit, View};
 
-use crate::helpers::{Given, given, given_tabs};
+use crate::helpers::AsContext as _;
 
 const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
 const SIDEBAR: Sidebar = Sidebar::new(true, 230.0);

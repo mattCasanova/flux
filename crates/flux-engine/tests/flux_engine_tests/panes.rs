@@ -5,12 +5,55 @@ use flux_keys::Action;
 use flux_math::{Point, Rect, Size};
 use flux_notices::SHOWN_FOR;
 use flux_testlog::{at, logged};
+use flux_testscene::HalfItsSize;
 use log::Level;
 
 use crate::drive::{
-    Drive as _, IN_THE_RIGHT_PANE, chord_of, click, flux, hidden, outline_sides, press, with_tabs,
+    Drive as _, IN_THE_RIGHT_PANE, chord_of, click, flux, hidden, ids, outline_sides, press,
+    with_tabs,
 };
-use crate::fakes::HalfItsSize;
+
+// The main area is from 230 to 1000 across and 34 to 600 down.
+#[test]
+fn the_split_right_chord_splits_the_main_area_and_outlines_the_new_pane() {
+    let mut state = flux();
+    assert_eq!(outline_sides(&state), [], "one pane has no outline");
+    assert!(press(&mut state, chord_of(Action::SplitRight)));
+    assert_eq!(
+        outline_sides(&state),
+        [
+            Rect::new(614.0, 34.0, 386.0, 1.0),
+            Rect::new(614.0, 599.0, 386.0, 1.0),
+            Rect::new(614.0, 34.0, 1.0, 566.0),
+            Rect::new(999.0, 34.0, 1.0, 566.0),
+        ],
+        "the right half"
+    );
+    assert_eq!(ids(&state).len(), 1, "a split opens no tab");
+}
+
+#[test]
+fn the_close_pane_chord_closes_one_pane_of_several_and_the_tab_stays() {
+    let mut state = flux();
+    state.act(Action::SplitRight);
+    assert!(press(&mut state, chord_of(Action::ClosePane)));
+    assert_eq!(outline_sides(&state), [], "one pane again");
+    assert_eq!(ids(&state).len(), 1);
+    assert!(!state.quitting());
+    assert!(press(&mut state, chord_of(Action::ClosePane)));
+    assert!(state.quitting(), "the last pane of the last tab");
+}
+
+#[test]
+fn the_close_tab_chord_closes_a_tab_with_all_its_panes() {
+    let mut state = with_tabs(2);
+    state.act(Action::SplitRight);
+    state.act(Action::SplitDown);
+    let before = ids(&state);
+    assert!(press(&mut state, chord_of(Action::CloseTab)));
+    assert_eq!(ids(&state), [before[0]]);
+    assert_eq!(outline_sides(&state), [], "the tab left has one pane");
+}
 
 #[test]
 fn the_split_down_chord_splits_the_pane_in_focus_and_outlines_the_one_below() {

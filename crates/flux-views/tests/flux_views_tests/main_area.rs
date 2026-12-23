@@ -2,9 +2,10 @@ use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 use flux_mux::{Axis, Divider, NoSplit, PaneId};
+use flux_testscene::{Given, given, given_tabs};
 use flux_views::{Hit, MainArea, View};
 
-use crate::helpers::{Given, given, given_tabs};
+use crate::helpers::AsContext as _;
 
 // Below the title bar, beside a sidebar 230 points wide.
 const BOUNDS: Rect = Rect::new(230.0, 34.0, 1014.0, 614.0);

@@ -2,9 +2,10 @@ use flux_color::Color;
 use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
+use flux_testscene::{Given, SIDEBAR_CHORD, given};
 use flux_views::{Hit, MainArea, Root, Sidebar, SidebarHit, View};
 
-use crate::helpers::{Given, SIDEBAR_CHORD, given};
+use crate::helpers::AsContext as _;
 
 const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
 const SHOWN: Root<'static> = Root {

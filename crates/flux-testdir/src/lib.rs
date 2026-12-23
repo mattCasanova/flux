@@ -2,7 +2,7 @@ mod constants;
 
 use std::path::{Path, PathBuf};
 
-use crate::constants::PREFIX;
+use crate::constants::{OF_A_TEST, PREFIX};
 
 // No crate ships this one: it is only ever a `[dev-dependencies]`
 // entry. A folder for one test's files, ported from the old Flux's
@@ -43,6 +43,28 @@ impl Scratch {
             }
         }
         Self { folder }
+    }
+
+    // Named for the test that asks: the test runner names each test's
+    // thread for the test, so tests running at once each have a folder
+    // of their own, and a helper many tests call need not be handed a
+    // name by each. It is one folder a test: asked for again while the
+    // first is still held, it is the same folder made empty, and
+    // whichever is dropped first removes the other's files. A test
+    // that needs two at once names them, with `with_files`. The folder
+    // being there cannot be made an error: a run that was killed
+    // leaves one too.
+    #[must_use]
+    #[expect(
+        clippy::panic,
+        reason = "a test that cannot have its folder cannot go on, and only tests call this"
+    )]
+    pub fn for_this_test(files: &[(&str, &str)]) -> Self {
+        let thread = std::thread::current();
+        let Some(test) = thread.name() else {
+            panic!("a thread with no name cannot have a folder named for its test");
+        };
+        Self::with_files(&format!("{OF_A_TEST}-{}", test.replace("::", "-")), files)
     }
 
     #[must_use]

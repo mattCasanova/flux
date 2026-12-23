@@ -33,20 +33,10 @@ fn a_change_reads_as_the_line_it_writes() {
 // What `set` makes of a file holding `text`: its new text, or why it
 // was not written.
 fn changed(text: &str, format: &Format, changes: &[Change]) -> Result<String, WriteError> {
-    let scratch = Scratch::with_files(&folder_of_this_test(), &[("config.toml", text)]);
+    let scratch = Scratch::for_this_test(&[("config.toml", text)]);
     let file = scratch.path().join("config.toml");
     set(&file, format, changes)?;
     Ok(text_of(&file))
-}
-
-// The test runner names each test's thread for the test, so tests
-// running at once each have a folder of their own.
-fn folder_of_this_test() -> String {
-    let thread = std::thread::current();
-    let name = thread
-        .name()
-        .unwrap_or_else(|| panic!("a test's thread has no name"));
-    format!("changed-{}", name.replace("::", "-"))
 }
 
 fn after(text: &str, changes: &[Change]) -> String {

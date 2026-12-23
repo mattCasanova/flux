@@ -1,31 +1,21 @@
 use flux_engine::State;
-use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_input::{Input, Modifiers, NamedKey};
 use flux_keys::{Action, Chord, KeySpec};
 use flux_math::{Point, Rect};
+use flux_testscene::{named, typed};
 
 use crate::drive::{
     Drive as _, IN_THE_MAIN_AREA, IN_THE_RIGHT_PANE, LEFT_PRESS, ON_THE_EDGE, ON_THE_FIRST_ROW,
-    ON_THE_SEARCH, PLACEHOLDER, click, flux, in_front, press, said, with_tabs,
+    ON_THE_PLUS, ON_THE_SEARCH, ON_THE_WINDOWS_BUTTONS, PLACEHOLDER, chord_of, click, flux, ids,
+    in_front, press, said, with_tabs,
 };
 
 fn type_key(state: &mut State, text: &str) -> bool {
-    state.given(Input::Key(KeyInput {
-        logical: Key::Character(text.to_owned()),
-        unmodified: Key::Character(text.to_lowercase()),
-        text: Some(text.to_owned()),
-        press: Press::Pressed,
-        repeat: false,
-    }))
+    state.given(Input::Key(typed(text)))
 }
 
 fn press_named(state: &mut State, key: NamedKey) -> bool {
-    state.given(Input::Key(KeyInput {
-        logical: Key::Named(key),
-        unmodified: Key::Named(key),
-        text: None,
-        press: Press::Pressed,
-        repeat: false,
-    }))
+    state.given(Input::Key(named(key)))
 }
 
 // The search field's caret, told by its color: nothing else is
@@ -38,10 +28,23 @@ fn caret(state: &State) -> Option<Rect> {
         .map(|(rect, _)| rect)
 }
 
+fn searched(state: &State) -> &str {
+    state.sidebar().search().text()
+}
+
 fn searching() -> State {
     let mut state = flux();
     assert!(click(&mut state, ON_THE_SEARCH), "the caret comes");
     state
+}
+
+#[test]
+fn typing_goes_nowhere_until_the_search_field_is_pressed() {
+    let mut state = flux();
+    assert_eq!(caret(&state), None);
+    assert!(!type_key(&mut state, "a"));
+    assert_eq!(searched(&state), "");
+    assert_eq!(said(&state), [PLACEHOLDER, "~"]);
 }
 
 #[test]
@@ -114,4 +117,77 @@ fn a_click_on_a_pane_takes_the_keys_from_the_search_field() {
         Chord::new(Modifiers::default(), KeySpec::Char('a')),
     );
     assert_eq!(state.drawn(), typed, "the field no longer has the keys");
+}
+
+#[test]
+fn a_capital_typed_with_shift_held_goes_in_as_a_capital() {
+    let mut state = searching();
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    assert!(!state.given(Input::Modifiers(shift)));
+    assert!(type_key(&mut state, "F"));
+    assert_eq!(searched(&state), "F");
+}
+
+#[test]
+fn a_chord_runs_its_action_while_searching_and_types_nothing() {
+    let mut state = searching();
+    assert!(type_key(&mut state, "a"));
+    assert!(press(&mut state, chord_of(Action::NewTab)));
+    assert_eq!(in_front(&state), [false, true], "a tab opened");
+    assert_eq!(searched(&state), "a", "the chord's letter was not typed");
+    assert!(
+        caret(&state).is_some(),
+        "and the keys are still the field's"
+    );
+    assert!(!state.given(Input::Modifiers(Modifiers::default())));
+    assert!(type_key(&mut state, "b"));
+    assert_eq!(searched(&state), "ab");
+}
+
+#[test]
+fn escape_takes_the_caret_away_and_keeps_what_was_typed() {
+    let mut state = searching();
+    assert!(type_key(&mut state, "a"));
+    assert!(press_named(&mut state, NamedKey::Escape));
+    assert_eq!(caret(&state), None);
+    assert_eq!(said(&state), ["a", "~"]);
+    assert!(!type_key(&mut state, "b"), "typing goes nowhere again");
+    assert_eq!(searched(&state), "a");
+    assert!(
+        !press_named(&mut state, NamedKey::Escape),
+        "nothing to leave"
+    );
+    assert!(!state.quitting());
+}
+
+#[test]
+fn a_press_anywhere_else_takes_the_caret_away() {
+    for elsewhere in [IN_THE_MAIN_AREA, ON_THE_WINDOWS_BUTTONS, ON_THE_FIRST_ROW] {
+        let mut state = searching();
+        assert!(click(&mut state, elsewhere), "{elsewhere:?}");
+        assert_eq!(caret(&state), None, "{elsewhere:?}");
+        assert!(!type_key(&mut state, "a"));
+        assert_eq!(searched(&state), "");
+    }
+}
+
+#[test]
+fn a_press_on_the_plus_takes_the_caret_away_and_opens_its_tab() {
+    let mut state = searching();
+    assert!(click(&mut state, ON_THE_PLUS));
+    assert_eq!(caret(&state), None);
+    assert_eq!(ids(&state).len(), 2);
+}
+
+#[test]
+fn hiding_the_sidebar_takes_the_keys_from_its_search_field() {
+    let mut state = searching();
+    state.act(Action::ToggleSidebar);
+    assert!(!type_key(&mut state, "a"), "into a field no one can see");
+    state.act(Action::ToggleSidebar);
+    assert_eq!(searched(&state), "");
+    assert_eq!(caret(&state), None, "shown again, it waits for a press");
 }

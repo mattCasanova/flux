@@ -73,12 +73,13 @@ mod tests {
     use flux_drawlist::{DrawList, Icon};
     use flux_keys::Action;
     use flux_math::{Point, Rect};
+    use flux_testscene::{Given, given};
 
     use super::{IconButton, icon_rect, wash_rect};
     use crate::hit::Hit;
     use crate::tooltip::Tooltip;
     use crate::view::View;
-    use crate::view::tests::{Given, given};
+    use crate::view::tests::AsContext as _;
 
     const BOUNDS: Rect = Rect::new(78.0, 0.0, 28.0, 34.0);
     const ON_IT: Point = Point::new(79.0, 33.0);
