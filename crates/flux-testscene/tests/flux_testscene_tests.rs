@@ -4,19 +4,16 @@
 
 use std::path::Path;
 
-use flux_font::{Face, Font, Measure as _, Weight};
+use flux_font::{CellSize, Face, Font, Measure as _, Slant, Weight};
 use flux_input::{Key, Modifiers, NamedKey, Press};
 use flux_keys::{Action, Keymap};
 use flux_testscene::{
-    HOME, HalfItsSize, SIDEBAR_CHORD, default_theme, given, given_tabs, named, typed,
+    CELL, HOME, HalfItsSize, SIDEBAR_CHORD, WithCell, default_theme, given, given_tabs, named,
+    typed,
 };
 use flux_theme::{DEFAULT_THEME, Themes};
 
-const UI_12: Font = Font {
-    face: Face::Ui,
-    size: 12.0,
-    weight: Weight::Regular,
-};
+const UI_12: Font = Font::ui(12.0, Weight::Regular);
 
 #[test]
 fn each_character_is_as_wide_as_half_the_fonts_size() {
@@ -27,6 +24,32 @@ fn each_character_is_as_wide_as_half_the_fonts_size() {
         ..UI_12
     };
     assert!((HalfItsSize.width("é~", larger) - 20.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn the_terminal_s_cell_is_8_by_16_points_at_any_size() {
+    assert_eq!(HalfItsSize.cell(14.0), CELL);
+    assert_eq!(HalfItsSize.cell(40.0), CELL);
+    assert_eq!((CELL.width, CELL.height), (8.0, 16.0));
+}
+
+#[test]
+fn a_stand_in_given_a_cell_says_that_cell_and_its_height_for_a_terminal_line() {
+    let cell = CellSize {
+        width: 8.5,
+        height: 17.0,
+    };
+    let retina = WithCell(cell);
+    assert_eq!(retina.cell(14.0), cell);
+    let mono = Font {
+        face: Face::Mono,
+        size: 14.0,
+        weight: Weight::Regular,
+        slant: Slant::Upright,
+    };
+    assert!((retina.line_height(mono) - 17.0).abs() < f32::EPSILON);
+    assert!((HalfItsSize.line_height(mono) - CELL.height).abs() < f32::EPSILON);
+    assert!((retina.width("flux", UI_12) - 24.0).abs() < f32::EPSILON);
 }
 
 #[test]

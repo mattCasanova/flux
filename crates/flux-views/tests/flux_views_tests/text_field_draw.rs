@@ -1,6 +1,7 @@
 use flux_drawlist::{DrawList, Icon};
+use flux_font::Measure as _;
 use flux_math::{Point, Rect};
-use flux_testscene::{Given, given};
+use flux_testscene::{Given, HalfItsSize, given};
 use flux_views::{Hit, SidebarHit, TextField, View};
 
 use crate::helpers::AsContext as _;
@@ -70,7 +71,7 @@ fn its_words_are_in_the_middle_of_its_height() {
     let given = given();
     let list = drawn(&EMPTY, false, &given);
     let text = list.texts().next().unwrap_or_else(|| panic!("no words"));
-    let middle = text.origin.y + text.font.line_height() / 2.0;
+    let middle = text.origin.y + HalfItsSize.line_height(text.font) / 2.0;
     assert!((middle - 51.0).abs() < 1e-4, "{middle}");
 }
 

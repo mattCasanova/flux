@@ -42,18 +42,14 @@ fn starts(text: &str) -> impl Iterator<Item = &str> {
 
 #[cfg(test)]
 mod tests {
-    use flux_font::{Face, Font, Weight};
+    use flux_font::{Font, Weight};
     use flux_testscene::HalfItsSize;
 
     use super::{cut, head, tail};
     use crate::constants::TEXT_SIZE;
 
     // Each character is 6.5 wide.
-    const FONT: Font = Font {
-        face: Face::Ui,
-        size: TEXT_SIZE,
-        weight: Weight::Regular,
-    };
+    const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
     #[test]
     fn a_start_or_an_end_never_splits_a_character_of_several_bytes() {

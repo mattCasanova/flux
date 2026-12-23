@@ -21,3 +21,20 @@ pub(crate) const BYTES_PER_PIXEL: u32 = 4;
 pub(crate) const GLYPH_PADDING: i32 = 1;
 // macOS's own interface font, as the font list names it.
 pub(crate) const MAC_UI_FAMILY: &str = ".SF NS";
+// The old Flux's: monospace families tried in this order when the one
+// the settings name is not installed: the Mac's, then the three most
+// Linux systems have one of, then two older ones.
+pub(crate) const KNOWN_MONOSPACE: [&str; 6] = [
+    "Menlo",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "Monaco",
+    "Courier New",
+];
+// The old Flux's: the letter whose advance is the cell's width. Every
+// letter of a monospace font has the one advance.
+pub(crate) const MEASURED_LETTER: &str = "M";
+// The old Flux's: a cell's width as a share of the text's size where
+// no font gives an advance, about what monospace fonts have.
+pub(crate) const FALLBACK_ADVANCE: f32 = 0.6;

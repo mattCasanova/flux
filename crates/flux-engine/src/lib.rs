@@ -8,6 +8,7 @@ mod run;
 mod saved;
 mod settings;
 mod state;
+mod terminal_font;
 mod wake;
 
 pub use constants::SAME_PRESS;

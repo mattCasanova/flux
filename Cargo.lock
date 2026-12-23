@@ -645,6 +645,9 @@ dependencies = [
 [[package]]
 name = "flux-font"
 version = "0.7.0"
+dependencies = [
+ "flux-math",
+]
 
 [[package]]
 name = "flux-input"
@@ -708,6 +711,7 @@ dependencies = [
  "flux-font",
  "flux-math",
  "flux-testgpu",
+ "flux-testlog",
  "log",
  "pollster",
  "raw-window-handle",

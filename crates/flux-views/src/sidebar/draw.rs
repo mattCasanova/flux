@@ -1,5 +1,5 @@
 use flux_drawlist::{DrawList, Icon, Text};
-use flux_font::{Face, Font, Weight};
+use flux_font::{Font, Weight};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
@@ -19,11 +19,7 @@ use crate::view::{Context, View};
 // tabs, in the mux's order, each called by its title: the tab in
 // front is marked, and so, fainter, is the row under the pointer.
 
-const FONT: Font = Font {
-    face: Face::Ui,
-    size: TEXT_SIZE,
-    weight: Weight::Regular,
-};
+const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
 const PLUS: IconButton = IconButton {
     icon: Icon::Plus,
@@ -97,7 +93,7 @@ fn draw_rows(bounds: Rect, context: Context<'_>, list: &mut DrawList) {
             content: tab.title(context.home),
             origin: Point::new(
                 row.origin.x + ROW_PADDING,
-                row.origin.y + (row.size.height - FONT.line_height()) / 2.0,
+                row.origin.y + (row.size.height - context.text.line_height(FONT)) / 2.0,
             ),
             font: FONT,
             color: if in_front {

@@ -13,6 +13,7 @@ use std::time::Instant;
 
 use flux_config::{Config, WriteError};
 use flux_engine::{News, NotSaved, State, WindowShape};
+use flux_font::TerminalFace;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
@@ -111,7 +112,11 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         width: whole_pixels(SCALE.pixels(size.width)),
         height: whole_pixels(SCALE.pixels(size.height)),
     };
-    let mut renderer = Renderer::headless(pixels, SCALE)?;
+    let terminal = TerminalFace {
+        family: &config.font.family,
+        line_spacing: config.font.line_height,
+    };
+    let mut renderer = Renderer::headless(pixels, SCALE, terminal)?;
     let mut state = State::new(
         WindowShape {
             size,

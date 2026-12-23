@@ -19,3 +19,11 @@ pub struct PixelSize {
     pub width: u32,
     pub height: u32,
 }
+
+// How many whole cells a grid is across and down: the terminal's
+// columns and rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GridSize {
+    pub columns: u16,
+    pub rows: u16,
+}

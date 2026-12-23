@@ -7,4 +7,4 @@ mod size;
 pub use point::Point;
 pub use rect::Rect;
 pub use scale::Scale;
-pub use size::{PixelSize, Size};
+pub use size::{GridSize, PixelSize, Size};

@@ -23,6 +23,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 flux-testgpu = { workspace = true }
+flux-testlog = { workspace = true }
 
 [lints]
 workspace = true

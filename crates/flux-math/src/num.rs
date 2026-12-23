@@ -73,6 +73,19 @@ pub const fn whole_pixels(value: f32) -> u32 {
     value.round() as u32
 }
 
+// How many whole ones are in a value, rounded down: below zero, or not
+// a number, is none, and past the most a u16 holds is that most.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f32 to u16 has no named conversion; `as` saturates, so a negative or NaN count is 0"
+)]
+#[must_use]
+pub const fn floor_u16(value: f32) -> u16 {
+    value.floor() as u16
+}
+
 // The whole number a value is, if it is one: with no fraction, and
 // small enough that every whole number near it is an f32 too (2 to
 // the 24th), so the one given back is the one meant.

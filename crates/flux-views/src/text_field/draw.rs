@@ -1,6 +1,6 @@
 use flux_color::Color;
 use flux_drawlist::{DrawList, Text};
-use flux_font::{Face, Font, Weight};
+use flux_font::{Font, Measure, Weight};
 use flux_math::{Point, Rect};
 
 use super::TextField;
@@ -15,11 +15,7 @@ use crate::view::{Context, View};
 // placeholder while there are none, and its caret only while it has
 // the keys. It has no box of its own: what it is drawn on is its
 // background.
-const FONT: Font = Font {
-    face: Face::Ui,
-    size: TEXT_SIZE,
-    weight: Weight::Regular,
-};
+const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
 // The old Flux's field: while typing, the words before the caret
 // keep their end in view, and those after it are cut where the
@@ -64,7 +60,7 @@ fn draw_at_rest(field: &TextField, words: Rect, context: Context<'_>, list: &mut
 impl View for TextField {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         list.icon(self.icon, icon_rect(bounds), context.theme.ui.input_dim);
-        let words = words_rect(bounds);
+        let words = words_rect(bounds, context.text);
         if self.focused {
             draw_typing(self, words, context, list);
         } else {
@@ -88,9 +84,9 @@ fn icon_rect(bounds: Rect) -> Rect {
 
 // One line's height, in the middle of the field, from after the icon
 // to the field's end.
-fn words_rect(bounds: Rect) -> Rect {
+fn words_rect(bounds: Rect, text: &dyn Measure) -> Rect {
     let left = (bounds.origin.x + ICON_SIZE + FIELD_GAP).min(bounds.right());
-    let height = FONT.line_height();
+    let height = text.line_height(FONT);
     Rect::new(
         left,
         bounds.origin.y + (bounds.size.height - height) / 2.0,

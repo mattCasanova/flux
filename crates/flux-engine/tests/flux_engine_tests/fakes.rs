@@ -5,7 +5,7 @@ use std::time::Instant;
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{Clock, EngineRenderer, EngineWindow, Settings};
-use flux_font::{Font, Measure};
+use flux_font::{CellSize, Font, Measure};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Scale, Size};
 use flux_testscene::HalfItsSize;
@@ -70,6 +70,10 @@ impl FakeRenderer {
 impl Measure for FakeRenderer {
     fn width(&self, content: &str, font: Font) -> f32 {
         HalfItsSize.width(content, font)
+    }
+
+    fn cell(&self, size: f32) -> CellSize {
+        HalfItsSize.cell(size)
     }
 }
 

@@ -333,7 +333,7 @@ mod tests {
             "settings-mixed",
             &[(
                 "config.toml",
-                "[window]\nwidht = 900\n[font]\nsize = 14.0\n[sidebar]\nwidth = 269\n",
+                "[window]\nwidht = 900\n[cursor]\nblink = true\n[sidebar]\nwidth = 269\n",
             )],
         );
         let folder = scratch.path();
@@ -345,7 +345,7 @@ mod tests {
         );
         assert_eq!(
             at(&lines, Level::Info).last().copied(),
-            Some("settings Flux does not use yet: [font] size")
+            Some("settings Flux does not use yet: [cursor] blink")
         );
     }
 

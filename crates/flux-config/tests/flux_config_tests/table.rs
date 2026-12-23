@@ -33,8 +33,13 @@ fn range(row: &Setting) -> Option<([String; 3], [String; 2])> {
             [number.least, number.most, number.default].map(|number| number.to_string()),
             [number.least - 1.0, number.most + 1.0].map(|past| past.to_string()),
         )),
-        Kind::OnOrOff(_) | Kind::Text(_) | Kind::Name(_) => None,
+        Kind::OnOrOff(_) | Kind::Text(_) | Kind::Name(_) | Kind::Choice(_) => None,
     }
+}
+
+fn quoted(words: &[&str]) -> String {
+    let quoted: Vec<String> = words.iter().map(|word| format!("{word:?}")).collect();
+    quoted.join(", ")
 }
 
 #[test]
@@ -43,9 +48,29 @@ fn every_row_s_default_lies_within_what_the_row_says_it_may_be() {
         let within = match row.kind {
             Kind::Whole(whole) => whole.least <= whole.default && whole.default <= whole.most,
             Kind::Number(number) => number.least <= number.default && number.default <= number.most,
+            Kind::Choice(choice) => choice.all().contains(&choice.default()),
             Kind::OnOrOff(_) | Kind::Text(_) | Kind::Name(_) => true,
         };
         assert!(within, "{row:?}");
+    }
+}
+
+// Words are read whatever their capitals, so two that differ only
+// there are one word twice.
+#[test]
+fn no_choice_lists_a_word_twice() {
+    for row in USED {
+        let Kind::Choice(choice) = row.kind else {
+            continue;
+        };
+        let words = choice.all();
+        for (at, word) in words.iter().enumerate() {
+            let again = words
+                .iter()
+                .skip(at + 1)
+                .any(|other| other.eq_ignore_ascii_case(word));
+            assert!(!again, "{row:?} lists {word:?} twice");
+        }
     }
 }
 
@@ -87,6 +112,42 @@ fn a_value_at_either_end_of_its_row_s_range_is_taken_and_one_past_it_is_refused(
     assert!(ranged > 0, "no row with a range was tried");
 }
 
+// A word other than the default must read as something else: a build
+// that read every word as the default would pass the rest.
+#[test]
+fn each_word_of_a_choice_is_taken_and_one_not_listed_is_named_with_those_that_are() {
+    let scratch = Scratch::new("config-table-choice");
+    let mut choices: usize = 0;
+    for row in USED {
+        let Kind::Choice(choice) = row.kind else {
+            continue;
+        };
+        choices += 1;
+        let (words, default) = (choice.all(), choice.default());
+        for word in &words {
+            let loaded = with(&scratch, row, &format!("{word:?}"));
+            assert_eq!(said(&loaded), Vec::<String>::new(), "{row:?} = {word}");
+            assert_eq!(
+                loaded.config == Config::default(),
+                *word == default,
+                "{row:?} = {word}"
+            );
+        }
+        let loaded = with(&scratch, row, "\"nonesuch\"");
+        assert_eq!(
+            said(&loaded),
+            [format!(
+                "[{}] {} = \"nonesuch\" is not one of {}; keeping {default:?}",
+                row.section,
+                row.key,
+                quoted(&words)
+            )]
+        );
+        assert_eq!(loaded.config, Config::default(), "{row:?}");
+    }
+    assert!(choices > 0, "no row that is a choice was tried");
+}
+
 #[test]
 fn a_value_of_the_wrong_type_is_named_as_its_row_s_kind_wants_and_the_default_stands() {
     let scratch = Scratch::new("config-table-type");
@@ -95,7 +156,7 @@ fn a_value_of_the_wrong_type_is_named_as_its_row_s_kind_wants_and_the_default_st
             Kind::OnOrOff(_) => Wanted::TrueOrFalse,
             Kind::Whole(_) => Wanted::WholeNumber,
             Kind::Number(_) => Wanted::Number,
-            Kind::Text(_) | Kind::Name(_) => Wanted::Text,
+            Kind::Text(_) | Kind::Name(_) | Kind::Choice(_) => Wanted::Text,
         };
         let loaded = with(&scratch, row, "[1]");
         assert_eq!(
@@ -133,6 +194,7 @@ fn the_default_file_states_the_table_s_default_for_each_setting_it_sets() {
             (Kind::Text(text), Value::String(written)) => written == text.default,
             // A name has no default for the file to agree with.
             (Kind::Name(_), Value::String(_)) => true,
+            (Kind::Choice(choice), Value::String(written)) => written == choice.default(),
             _ => false,
         };
         assert!(agrees, "{row:?} is {value:?} in the default file");

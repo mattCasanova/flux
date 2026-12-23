@@ -8,7 +8,7 @@ mod measure;
 // from. It names no type of either: a crate's own unit tests are
 // another build of it, whose types are not the ones a helper crate
 // was built against. So each of them makes its own `Context`.
-pub use constants::{HOME, SIDEBAR_CHORD};
+pub use constants::{CELL, HOME, SIDEBAR_CHORD, TERMINAL};
 pub use given::{Given, default_theme, given, given_tabs};
 pub use keys::{named, typed};
-pub use measure::HalfItsSize;
+pub use measure::{HalfItsSize, WithCell};

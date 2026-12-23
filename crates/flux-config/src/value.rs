@@ -2,7 +2,7 @@ use flux_math::num::f32_from_f64;
 use toml::{Table, Value};
 
 use crate::error::{Problem, Wanted};
-use crate::setting::{Name, Number, OnOrOff, Setting, Text, Whole};
+use crate::setting::{Choice, Name, Number, OnOrOff, Setting, Text, Whole};
 
 pub(crate) trait Reads {
     type Value;
@@ -22,6 +22,11 @@ pub(crate) enum Mistake {
         least: String,
         most: String,
         kept: String,
+    },
+    NotListed {
+        word: String,
+        listed: Vec<&'static str>,
+        kept: &'static str,
     },
 }
 
@@ -65,6 +70,13 @@ fn problem<K>(row: &Setting<K>, mistake: Mistake) -> Problem {
             value,
             least,
             most,
+            kept,
+        },
+        Mistake::NotListed { word, listed, kept } => Problem::NotListed {
+            section,
+            key,
+            word,
+            listed,
             kept,
         },
     }
@@ -170,5 +182,28 @@ impl Reads for Name {
             return Err(Mistake::Wrong(Wanted::Text));
         };
         Ok(Some(name.clone()))
+    }
+}
+
+impl<T: Copy> Reads for Choice<T> {
+    type Value = T;
+
+    fn unset(&self) -> T {
+        self.default.1
+    }
+
+    // Whatever its capitals, as the old Flux read `weight = "Bold"`.
+    fn usable(&self, written: &Value) -> Result<T, Mistake> {
+        let Value::String(word) = written else {
+            return Err(Mistake::Wrong(Wanted::Text));
+        };
+        self.pairs()
+            .find(|(listed, _)| listed.eq_ignore_ascii_case(word))
+            .map(|(_, value)| value)
+            .ok_or_else(|| Mistake::NotListed {
+                word: word.clone(),
+                listed: self.words(),
+                kept: self.default.0,
+            })
     }
 }

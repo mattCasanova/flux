@@ -1,11 +1,14 @@
 [package]
 name = "flux-font"
-description = "The font a view asks for: a face, a size, and a weight"
+description = "The font a view asks for, and the terminal's cell"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+
+[dependencies]
+flux-math = { workspace = true }
 
 [lints]
 workspace = true

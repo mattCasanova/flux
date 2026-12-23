@@ -1,5 +1,5 @@
 use flux_drawlist::{DrawList, Outline, Text};
-use flux_font::{Face, Font, Weight};
+use flux_font::{Font, Weight};
 use flux_keys::{Action, Chord};
 use flux_math::{Point, Rect};
 
@@ -10,11 +10,7 @@ use crate::constants::{
 use crate::hit::Hit;
 use crate::view::{Context, View};
 
-const FONT: Font = Font {
-    face: Face::Ui,
-    size: TOOLTIP_TEXT_SIZE,
-    weight: Weight::Regular,
-};
+const FONT: Font = Font::ui(TOOLTIP_TEXT_SIZE, Weight::Regular);
 
 // What a button does and the keys that do it too, in a box hung under
 // the button (`anchor`). Its bounds are the window's, which it stays
@@ -51,7 +47,7 @@ impl Tooltip {
                 left,
                 top,
                 width,
-                FONT.line_height() + 2.0 * TOOLTIP_PADDING_Y,
+                context.text.line_height(FONT) + 2.0 * TOOLTIP_PADDING_Y,
             ),
             label: Point::new(text_left, text_top),
             keys: keys.map(|keys| {

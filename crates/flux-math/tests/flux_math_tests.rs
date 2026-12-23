@@ -3,8 +3,8 @@
 #![cfg(test)]
 
 use flux_math::num::{
-    f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, nearest_u8, usize_from_u32, whole_i64,
-    whole_pixels,
+    f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_u16, nearest_u8, usize_from_u32,
+    whole_i64, whole_pixels,
 };
 use flux_math::{Point, Rect, Scale};
 
@@ -115,6 +115,17 @@ fn a_byte_is_the_nearest_and_held_to_0_to_255() {
     assert_eq!(nearest_u8(300.0), 255);
     assert_eq!(nearest_u8(-4.0), 0);
     assert_eq!(nearest_u8(f32::NAN), 0);
+}
+
+#[test]
+fn a_count_is_rounded_down_and_held_to_what_a_u16_holds() {
+    assert_eq!(floor_u16(79.999), 79);
+    assert_eq!(floor_u16(80.0), 80);
+    assert_eq!(floor_u16(0.9), 0);
+    assert_eq!(floor_u16(-2.5), 0);
+    assert_eq!(floor_u16(f32::NAN), 0);
+    assert_eq!(floor_u16(f32::INFINITY), u16::MAX);
+    assert_eq!(floor_u16(70_000.0), u16::MAX);
 }
 
 #[test]

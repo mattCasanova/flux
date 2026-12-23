@@ -23,6 +23,13 @@ pub enum Problem {
         most: String,
         kept: String,
     },
+    NotListed {
+        section: &'static str,
+        key: &'static str,
+        word: String,
+        listed: Vec<&'static str>,
+        kept: &'static str,
+    },
     ChordNotText(String),
 }
 
@@ -55,12 +62,28 @@ impl fmt::Display for Problem {
                 f,
                 "[{section}] {key} = {value} is not between {least} and {most}; keeping {kept}"
             ),
+            Self::NotListed {
+                section,
+                key,
+                word,
+                listed,
+                kept,
+            } => write!(
+                f,
+                "[{section}] {key} = {word:?} is not one of {}; keeping {kept:?}",
+                quoted(listed)
+            ),
             Self::ChordNotText(action) => write!(
                 f,
                 "[keys] {action:?} must be a chord in quotes, like \"cmd+t\""
             ),
         }
     }
+}
+
+fn quoted(words: &[&str]) -> String {
+    let quoted: Vec<String> = words.iter().map(|word| format!("{word:?}")).collect();
+    quoted.join(", ")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

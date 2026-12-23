@@ -3,7 +3,8 @@ use flux_math::num::f32_from_u32;
 use toml::{Table, Value};
 
 use crate::constants::{
-    KEYS, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, THEME_NAME, WINDOW_HEIGHT, WINDOW_TITLE, WINDOW_WIDTH,
+    FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS, SIDEBAR_VISIBLE,
+    SIDEBAR_WIDTH, THEME_NAME, WINDOW_HEIGHT, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -12,6 +13,7 @@ use crate::value;
 // could not be used is the default here, and named in `Loaded`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    pub font: Font,
     pub window: Window,
     pub sidebar: Sidebar,
     // `[theme] name`: a built-in theme, or a file in the themes folder.
@@ -20,6 +22,30 @@ pub struct Config {
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
     pub keys: Vec<(String, String)>,
+}
+
+// `[font]`: the terminal's text. A family that is not installed is
+// for whoever loads fonts to say.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Font {
+    pub family: String,
+    pub size: f32,
+    pub weight: FontWeight,
+    pub style: FontStyle,
+    // A line's height, as a multiple of `size`.
+    pub line_height: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontWeight {
+    Normal,
+    Bold,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontStyle {
+    Normal,
+    Italic,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +67,13 @@ impl Config {
     pub(crate) fn from_table(table: &Table, problems: &mut Vec<Problem>) -> Self {
         let theme = value::read(table, &THEME_NAME, problems);
         Self {
+            font: Font {
+                family: value::read(table, &FONT_FAMILY, problems),
+                size: value::read(table, &FONT_SIZE, problems),
+                weight: value::read(table, &FONT_WEIGHT, problems),
+                style: value::read(table, &FONT_STYLE, problems),
+                line_height: value::read(table, &FONT_LINE_HEIGHT, problems),
+            },
             window: Window {
                 title: value::read(table, &WINDOW_TITLE, problems),
                 size: Size::new(

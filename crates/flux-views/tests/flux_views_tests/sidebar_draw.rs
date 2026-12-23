@@ -1,10 +1,10 @@
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::Weight;
+use flux_font::{Measure as _, Weight};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 use flux_mux::Mux;
-use flux_testscene::{Given, given, given_tabs};
+use flux_testscene::{Given, HalfItsSize, given, given_tabs};
 use flux_views::{Hit, Sidebar, SidebarHit, View};
 
 use crate::helpers::AsContext as _;
@@ -206,7 +206,7 @@ fn a_title_is_drawn_in_the_middle_of_its_row() {
         (13.0, Weight::Regular)
     );
     assert_eq!(title.origin.x, 16.0);
-    let middle = title.origin.y + title.font.line_height() / 2.0;
+    let middle = title.origin.y + HalfItsSize.line_height(title.font) / 2.0;
     assert!((middle - (74.0 + 16.0)).abs() < 1e-4, "{middle}");
 }
 

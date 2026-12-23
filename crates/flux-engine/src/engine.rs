@@ -13,6 +13,7 @@ use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::saved::Saved;
 use crate::settings;
 use crate::state::{State, WindowShape};
+use crate::terminal_font;
 use crate::wake::Wake;
 
 // The state's link to the window and the GPU: it hands inputs on and
@@ -40,7 +41,16 @@ impl Engine<Window, Renderer, SystemClock> {
         keymap: Keymap,
         folder: Option<&Path>,
     ) -> Result<Self, StartError> {
-        let renderer = Renderer::new(window.clone(), window.pixel_size(), window.scale())?;
+        let renderer = Renderer::new(
+            window.clone(),
+            window.pixel_size(),
+            window.scale(),
+            terminal_font::face(&config.font),
+        )?;
+        // No pane asks for the cell yet, and the log is to name it at
+        // start: from the step that draws the terminal's text, the
+        // panes are handed this `Font` and ask themselves.
+        terminal_font::say(terminal_font::font(&config.font), &renderer);
         let home = std::env::home_dir();
         if home.is_none() {
             log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");

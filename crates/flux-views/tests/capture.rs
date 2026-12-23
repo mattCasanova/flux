@@ -11,7 +11,7 @@ mod tests {
     use flux_mux::{Axis, Mux};
     use flux_notices::Notice;
     use flux_renderer::{Frame, Renderer};
-    use flux_testscene::{HOME, default_theme, typed};
+    use flux_testscene::{HOME, TERMINAL, default_theme, typed};
     use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
@@ -56,7 +56,7 @@ mod tests {
         pointer: Option<Point>,
         notice: Option<&Notice>,
     ) -> Option<Frame> {
-        let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0)))?;
+        let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0), TERMINAL))?;
         let theme = default_theme();
         let keymap = Keymap::defaults();
         let mut list = DrawList::new();

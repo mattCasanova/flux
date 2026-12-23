@@ -1,16 +1,17 @@
 use std::collections::HashMap;
 
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
+    Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent,
 };
 
 use flux_drawlist::Text;
-use flux_font::{Face, Font, LINE_SPACING, Weight};
+use flux_font::{Face, Font, LINE_SPACING, Slant, TerminalFace, Weight};
 use flux_math::Scale;
+use flux_math::num::f32_from_u32;
 
 use crate::atlas::{Atlas, Uv};
-use crate::constants::MAC_UI_FAMILY;
-use crate::pixels;
+use crate::constants::{MAC_UI_FAMILY, MEASURED_LETTER};
+use crate::{cell, mono, pixels};
 
 // A glyph of a shaped line, in pixels from the line's top left.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +40,8 @@ pub(crate) struct Glyphs {
     fonts: FontSystem,
     rasterizer: SwashCache,
     family: Option<String>,
+    mono_family: String,
+    mono_line_spacing: f32,
     // None: nothing to draw (a space), or no room in the atlas.
     regions: HashMap<CacheKey, Option<Region>>,
     no_font_said: bool,
@@ -48,19 +51,25 @@ impl std::fmt::Debug for Glyphs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Glyphs")
             .field("family", &self.family)
+            .field("mono_family", &self.mono_family)
             .field("regions", &self.regions.len())
             .finish_non_exhaustive()
     }
 }
 
 impl Glyphs {
-    pub(crate) fn new() -> Self {
+    // The terminal's family is the one the settings name; another
+    // stands in where it is not installed (`mono.rs`).
+    pub(crate) fn new(terminal: TerminalFace<'_>) -> Self {
         let fonts = FontSystem::new();
         let family = interface_family(&fonts);
+        let mono_family = mono::family(fonts.db(), terminal.family);
         Self {
             fonts,
             rasterizer: SwashCache::new(),
             family,
+            mono_family,
+            mono_line_spacing: terminal.line_spacing,
             regions: HashMap::new(),
             no_font_said: false,
         }
@@ -73,8 +82,7 @@ impl Glyphs {
         text: &Text,
         scale: Scale,
     ) -> Vec<Glyph> {
-        let Font { face, size, weight } = text.font;
-        let positions = self.shape(&one_line(&text.content), face, weight, scale.pixels(size));
+        let positions = self.shape(&one_line(&text.content), text.font, scale);
         let mut glyphs = Vec::with_capacity(positions.len());
         for (key, pen_x, baseline) in positions {
             let region = if let Some(region) = self.regions.get(&key) {
@@ -99,36 +107,70 @@ impl Glyphs {
     }
 
     // In pixels, as wide as `line` draws it.
-    pub(crate) fn width(
-        &mut self,
-        content: &str,
-        face: Face,
-        weight: Weight,
-        pixel_size: f32,
-    ) -> f32 {
-        if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
+    pub(crate) fn width(&mut self, content: &str, font: Font, scale: Scale) -> f32 {
+        if content.is_empty() || !has_size(font, scale) {
             return 0.0;
         }
-        self.shaped(&one_line(content), face, weight, pixel_size)
+        self.shaped(&one_line(content), font, scale)
             .layout_runs()
             .next()
             .map_or(0.0, |run| run.line_w)
     }
 
-    fn shaped(&mut self, content: &str, face: Face, weight: Weight, pixel_size: f32) -> Buffer {
-        // The name is borrowed from this field alone, so shaping can
-        // still borrow the font system beside it.
-        let family = match face {
+    pub(crate) fn mono_family(&self) -> &str {
+        &self.mono_family
+    }
+
+    pub(crate) const fn mono_line_spacing(&self) -> f32 {
+        self.mono_line_spacing
+    }
+
+    // In pixels and not rounded: how far the pen moves for one letter
+    // of the terminal's family. None where no font shaped the letter.
+    pub(crate) fn mono_advance(&mut self, size: f32, scale: Scale) -> Option<f32> {
+        let font = Font {
+            face: Face::Mono,
+            size,
+            weight: Weight::Regular,
+            slant: Slant::Upright,
+        };
+        if !has_size(font, scale) {
+            return None;
+        }
+        let shaped = self.shaped(MEASURED_LETTER, font, scale);
+        let letter = shaped.layout_runs().next()?.glyphs.first()?;
+        Some(letter.w)
+    }
+
+    fn shaped(&mut self, content: &str, font: Font, scale: Scale) -> Buffer {
+        let pixel_size = scale.pixels(font.size);
+        // The names are borrowed from these fields alone, so shaping
+        // can still borrow the font system beside them.
+        let family = match font.face {
             Face::Ui => self
                 .family
                 .as_deref()
                 .map_or(Family::SansSerif, Family::Name),
+            Face::Mono => Family::Name(&self.mono_family),
         };
-        let attrs = Attrs::new().family(family).weight(match weight {
-            Weight::Regular => cosmic_text::Weight::NORMAL,
-            Weight::Semibold => cosmic_text::Weight::SEMIBOLD,
-        });
-        let line_height = (pixel_size * LINE_SPACING).round();
+        let attrs = Attrs::new()
+            .family(family)
+            .style(match font.slant {
+                Slant::Upright => Style::Normal,
+                Slant::Italic => Style::Italic,
+            })
+            .weight(match font.weight {
+                Weight::Regular => cosmic_text::Weight::NORMAL,
+                Weight::Semibold => cosmic_text::Weight::SEMIBOLD,
+                Weight::Bold => cosmic_text::Weight::BOLD,
+            });
+        // A line in the terminal's face is exactly as tall as the
+        // cell, so a glyph sits in its cell as the settings' line
+        // height puts it, whatever that is.
+        let line_height = match font.face {
+            Face::Ui => (pixel_size * LINE_SPACING).round(),
+            Face::Mono => f32_from_u32(cell::height(pixel_size, self.mono_line_spacing)),
+        };
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(pixel_size, line_height));
         buffer.set_size(None, None);
         buffer.set_text(content, &attrs, Shaping::Advanced, None);
@@ -139,17 +181,11 @@ impl Glyphs {
     // Each glyph's key, with the pen's place and the baseline, in whole
     // pixels from the line's top left. The line box is whole pixels too,
     // as the old Flux had it.
-    fn shape(
-        &mut self,
-        content: &str,
-        face: Face,
-        weight: Weight,
-        pixel_size: f32,
-    ) -> Vec<(CacheKey, i32, i32)> {
-        if content.is_empty() || !(pixel_size.is_finite() && pixel_size > 0.0) {
+    fn shape(&mut self, content: &str, font: Font, scale: Scale) -> Vec<(CacheKey, i32, i32)> {
+        if content.is_empty() || !has_size(font, scale) {
             return Vec::new();
         }
-        let buffer = self.shaped(content, face, weight, pixel_size);
+        let buffer = self.shaped(content, font, scale);
         let positions: Vec<(CacheKey, i32, i32)> =
             buffer.layout_runs().next().map_or_else(Vec::new, |run| {
                 run.glyphs
@@ -168,6 +204,11 @@ impl Glyphs {
         }
         positions
     }
+}
+
+fn has_size(font: Font, scale: Scale) -> bool {
+    let pixel_size = scale.pixels(font.size);
+    pixel_size.is_finite() && pixel_size > 0.0
 }
 
 // One line only: a line break or a tab in a name is drawn as a space.
@@ -223,11 +264,29 @@ fn rasterize(
 
 #[cfg(test)]
 mod tests {
-    use flux_font::{Face, Weight};
+    use flux_font::{Face, Font, Slant, TerminalFace, Weight};
+    use flux_math::Scale;
 
     use super::{Glyphs, one_line};
 
-    const REGULAR: Weight = Weight::Regular;
+    const ONE: Scale = Scale(1.0);
+    const MENLO: TerminalFace<'static> = TerminalFace {
+        family: "Menlo",
+        line_spacing: 1.2,
+    };
+
+    const fn ui(size: f32) -> Font {
+        Font::ui(size, Weight::Regular)
+    }
+
+    const fn mono(size: f32, weight: Weight, slant: Slant) -> Font {
+        Font {
+            face: Face::Mono,
+            size,
+            weight,
+            slant,
+        }
+    }
 
     #[test]
     fn a_line_break_or_tab_is_drawn_as_a_space() {
@@ -238,8 +297,8 @@ mod tests {
     // out as one glyph a letter, left to right, on one baseline.
     #[test]
     fn a_word_shapes_to_its_letters_left_to_right() {
-        let mut glyphs = Glyphs::new();
-        let shaped = glyphs.shape("Flux", Face::Ui, REGULAR, 20.0);
+        let mut glyphs = Glyphs::new(MENLO);
+        let shaped = glyphs.shape("Flux", ui(20.0), ONE);
         assert_eq!(shaped.len(), 4);
         assert!(shaped.windows(2).all(|pair| pair[0].1 < pair[1].1));
         assert!(
@@ -258,37 +317,129 @@ mod tests {
     // letter and no wider than its letters are tall, all told.
     #[test]
     fn a_word_is_as_wide_as_its_letters_together() {
-        let mut glyphs = Glyphs::new();
-        let word = glyphs.width("Flux", Face::Ui, REGULAR, 20.0);
-        let letter = glyphs.width("F", Face::Ui, REGULAR, 20.0);
+        let mut glyphs = Glyphs::new(MENLO);
+        let word = glyphs.width("Flux", ui(20.0), ONE);
+        let letter = glyphs.width("F", ui(20.0), ONE);
         assert!(letter > 0.0);
         assert!(
             word > 2.0 * letter && word < 80.0,
             "{word} against {letter}"
         );
-        let twice = glyphs.width("FluxFlux", Face::Ui, REGULAR, 20.0);
+        let twice = glyphs.width("FluxFlux", ui(20.0), ONE);
         assert!((twice - 2.0 * word).abs() < 2.0, "{twice} against {word}");
     }
 
     #[test]
-    fn a_larger_font_is_wider() {
-        let mut glyphs = Glyphs::new();
-        let small = glyphs.width("Flux", Face::Ui, REGULAR, 20.0);
-        let large = glyphs.width("Flux", Face::Ui, REGULAR, 40.0);
+    fn a_larger_font_or_a_larger_scale_is_wider() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let small = glyphs.width("Flux", ui(20.0), ONE);
+        let large = glyphs.width("Flux", ui(40.0), ONE);
         assert!((large - 2.0 * small).abs() < 2.0, "{large} against {small}");
+        let retina = glyphs.width("Flux", ui(20.0), Scale(2.0));
+        assert!(
+            (retina - large).abs() < f32::EPSILON,
+            "{retina} against {large}"
+        );
     }
 
     #[test]
     fn nothing_to_draw_is_no_width() {
-        let mut glyphs = Glyphs::new();
-        assert!(glyphs.width("", Face::Ui, REGULAR, 20.0).abs() < f32::EPSILON);
-        assert!(glyphs.width("Flux", Face::Ui, REGULAR, 0.0).abs() < f32::EPSILON);
+        let mut glyphs = Glyphs::new(MENLO);
+        assert!(glyphs.width("", ui(20.0), ONE).abs() < f32::EPSILON);
+        assert!(glyphs.width("Flux", ui(0.0), ONE).abs() < f32::EPSILON);
+    }
+
+    // Whichever monospace font stands in where Menlo is not
+    // installed: every letter moves the pen as far as every other,
+    // upright or slanted, regular or bold. The old Flux measured one
+    // letter, regular, on the strength of this.
+    #[test]
+    fn every_letter_of_the_terminal_s_family_is_one_advance_wide_in_all_four_looks() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let family = glyphs.mono_family().to_owned();
+        let monospaced =
+            glyphs.fonts.db().faces().any(|face| {
+                face.monospaced && face.families.iter().any(|(name, _)| *name == family)
+            });
+        if !monospaced {
+            eprintln!("skipped: no monospace font is installed, {family:?} stands in");
+            return;
+        }
+        let advance = glyphs.mono_advance(20.0, ONE).expect("a font to measure");
+        assert!(advance > 4.0 && advance < 20.0, "{advance}");
+        for slant in [Slant::Upright, Slant::Italic] {
+            for weight in [Weight::Regular, Weight::Bold] {
+                for letter in ["i", "W", "0"] {
+                    let width = glyphs.width(letter, mono(20.0, weight, slant), ONE);
+                    assert!(
+                        (width - advance).abs() < 1e-3,
+                        "{letter} in {slant:?} {weight:?}: {width} against {advance}"
+                    );
+                }
+            }
+        }
+    }
+
+    // At 14 pixels a cell is 17 pixels tall with lines 1.2 apart and
+    // 28 with lines 2 apart: the letter's baseline goes down by half
+    // of the 11 between them, as the letter stays in the cell's
+    // middle. In a line box of its own, the same whatever the
+    // settings say, it would not move.
+    #[test]
+    fn a_letter_in_the_terminal_s_face_sits_in_the_middle_of_a_cell_of_any_height() {
+        let letter = mono(14.0, Weight::Regular, Slant::Upright);
+        let baseline = |line_spacing: f32| {
+            let mut glyphs = Glyphs::new(TerminalFace {
+                line_spacing,
+                ..MENLO
+            });
+            let shaped = glyphs.shape("M", letter, ONE);
+            shaped.first().expect("a letter").2
+        };
+        let lower_by = baseline(2.0) - baseline(1.2);
+        assert!(
+            (5_i32..=6_i32).contains(&lower_by),
+            "lower by {lower_by} pixels"
+        );
+    }
+
+    // On Retina, 14 points is 28 pixels: a cell 34 pixels tall with
+    // lines 1.2 apart, where a line box of 1.3 would be 36 and the
+    // letter a pixel low in its cell.
+    #[test]
+    fn a_line_in_the_terminal_s_face_is_exactly_as_tall_as_its_cell() {
+        let letter = mono(14.0, Weight::Regular, Slant::Upright);
+        for (line_spacing, tall) in [(1.2, 34.0), (2.0, 56.0)] {
+            let mut glyphs = Glyphs::new(TerminalFace {
+                line_spacing,
+                ..MENLO
+            });
+            let line = glyphs.shaped("M", letter, Scale(2.0)).metrics().line_height;
+            assert!(
+                (line - tall).abs() < f32::EPSILON,
+                "{line} at {line_spacing}"
+            );
+        }
+        let mut glyphs = Glyphs::new(MENLO);
+        let ui_line = glyphs
+            .shaped("M", ui(14.0), Scale(2.0))
+            .metrics()
+            .line_height;
+        assert!((ui_line - 36.0).abs() < f32::EPSILON, "{ui_line}");
+    }
+
+    #[test]
+    fn nothing_measures_a_letter_at_no_size() {
+        let mut glyphs = Glyphs::new(MENLO);
+        assert_eq!(glyphs.mono_advance(0.0, ONE), None);
+        assert_eq!(glyphs.mono_advance(f32::NAN, ONE), None);
+        assert_eq!(glyphs.mono_advance(14.0, Scale(0.0)), None);
     }
 
     #[test]
     fn nothing_to_draw_shapes_to_nothing() {
-        let mut glyphs = Glyphs::new();
-        assert_eq!(glyphs.shape("", Face::Ui, REGULAR, 20.0), Vec::new());
-        assert_eq!(glyphs.shape("Flux", Face::Ui, REGULAR, 0.0), Vec::new());
+        let mut glyphs = Glyphs::new(MENLO);
+        assert_eq!(glyphs.shape("", ui(20.0), ONE), Vec::new());
+        assert_eq!(glyphs.shape("Flux", ui(0.0), ONE), Vec::new());
     }
 }

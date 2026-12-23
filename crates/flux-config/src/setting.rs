@@ -1,3 +1,5 @@
+use std::fmt;
+
 // One setting: where it is in the file, and its kind, which holds
 // what it may be and what it is when the file does not set it. A row
 // of the table is a `Setting` of any kind; the code that reads one
@@ -9,13 +11,14 @@ pub struct Setting<K = Kind> {
     pub kind: K,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Kind {
     OnOrOff(OnOrOff),
     Whole(Whole),
     Number(Number),
     Text(Text),
     Name(Name),
+    Choice(&'static dyn Words),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,18 +51,65 @@ pub struct Text {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name;
 
+// One of a few words, each with the value it reads as: whoever reads
+// the setting is handed that value, a type the compiler checks, and
+// never the word. The default is a word of the list like the others,
+// so it cannot name one that is not there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Choice<T: 'static> {
+    pub(crate) default: (&'static str, T),
+    pub(crate) others: &'static [(&'static str, T)],
+}
+
+impl<T: Copy> Choice<T> {
+    pub(crate) fn pairs(&self) -> impl Iterator<Item = (&'static str, T)> {
+        std::iter::once(self.default).chain(self.others.iter().copied())
+    }
+
+    pub(crate) fn words(&self) -> Vec<&'static str> {
+        self.pairs().map(|(word, _)| word).collect()
+    }
+}
+
+// A choice without its values: what the list of every row can hold
+// of one, as each choice's values are of a type of its own.
+pub trait Words: fmt::Debug {
+    fn default(&self) -> &'static str;
+
+    // The default first.
+    fn all(&self) -> Vec<&'static str>;
+}
+
+impl<T: Copy + fmt::Debug> Words for Choice<T> {
+    fn default(&self) -> &'static str {
+        self.default.0
+    }
+
+    fn all(&self) -> Vec<&'static str> {
+        self.words()
+    }
+}
+
 // The one table of settings: a row in `constants.rs` is the only
 // place a setting is declared. The typed row its reader names and
 // its line of `USED` both come from it, so no setting is read and
 // left out of the table.
 macro_rules! settings {
-    ($( $row:ident = [$section:ident] $key:ident: $kind:ident $body:tt; )*) => {
+    // A choice is in `USED` by reference, as its words alone: its
+    // row's type is its own, and that list is of one type.
+    (@listed Choice $row:ident) => {
+        $crate::setting::Kind::Choice(&$row.kind)
+    };
+    (@listed $kind:ident $row:ident) => {
+        $crate::setting::Kind::$kind($row.kind)
+    };
+    ($( $row:ident = [$section:ident] $key:ident: $kind:ident $(<$of:ty>)? { $($body:tt)* }; )*) => {
         $(
-            pub(crate) const $row: $crate::setting::Setting<$crate::setting::$kind> =
+            pub(crate) const $row: $crate::setting::Setting<$crate::setting::$kind $(<$of>)?> =
                 $crate::setting::Setting {
                     section: $section,
                     key: $key,
-                    kind: $crate::setting::$kind $body,
+                    kind: $crate::setting::$kind { $($body)* },
                 };
         )*
 
@@ -67,7 +117,7 @@ macro_rules! settings {
             $( $crate::setting::Setting {
                 section: $row.section,
                 key: $row.key,
-                kind: $crate::setting::Kind::$kind($row.kind),
+                kind: $crate::setting::settings!(@listed $kind $row),
             }, )*
         ];
     };

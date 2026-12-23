@@ -31,8 +31,10 @@ renderer turns points back into pixels as it draws.
 - `flux-math`: the pure types every layer shares, as the math module
   of Matt's engines: `Point` (a place), `Size`, `Rect` (a `Point` and
   a `Size`, with `contains`), all in points; `Scale` (pixels to a
-  point); `PixelSize` (whole pixels, for the window and the renderer
-  only); and `num`, every number conversion that needs an `as`. It
+  point); `GridSize` (whole cells across and down, a terminal's
+  columns and rows, so whatever holds a grid need not name the font
+  crate to say its size); `PixelSize` (whole pixels, for the window
+  and the renderer only); and `num`, every number conversion that needs an `as`. It
   depends on nothing.
 - `flux-input`: Flux's own events, pure: `Input` (`input.rs`), keys
   and `Modifiers` (`key.rs`), mouse buttons and the wheel
@@ -156,14 +158,39 @@ renderer turns points back into pixels as it draws.
 - `flux-color`: a color, four channels from 0 to 1, read from and
   written as `#rrggbbaa`. It depends on `flux-math`. Themes use it.
   The draw list uses it. A theme does not depend on the draw list.
-- `flux-font`: the font a view asks for. A `Font` is a `Face`, a size
-  in points, and a `Weight` (`Regular` or `Semibold`). `Face::Ui` is
-  the only face today; the shell's face comes later, so the match in
-  the renderer stays exhaustive. A header and a row are one face at
-  two sizes. `Measure` gives a line's width in points: a view lays
-  text out before it is drawn and never shapes it. `LINE_SPACING` is
-  1.3, the old Flux's, and the rasterizer uses the same number.
-  Loading the font stays in the renderer. It depends on nothing.
+- `flux-font`: the font a view asks for, and the terminal's cell. A
+  `Font` is a `Face`, a size in points, a `Weight` (`Regular`,
+  `Semibold` or `Bold`) and a `Slant` (`Upright` or `Italic`). A
+  `Face` is a family and no more: `Ui`, that of Flux's own screens,
+  and `Mono`, the terminal's, which the settings name. The
+  terminal's four looks are its face at two weights and two slants.
+  `Font::ui` makes a font of Flux's own screens, upright. The match
+  on `Face` in the renderer is exhaustive. A header and a row are
+  one face at two sizes. `Measure` is what a view asks before it
+  draws, as it lays text out and never shapes it: a line's width in
+  points (`width`), the terminal's cell (`cell`), and how tall a
+  line's box is (`line_height`). The cell is asked by size and not
+  by `Font`: every weight and slant of a monospace family is one
+  width, and the font of Flux's own screens has no cell, so there
+  is no face to ask it of and no `None` for a caller to handle. A
+  line's height is asked of the measurer and not of the `Font`: in
+  the terminal's face it is the cell's height, which turns on a
+  setting a `Font` does not hold; in `Face::Ui` it is the size
+  times `LINE_SPACING`, 1.3, the old Flux's, and the rasterizer
+  uses the same number. The trait says both itself, so no measurer
+  writes the rule again. A `CellSize` is one character's room, in
+  points: a whole number of pixels each way at the scale it was
+  measured at. `CellSize::fit` says how many whole columns and rows
+  a room holds (`flux-math`'s `GridSize`): none where the room is
+  smaller than one cell or the cell has no size. A room a
+  thousandth of a cell short of one more still holds it
+  (`FIT_SLACK`): a room of whole cells, turned from pixels to
+  points, divides to a hair under the count. A `TerminalFace` is
+  what the renderer is told of the terminal's font when it is made,
+  the two things a `Font` does not hold: the family's name, and how
+  far apart its lines are as a multiple of the size. Loading the
+  font stays in the renderer. Of Flux's crates it names only
+  `flux-math`.
 - `flux-drawlist`: what a view asks the renderer to draw. A `DrawList`
   holds colored rects, lines of `Text`, and `Icon` names, in points,
   in the order added. `Text` holds a `Font` and a `Color`. An
@@ -262,11 +289,26 @@ renderer turns points back into pixels as it draws.
   not set it. The kinds (`setting.rs`) are on or off, a whole number
   and a number (each from a least to a most), text, and a name (a
   theme's: the table can list no choices for it, and it has no
-  default). A choice from a list comes with the first setting that
-  is one. From each row come two things: a typed row
+  default), and a choice from a list (`Choice<T>`): each word the
+  file may say with the value it reads as, the default a pair of
+  its own, so a default cannot name a word that is not listed.
+  Reading a choice gives the value, of the row's own type
+  (`FontWeight`), which the compiler checks; no reader is handed
+  the word. Words are read whatever their capitals, as the old Flux
+  read `weight = "Bold"`, and one that is not listed is a `Problem`
+  that names those that are and the one kept. `Choice` is the
+  crate's own: the public table shows a choice by its words. From
+  each row come
+  two things: a typed row
   (`WINDOW_WIDTH`, a `Setting<Whole>`), which the code that reads
   the setting names, and its line of `USED`, the list of them all,
-  so no setting is read and left out of the list. `value.rs` reads
+  so no setting is read and left out of the list. In that list a
+  choice is its words alone (`Kind::Choice`, a `&dyn Words`), as
+  each choice's values are of a type of its own. `[font]` is the
+  terminal's text (`Config::font`): its family, its size (4 to 200
+  points), its weight and its style (the two choices) and its line
+  height (0.5 to 4 times the size), with the old Flux's ranges and
+  defaults. `value.rs` reads
   one setting: a kind says what a written value is or what is wrong
   with it (`Mistake`), and `read` adds which setting it was and
   keeps the row's default. `Config::from_table` is the one place a
@@ -288,7 +330,9 @@ renderer turns points back into pixels as it draws.
   subject; those of what a file's text reads as make a file of that
   text and `read` it. Those of the table (`table.rs`) try every row:
   its default lies in its own range, a value past either end is
-  refused, and the default file agrees with it. The two left at the
+  refused, the default file agrees with it, and each word of a
+  choice is taken and reads as the default only if it is the
+  default's. The two left at the
   foot of `write.rs` are of what is not public: how a width is
   written, and which line of the file it is.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
@@ -307,8 +351,12 @@ renderer turns points back into pixels as it draws.
 - `flux-testscene`: for tests only, as `flux-testgpu` is: what the
   tests of the views and of the engine build a scene from, kept
   once. `HalfItsSize` is the made-up `Measure`, each character as
-  wide as half the font's size. `default_theme` is the built-in
-  default theme. A `Given` is what a view's `Context` borrows: that
+  wide as half the font's size, and the terminal's cell 8 by 16
+  points at any size (`CELL`). `WithCell` is the same measure with
+  the cell a test gives it, for a test that changes the scale
+  between one call and the next. `TERMINAL` is the default settings'
+  terminal face, for a test that draws with the real renderer.
+  `default_theme` is the built-in default theme. A `Given` is what a view's `Context` borrows: that
   theme, a keymap of one chord that is the same on every platform
   (`SIDEBAR_CHORD`), and tabs in a folder under `HOME`, made by
   `given` and `given_tabs`. `typed` and `named` are the `KeyInput`
@@ -380,10 +428,16 @@ renderer turns points back into pixels as it draws.
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
-  handles, plus its size in pixels and its scale. `Renderer::draw`
+  handles, plus its size in pixels, its scale and the terminal's
+  face. `Renderer::draw`
   takes a background `Color` and a `DrawList` of colored `Rect`s,
   lines of `Text` and `Icon`s, in points and drawn in the order added,
   all in one instanced draw call (`quads.rs`, `shaders/quad.wgsl`).
+  `to_quads.rs` turns a draw list's items into the quads that draw
+  them (`ToQuads`, which borrows the atlas, the glyphs and the icons
+  for one list): a new kind of item is drawn there, and
+  `renderer.rs` keeps the surface and the frame, and `gpu.rs` opens
+  the GPU.
   The scale makes them pixels there, each edge on the nearest whole
   pixel (`PixelRect`, the renderer's own). A rect may have round
   corners (`rounded`) and an `Outline` just inside its edge
@@ -400,9 +454,35 @@ renderer turns points back into pixels as it draws.
   given, and kept in the same texture. The only crate that names
   cosmic-text or resvg, and none of their types is in the public API.
   A view's `Font` names a face; `glyphs.rs` maps `Face::Ui` to the one
-  family it loads. Views lay text out before it is drawn and cannot
+  family it loads, and `Face::Mono` to the terminal's family, at the
+  font's weight and slant. The renderer is told that
+  family when it is made (`flux-font`'s `TerminalFace`), with how
+  far apart the terminal's lines are; no method changes it yet.
+  Where the family is not installed another stands in (`mono.rs`,
+  the old Flux's order): the first installed of Menlo, DejaVu Sans
+  Mono, Liberation Mono, Noto Sans Mono, Monaco and Courier New,
+  else the installed monospace family first by name. That is said
+  once, as a warning naming both. With no monospace font at all it
+  is an error in the log, and whatever the system gives is drawn.
+  Views lay text out before it is drawn and cannot
   shape it, so `Renderer` implements `flux-font`'s `Measure`, with the
-  shaping it draws with.
+  shaping it draws with. Its `cell` (`cell.rs`) is the terminal's
+  cell in whole pixels: across, how far one letter of the
+  terminal's family moves the pen at the size asked for and the
+  scale, to the nearest pixel; down, the size times the line
+  spacing times the scale, to the nearest pixel; never less than
+  one pixel either way; handed back in points. The old Flux's cell
+  was the font's own advance, a fraction of a pixel, and its
+  columns were of unequal widths for it. The last cell measured is
+  kept, as views ask at every layout. Each new one, for another
+  size or another scale, is named in the log: its pixels, its
+  points and the family really used. A line of `Text` in the
+  terminal's face is drawn in a line box exactly as tall as the
+  cell (`cell::height`, the one rule for both), so a glyph sits in
+  its cell as the settings' line height puts it; a line in
+  `Face::Ui` keeps its `LINE_SPACING` box. Along the line such text
+  is still shaped as the font advances: text placed by the cell
+  comes with the draw list's rows of cells.
   On a Mac, while the window changes size, a frame goes up in the
   same step as the window's new size (`metal.rs`: the Metal layer's
   `presentsWithTransaction`), so a resize never shows a frame
@@ -417,8 +497,11 @@ renderer turns points back into pixels as it draws.
   reads it back as a `Frame` of pixels, which can be written as a PNG
   (`png.rs`, no image crate).
   Its public face is `Renderer`, which needs a GPU, the `Frame` only
-  it makes, and `RenderError`: the pixel tests are `tests/capture.rs`,
-  and its other public tests are four, of `RenderError`
+  it makes, and `RenderError`: the pixel tests are `tests/capture.rs`
+  (among them that the terminal's cell is whole pixels at scales 1,
+  1.5 and 2, that a letter at column 80 is drawn 80 whole cells
+  along, and that a glyph sits the same in a tight cell and a tall
+  one), and its other public tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
   their files, of what is not public.
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
@@ -630,7 +713,15 @@ renderer turns points back into pixels as it draws.
   arm of a switch is one call (Claude's, not yet read by Matt).
   The engine loads the theme at start: the one
   `[theme] name` names, else the default; one that cannot be loaded
-  is said in the log, and the default stands in. A pointer
+  is said in the log, and the default stands in. `[font]` goes two
+  ways at start (`terminal_font.rs`): the renderer is told the
+  family and the line height when it is made, and the rest is one
+  `Font` (the size, `Weight::Bold` for bold, `Slant::Italic` for
+  italic), which the panes will be handed when they draw the
+  terminal's text. Nothing holds that `Font` yet: the engine asks
+  the renderer for its cell once at start, so that the log names
+  the font and its cell (the renderer's own line has the pixels and
+  the family really used). A pointer
   move redraws only when the hit under it that shows the pointer has
   changed, which is when a mark or a tooltip comes or goes. A drag
   is held by the part it began on: while the sidebar holds the

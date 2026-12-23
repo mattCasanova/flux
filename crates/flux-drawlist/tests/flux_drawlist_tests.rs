@@ -4,7 +4,7 @@
 
 use flux_color::Color;
 use flux_drawlist::{DrawList, Item, Outline, Text};
-use flux_font::{Face, Font, Weight};
+use flux_font::{Font, Weight};
 use flux_math::{Point, Rect};
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -13,11 +13,7 @@ fn label(content: &str) -> Text {
     Text {
         content: content.to_owned(),
         origin: Point::new(4.0, 8.0),
-        font: Font {
-            face: Face::Ui,
-            size: 13.0,
-            weight: Weight::Regular,
-        },
+        font: Font::ui(13.0, Weight::Regular),
         color: Color::WHITE,
     }
 }

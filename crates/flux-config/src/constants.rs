@@ -1,5 +1,6 @@
 use flux_file::Format;
 
+use crate::config::{FontStyle, FontWeight};
 use crate::setting::settings;
 
 pub(crate) const FILE: &str = "config.toml";
@@ -15,6 +16,12 @@ pub(crate) const FORMAT: Format = Format {
     max_bytes: 1024 * 1024,
 };
 
+pub(crate) const FONT: &str = "font";
+pub(crate) const FAMILY: &str = "family";
+pub(crate) const SIZE: &str = "size";
+pub(crate) const WEIGHT: &str = "weight";
+pub(crate) const STYLE: &str = "style";
+pub(crate) const LINE_HEIGHT: &str = "line_height";
 pub(crate) const WINDOW: &str = "window";
 pub(crate) const TITLE: &str = "title";
 pub(crate) const WIDTH: &str = "width";
@@ -37,8 +44,19 @@ const WINDOW_SIDE_MOST: u32 = 16_000;
 // that will be drawn from it; that step adds what the screen needs
 // besides. The defaults are the old Flux's, from its default settings
 // file, and so is the sidebar's range: past it a window cannot be
-// drawn well.
+// drawn well. The terminal's text may be from 4 to 200 points, its
+// lines from half to four times that apart: the old Flux's ranges
+// (`FONT_SIZE`, `LINE_HEIGHT`), outside which it would not draw.
 settings! {
+    FONT_FAMILY = [FONT] FAMILY: Text { default: "Menlo" };
+    FONT_SIZE = [FONT] SIZE: Number { least: 4.0, most: 200.0, default: 14.0 };
+    FONT_WEIGHT = [FONT] WEIGHT: Choice<FontWeight> {
+        default: ("normal", FontWeight::Normal), others: &[("bold", FontWeight::Bold)]
+    };
+    FONT_STYLE = [FONT] STYLE: Choice<FontStyle> {
+        default: ("normal", FontStyle::Normal), others: &[("italic", FontStyle::Italic)]
+    };
+    FONT_LINE_HEIGHT = [FONT] LINE_HEIGHT: Number { least: 0.5, most: 4.0, default: 1.2 };
     WINDOW_TITLE = [WINDOW] TITLE: Text { default: "Flux — 1.21 gigawatts" };
     WINDOW_WIDTH = [WINDOW] WIDTH: Whole {
         least: WINDOW_SIDE_LEAST, most: WINDOW_SIDE_MOST, default: 1200
@@ -54,11 +72,7 @@ settings! {
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 15] = [
-    (
-        "font",
-        &["family", "size", "weight", "style", "line_height"],
-    ),
+pub(crate) const LATER: [(&str, &[&str]); 14] = [
     (
         WINDOW,
         &["padding_horizontal", "padding_vertical", "confirm_quit"],

@@ -1,5 +1,5 @@
 use flux_drawlist::{DrawList, Text};
-use flux_font::{Face, Font, Measure, Weight};
+use flux_font::{Font, Measure, Weight};
 use flux_math::{Point, Rect};
 use flux_notices::{Notice, Tone};
 
@@ -8,11 +8,7 @@ use crate::fit;
 use crate::hit::Hit;
 use crate::view::{Context, View};
 
-const FONT: Font = Font {
-    face: Face::Ui,
-    size: TEXT_SIZE,
-    weight: Weight::Regular,
-};
+const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
 // The old Flux's notice: one line in a pill, in the middle of the
 // main area near its top, over whatever is there. Its bounds are the
@@ -46,7 +42,7 @@ impl NoticePill<'_> {
             words,
             origin: Point::new(
                 left + NOTICE_PADDING,
-                top + ((NOTICE_HEIGHT - FONT.line_height()) / 2.0).round(),
+                top + ((NOTICE_HEIGHT - text.line_height(FONT)) / 2.0).round(),
             ),
         })
     }

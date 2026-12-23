@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use flux_config::{Config, FileError, Loaded, create_default, read};
+use flux_config::{Config, FileError, Font, FontStyle, FontWeight, Loaded, create_default, read};
 use flux_math::Size;
 use flux_testdir::Scratch;
 use log::Level;
@@ -35,12 +35,13 @@ fn the_old_flux_s_default_file_reads_with_no_problem_and_its_values() {
     let loaded = loaded(DEFAULT_FILE);
     assert_eq!(said(&loaded), Vec::<String>::new());
     let defaults = Config::default();
+    assert_eq!(loaded.config.font, defaults.font);
     assert_eq!(loaded.config.window, defaults.window);
     assert_eq!(loaded.config.sidebar, defaults.sidebar);
     assert_eq!(loaded.config.theme.as_deref(), Some("tokyo-night-storm"));
     assert_eq!(loaded.config.keys, []);
     assert!(!loaded.later.contains(&"version".to_owned()));
-    assert!(loaded.later.contains(&"[font] family".to_owned()));
+    assert!(loaded.later.contains(&"[scrollback] lines".to_owned()));
     assert!(loaded.later.contains(&"[accessibility] enabled".to_owned()));
 }
 
@@ -69,6 +70,8 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
     );
     assert_eq!(said(&loaded), Vec::<String>::new());
     let config = loaded.config;
+    assert_eq!(config.font.family, "SauceCodePro Nerd Font Mono");
+    assert_eq!(config.font.size, 14.0);
     assert_eq!(config.window.title, "Flux — mine");
     assert_eq!(config.window.size, Size::new(1300.0, 900.0));
     assert!(config.sidebar.shown, "not set, so the default");
@@ -80,8 +83,6 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
         later,
         [
             "[cursor] blink",
-            "[font] family",
-            "[font] size",
             "[sidebar] rail",
             "[theme] background",
             "[theme] red",
@@ -115,6 +116,16 @@ fn colors_left_in_the_theme_section_are_said_unused_when_a_theme_is_named() {
 fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     let (defaults, lines) = flux_testlog::logged(Config::default);
     assert_eq!(lines, []);
+    assert_eq!(
+        defaults.font,
+        Font {
+            family: "Menlo".to_owned(),
+            size: 14.0,
+            weight: FontWeight::Normal,
+            style: FontStyle::Normal,
+            line_height: 1.2,
+        }
+    );
     assert_eq!(defaults.window.title, "Flux — 1.21 gigawatts");
     assert_eq!(defaults.window.size, Size::new(1200.0, 800.0));
     assert!(defaults.sidebar.shown);
@@ -212,6 +223,131 @@ fn the_sidebar_width_is_kept_within_its_range_and_refused_outside_it() {
     assert_eq!(
         said(&loaded("[sidebar]\nwidth = nan\n")),
         ["[sidebar] width = NaN is not between 60 and 2000; keeping 230"]
+    );
+}
+
+#[test]
+fn the_terminal_s_font_is_as_the_file_sets_it() {
+    let loaded = loaded(
+        "[font]\nfamily = \"JetBrains Mono\"\nsize = 11.5\nweight = \"bold\"\n\
+         style = \"italic\"\nline_height = 1\n",
+    );
+    assert_eq!(said(&loaded), Vec::<String>::new());
+    assert_eq!(
+        loaded.config.font,
+        Font {
+            family: "JetBrains Mono".to_owned(),
+            size: 11.5,
+            weight: FontWeight::Bold,
+            style: FontStyle::Italic,
+            line_height: 1.0,
+        }
+    );
+    assert_eq!(loaded.later, Vec::<String>::new());
+}
+
+// The old Flux took `weight = "Bold"` for bold.
+#[test]
+fn a_weight_and_a_style_read_as_their_values_whatever_their_capitals() {
+    for (weight, read_as) in [
+        ("normal", FontWeight::Normal),
+        ("bold", FontWeight::Bold),
+        ("Bold", FontWeight::Bold),
+        ("NORMAL", FontWeight::Normal),
+    ] {
+        let loaded = loaded(&format!("[font]\nweight = \"{weight}\"\n"));
+        assert_eq!(loaded.config.font.weight, read_as, "{weight}");
+        assert_eq!(loaded.problems, [], "{weight}");
+    }
+    for (style, read_as) in [
+        ("normal", FontStyle::Normal),
+        ("italic", FontStyle::Italic),
+        ("Italic", FontStyle::Italic),
+    ] {
+        let loaded = loaded(&format!("[font]\nstyle = \"{style}\"\n"));
+        assert_eq!(loaded.config.font.style, read_as, "{style}");
+        assert_eq!(loaded.problems, [], "{style}");
+    }
+}
+
+#[test]
+fn a_word_that_is_no_weight_or_style_is_named_with_those_that_are_and_normal_is_kept() {
+    let loaded = loaded("[font]\nweight = \"heavy\"\nstyle = \"bold\"\nsize = 12\n");
+    assert_eq!(
+        said(&loaded),
+        [
+            "[font] style = \"bold\" is not one of \"normal\", \"italic\"; keeping \"normal\"",
+            "[font] weight = \"heavy\" is not one of \"normal\", \"bold\"; keeping \"normal\"",
+        ]
+    );
+    assert_eq!(loaded.config.font.weight, FontWeight::Normal);
+    assert_eq!(loaded.config.font.style, FontStyle::Normal);
+    assert_eq!(loaded.config.font.size, 12.0, "the rest still applies");
+}
+
+#[test]
+fn a_word_s_control_characters_are_shown_and_not_sent_to_the_log_as_they_are() {
+    let loaded = loaded("[font]\nweight = \"bo\\u001b[2Jld\"\n");
+    assert_eq!(
+        said(&loaded),
+        [
+            "[font] weight = \"bo\\u{1b}[2Jld\" is not one of \"normal\", \"bold\"; \
+             keeping \"normal\""
+        ]
+    );
+}
+
+#[test]
+fn a_weight_that_is_not_text_is_named_and_normal_is_kept() {
+    let loaded = loaded("[font]\nweight = 700\nstyle = true\n");
+    assert_eq!(
+        said(&loaded),
+        [
+            "[font] style must be text in quotes",
+            "[font] weight must be text in quotes",
+        ]
+    );
+    assert_eq!(loaded.config.font, Config::default().font);
+}
+
+#[test]
+fn the_terminal_s_text_is_from_4_to_200_points_and_refused_outside_that() {
+    for (size, kept, refused) in [
+        ("4", 4.0, false),
+        ("200.0", 200.0, false),
+        ("3.9", 14.0, true),
+        ("200.5", 14.0, true),
+        ("0", 14.0, true),
+        ("-14", 14.0, true),
+        ("nan", 14.0, true),
+    ] {
+        let loaded = loaded(&format!("[font]\nsize = {size}\n"));
+        assert_eq!(loaded.config.font.size, kept, "{size}");
+        assert_eq!(loaded.problems.len(), usize::from(refused), "{size}");
+    }
+    assert_eq!(
+        said(&loaded("[font]\nsize = 0\n")),
+        ["[font] size = 0 is not between 4 and 200; keeping 14"]
+    );
+}
+
+#[test]
+fn the_terminal_s_lines_are_from_half_to_four_times_its_text_apart() {
+    for (line_height, kept, refused) in [
+        ("0.5", 0.5, false),
+        ("4", 4.0, false),
+        ("0.49", 1.2, true),
+        ("4.1", 1.2, true),
+        ("-1.2", 1.2, true),
+        ("inf", 1.2, true),
+    ] {
+        let loaded = loaded(&format!("[font]\nline_height = {line_height}\n"));
+        assert_eq!(loaded.config.font.line_height, kept, "{line_height}");
+        assert_eq!(loaded.problems.len(), usize::from(refused), "{line_height}");
+    }
+    assert_eq!(
+        said(&loaded("[font]\nline_height = 0.49\n")),
+        ["[font] line_height = 0.49 is not between 0.5 and 4; keeping 1.2"]
     );
 }
 
