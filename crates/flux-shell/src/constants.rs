@@ -1,0 +1,49 @@
+// The variable a program reads to learn what terminal it is in, and
+// the one that says how many colors that terminal draws.
+pub(crate) const TERM: &str = "TERM";
+pub(crate) const COLORTERM: &str = "COLORTERM";
+
+// Every shell is told it is a login shell the same way: it is started
+// under its own name with this before it (`-zsh`).
+pub(crate) const LOGIN_MARK: &str = "-";
+
+// What is taken out of the environment a shell is handed: what the
+// terminal or multiplexer Flux itself was started from says of
+// itself. A shell in a pane is in Flux, not in that other one. The
+// list is Claude's choice, not the old Flux's, which took nothing
+// out. Left in, as the person's own: the folders (`PWD`, `OLDPWD`,
+// `CDPATH`), `SHLVL`, the locale, `SSH_AUTH_SOCK` and `GIT_*`.
+pub(crate) const TAKEN_OUT: [&str; 21] = [
+    // That other terminal's size, and how to draw on it. A size
+    // handed on is believed over the PTY's own: bash 3.2, a Mac's
+    // `/bin/sh`, never works `COLUMNS` and `LINES` out again, and
+    // xterm takes the two out itself. `TERM` is set to Flux's, so a
+    // description of another terminal no longer goes with it.
+    "COLUMNS",
+    "LINES",
+    "TERMCAP",
+    "TERMINFO",
+    "TERMINFO_DIRS",
+    // Which terminal that is. With these a Mac's zsh loads
+    // Terminal.app's own setup and keeps its saved session under
+    // that other window's name.
+    "TERM_PROGRAM",
+    "TERM_PROGRAM_VERSION",
+    "TERM_SESSION_ID",
+    // Which window, pane or session of it this is: a program that
+    // reads one of these talks to that other terminal, or believes
+    // it is inside a multiplexer it is not in.
+    "TMUX",
+    "TMUX_PANE",
+    "STY",
+    "ITERM_SESSION_ID",
+    "KITTY_WINDOW_ID",
+    "KITTY_PID",
+    "WEZTERM_PANE",
+    "WEZTERM_UNIX_SOCKET",
+    "ALACRITTY_WINDOW_ID",
+    "ALACRITTY_SOCKET",
+    "GHOSTTY_RESOURCES_DIR",
+    "WINDOWID",
+    "VTE_VERSION",
+];

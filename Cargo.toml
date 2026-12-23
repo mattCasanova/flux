@@ -36,6 +36,13 @@ thiserror = "2"
 # program writes. Named by `flux-screenbuffer` and no other crate.
 # Without its default feature it leaves serde out.
 alacritty_terminal = { version = "0.26.0", default-features = false }
+# The PTY: opens one and starts a program on it as the leader of its
+# own session, with no `unsafe` in Flux. Named by `flux-pty` and no
+# other crate. Its default features leave tokio out.
+pty-process = "0.5.4"
+# What the PTY needs besides: the signal that hangs a program up.
+# Named by `flux-pty` and no other crate.
+rustix = { version = "1.1", features = ["process"] }
 
 flux-math = { path = "crates/flux-math" }
 flux-input = { path = "crates/flux-input" }
@@ -61,6 +68,9 @@ flux-cells = { path = "crates/flux-cells" }
 flux-paneframe = { path = "crates/flux-paneframe" }
 flux-screenbuffer = { path = "crates/flux-screenbuffer" }
 flux-terminal = { path = "crates/flux-terminal" }
+flux-pty = { path = "crates/flux-pty" }
+flux-shell = { path = "crates/flux-shell" }
+flux-testpty = { path = "crates/flux-testpty" }
 
 # An overflow in a release build stops Flux with a report, as it does in
 # a debug build, instead of carrying on with a wrong number.

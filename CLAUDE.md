@@ -420,6 +420,144 @@ renderer turns points back into pixels as it draws.
   it from naming the window, the GPU, the views, the engine or the
   library (`tests/flux_terminal_tests.rs`, with its other public
   tests).
+- `flux-shell`: what to start as a pane's shell, pure. `launch`
+  turns what is known (`Known`: the shell's program, whether it is
+  a login shell, the folder, and what the terminal says it is) into
+  what to start (`Launch`: the program, the name it is started
+  under, its arguments, what is set in its environment and taken
+  out of it, and the folder), all plain values. A login shell is
+  started under its own name with a dash before it (`-zsh`), which
+  is how every shell is told, so no argument is passed. `TERM` and
+  `COLORTERM` are set to what it is handed (the old Flux's
+  `xterm-256color` and `truecolor` are the caller's to hand in).
+  The old Flux also wrote `LANG` over the person's: that is not
+  ported, and the locale is handed on as it is. Taken out is what
+  the terminal or multiplexer Flux itself was started from says of
+  itself, one list in `constants.rs` (`TAKEN_OUT`), grouped by why,
+  a test a group. The list is Claude's choice, not the old Flux's,
+  which took nothing out. Its size and how to draw on it:
+  `COLUMNS` and `LINES` (believed over the PTY's own size: bash
+  3.2 never works them out again, and xterm takes the two out
+  itself), `TERMCAP`, `TERMINFO`, `TERMINFO_DIRS`. Which terminal
+  it is: `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `TERM_SESSION_ID`
+  (with them a Mac's zsh loads Terminal.app's own setup). Which
+  window or session of it this is: `TMUX`, `TMUX_PANE`, `STY`,
+  `ITERM_SESSION_ID`, `KITTY_WINDOW_ID`, `KITTY_PID`,
+  `WEZTERM_PANE`, `WEZTERM_UNIX_SOCKET`, `ALACRITTY_WINDOW_ID`,
+  `ALACRITTY_SOCKET`, `GHOSTTY_RESOURCES_DIR`, `WINDOWID`,
+  `VTE_VERSION`. Left as they are, the person's own: `PWD`,
+  `OLDPWD`, `CDPATH`, `SHLVL`, the locale, `SSH_AUTH_SOCK` and
+  `GIT_*`. It reads no environment and no file,
+  starts no thread and names none of Flux's crates, and a test
+  keeps it so. Which shell to start (`$SHELL`, the settings) and
+  the shell's script and marks are not here yet: `launch` is the
+  one function they will go through. Its public tests are
+  `tests/flux_shell_tests.rs`.
+- `flux-pty`: a PTY with a program on it. The only crate that names
+  `pty-process` or `rustix`, and neither's types are in its public
+  API; it names none of Flux's crates, so a size is plain numbers
+  (`PtySize`: columns, rows, and a cell's width and height in
+  pixels, 0 where unknown; the screen's pixels are told both ways
+  or neither, as a program would believe a size with one side
+  filled in). `start` is handed a `Start` (program,
+  the name it is started under, arguments, environment to take out
+  and to set, folder, size) and gives a `Started`, three values
+  that can each go to a thread of its own: the `Pty`, a
+  `PtyReader` (`Read`) and a `PtyWriter` (`Write`). The program is
+  the leader of a session of its own with the PTY as its
+  controlling terminal, which `pty-process` does between the fork
+  and the exec: there is no `unsafe` here. The PTY has its size
+  before the program starts. An open that lost a race is opened
+  again, up to 8 tries (`open.rs`): a Mac's kernel answers an open
+  of a new PTY with its own "open again" (error -6) when another
+  open took the same one first, 3 times in 8,000 with 16 threads
+  opening at once, which the tests do. A `StartError` says what failed: a
+  folder that is not there (`NoFolder`, checked first, the old
+  Flux's rule: the caller falls back, not this crate), no PTY left
+  (`NoPty`; a Mac allows about 511), a PTY that did not take its
+  size (`NoSize`), a program that is not there (`NoProgram`), or
+  one that did not start (`NotStarted`, with its cause). `Pty::resize` tells the program a new size. The read
+  side says the end (`Ok(0)`) once the program and all it started
+  have closed the PTY, on Linux too, where the system says it as
+  an error. Dropping the `Pty` hangs the program up (`child.rs`,
+  the old Flux's way): one signal, sent on the dropping thread and
+  never waited on, and a thread of its own that waits for the
+  program to end, kills it if it has not within a second (20 tries
+  50 ms apart, counted, so no clock is read; the old Flux gave
+  200 ms), and reaps it. Nothing is joined. Whoever holds the read
+  side reads on to its end after the drop: on a Mac a program
+  cannot finish ending while its PTY holds what nobody reads. Its
+  tests that need no PTY are `tests/flux_pty_tests.rs`, among them
+  that only this crate names the two libraries; those that start
+  `/bin/sh` on a real PTY are `tests/pty.rs`; those at the foot of
+  `open.rs` and `size.rs` are of what is not public.
+- `flux-shellsession`: one running shell, a file a thing. A
+  `ShellSession` (`session.rs`) is a `flux-terminal` `Terminal`
+  behind a lock, the shell's `flux-pty` PTY, a thread that reads
+  the PTY and feeds the terminal, and a thread that writes to it.
+  `start` is handed a `flux-shell` `Launch`, a size and a wake, a
+  plain function: it names neither the window nor the engine. It
+  takes the `Launch` apart with every field named, so one it gains
+  stops the build there. It checks the folder and forks the
+  program on its caller's thread, the one that draws: that is let
+  stand, as neither waits on the program. Its `StartError` has a
+  `NoFolder` of its own, taken out of the PTY's error, so whoever
+  falls back to another folder need not name `flux-pty`; the rest
+  stays behind `Pty`.
+  Whoever holds a session is drawing, so nothing it calls waits on
+  the shell: `latest` takes the lock for one take and gives a
+  `Shown` (the terminal's `Latest`, and whether the shell has
+  ended, both under one hold); `resize` tells the screen, then
+  tells the PTY the size the screen really took, with the cell's
+  pixels 0 until they are known; `show` says whether its pane is
+  on screen; `send` queues bytes typed to the shell. One holder is
+  meant, and the type says so: `resize`, `latest` and `show` take
+  `&mut self`, as two sizes told at once could reach the PTY out
+  of order (`send` takes `&self`: its queue keeps the order). The reader
+  (`reader.rs`) reads up to 64 KiB (`STEP_BYTES`, Alacritty's
+  figure), takes the lock, feeds that one step, lets go, and round
+  again; it writes nothing itself and reads no clock. The lock
+  (`fair_lock.rs`, `FairLock`, `std` only) is handed over fairly,
+  which a `Mutex` alone does not promise: everyone takes a turn
+  first and gives it up only once they hold the value, so a thread
+  that waits for the value holds the turn, and the reader, coming
+  round, stops at the turn. Whoever draws waits for one step at
+  most. No guard leaves the crate (`shared.rs` takes the lock,
+  does one thing and lets go), and a lock whose holder panicked is
+  handed to nobody again: such a session is taken as ended.
+  `wakes.rs` says when the wake is called: after a step, once,
+  and not again until a frame is taken (the take clears it before
+  it takes, so a read that lands meanwhile wakes again, sometimes
+  for a frame that already has it); a session not shown is woken
+  for no step, only for its shell's end. Shown again it is woken
+  once if its screen changed meanwhile, or if a wake was out when
+  it was hidden and no frame was taken since: whoever was woken
+  may have taken none, and would never come. One wake too many is
+  a take that finds nothing; one too few is a stale screen. The
+  contract: a wake is answered by a take, whether or not the pane
+  is shown, and whoever takes keeps the frame, as a take while
+  hidden has seen what changed. The wake is called on the reader's
+  thread, and by `show` on its caller's own. What the screen
+  answers the program (where the cursor is) goes to the `Outbox`
+  (`outbox.rs`): a queue, and a thread that writes it to the PTY,
+  so the reader never waits on a write; `send` goes through the
+  same queue, in order. It is the least that is right until the
+  step that types (T3) builds the real writer. At the end of what
+  the program writes the reader says the shell has ended and
+  wakes, shown or not. Dropping the session hangs the shell up and
+  joins nothing: the reader reads on to the shell's own end,
+  feeding nothing and waking nobody, and the writer ends with it.
+  A shell that ends by itself is reaped when its session is
+  dropped, not before. The engine does not hold one yet (step
+  T2b2), and `Shown`'s `ended` moves into `Latest` when it does.
+  Its tests that need no PTY are `tests/flux_shellsession_tests.rs`
+  (what it may name, no clock, no guard in its public face); those
+  that start `/bin/sh` on a real PTY are `tests/pty.rs`; those at
+  the foot of its files are of what is not public: the lock (two
+  threads, counted in the holder's steps and not in time), the
+  wakes, the reader's loop on made-up bytes, and the outbox. The
+  `prompt` example starts `/bin/sh` in a folder of its own and
+  prints its screen as text.
 - `flux-file`: reads and writes Flux's own TOML files, so no other
   crate checks, opens, versions or changes a file. Reading gives a
   file up to its table. `read` refuses
@@ -566,6 +704,19 @@ renderer turns points back into pixels as it draws.
   and nothing else: `or_skip` runs a test where a GPU opens, skips it
   where none does, and fails it where none does and
   `FLUX_REQUIRE_GPU=1`.
+- `flux-testpty`: for the tests that start a program on a PTY, as
+  `flux-testgpu` is for pixels: `or_skip` is handed what a start
+  gave and who says whether an error is "no PTY opens here" (as in
+  Claude Code's sandbox). That one error skips the test, or fails
+  it where `FLUX_REQUIRE_PTY=1`; any other is handed back for the
+  test to judge. It names neither the PTY's crate nor the
+  session's, so both use it. Such a test starts `/bin/sh` and
+  never the person's shell, with a made-up home in a
+  `flux-testdir` folder, a fixed prompt and no history file, and
+  waits for a state it names up to a deadline: none sleeps and
+  hopes. They live in a test program named `pty`, as the pixel
+  tests live in `capture`. The name is a stand-in until one is
+  chosen.
 - `flux-testdir`: for tests only, as `flux-testgpu` is, ported from
   the old Flux's test harness: a `Scratch` folder for one test's
   files, made empty (with the files asked for) and removed when it is
@@ -1176,9 +1327,9 @@ renderer turns points back into pixels as it draws.
   `State::resize` is the window's new size, which the engine hands
   on before it draws inside a resize, so the frame that goes up
   with the new size shows each shell at its new size.
-  No real shell runs yet. `TestCards` (`test_card.rs`) is the maker
-  `run` hands the state until step T2b, the PTY, puts a real one
-  there: its shell shows a fixed screen, a ruler along the first
+  No real shell runs in the engine yet. `TestCards`
+  (`test_card.rs`) is the maker `run` hands the state until step
+  T2b2 puts `flux-shellsession`'s there: its shell shows a fixed screen, a ruler along the first
   row with a figure at every tenth column, the rows numbered down
   the left, and in the middle the screen's size (`80 x 24`) over
   the pane's folder. The tests use it too, wrapped by a maker that
@@ -1187,7 +1338,8 @@ renderer turns points back into pixels as it draws.
   behind `EngineShell`, a dozen lines kept where they are used and
   not in the library: in the tests (`terminals.rs`, which feed one
   bytes and read the cells drawn) and in the `picture` example.
-  `flux-terminal` is a `[dev-dependencies]` entry until T2b. A pointer
+  `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
+  A pointer
   move redraws only when the hit under it that shows the pointer has
   changed, which is when a mark or a tooltip comes or goes. A drag
   is held by the part it began on: while the sidebar holds the
@@ -1451,13 +1603,18 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
                             # composing, vim
+cargo run -p flux-shellsession --example prompt
+                            # starts /bin/sh on a PTY, types a command and
+                            # prints its screen as text (outside the sandbox)
 ```
 
 The pre-commit hook (`.githooks/pre-commit`, turned on with
 `git config core.hooksPath .githooks`) runs `check.sh --commit`, a few
 seconds. There the pixel tests pass without running when no GPU opens
 (as in Claude Code's sandbox); the full run sets `FLUX_REQUIRE_GPU=1`,
-so there they must run. It also adds clippy for Linux, `cargo machete`
+so there they must run. The tests that start a shell on a PTY
+(`tests/pty.rs`) are the same: skipped where no PTY opens, and run
+by the full check with `FLUX_REQUIRE_PTY=1`. It also adds clippy for Linux, `cargo machete`
 (dependencies listed and never used) and `cargo deny` (`deny.toml`:
 allowed licenses, no crate with a known security advisory, crates.io
 only). Every warning is an error in the
@@ -1477,6 +1634,6 @@ lints are off: Flux is an app, and no one reads its API docs.
 `#[expect(lint, reason = "…")]`, never `#[allow]`.
 
 Inside Claude Code's sandbox the window server is blocked (a run logs
-"Connection invalid"), and `cargo deny` cannot write its advisory
-cache. Both need a run outside the sandbox, so `scripts/check.sh` does
-too.
+"Connection invalid"), no PTY opens, and `cargo deny` cannot write its
+advisory cache. Each needs a run outside the sandbox, so
+`scripts/check.sh` does too.

@@ -1,0 +1,22 @@
+[package]
+name = "flux-pty"
+description = "A PTY: open one, start a program on it, read, write, resize, hang up"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+log = { workspace = true }
+pty-process = { workspace = true }
+rustix = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+flux-testdir = { workspace = true }
+flux-testlog = { workspace = true }
+flux-testpty = { workspace = true }
+
+[lints]
+workspace = true

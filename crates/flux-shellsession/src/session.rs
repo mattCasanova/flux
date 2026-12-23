@@ -1,0 +1,155 @@
+use std::sync::Arc;
+use std::thread;
+
+use flux_math::GridSize;
+use flux_pty::{Pty, PtySize, Start, Started};
+use flux_shell::Launch;
+use flux_terminal::Terminal;
+
+use crate::constants::READER_THREAD;
+use crate::error::{ResizeError, StartError};
+use crate::outbox::Outbox;
+use crate::reader::read;
+use crate::shared::{Shared, Shown};
+
+// One running shell: a terminal behind a lock, a thread that reads
+// the shell's PTY and feeds it, and a thread that writes to the PTY.
+// Whoever holds one is drawing, so nothing here waits on the shell:
+// each call takes the lock for one thing, and the reader holds it
+// for one step of bytes at a time and hands it over fairly.
+//
+// Dropping it hangs the shell up. No thread is joined: the reader
+// reads on to the shell's own end, and the writer ends with it.
+#[derive(Debug)]
+pub struct ShellSession {
+    shared: Arc<Shared>,
+    pty: Pty,
+    outbox: Outbox,
+}
+
+impl ShellSession {
+    // `wake` says there is something new to take. It is called on
+    // the reader's thread, between two of its steps, and by `show`
+    // on its caller's own thread, so it must only post to the loop
+    // and return. A wake is answered by a take (`latest`), whether
+    // or not the pane is shown: no other wake comes until one is.
+    //
+    // The folder is checked and the program forked here, on the
+    // caller's thread, which is the one that draws: neither waits
+    // on the program.
+    pub fn start<W>(launch: &Launch, size: GridSize, wake: W) -> Result<Self, StartError>
+    where
+        W: Fn() + Send + Sync + 'static,
+    {
+        // Every field by name: one `Launch` gains stops the build
+        // here, and is not started without.
+        let Launch {
+            program,
+            arg0,
+            arguments,
+            set,
+            unset,
+            folder,
+        } = launch;
+        let terminal = Terminal::new(size);
+        let took = terminal.size();
+        let Started {
+            pty,
+            reader,
+            writer,
+        } = flux_pty::start(&Start {
+            program,
+            arg0: arg0.as_deref(),
+            arguments,
+            unset,
+            set,
+            folder: folder.as_deref(),
+            size: told(took),
+        })
+        .map_err(StartError::from_pty)?;
+        let shared = Arc::new(Shared::new(terminal, Box::new(wake)));
+        let outbox = Outbox::start(writer).map_err(StartError::NoThread)?;
+        thread::Builder::new()
+            .name(READER_THREAD.to_owned())
+            .spawn({
+                let (shared, outbox) = (Arc::clone(&shared), outbox.clone());
+                move || read(reader, &shared, |answers| outbox.send(answers))
+            })
+            .map_err(StartError::NoThread)?;
+        log::info!(
+            "a shell started: {}{}, {} by {}",
+            program.display(),
+            arg0.as_ref()
+                .map_or_else(String::new, |arg0| format!(" as {}", arg0.display())),
+            took.columns,
+            took.rows
+        );
+        Ok(Self {
+            shared,
+            pty,
+            outbox,
+        })
+    }
+
+    // The screen first, then the PTY, and the PTY is told the size
+    // the screen really took: a program draws for the size it is
+    // told, and must never be told one its screen does not have.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: two sizes told at once could reach the PTY out of order"
+    )]
+    pub fn resize(&mut self, size: GridSize) -> Result<(), ResizeError> {
+        let took = self
+            .shared
+            .resize(size)
+            .map_err(|_poisoned| ResizeError::Stopped)?;
+        self.pty.resize(told(took)).map_err(ResizeError::Pty)
+    }
+
+    // What is new since the last take, and whether the shell has
+    // ended. It is the answer to a wake, and whoever takes keeps the
+    // frame, shown or not: a take while the pane is hidden has seen
+    // what changed, and showing the pane again brings no other.
+    #[must_use = "what is new is given once"]
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: a frame is given once, to whoever holds the session"
+    )]
+    pub fn latest(&mut self) -> Shown {
+        self.shared.take()
+    }
+
+    // Whether its pane is on screen. One that is not wakes the loop
+    // only for what happens (its shell's end), not for each read.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: whether a pane is shown is one caller's to say"
+    )]
+    pub fn show(&mut self, shown: bool) {
+        self.shared.show(shown);
+    }
+
+    // What is typed to the shell. It is queued and written by a
+    // thread of its own, so this never waits. The queue keeps what
+    // is sent in order whoever sends, so this alone asks for no
+    // `&mut`.
+    pub fn send(&self, bytes: Vec<u8>) {
+        self.outbox.send(bytes);
+    }
+}
+
+impl Drop for ShellSession {
+    fn drop(&mut self) {
+        self.shared.stop();
+    }
+}
+
+// A pane's cell in pixels is not known yet.
+const fn told(size: GridSize) -> PtySize {
+    PtySize {
+        columns: size.columns,
+        rows: size.rows,
+        cell_width: 0,
+        cell_height: 0,
+    }
+}

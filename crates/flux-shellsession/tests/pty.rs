@@ -1,0 +1,510 @@
+// Clippy counts only what is under `#[cfg(test)]` as test code:
+// without it, it refuses these tests and the panics they use.
+#![cfg(test)]
+
+// Every test here starts a real shell on a real PTY: `/bin/sh`,
+// with a made-up home and prompt and none of the person's own
+// files. Where no PTY opens they are skipped (`flux-testpty`).
+//
+// A test waits for a state it names, woken by the session's own
+// wake, and fails at a deadline if the state never comes: none
+// sleeps for a while and hopes.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use flux_math::GridSize;
+use flux_shell::{Known, launch};
+use flux_shellsession::{ShellSession, StartError};
+use flux_testdir::Scratch;
+use flux_testlog::logged;
+use flux_testpty::or_skip;
+
+const SH: &str = "/bin/sh";
+const PROMPT: &str = "flux-session-test>";
+// Far longer than anything here takes: only a state that never
+// comes waits this long.
+const DEADLINE: Duration = Duration::from_secs(20);
+const POLL: Duration = Duration::from_millis(10);
+const TAKES: u32 = 1_000;
+const SIZE: GridSize = GridSize {
+    columns: 80,
+    rows: 24,
+};
+// Some 190,000 bytes, three steps of the reader's at least, and
+// then a file that says the shell has written them all.
+const FLOOD: &str = "i=0; while [ $i -lt 3000 ]; do echo \"$i of a flood, each line some sixty characters long, as these are\"; i=$((i+1)); done; : > flooded";
+const LAST_OF_THE_FLOOD: &str =
+    "2999 of a flood, each line some sixty characters long, as these are";
+const FLOOD_WITHOUT_END: &str = "trap '' HUP; while :; do echo a flood that does not end; done";
+const DEAF_FLOOD_WITHOUT_END: &str =
+    "trap '' HUP; stty raw -echo; while :; do echo a deaf flood that does not end; done";
+// Asks where the cursor is and reads the six bytes of the answer,
+// with the terminal neither echoing them nor waiting for a line.
+const ASK: &str = "stty raw -echo; printf '\\033[6n'; answer=$(dd bs=1 count=6 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
+// Asks 3000 times and reads no answer: some 20,000 bytes of
+// answers, where a PTY holds a thousand or so unread.
+const ASKS: &str = "stty raw -echo; i=0; while [ $i -lt 3000 ]; do printf '\\033[6n'; i=$((i+1)); done; printf 'asked-all\\r\\n'\n";
+
+struct Running {
+    session: ShellSession,
+    wakes: Receiver<()>,
+    rows: Vec<String>,
+    ended: bool,
+    // Held for its drop, which removes the made-up home.
+    home: Scratch,
+}
+
+impl Running {
+    // Takes what is new, and where the state is not there yet waits
+    // for the session to wake it. A wake that never came would leave
+    // this waiting to its deadline: every test that waits here is
+    // also a test that the session wakes for what it has.
+    fn until<S: Fn(&Self) -> bool>(&mut self, named: &str, state: S) {
+        let start = Instant::now();
+        loop {
+            self.take();
+            if state(self) {
+                return;
+            }
+            let left = DEADLINE.saturating_sub(start.elapsed());
+            match self.wakes.recv_timeout(left) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => panic!(
+                    "never came: {named}; ended: {}; rows: {:#?}",
+                    self.ended,
+                    self.written()
+                ),
+            }
+        }
+    }
+
+    fn take(&mut self) -> bool {
+        let shown = self.session.latest();
+        self.ended = shown.ended;
+        let new = shown.latest.frame.is_some();
+        if let Some(frame) = shown.latest.frame {
+            self.rows = frame
+                .rows()
+                .iter()
+                .map(|row| row.cells().iter().map(|cell| cell.character()).collect())
+                .collect();
+        }
+        new
+    }
+
+    fn written(&self) -> Vec<&String> {
+        self.rows.iter().filter(|row| !row.is_empty()).collect()
+    }
+
+    fn until_row(&mut self, row: &str) {
+        self.until(&format!("a row that is {row:?}"), |running| {
+            running.rows.iter().any(|shown| shown == row)
+        });
+    }
+
+    fn until_prompt(&mut self) {
+        self.until("the prompt on the last written row", |running| {
+            running.written().last().is_some_and(|row| *row == PROMPT)
+        });
+    }
+
+    fn typed(&self, line: &str) {
+        self.session.send(format!("{line}\n").into_bytes());
+    }
+
+    fn waiting_wakes(&self) -> usize {
+        self.wakes.try_iter().count()
+    }
+
+    fn until_woken(&self, named: &str) {
+        assert_eq!(
+            self.wakes.recv_timeout(DEADLINE),
+            Ok(()),
+            "never woken: {named}"
+        );
+    }
+
+    // Not shown, and with no wake left from before: one sent as it
+    // was hidden may still be on its way, so the shell is first
+    // asked for a file, and by the time that is there any such wake
+    // has long come. Then a take, as the loop's answer to it, and
+    // from here a wake is one sent while not shown.
+    fn hide(&mut self) {
+        self.session.show(false);
+        self.typed(": > hidden");
+        self.until_file("hidden");
+        self.take();
+        let _from_before = self.waiting_wakes();
+    }
+
+    fn until_file(&self, name: &str) -> String {
+        let file = self.home.path().join(name);
+        let start = Instant::now();
+        loop {
+            if let Ok(text) = fs::read_to_string(&file) {
+                return text;
+            }
+            assert!(start.elapsed() < DEADLINE, "never came: the file {name}");
+            thread::sleep(POLL);
+        }
+    }
+
+    // Its process id, which it is asked for: the session gives none.
+    fn pid(&mut self) -> String {
+        self.typed("echo pid=$$");
+        self.until("the shell's process id", |running| {
+            running.rows.iter().any(|row| row.starts_with("pid="))
+        });
+        self.rows
+            .iter()
+            .find_map(|row| row.strip_prefix("pid="))
+            .expect("a process id")
+            .to_owned()
+    }
+}
+
+fn alive(pid: &str) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", pid])
+        .stderr(Stdio::null())
+        .status()
+        .expect("/bin/kill runs")
+        .success()
+}
+
+fn until_gone(pid: &str) {
+    let start = Instant::now();
+    while alive(pid) {
+        assert!(start.elapsed() < DEADLINE, "never came: process {pid} gone");
+        thread::sleep(POLL);
+    }
+}
+
+// The reader holds the wake to its end, and with the session
+// dropped nothing else does: once it has ended, no wake can come.
+// Those sent before the drop are still there to be heard first.
+fn until_the_reader_ends(wakes: &Receiver<()>) {
+    loop {
+        match wakes.recv_timeout(DEADLINE) {
+            Ok(()) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => panic!("never came: the reader's end"),
+        }
+    }
+}
+
+fn is_no_pty(error: &StartError) -> bool {
+    matches!(error, StartError::Pty(flux_pty::StartError::NoPty(_)))
+}
+
+// None where no PTY opens here: the test has said SKIPPED. The
+// shell is `launch`'s, with what every test's shell needs besides,
+// the person's own taken out: a home with nothing in it but the
+// files asked for, a fixed prompt, and no file named to read at
+// the start.
+fn started(size: GridSize, files: &[(&str, &str)]) -> Option<Running> {
+    let home = Scratch::for_this_test(files);
+    let mut launch = launch(Known {
+        program: Path::new(SH),
+        login: false,
+        folder: Some(home.path()),
+        term: "xterm-256color",
+        colorterm: "truecolor",
+    })
+    .expect("a shell with a name");
+    launch.set.extend([
+        (OsString::from("HOME"), home.path().into()),
+        (OsString::from("PS1"), OsString::from(format!("{PROMPT} "))),
+        // Else the shell writes what was typed to a file in its
+        // home as it ends, while the test removes that home.
+        (OsString::from("HISTFILE"), OsString::from("/dev/null")),
+    ]);
+    launch
+        .unset
+        .extend(["ENV", "BASH_ENV", "PROMPT_COMMAND"].map(OsString::from));
+    let (wake, wakes) = channel();
+    let session = or_skip(
+        ShellSession::start(&launch, size, move || {
+            // A test that has ended hears no more wakes.
+            let _gone = wake.send(());
+        }),
+        is_no_pty,
+    )?
+    .unwrap_or_else(|error| panic!("a PTY opens here, so {SH} must start: {error}"));
+    Some(Running {
+        session,
+        wakes,
+        rows: Vec::new(),
+        ended: false,
+        home,
+    })
+}
+
+fn shell() -> Option<Running> {
+    let mut running = started(SIZE, &[("ask", ASK), ("asks", ASKS)])?;
+    running.until_prompt();
+    Some(running)
+}
+
+#[test]
+fn the_shells_prompt_is_on_the_first_row_of_what_is_taken() {
+    let Some(running) = shell() else { return };
+    assert_eq!(running.rows.first().map(String::as_str), Some(PROMPT));
+    assert_eq!(running.rows.len(), usize::from(SIZE.rows));
+    assert!(!running.ended);
+}
+
+#[test]
+fn what_is_sent_is_typed_to_the_shell_and_what_it_prints_is_taken() {
+    let Some(mut running) = shell() else { return };
+    running.typed("echo one-$((40 + 2))");
+    running.until_row("one-42");
+    running.until_prompt();
+    assert_eq!(
+        running.written(),
+        [&format!("{PROMPT} echo one-$((40 + 2))"), "one-42", PROMPT]
+    );
+}
+
+// The shell has written it all when the file is there, and a PTY
+// holds little unread, so nearly all of it has been read: in many
+// reads, as one read takes 64 KiB at most. Nothing was taken since
+// the prompt, so all of them are one wake. (It may be the prompt's
+// own: a read that lands while a frame is being taken wakes again,
+// though that frame has it. The flood then adds none to it.)
+#[test]
+fn a_flood_read_in_many_reads_is_one_wake_until_what_is_new_is_taken() {
+    let Some(mut running) = shell() else { return };
+
+    running.typed(FLOOD);
+    running.until_file("flooded");
+    running.until_woken("the flood");
+    assert_eq!(running.waiting_wakes(), 0, "one wake, and no more");
+
+    running.until_row(LAST_OF_THE_FLOOD);
+    running.until_prompt();
+    running.typed(": > taken; echo after");
+    running.until_file("taken");
+    running.until_woken("what came once the flood was taken");
+}
+
+#[test]
+fn a_shell_that_is_not_shown_wakes_for_no_flood_and_once_when_it_is_shown_again() {
+    let Some(mut running) = shell() else { return };
+    running.hide();
+
+    running.typed(FLOOD);
+    running.until_file("flooded");
+    assert_eq!(running.waiting_wakes(), 0, "not shown, so not woken");
+
+    running.session.show(true);
+    running.until_woken("shown again with a screen that changed");
+    assert_eq!(running.waiting_wakes(), 0, "once");
+    running.until_row(LAST_OF_THE_FLOOD);
+}
+
+#[test]
+fn exit_typed_ends_the_shell_which_is_said_with_a_wake() {
+    let Some(mut running) = shell() else { return };
+    running.typed("exit");
+    running.until("the shell has ended", |running| running.ended);
+    assert!(running.session.latest().ended, "and at every take after");
+}
+
+// Not shown, it is woken for nothing its shell prints: the wake
+// here is the end's own.
+#[test]
+fn a_shell_that_is_not_shown_still_wakes_when_it_ends() {
+    let Some(mut running) = shell() else { return };
+    running.hide();
+    running.typed("exit");
+    running.until_woken("the end of a shell that is not shown");
+    assert!(running.session.latest().ended);
+}
+
+#[test]
+fn a_new_size_is_the_screens_and_the_shell_is_told_it() {
+    let Some(mut running) = shell() else { return };
+    running
+        .session
+        .resize(GridSize {
+            columns: 97,
+            rows: 31,
+        })
+        .expect("a shell that runs takes a size");
+    running.typed("stty size");
+    running.until_row("31 97");
+    assert_eq!(running.rows.len(), 31);
+}
+
+// The reader holds the lock for a step of bytes it has, never while
+// it waits for bytes: with the shell silent at its prompt, a take
+// comes back at once, again and again. The takes are on a thread of
+// their own, so that a reader that held the lock across its read
+// fails this test at the deadline and does not hang it.
+#[test]
+fn with_the_shell_silent_a_take_comes_back_at_once_again_and_again() {
+    let Some(running) = shell() else { return };
+    let Running {
+        mut session,
+        home: _home,
+        wakes: _wakes,
+        ..
+    } = running;
+    let (told, hears) = channel();
+    thread::spawn(move || {
+        let frames = (0..TAKES)
+            .filter(|_| session.latest().latest.frame.is_some())
+            .count();
+        // Sent with the session, which the test then drops: a
+        // thread that ended holding it would hang the shell up
+        // while the test still waits.
+        told.send((frames, session)).expect("a test that waits");
+    });
+    let (frames, _session) = hears
+        .recv_timeout(DEADLINE)
+        .expect("the takes came back: the reader does not hold the lock while it waits");
+    // The prompt's last bytes may have come since the take that saw
+    // it; nothing comes after them.
+    assert!(frames <= 1, "{frames} of {TAKES} takes gave a frame");
+}
+
+// A screen holds two columns at least, and the shell must draw for
+// the screen there is: it is told two, not the one asked for.
+#[test]
+fn the_shell_is_told_the_size_its_screen_really_took() {
+    let tiny = GridSize {
+        columns: 1,
+        rows: 1,
+    };
+    let Some(mut running) = started(tiny, &[]) else {
+        return;
+    };
+    // Written under one name and moved to the other, so the file
+    // waited for is never there half-written.
+    running.typed("stty size > writing; mv writing at-start");
+    assert_eq!(running.until_file("at-start"), "1 2\n");
+
+    running
+        .session
+        .resize(tiny)
+        .expect("a shell that runs takes a size");
+    running.typed("stty size > writing; mv writing resized");
+    assert_eq!(running.until_file("resized"), "1 2\n");
+}
+
+// The screen's answer is written to the shell by the session: the
+// cursor is at the start of the row under the command.
+#[test]
+fn a_program_that_asks_where_the_cursor_is_reads_the_answer() {
+    let Some(mut running) = shell() else { return };
+    running.typed(". ./ask");
+    running.until_row("got=[2;1R");
+}
+
+// The answers wait in the PTY, unread, until it holds no more, and
+// whoever writes the next one waits with them. Were that the
+// reader, it would read no more of what the program prints, and
+// the program would stop at its next full PTY, never to say it had
+// asked them all.
+#[test]
+fn a_program_that_asks_and_reads_no_answer_does_not_stop_the_reader() {
+    let Some(mut running) = shell() else { return };
+    running.typed(". ./asks");
+    running.until("the program has asked them all", |running| {
+        running.rows.iter().any(|row| row.contains("asked-all"))
+    });
+}
+
+#[test]
+fn dropping_the_session_ends_the_shell_and_its_reader() {
+    let Some(mut running) = shell() else { return };
+    let pid = running.pid();
+    assert!(alive(&pid));
+    let Running { session, wakes, .. } = running;
+
+    drop(session);
+
+    until_gone(&pid);
+    until_the_reader_ends(&wakes);
+}
+
+// The shell ignores the hang-up and floods without end. A drop
+// that waited for the shell, or for the reader, which ends only
+// when the shell does, would return with the shell gone: it
+// returns with the shell still there, to be killed a moment later.
+#[test]
+fn the_drop_waits_for_neither_a_shell_that_floods_nor_its_reader() {
+    let Some(mut running) = shell() else { return };
+    let pid = running.pid();
+    running.typed(FLOOD_WITHOUT_END);
+    running.until_row("a flood that does not end");
+    let Running { session, wakes, .. } = running;
+
+    drop(session);
+
+    assert!(alive(&pid), "the drop waited for the shell to end");
+    until_gone(&pid);
+    until_the_reader_ends(&wakes);
+}
+
+// The worst a closed pane can hold: a shell that ignores the
+// hang-up, prints without end and reads nothing, with more typed
+// to it than its PTY holds, so the write of it waits. It is killed,
+// and on a Mac it cannot finish ending while its PTY holds what
+// nobody reads: the reader reads on until it has.
+#[test]
+fn a_dropped_shell_that_floods_and_reads_nothing_still_ends() {
+    let Some(mut running) = shell() else { return };
+    let pid = running.pid();
+    running.typed(DEAF_FLOOD_WITHOUT_END);
+    running.until("the flood", |running| {
+        running
+            .rows
+            .iter()
+            .any(|row| row.contains("a deaf flood that does not end"))
+    });
+    running.session.send(vec![b'x'; 1 << 20]);
+    let Running { session, wakes, .. } = running;
+
+    drop(session);
+
+    until_gone(&pid);
+    until_the_reader_ends(&wakes);
+}
+
+// The session's own lines, on the thread that holds it; the
+// reader's are held to the same by the tests at the foot of
+// `reader.rs`.
+#[test]
+fn no_line_of_the_log_holds_what_was_typed_or_printed() {
+    let (skipped, lines) = logged(|| {
+        let Some(mut running) = shell() else {
+            return true;
+        };
+        running.typed("echo TYPED''SECRET");
+        running.until_row("TYPEDSECRET");
+        running.typed("exit");
+        running.until("the shell has ended", |running| running.ended);
+        false
+    });
+    if skipped {
+        return;
+    }
+    assert!(
+        lines
+            .iter()
+            .any(|(_, line)| line == "a shell started: /bin/sh, 80 by 24"),
+        "{lines:?}"
+    );
+    for (level, line) in &lines {
+        assert!(!line.contains("SECRET"), "{level}: {line}");
+        assert!(!line.contains(PROMPT), "{level}: {line}");
+    }
+}

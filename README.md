@@ -54,6 +54,15 @@ when unset).
   `alacritty_terminal`, and is the only crate that names it.
 - `crates/flux-terminal`: one pane's shell with no thread: its
   screen, fed bytes, and the frame a pane draws.
+- `crates/flux-shell`: which program a pane's shell is and how it
+  is started: its name as a login shell, and what is set in its
+  environment.
+- `crates/flux-pty`: opens a PTY and starts a program on it: read,
+  write, a new size, and a hang-up when it is dropped. It is built
+  on `pty-process` and `rustix`, and is the only crate that names
+  them.
+- `crates/flux-shellsession`: one running shell: its terminal behind
+  a lock, fed by a thread that reads its PTY.
 - `crates/flux-theme`: themes, and the 35 built-in theme files
   (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
 - `crates/flux-paths`: where Flux keeps its files: the settings folder
@@ -72,6 +81,8 @@ when unset).
 - `crates/flux-engine`: the app, and the `flux` binary.
 - `crates/flux-log`: where log lines go, and crash reports.
 - `crates/flux-testgpu`: for the pixel tests: skip where no GPU opens.
+- `crates/flux-testpty`: for the tests that start a shell: skip
+  where no PTY opens.
 - `crates/flux-testdir`: for tests that need files: a folder made
   empty and removed after.
 - `crates/flux-testlog`: for tests: read what the code logged.

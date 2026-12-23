@@ -1,0 +1,26 @@
+[package]
+name = "flux-shellsession"
+description = "One running shell: a terminal behind a lock, fed by a thread that reads its PTY"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flux-math = { workspace = true }
+flux-paneframe = { workspace = true }
+flux-pty = { workspace = true }
+flux-shell = { workspace = true }
+flux-terminal = { workspace = true }
+log = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+flux-cells = { workspace = true }
+flux-testdir = { workspace = true }
+flux-testlog = { workspace = true }
+flux-testpty = { workspace = true }
+
+[lints]
+workspace = true

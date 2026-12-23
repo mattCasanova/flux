@@ -1,0 +1,309 @@
+use std::io::Read;
+
+use crate::constants::STEP_BYTES;
+use crate::shared::Shared;
+
+// The reader's thread, from its start to its end: read the PTY,
+// feed the terminal one step of what was read, hand on what the
+// screen answers, and round again. It writes nothing itself and
+// reads no clock.
+//
+// It ends at the end of what the program writes (the program has
+// gone) or at a read that fails, and at nothing else: as the old
+// Flux's did. Once the session is dropped it reads on to that end
+// and feeds nothing. Were it to stop reading there, what the
+// program had still to print would wait in the PTY, and on a Mac a
+// program cannot finish ending while its PTY holds what nobody
+// reads: with a write to it waiting too, it would never end.
+pub(crate) fn read<R, A>(mut pty: R, shared: &Shared, answer: A)
+where
+    R: Read,
+    A: Fn(Vec<u8>),
+{
+    let _says_the_end = SaysTheEnd(shared);
+    let mut step = vec![0; STEP_BYTES];
+    loop {
+        let count = match pty.read(&mut step) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) => {
+                log::error!("a shell's PTY could not be read, and is read no more: {error}");
+                break;
+            }
+        };
+        if shared.stopped() {
+            continue;
+        }
+        let Some(bytes) = step.get(..count) else {
+            log::error!(
+                "a shell's PTY says it read {count} bytes into room for {STEP_BYTES}, and is read no more"
+            );
+            break;
+        };
+        match shared.feed(bytes) {
+            Ok(answers) if answers.is_empty() => {}
+            Ok(answers) => answer(answers),
+            Err(poisoned) => {
+                log::error!("a shell's PTY is read no more: {poisoned}");
+                break;
+            }
+        }
+    }
+}
+
+// However the reader's thread ends, a panic among the ways, the
+// shell is said to have ended: a pane whose reader is gone would
+// else stand as it was, with nothing to say why.
+struct SaysTheEnd<'a>(&'a Shared);
+
+impl Drop for SaysTheEnd<'_> {
+    fn drop(&mut self) {
+        if !self.0.stopped() {
+            self.0.end();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::io::{self, Read};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use flux_math::GridSize;
+    use flux_terminal::Terminal;
+    use flux_testlog::{logged, logged_by};
+    use log::Level;
+
+    use super::read;
+    use crate::constants::STEP_BYTES;
+    use crate::shared::Shared;
+
+    const SIZE: GridSize = GridSize {
+        columns: 40,
+        rows: 3,
+    };
+    const PRINTED: &[u8] = b"PRINTEDSECRET";
+
+    fn shared() -> (Shared, Arc<AtomicUsize>) {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&wakes);
+        let shared = Shared::new(
+            Terminal::new(SIZE),
+            Box::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        (shared, wakes)
+    }
+
+    fn rows(shared: &Shared) -> Vec<String> {
+        let shown = shared.take();
+        let frame = shown.latest.frame.expect("a frame");
+        frame.rows().iter().map(|row| format!("{row:?}")).collect()
+    }
+
+    // A byte a read, as a PTY may give them.
+    struct OneAtATime<'a>(&'a [u8]);
+
+    impl Read for OneAtATime<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let Some((first, rest)) = self.0.split_first() else {
+                return Ok(0);
+            };
+            buf[0] = *first;
+            self.0 = rest;
+            Ok(1)
+        }
+    }
+
+    #[test]
+    fn what_is_read_is_fed_to_the_terminal_in_order_up_to_the_end() {
+        let (shared, _wakes) = shared();
+        read(&b"one\r\ntwo"[..], &shared, |_| {});
+        let expected: Vec<String> = ["one", "two", ""]
+            .map(|text| format!("{:?}", flux_cells::Row::from(text)))
+            .to_vec();
+        assert_eq!(rows(&shared), expected);
+    }
+
+    #[test]
+    fn the_end_of_what_the_program_writes_says_the_shell_has_ended() {
+        let (shared, _wakes) = shared();
+        assert!(!shared.take().ended);
+        read(&b"bye"[..], &shared, |_| {});
+        assert!(shared.take().ended);
+        assert!(shared.take().ended, "from then on");
+    }
+
+    #[test]
+    fn what_was_read_is_taken_once_and_nothing_new_is_taken_after() {
+        let (shared, _wakes) = shared();
+        read(&b"one"[..], &shared, |_| {});
+        assert!(shared.take().latest.frame.is_some());
+        assert!(shared.take().latest.frame.is_none());
+    }
+
+    #[test]
+    fn many_reads_are_one_wake_until_a_frame_is_taken() {
+        let (shared, wakes) = shared();
+        let text = b"a line of text, read a byte at a time\r\n";
+        read(OneAtATime(text), &shared, |_| {});
+        assert_eq!(
+            wakes.load(Ordering::SeqCst),
+            1,
+            "the end's wake is merged in too"
+        );
+        let _taken = shared.take();
+        read(OneAtATime(text), &shared, |_| {});
+        assert_eq!(wakes.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_shell_that_ends_having_written_nothing_wakes_once() {
+        let (shared, wakes) = shared();
+        read(&b""[..], &shared, |_| {});
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+    }
+
+    // The cursor's place is asked twice, a byte a read: each answer
+    // is handed on when its question's last byte is fed.
+    #[test]
+    fn what_the_screen_answers_is_handed_on_in_order_and_an_empty_answer_is_not() {
+        let (shared, _wakes) = shared();
+        let answers = RefCell::new(Vec::new());
+        read(OneAtATime(b"ab\x1b[6ncd\x1b[6n"), &shared, |answer| {
+            answers.borrow_mut().push(answer);
+        });
+        assert_eq!(
+            answers.into_inner(),
+            [b"\x1b[1;3R".to_vec(), b"\x1b[1;5R".to_vec()]
+        );
+    }
+
+    // What a program that prints without end gives, up to the read
+    // at which it is gone. At one of the reads the session is
+    // dropped.
+    struct Flood<'a> {
+        reads: &'a Cell<usize>,
+        most_room: &'a Cell<usize>,
+        dropped_at: usize,
+        gone_at: usize,
+        shared: &'a Shared,
+    }
+
+    impl Read for Flood<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.reads.set(self.reads.get() + 1);
+            self.most_room.set(self.most_room.get().max(buf.len()));
+            if self.reads.get() == self.dropped_at {
+                self.shared.stop();
+            }
+            if self.reads.get() == self.gone_at {
+                return Ok(0);
+            }
+            buf.fill(if self.shared.stopped() { b'y' } else { b'x' });
+            Ok(buf.len())
+        }
+    }
+
+    // Each read is fed under one hold of the lock, so a read is a
+    // step, and no read is handed more room than a step may be.
+    #[test]
+    fn no_read_asks_for_more_than_one_step_of_bytes() {
+        let (shared, _wakes) = shared();
+        let (reads, most_room) = (Cell::new(0), Cell::new(0));
+        let flood = Flood {
+            reads: &reads,
+            most_room: &most_room,
+            dropped_at: 3,
+            gone_at: 4,
+            shared: &shared,
+        };
+        read(flood, &shared, |_| {});
+        assert_eq!(most_room.get(), STEP_BYTES);
+        assert_eq!(STEP_BYTES, 65_536);
+    }
+
+    // The pane is closed while its program still prints. The reader
+    // reads on until the program is gone, so that it can go, and of
+    // what it reads from the drop on it feeds nothing and wakes
+    // nobody, the end included: nobody is left to hear.
+    #[test]
+    fn once_the_session_is_dropped_the_reader_reads_on_to_the_end_and_feeds_nothing() {
+        let (shared, wakes) = shared();
+        let (reads, most_room) = (Cell::new(0), Cell::new(0));
+        let flood = Flood {
+            reads: &reads,
+            most_room: &most_room,
+            dropped_at: 3,
+            gone_at: 40,
+            shared: &shared,
+        };
+        read(flood, &shared, |_| {});
+        assert_eq!(reads.get(), 40, "read to the end");
+        assert_eq!(wakes.load(Ordering::SeqCst), 1, "for the reads before");
+        let shown = shared.take();
+        assert!(!shown.ended);
+        let fed = format!("{:?}", shown.latest.frame.expect("a frame").rows());
+        assert!(fed.contains("'x'"), "{fed}");
+        assert!(!fed.contains("'y'"), "{fed}");
+    }
+
+    // The panic is whoever takes the screen's answer: the reader
+    // has let the lock go by then.
+    #[test]
+    fn a_reader_that_panics_still_says_the_shell_has_ended_and_wakes() {
+        let (shared, wakes) = shared();
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            read(&b"\x1b[6n"[..], &shared, |_| {
+                panic!("a panic in the reader, on purpose")
+            });
+        }));
+        assert!(panicked.is_err());
+        assert!(shared.take().ended);
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+    }
+
+    struct Fails;
+
+    impl Read for Fails {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("the PTY is gone"))
+        }
+    }
+
+    #[test]
+    fn a_read_that_fails_ends_the_shell_and_is_an_error_in_the_log() {
+        let (shared, wakes) = shared();
+        let ((), lines) = logged(|| read(Fails, &shared, |_| {}));
+        assert_eq!(
+            lines,
+            [(
+                Level::Error,
+                "a shell's PTY could not be read, and is read no more: the PTY is gone".to_owned()
+            )]
+        );
+        assert!(shared.take().ended);
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+    }
+
+    // The terminal library says a title at trace, under its own
+    // name: the screen's tests hold it to that, and the log writes
+    // nothing of the library's below a warning.
+    #[test]
+    fn no_line_the_session_logs_of_a_read_holds_a_byte_it_read() {
+        let (shared, _wakes) = shared();
+        let mut written = PRINTED.to_vec();
+        written.extend(b"\x1b]0;PRINTEDSECRET\x07\x1b[6n");
+        let ((), lines) = logged_by(|| read(OneAtATime(&written), &shared, |_| {}));
+        for line in lines {
+            assert!(
+                !line.text.contains("SECRET") || line.target.starts_with("alacritty_terminal"),
+                "{line:?}"
+            );
+        }
+    }
+}

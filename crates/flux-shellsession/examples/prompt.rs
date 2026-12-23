@@ -1,0 +1,159 @@
+// A shell's screen as text, with no window: `/bin/sh` is started in
+// a folder made for the run, with a made-up home and a fixed
+// prompt and none of the person's own files, typed one command,
+// and its screen printed once the command has run.
+//
+//   cargo run -p flux-shellsession --example prompt
+//
+// It needs a PTY, which Claude Code's sandbox does not give.
+
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
+
+use flux_math::GridSize;
+use flux_paneframe::PaneFrame;
+use flux_shell::{Known, launch};
+use flux_shellsession::ShellSession;
+
+const SH: &str = "/bin/sh";
+const PROMPT: &str = "flux$";
+const TYPED: &str = "echo hello\n";
+const EXIT: &str = "exit\n";
+const SIZE: GridSize = GridSize {
+    columns: 40,
+    rows: 6,
+};
+const DEADLINE: Duration = Duration::from_secs(10);
+
+fn main() -> ExitCode {
+    let folder = folder();
+    let outcome = show(&folder);
+    if let Err(error) = fs::remove_dir_all(&folder) {
+        say(&format!("{} is left behind: {error}", folder.display()));
+    }
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say(&error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+// Under the build's own folder, so the run leaves nothing elsewhere.
+fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tmp")
+        .join(format!("flux-prompt-example-{}", std::process::id()))
+}
+
+fn show(folder: &Path) -> Result<(), String> {
+    fs::create_dir_all(folder).map_err(|error| format!("no folder for the shell: {error}"))?;
+    let mut launch = launch(Known {
+        program: Path::new(SH),
+        login: false,
+        folder: Some(folder),
+        term: "xterm-256color",
+        colorterm: "truecolor",
+    })
+    .map_err(|error| error.to_string())?;
+    launch.set.extend([
+        (OsString::from("HOME"), folder.into()),
+        (OsString::from("PS1"), OsString::from(format!("{PROMPT} "))),
+        // Else the shell writes what was typed to a file in its
+        // home as it ends.
+        (OsString::from("HISTFILE"), OsString::from("/dev/null")),
+    ]);
+    launch
+        .unset
+        .extend(["ENV", "BASH_ENV", "PROMPT_COMMAND"].map(OsString::from));
+
+    let (wake, wakes) = channel();
+    let mut session = ShellSession::start(&launch, SIZE, move || {
+        // The run may end with the shell still writing.
+        let _ended = wake.send(());
+    })
+    .map_err(|error| chain(&error))?;
+
+    let start = Instant::now();
+    let mut frame = None;
+    let mut step = Step::Started;
+    loop {
+        let shown = session.latest();
+        frame = shown.latest.frame.or(frame);
+        let rows = frame.as_ref().map_or_default(text);
+        let at_the_prompt = rows.iter().rfind(|row| !row.is_empty()) == Some(&PROMPT.to_owned());
+        step = match step {
+            Step::Started if at_the_prompt => {
+                session.send(TYPED.as_bytes().to_vec());
+                Step::Typed
+            }
+            Step::Typed if at_the_prompt && rows.iter().any(|row| row == "hello") => {
+                print(&rows);
+                // Ended before its folder is removed from under it.
+                session.send(EXIT.as_bytes().to_vec());
+                Step::Leaving
+            }
+            Step::Leaving if shown.ended => return Ok(()),
+            Step::Started | Step::Typed | Step::Leaving => step,
+        };
+        match wakes.recv_timeout(DEADLINE.saturating_sub(start.elapsed())) {
+            Ok(()) => {}
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                print(&rows);
+                return Err(format!("the shell came no further than {step:?}"));
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Started,
+    Typed,
+    Leaving,
+}
+
+fn text(frame: &PaneFrame) -> Vec<String> {
+    frame
+        .rows()
+        .iter()
+        .map(|row| row.cells().iter().map(|cell| cell.character()).collect())
+        .collect()
+}
+
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut said = error.to_string();
+    let mut cause = error.source();
+    while let Some(next) = cause {
+        said.push_str(": ");
+        said.push_str(&next.to_string());
+        cause = next.source();
+    }
+    said
+}
+
+#[expect(
+    clippy::print_stdout,
+    reason = "the example's whole purpose is to print a shell's screen"
+)]
+fn print(rows: &[String]) {
+    println!("+{}+", "-".repeat(usize::from(SIZE.columns)));
+    for row in rows {
+        println!("|{row:<width$}|", width = usize::from(SIZE.columns));
+    }
+    println!("+{}+", "-".repeat(usize::from(SIZE.columns)));
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "an example run by hand says what went wrong where it was run"
+)]
+fn say(problem: &str) {
+    eprintln!("{problem}");
+}
