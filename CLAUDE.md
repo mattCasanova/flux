@@ -515,14 +515,65 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   A wide character is in its first cell with a blank in its
   second, so a cell's place in its row is its column. A mark that
   combines with a letter is not in the row yet: a `Cell` holds one
-  character. No row that leaves the top of the screen is kept (the
-  library's history is 0 rows): nothing can read it until rows are
-  lifted, and kept rows would come back onto a taller screen.
-  `resize` is the library's own, until its step: a wider main
-  screen joins a wrapped line, a narrower one wraps it again and
-  makes room at the top, so with no history what that pushes off
-  is gone; the alternate screen is cut, not wrapped; a shorter
-  screen keeps the cursor's row and loses rows off the top.
+  character.
+  The main screen keeps the rows that leave its top, up to 2,000
+  of them (`HISTORY_ROWS`, the library's history). Nothing scrolls
+  to them: `rows` gives the screen's own rows and never one kept
+  above it. They are kept so that a screen made larger shows them
+  again, as a plain terminal does; the step that lifts rows will
+  drain these same rows. The bound is what a new size can take
+  back, and not the old Flux's 10,000, its `[scrollback] lines`,
+  a setting not read yet: a screen of 100 rows by 400 columns,
+  every row full, is 2,000 rows in a pane 20 columns wide. The
+  library makes the rows as they leave and not before, a thousand
+  at a time, so a bound under a thousand would save nothing. A
+  row is 32 bytes and 24 more for each column: with all 2,000
+  kept, 3.9 MB for a pane of 80 columns and 24 MB for one of 500.
+  Past the bound the oldest row goes, with no word.
+  The library keeps whatever it moves up from the main screen's
+  first row, and asks nothing of why. Output goes past the
+  screen's foot, or past the foot of a scroll region that starts
+  at the first row (a row that leaves a region that starts lower
+  is gone). Rows are scrolled up (`CSI S`), or lines deleted
+  (`CSI M`) with the cursor on the first row. The screen is made
+  shorter, or narrower. Or the whole screen is erased
+  (`CSI 2 J`), which the library does by moving its rows, down to
+  the last with anything on it, off the top: what was erased is
+  kept, and a taller screen shows it again. `clear` on a Mac
+  writes `CSI 3 J`, `CSI H` and then `CSI 2 J` for
+  `xterm-256color` (its `/usr/bin/clear` was run and its bytes
+  read; the terminfo entry's `clear` is the last two and its `E3`
+  the first), so the rows above the screen are emptied and then
+  the screen's own are kept: after `clear`, a taller screen shows
+  the last screenful again. The column mode's clear blanks the
+  rows where they are and keeps none. `CSI 3 J` empties the rows
+  kept, and so does a full reset: a taller screen then shows
+  nothing old. With the alternate screen in front `CSI 3 J`
+  empties nothing, though it is told as `Cleared::Scrollback` all
+  the same: the library empties what the screen in front has
+  kept, and that one keeps nothing.
+  `resize` is the library's own, until its step, rows first and
+  then columns. A shorter main screen lets rows go off its top
+  only as far as keeps the cursor's row on it: the rows under the
+  cursor that no longer fit are cut and are not kept, so with the
+  cursor near the top they are gone. A taller one takes back as
+  many kept rows as it gained, the cursor going down with them,
+  and has blank rows at its foot only once none is left. A
+  narrower one wraps each line again, the kept ones too, and
+  makes room at the top: the cursor's row stays where it was on
+  the screen. A wider one joins the lines again, and kept rows
+  come back down. So a main screen made smaller and then as large
+  as it was shows what it did, a prompt after `ls` or a command
+  half typed. One case does not, and it is the library's: its
+  cursor never goes above the screen's first row, so a wrapped
+  line whose last row is the screen's first, with the cursor on
+  it, is joined on a wider screen into the row above the screen.
+  The line is kept, the screen shows a blank row where it was,
+  and it is seen again once the screen is taller.
+  The alternate screen keeps no row: one that leaves its top is
+  gone, a narrower one is cut and not wrapped, and an erase blanks
+  it where it is. The main screen behind it is told each new size
+  and wrapped as it is in front, and keeps its rows.
   The library logs what it is fed, at debug and at trace, under
   its own targets (`alacritty_terminal`, `vte`): a title, a link,
   and each OSC it has no use for. A test holds Flux's own lines to
@@ -531,10 +582,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   Its public tests are `tests/flux_screenbuffer_tests/`, a file
   for each subject, with `tests/tapes/vim-80x24.bin`: a real vim
   recorded with the system's `script` (`vim.rs` says how), 2,277
-  bytes with no path, user or host name in them. The few at the
-  foot of `feed.rs`, `tell.rs` and `listener.rs` are of what is
+  bytes with no path, user or host name in them. `history.rs` is
+  the rows kept: a test for each way a row leaves and each way it
+  comes back or does not. The few at the foot of `feed.rs`,
+  `tell.rs`, `listener.rs` and `screen_buffer.rs` are of what is
   not public: a count no parser gives, an answer at a stop that
-  asked for none, and the listener's two should-not-happens.
+  asked for none, the listener's two should-not-happens, and that
+  as many rows are kept as the bound says.
 - `flux-terminal`: one pane's shell with no thread and no lock:
   what whoever runs a shell wraps, and what a test holds bare. A
   `Terminal` holds a `ScreenBuffer` today; marks and blocks join it

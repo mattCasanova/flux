@@ -5,6 +5,7 @@
 mod clears;
 mod feed;
 mod helpers;
+mod history;
 mod log;
 mod modes;
 mod order;

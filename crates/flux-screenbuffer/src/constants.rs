@@ -4,10 +4,20 @@
 pub(crate) const LEAST_COLUMNS: u16 = 2;
 pub(crate) const LEAST_ROWS: u16 = 1;
 
-// No row that leaves the top of the screen is kept: nothing reads
-// the library's history until rows are lifted off the screen, and
-// rows it kept would come back onto a screen made taller.
-pub(crate) const HISTORY_ROWS: usize = 0;
+// The most rows kept once they have left the top of the main
+// screen. Nothing scrolls to them: they are kept for a screen made
+// taller or wider to show again, as a plain terminal does. A taller
+// screen takes back as many rows as it gained. A wider one takes
+// back what the narrower one wrapped off its top: a screen of 100
+// rows by 400 columns, every row full, is 2,000 rows in a pane cut
+// to 20 columns. The library makes them as rows leave, a thousand
+// at a time (`MAX_CACHE_SIZE`, `grid/storage.rs`), so a bound under
+// a thousand saves nothing. A row is 32 bytes and 24 more for each
+// column: with all of them kept, 3.9 MB for a pane of 80 columns
+// and 24 MB for one of 500. The old Flux kept 10,000 here, its
+// `[scrollback] lines`: that setting is for rows a person can
+// scroll to, and is not read yet.
+pub(crate) const HISTORY_ROWS: usize = 2_000;
 
 // The longest OSC handed on whole, in bytes. The largest thing Flux
 // reads from one is text for the clipboard, which the old Flux took

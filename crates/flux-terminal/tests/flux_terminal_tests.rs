@@ -89,6 +89,28 @@ fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
     assert_eq!(terminal.latest(), NOTHING_NEW);
 }
 
+// A row that leaves the top of the screen is kept, so a screen made
+// shorter and then as tall as it was holds it again: the frame of a
+// take is the rows in view, and never a row kept above them.
+#[test]
+fn the_frame_after_a_shorter_and_then_a_taller_size_holds_the_rows_again() {
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.feed(b"$ ls\r\nsrc\r\n$ "), b"");
+    assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"]));
+    let shorter = GridSize {
+        columns: 20,
+        rows: 1,
+    };
+    terminal.resize(shorter);
+    assert_eq!(
+        terminal.latest().frame,
+        Some(PaneFrame::new(shorter, vec![Row::from("$")])),
+        "the cursor's row is kept in view"
+    );
+    terminal.resize(SIZE);
+    assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"]));
+}
+
 // The end is no change to the screen: what was fed before it is
 // still the frame of the take after, given once, and that take and
 // every one after says the shell has ended.

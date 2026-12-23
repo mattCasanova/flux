@@ -77,19 +77,12 @@ fn text_that_just_fills_a_row_does_not_start_the_next_until_more_comes() {
     );
 }
 
+// The row that left is kept above the screen (`history.rs`), and is
+// in no row of the screen until the screen is larger.
 #[test]
-fn text_past_the_last_row_pushes_the_first_row_off_the_top_and_it_is_not_kept() {
-    let mut screen = fed(10, 3, b"one\r\ntwo\r\nthree\r\nfour");
+fn text_past_the_last_row_pushes_the_first_row_off_the_top() {
+    let screen = fed(10, 3, b"one\r\ntwo\r\nthree\r\nfour");
     assert_eq!(text(&screen), ["two", "three", "four"]);
-    screen.resize(GridSize {
-        columns: 10,
-        rows: 5,
-    });
-    assert_eq!(
-        text(&screen),
-        ["two", "three", "four", "", ""],
-        "nothing comes back onto a taller screen"
-    );
 }
 
 // The library writes a wide character in its first column and a
@@ -166,18 +159,14 @@ fn a_wider_main_screen_joins_a_line_that_was_wrapped() {
 
 // A line too long for a narrower main screen is wrapped again, and
 // the library makes room for its new rows at the top, never in the
-// blank rows below: with no rows kept off the screen, what goes off
-// the top is gone, and a wider screen does not bring it back.
+// blank rows below: the cursor's row stays where it was on the
+// screen. What goes off the top is kept, and what a wider screen
+// then shows of it is in `history.rs`.
 #[test]
-fn a_narrower_main_screen_wraps_a_line_again_and_loses_what_that_pushes_off_the_top() {
+fn a_narrower_main_screen_wraps_a_line_again_and_makes_room_for_it_at_the_top() {
     let mut screen = fed(10, 4, b"abcdefghij");
     screen.resize(GridSize {
         columns: 4,
-        rows: 4,
-    });
-    assert_eq!(text(&screen), ["ij", "", "", ""]);
-    screen.resize(GridSize {
-        columns: 10,
         rows: 4,
     });
     assert_eq!(text(&screen), ["ij", "", "", ""]);
@@ -200,7 +189,7 @@ fn a_narrower_alternate_screen_is_cut_and_not_wrapped() {
 }
 
 #[test]
-fn a_shorter_screen_keeps_the_cursors_row_and_loses_rows_off_the_top() {
+fn a_shorter_screen_keeps_the_cursors_row_and_lets_rows_go_off_the_top() {
     let mut screen = fed(10, 4, b"one\r\ntwo\r\nthree\r\nfour");
     screen.resize(GridSize {
         columns: 10,

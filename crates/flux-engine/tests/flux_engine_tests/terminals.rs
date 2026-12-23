@@ -134,6 +134,39 @@ fn a_shell_with_no_thread_is_told_the_windows_new_size_and_the_frame_it_then_giv
     assert_eq!(lines(&router.drawn()), [line(19, "low")]);
 }
 
+// What `ls` printed and the prompt after it, with one name too long
+// for a narrow pane.
+const AFTER_LS: &[u8] =
+    b"$ ls\r\nCargo.toml\r\ncrates\r\na-name-that-is-too-long-for-a-narrow-pane.txt\r\n$ ";
+
+// The owner's own case: `ls`, and the window's corner dragged in and
+// out again. The pane is 96 columns by 35 rows, then 21 by 3, where
+// the long name is wrapped and all but the last rows are off the
+// top, then 96 by 35 again.
+#[test]
+fn what_ls_printed_is_drawn_again_after_the_window_is_made_smaller_and_as_large_as_it_was() {
+    let mut router = router_of(Box::new(Fed(AFTER_LS)));
+    let printed = [
+        line(0, "$ ls"),
+        line(1, "Cargo.toml"),
+        line(2, "crates"),
+        line(3, "a-name-that-is-too-long-for-a-narrow-pane.txt"),
+        line(4, "$"),
+    ];
+    assert_eq!(lines(&router.drawn()), printed);
+    router.resize(Size::new(400.0, 82.0), any_moment());
+    assert_eq!(
+        lines(&router.drawn()),
+        [
+            line(0, "ng-for-a-narrow-pane."),
+            line(1, "txt"),
+            line(2, "$")
+        ]
+    );
+    router.resize(WINDOW.size, any_moment());
+    assert_eq!(lines(&router.drawn()), printed);
+}
+
 #[derive(Debug)]
 struct NeverAFrame;
 

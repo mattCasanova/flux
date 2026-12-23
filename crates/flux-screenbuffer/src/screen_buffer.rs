@@ -60,7 +60,9 @@ impl ScreenBuffer {
     // The library's own resize, for now: a narrower or a wider main
     // screen wraps its lines again, an alternate screen is cut or
     // padded, and a shorter screen keeps the cursor's row by letting
-    // rows go off the top.
+    // rows go off the top. The main screen's rows that go off the
+    // top are kept, up to `HISTORY_ROWS`, and a larger screen takes
+    // them back.
     pub fn resize(&mut self, size: GridSize) {
         let size = held(size);
         if size == self.size {
@@ -126,5 +128,42 @@ impl fmt::Debug for ScreenBuffer {
             .field("size", &self.size)
             .field("in_front", &self.in_front())
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_math::GridSize;
+
+    use super::ScreenBuffer;
+    use crate::constants::HISTORY_ROWS;
+
+    // Ten more lines than the bound and the screen's one row hold,
+    // each on a row of its own, on a screen then made tall enough
+    // for all of them.
+    #[test]
+    fn as_many_rows_as_the_bound_are_kept_above_the_screen_and_no_more() {
+        let lines = HISTORY_ROWS + 11;
+        let written = (1..=lines)
+            .map(|number| number.to_string())
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        let mut screen = ScreenBuffer::new(GridSize {
+            columns: 10,
+            rows: 1,
+        });
+        let mut feed = screen.feed(written.as_bytes());
+        while feed.step().is_some() {}
+        drop(feed);
+        screen.resize(GridSize {
+            columns: 10,
+            rows: u16::try_from(lines).expect("a bound a screen can be taller than"),
+        });
+        let back = screen
+            .rows()
+            .iter()
+            .filter(|row| !row.cells().is_empty())
+            .count();
+        assert_eq!(back, HISTORY_ROWS + 1, "those kept, and the screen's own");
     }
 }
