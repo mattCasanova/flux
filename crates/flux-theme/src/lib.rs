@@ -1,6 +1,5 @@
 mod constants;
 mod error;
-mod indexed;
 mod parse;
 mod shade;
 mod theme;

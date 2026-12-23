@@ -244,7 +244,7 @@ struct Bares(Rc<RefCell<Vec<TerminalSize>>>);
 
 impl MakeShell for Bares {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid);
+        let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(Bare {
             terminal,

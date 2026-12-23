@@ -47,6 +47,7 @@ rustix = { version = "1.1", features = ["process"] }
 flux-math = { path = "crates/flux-math" }
 flux-input = { path = "crates/flux-input" }
 flux-color = { path = "crates/flux-color" }
+flux-palette = { path = "crates/flux-palette" }
 flux-font = { path = "crates/flux-font" }
 flux-drawlist = { path = "crates/flux-drawlist" }
 flux-theme = { path = "crates/flux-theme" }

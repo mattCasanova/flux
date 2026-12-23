@@ -7,6 +7,7 @@ use flux_font::{CellPixels, CellSize, Measure};
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
+use flux_theme::Theme;
 use flux_views::{Frames, MainArea, TerminalStyle};
 
 use crate::pane_content::{PaneContent, Telling};
@@ -118,6 +119,26 @@ pub(crate) struct Unfilled {
     pub(crate) why: NoShell,
 }
 
+// What a keep is handed with the tabs and the room they lie in, one
+// value with a name for each thing: who measures the cell in
+// points, who says it in pixels, and the theme. It is made where
+// the panes are kept (`router/panes.rs`), at each keep, of what the
+// state then holds, so one thing more for a keep is a field here.
+//
+// The theme is the state's own, lent: these contents keep no color
+// of it, so there is nothing to bring back in step when a theme is
+// changed. A shell is started with the theme's palette, which is
+// made of the theme lent where a shell is started and not at each
+// keep. A shell that runs is not told a new theme: nothing changes
+// one yet, and the step that does adds that telling, as `tell`
+// tells a size.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KeepWith<'a> {
+    pub(crate) text: &'a dyn Measure,
+    pub(crate) pixels: &'a dyn CellPixels,
+    pub(crate) theme: &'a Theme,
+}
+
 // The terminal's cell on the screen of the moment, both ways, each
 // field named for its unit: in points, which the layout counts a
 // pane's cells by, and in the pixels it is drawn with, which a
@@ -188,16 +209,10 @@ impl Contents {
     // after a new size or at the take of a pane shown again. So it
     // is asked of what fills each pane, after all of those, and
     // noted nowhere else.
-    pub(crate) fn keep(
-        &mut self,
-        tabs: &Mux,
-        room: Rect,
-        text: &dyn Measure,
-        pixels: &dyn CellPixels,
-    ) -> Kept {
+    pub(crate) fn keep(&mut self, tabs: &Mux, room: Rect, with: KeepWith<'_>) -> Kept {
         let cell = ScreenCell {
-            points: self.cell(text),
-            pixels: pixels.cell_pixels(self.terminal.font().size),
+            points: self.cell(with.text),
+            pixels: with.pixels.cell_pixels(self.terminal.font().size),
         };
         let mut kept = Kept::default();
         let mut open = HashSet::new();
@@ -208,8 +223,15 @@ impl Contents {
             // at what the pane would hold in front.
             if panes.iter().any(|pane| !self.panes.contains_key(pane)) {
                 let on_screen = index == tabs.current();
-                for sized in cell.sizes(tab, room) {
-                    self.fill(tab, sized, on_screen, &mut kept);
+                let palette = with.theme.palette();
+                for (pane, size) in cell.sizes(tab, room) {
+                    let start = ShellStart {
+                        pane,
+                        folder: folder_of(tab, pane),
+                        size,
+                        palette: &palette,
+                    };
+                    self.fill(start, on_screen, &mut kept);
                 }
             }
             open.extend(panes);
@@ -281,22 +303,12 @@ impl Contents {
         changed
     }
 
-    fn fill(
-        &mut self,
-        tab: &Tab,
-        (pane, size): (PaneId, TerminalSize),
-        on_screen: bool,
-        kept: &mut Kept,
-    ) {
+    fn fill(&mut self, start: ShellStart<'_>, on_screen: bool, kept: &mut Kept) {
+        let ShellStart { pane, size, .. } = start;
         let Entry::Vacant(empty) = self.panes.entry(pane) else {
             return;
         };
         log::debug!("a shell for {pane:?}, of {size:?}");
-        let start = ShellStart {
-            pane,
-            folder: folder_of(tab, pane),
-            size,
-        };
         match PaneContent::start(self.maker.as_mut(), start, on_screen) {
             Ok(content) => {
                 empty.insert(content);
@@ -372,16 +384,22 @@ fn folder_of(tab: &Tab, pane: PaneId) -> Option<&Path> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use flux_color::Color;
     use flux_input::{Composed, Modifiers};
     use flux_math::{GridSize, Rect, Size, TerminalSize};
     use flux_mux::{Axis, Mux, PaneId, Tab, TabId};
+    use flux_palette::Palette;
     use flux_paneframe::PaneFrame;
     use flux_testlog::logged;
-    use flux_testscene::{CELL_PIXELS, HalfItsSize, KEYBOARD, TERMINAL_FONT, typed};
+    use flux_testscene::{CELL_PIXELS, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme, typed};
+    use flux_theme::Theme;
     use flux_views::{Frames as _, TerminalStyle};
     use log::Level;
 
-    use super::{Contents, Kept, Round, Unfilled};
+    use super::{Contents, KeepWith, Kept, Round, Unfilled};
     use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;
     use crate::typing::Typing;
@@ -395,9 +413,18 @@ mod tests {
         Contents::new(TERMINAL, Box::new(TestCards))
     }
 
-    // On the made-up plain screen.
+    // On the made-up plain screen, in the default theme.
     fn keep(contents: &mut Contents, mux: &Mux, room: Rect) -> Kept {
-        contents.keep(mux, room, &HalfItsSize, &HalfItsSize)
+        keep_in(contents, mux, room, &default_theme())
+    }
+
+    fn keep_in(contents: &mut Contents, mux: &Mux, room: Rect, theme: &Theme) -> Kept {
+        let with = KeepWith {
+            text: &HalfItsSize,
+            pixels: &HalfItsSize,
+            theme,
+        };
+        contents.keep(mux, room, with)
     }
 
     fn panes(mux: &Mux) -> Vec<PaneId> {
@@ -531,6 +558,41 @@ mod tests {
             self.0 = left;
             TestCards.make(start)
         }
+    }
+
+    // Notes the colors each shell is started with.
+    #[derive(Debug)]
+    struct NotesColors(Rc<RefCell<Vec<Palette>>>);
+
+    impl MakeShell for NotesColors {
+        fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
+            self.0.borrow_mut().push(start.palette.clone());
+            TestCards.make(start)
+        }
+    }
+
+    // These contents keep no color of a theme: a theme changed is
+    // one assignment where the state holds it, and the next shell
+    // has it with nothing told here.
+    #[test]
+    fn a_shell_is_started_with_the_colors_of_the_theme_its_keep_was_handed() {
+        let started = Rc::new(RefCell::new(Vec::new()));
+        let mut contents = Contents::new(TERMINAL, Box::new(NotesColors(Rc::clone(&started))));
+        let mut mux = Mux::new(None);
+        let first = default_theme();
+        let mut second = default_theme();
+        second.background = Color::from_rgb(0x12, 0x34, 0x56);
+        assert_ne!(first.palette(), second.palette());
+
+        let _first = keep_in(&mut contents, &mux, ROOM, &first);
+        let _same = keep_in(&mut contents, &mux, ROOM, &second);
+        assert_eq!(*started.borrow(), [first.palette()], "one pane, one shell");
+
+        let _split = mux
+            .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
+            .unwrap_or_else(|error| panic!("{error}"));
+        let _kept = keep_in(&mut contents, &mux, ROOM, &second);
+        assert_eq!(*started.borrow(), [first.palette(), second.palette()]);
     }
 
     fn place(mux: &Mux) -> Option<(TabId, PaneId)> {

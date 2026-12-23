@@ -15,7 +15,9 @@ use std::process::ExitCode;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use flux_color::Color;
 use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, TERM};
@@ -34,6 +36,9 @@ const CELL: PixelSize = PixelSize {
     width: 8,
     height: 17,
 };
+// No theme is read here, so the colors a program would be told are
+// made up too: white on black.
+const PALETTE: Palette = Palette::new(Color::WHITE, Color::BLACK);
 const DEADLINE: Duration = Duration::from_secs(10);
 
 fn main() -> ExitCode {
@@ -86,6 +91,7 @@ fn show(folder: &Path) -> Result<(), String> {
             grid: SIZE,
             cell_pixels: CELL,
         },
+        PALETTE,
         move || {
             // The run may end with the shell still writing.
             let _ended = wake.send(());

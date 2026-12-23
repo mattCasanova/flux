@@ -18,12 +18,16 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use flux_color::Color;
 use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_palette::Palette;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_testdir::Scratch;
 use flux_testlog::logged;
-use flux_testpty::{NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip};
+use flux_testpty::{
+    BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip,
+};
 use log::Level;
 
 const SH: &str = "/bin/sh";
@@ -51,6 +55,10 @@ const DEAF_FLOOD_WITHOUT_END: &str =
 // Asks where the cursor is and reads the six bytes of the answer,
 // with the terminal neither echoing them nor waiting for a line.
 const ASK: &str = "stty raw -echo; printf '\\033[6n'; answer=$(dd bs=1 count=6 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
+// Asks one of the 256 and ends the question with ST, so the answer
+// ends with the two bytes of one, 28 in all. They are shown as
+// letters: an `echo` may read a backslash as the start of something.
+const ASK_A_GRAY: &str = "stty raw -echo; printf '\\033]4;232;?\\033\\\\'; answer=$(dd bs=1 count=28 2>/dev/null); stty sane; printf '%s\\n' \"got=${answer#?}\" | tr '\\033\\\\' 'ES'\n";
 // Asks 3000 times and reads no answer: some 20,000 bytes of
 // answers, where a PTY holds a thousand or so unread.
 const ASKS: &str = "stty raw -echo; i=0; while [ $i -lt 3000 ]; do printf '\\033[6n'; i=$((i+1)); done; printf 'asked-all\\r\\n'\n";
@@ -274,7 +282,7 @@ fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
         .extend(["ENV", "BASH_ENV", "PROMPT_COMMAND"].map(OsString::from));
     let (wake, wakes) = channel();
     let session = or_skip(
-        ShellSession::start(&launch, size, move || {
+        ShellSession::start(&launch, size, palette(), move || {
             // A test that has ended hears no more wakes.
             let _gone = wake.send(());
         }),
@@ -290,11 +298,25 @@ fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
     })
 }
 
+// No theme's colors, and no two channels of one alike, so an answer
+// read back can only be of the palette the session was started
+// with.
+fn palette() -> Palette {
+    Palette::new(
+        Color::from_rgb(0x12, 0x34, 0x56),
+        Color::from_rgb(0xab, 0xcd, 0xef),
+    )
+    .with_cursor(Color::from_rgb(0xfe, 0xdc, 0xba))
+    .with_sixteen([Color::from_rgb(0x01, 0x23, 0x45); 16])
+}
+
 fn shell() -> Option<Running> {
     let mut running = started(
         SIZE,
         &[
             ("ask", ASK),
+            ("ask-the-background", BACKGROUND_SCRIPT),
+            ("ask-a-gray", ASK_A_GRAY),
             ("asks", ASKS),
             ("asks-behind", ASKS_BEHIND),
             ("ask-the-window-size", WINDOW_SIZE_SCRIPT),
@@ -539,6 +561,18 @@ fn a_program_that_asks_where_the_cursor_is_reads_the_answer() {
     let Some(mut running) = shell() else { return };
     running.typed(". ./ask");
     running.until_row("got=[2;1R");
+}
+
+// The colors are the session's own, handed in where it started: the
+// program reads the background it was started with, ended by a
+// bell as it asked, and a gray of the 256, ended by ST.
+#[test]
+fn a_program_that_asks_what_a_color_is_reads_the_palettes() {
+    let Some(mut running) = shell() else { return };
+    running.typed(". ./ask-the-background");
+    running.until_row(&format!("{BACKGROUND_SAID}abab/cdcd/efef"));
+    running.typed(". ./ask-a-gray");
+    running.until_row("got=]4;232;rgb:0808/0808/0808ES");
 }
 
 // The answers wait in the PTY, unread, until it holds no more, and

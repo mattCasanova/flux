@@ -279,8 +279,50 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   depends on nothing.
 - `flux-color`: a color, four channels from 0 to 1, read from and
   written as `#rrggbbaa`, or made of three bytes as a program names
-  one (`from_rgb`). It depends on `flux-math`. Themes use it.
+  one (`from_rgb`) and given back as three (`to_rgb`: each channel
+  as its nearest byte, and how opaque it is left out). It depends
+  on `flux-math`. Themes use it.
   The draw list uses it. A theme does not depend on the draw list.
+- `flux-palette`: the colors a program on a terminal can ask for
+  and is drawn by. It is a crate of its own (Matt, 2026-12-23), so
+  that a shell's side names colors and no theme, with its file and
+  its 37 chrome colors. Of Flux's crates it names only
+  `flux-color`, and it depends on nothing else.
+  A `Palette` (`palette.rs`) is the colors a program can ask what
+  they are: the default text (`foreground`), what is behind it
+  (`background`), the cursor's (`cursor`) and the first sixteen of
+  the 256 (`sixteen`), a value with private fields. It is made by
+  `Palette::new`, which takes the two there is no palette without,
+  the foreground and the background, and changed by `with_cursor`
+  and `with_sixteen`, which give it back, as a `TerminalStyle` is;
+  each of the four is read back by its name. So a color a palette
+  comes to hold later is a field and a method, and changes nobody
+  who makes one. Where they are not set, the cursor is the
+  foreground, which is what a theme whose file names no cursor
+  has, and the sixteen are xterm's own with no settings
+  (`XTERM_SIXTEEN` in `constants.rs`), as the rest of the 256 are
+  xterm's in every palette. A theme sets both, and a test of
+  `flux-theme` holds its palette to its own four, so neither
+  stands in for a theme's color unseen. (What `new` takes the two
+  as is Claude's, not yet read by Matt.)
+  `indexed` (`indexed.rs`, its numbers in `constants.rs`) says
+  what each of the 256 colors a program asks for by number is,
+  handed the sixteen: those first, and the rest the same whatever
+  the sixteen, a cube of six levels each of red, green and blue
+  from the 16th, red slowest, and 24 grays from the 232nd (8, and
+  up by 10). It is the one table. `Theme::indexed`, which a cell
+  is drawn by, and `Palette::indexed`, which a program is answered
+  by, both ask it, so a program is told the color its cell is
+  drawn in. The cube's levels are xterm's (0, 95, 135, 175, 215,
+  255), a table of constants: every other terminal has them, and
+  color schemes are written against them. The old Flux's cube went
+  by even steps of 51. (The choice of xterm's is Claude's, not yet
+  read by Matt. So is the table's move here from `flux-theme`,
+  where it was.)
+  Its public tests are `tests/flux_palette_tests.rs`: the table,
+  what a palette reads back, what it has where nobody set it, and
+  that it names no window, GPU, view, engine, theme or reader of
+  a file.
 - `flux-font`: the font a view asks for, and the terminal's cell. A
   `Font` is a `Face`, a size in points, a `Weight` (`Regular`,
   `Semibold` or `Bold`) and a `Slant` (`Upright` or `Italic`). A
@@ -567,7 +609,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the library knows it: its payload, and how it was ended (`OscEnd`:
   `Bell` or `St`), as an answer made from one ends as the question
   did. The payload is what the parser gives, its parts joined by
-  the `;` it took out, and that is not always the bytes as sent. A
+  the `;` it took out (`OSC_BETWEEN_PARTS`, public, so whoever
+  takes a payload apart splits it by what it was joined by, as
+  `flux-terminal` does), and that is not always the bytes as sent. A
   control character inside an OSC is left out (a line feed or a
   tab in a title); a delete is kept. An OSC cut short by a cancel,
   a substitute or an escape that begins something else is told as
@@ -599,17 +643,22 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `Replied`: what the screen answers the program, as bytes, in
   order, none dropped, and written nowhere by this crate. An
   answer is one of the things told, in its place among them, and
-  not kept in a list of its own: a color question will be answered
-  from its OSC by whoever is told, and that answer must leave in
-  order with the screen's own. The
+  not kept in a list of its own: a color question is answered
+  from its OSC by whoever is told (`flux-terminal`), and that
+  answer must leave in order with the screen's own. The
   library hands its answers to a listener (`listener.rs`, which
   names every event the library can send), and the feed stops at
   each sequence the library may answer (what the terminal is, a
   status, the cursor's place, a mode's state, the screen's size in
   cells), so an answer is told with the screen at its question. An
   answer found at any other stop is still told, with a warning. A
-  question about a color or the size in pixels is not answered yet:
-  the screen holds neither.
+  question about a color is answered by nothing here, as the
+  screen holds no colors. The library sends its own word of one
+  to the listener (`ColorRequest`), which leaves it, on purpose:
+  the question is told as its OSC, as any OSC is, and whoever is
+  told answers from that, so an answer from the screen too would
+  be a second one. A question about the size in pixels is not
+  answered yet: the screen is not handed a cell's pixels.
   A wide character is in its first cell with a blank in its
   second, so a cell's place in its row is its column. A mark that
   combines with a letter is not in the row yet: a `Cell` holds one
@@ -639,7 +688,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   and a link are left in the library's cell. The colors are the
   program's words only: a program that sets the palette itself
   (OSC 4, 10, 11) is told as any OSC is and changes nothing, as
-  the sixteen and the default colors are the theme's.
+  the sixteen and the default colors are the theme's. One that
+  then asks what a color is is answered the theme's, which is
+  what is drawn (`flux-terminal`).
   The main screen keeps the rows that leave its top, up to 2,000
   of them (`HISTORY_ROWS`, the library's history). Nothing scrolls
   to them: `rows` gives the screen's own rows and never one kept
@@ -726,8 +777,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   cell and a second reading of the rows add no line.
 - `flux-terminal`: one pane's shell with no thread and no lock:
   what whoever runs a shell wraps, and what a test holds bare. A
-  `Terminal` holds a `ScreenBuffer` today; marks and blocks join it
-  as their steps come. It is made at a size, told a new one
+  `Terminal` holds a `ScreenBuffer` and a `flux-palette` `Palette`
+  today; marks and blocks join them as their steps come. It is
+  made at a size and with the palette, told a new size
   (`resize`), says the size its screen really took (`size`, the
   one a PTY is to be told), is fed bytes (`feed`) and gives a
   `flux-paneframe` `Latest` (`latest`). `feed` steps the screen's
@@ -738,10 +790,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   with one call each and no catch-all, so a new kind stops the
   build there. Most of those calls do nothing yet, and each says
   which step fills it (a mark, a clear, a switch and a batch at
-  T2c; a color question at T5a; a copy at T6d; a title at T9); an
-  OSC that did not come whole is said at debug, by its kind. What
+  T2c; a copy at T6d; a title at T9); an
+  OSC that did not come whole is said at debug, by its kind. One
+  OSC is read: a question about a color (below). What
   `feed` gives back is only what its caller must do: the bytes the
-  screen answers the program, in the order they came, to be
+  program is answered, the screen's own and a color's among them,
+  in the order it asked, to be
   written to it. The frame is taken, not read: it is given once
   for each change, a feed or a new size, and a take with neither
   since the last gives none. Each frame carries the screen's
@@ -760,12 +814,99 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the end alone is no new frame. Every `latest` also says what
   the program has asked for (`Latest`'s `modes`): the screen's
   `Modes` turned into `flux-paneframe`'s, every field by name, so
-  one the screen gains stops the build there. Of Flux's crates it names
-  `flux-screenbuffer`, `flux-paneframe` and `flux-math` (and
+  one the screen gains stops the build there.
+  A program's question about a color is answered here
+  (`color_question.rs`, its codes in `constants.rs`), from the OSC
+  as the screen tells it. Four are answered: the default
+  foreground (`OSC 10 ; ?`), the default background
+  (`OSC 11 ; ?`), the cursor's color (`OSC 12 ; ?`) and one of the
+  256 by its number (`OSC 4 ; n ; ?`). The old Flux answered none:
+  it left the library's event unanswered, and a program went
+  without. So the form is xterm's, which is also what the library
+  would have its holder say: the question's OSC with the color in
+  the place of its `?`, as `rgb:rrrr/gggg/bbbb`, each channel four
+  hex digits, a byte said twice (ff is `ffff`, 80 is `8080`),
+  ended as the question was, by a bell or by ST (`OscEnd`). Which
+  parts of an OSC ask are the library's rules too, read from its
+  source (`vte/src/ansi.rs`). `OSC 4` holds pairs, a number and
+  what is asked of it, each read by itself: several are each
+  answered, in the order written, and a pair that sets a color or
+  names no number costs the others nothing. A part after the
+  first of `OSC 10` to `12` is of the next color in xterm's order,
+  so `10 ; ? ; ?` asks the background too, and is answered both.
+  One OSC holds seven pairs at most, where xterm answers as many
+  as are asked: the parser keeps sixteen parts, and an OSC with
+  that many is one that did not come whole. (That `10 ; ? ; ?`
+  answers the next color too, and that seven pairs is the most,
+  are Claude's, not yet read by Matt.)
+  The colors are the palette's, which the terminal is handed when
+  it is made: its `foreground`, `background` and `cursor`, and
+  `Palette::indexed` for a number, the table a cell is drawn by.
+  A program that has set a color itself (OSC 4, 10, 11 with a
+  color and no `?`) is still answered the palette's, as that is
+  what is drawn. (The form, the library's rules for which parts
+  ask, and that a program that set a color is answered the
+  theme's are Claude's, not yet read by Matt.) Nothing changes a
+  terminal's palette: no theme
+  changes while Flux runs. The step that changes one adds the way
+  to tell a terminal, here, and with it a session and a shell of
+  the engine's.
+  The answer leaves in its place among the screen's own: it is
+  put with them where its OSC is told, so a program that asks its
+  cursor's place, a color and then what the terminal is reads
+  three answers in that order, wherever the bytes are split. A
+  question is answered once: the library's own event for it is
+  left unanswered by the screen's listener.
+  No byte a program wrote is sent back to it, where its shell
+  would read it as typed, and the shape holds that, not care. A
+  question is first read into a value that holds which color and
+  nothing of the OSC (`ColorAsked`: one of the three by name, or
+  a number read as one from 0 to 255), and the answer is made of
+  that value and the palette alone. `color_question.rs` gives one
+  function, `answers`: the payload, how it was ended and the
+  palette in, and out an `Answer` for each color asked. An
+  `Answer`'s text is private to that file, so nothing else makes
+  one. What a feed gives back is gathered by `Answers`
+  (`answers.rs`), which takes two things and no third: what the
+  screen answers by itself, and an `Answer`. Only the loop of
+  `feed` holds it. `osc`, the function in `feed.rs` that is handed
+  a program's bytes, and where a copy and a title will be read,
+  is not handed it, and gives back `Answer`s alone. So what a
+  later step reads of an OSC is told to whoever holds the
+  terminal as a value of its own, and cannot be put among the
+  answers by a slip. An OSC that names no color is read no
+  further than its first part: it is split into parts only where
+  that part names one, as a title or a copy may be megabytes. The
+  number answered is the one read, so `4 ; 007 ; ?` is answered
+  as 7. A part that asks nothing is answered nothing and said at
+  debug, by its kind alone (`Unanswered`): no `?` in a color's
+  place, a color to set among them; no number from 0 to 255,
+  which is digits and nothing else, no sign and no space; numbers
+  and questions not in pairs; or a part past the cursor's color.
+  An OSC that names no color Flux has says nothing. Not answered,
+  and not read: `OSC 13` to `19`, the resets (`OSC 104`, `110`,
+  `111`, `112`), the light-or-dark report (`CSI ? 996 n`) and
+  XTGETTCAP. The old Flux answered none of those either. One
+  thing is the parser's: a question cut short by a cancel, or by
+  the escape of another sequence, is told as one ended by ST, and
+  is answered so. (That such a question is answered all the same
+  is Claude's, not yet read by Matt.)
+  Of Flux's crates it names
+  `flux-screenbuffer`, `flux-paneframe`, `flux-palette`,
+  `flux-color` and `flux-math` (and
   `flux-cells` and `flux-testlog` for its tests), and a test keeps
-  it from naming the window, the GPU, the views, the engine or the
-  library (`tests/flux_terminal_tests.rs`, with its other public
-  tests).
+  it from naming the window, the GPU, the views, the engine, a
+  theme or the
+  library. Its public tests are `tests/flux_terminal_tests/`, a
+  file for each subject: `terminal.rs`, that test among them, and
+  `colors.rs`, with a made-up palette whose colors differ in
+  every channel: each question and its answer's exact bytes, both
+  endings, each of the 256 against the palette, each kind of part
+  that asks nothing with what is said of it, that nothing a
+  program wrote is sent back in an answer, the order among the
+  screen's own
+  answers with the bytes split at every place and fed one at a
+  time, and that a question is answered once.
 - `flux-shell`: what to start as a pane's shell, pure. `launch`
   turns what is known (`Known`: the shell's program, whether it is
   a login shell, the folder, and what the terminal says it is) into
@@ -858,8 +999,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   behind a lock, the shell's `flux-pty` PTY, a thread that reads
   the PTY and feeds the terminal, and a thread that writes to it.
   `start` is handed a `flux-shell` `Launch`, a size (`flux-math`'s
-  `TerminalSize`: the cells, and one cell's pixels) and a wake, a
-  plain function: it names neither the window nor the engine. It
+  `TerminalSize`: the cells, and one cell's pixels), a
+  `flux-palette` `Palette` and a wake, a
+  plain function: it names neither the window nor the engine. The
+  palette is the colors its program is answered with when it asks
+  what a color is: the terminal is made with it, and nothing
+  changes it after. It
   takes the `Launch` apart with every field named, so one it gains
   stops the build there. It checks the folder and forks the
   program on its caller's thread, the one that draws: that is let
@@ -922,8 +1067,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   to the program goes to the `Outbox` (`outbox.rs`): a queue, and
   a thread that writes it to the PTY, so nobody who sends waits on
   a write. It is of two kinds: what is typed (`typed`, which
-  `send` calls) and what the screen answers the program, where
-  the cursor is (`answer`, which the reader calls). Both go
+  `send` calls) and what the program is answered, where
+  the cursor is or what a color is (`answer`, which the reader
+  calls with all that one step of the terminal's `feed` gave
+  back, a color's answer among the screen's own, so a flood of
+  questions about colors waits under the bound for answers as
+  any other does). Both go
   through the one queue, so all of it is written in the order
   sent, and each send in one piece, as a program sent part of an
   answer would read the rest as typed. What waits to be written
@@ -1000,7 +1149,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the screen's pixels it was started with and each new size's,
   those of a size that differs in the cell alone and none where
   the cell is too large; and a size that differs in a cell's
-  pixels alone signals the program. Those at
+  pixels alone signals the program. One is of the colors: the
+  shell's program asks its background and reads the one the
+  session was started with, ended by a bell as it asked, and
+  asks a gray of the 256 and reads it ended by ST
+  (`flux-testpty`'s script for the first). Those at
   the foot of its files are of what is not public: the lock (two
   threads, counted in the holder's steps and not in time), the
   wakes, the reader's loop on made-up bytes, what waits, what a
@@ -1056,18 +1209,18 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   sixteen terminal colors, the block headers, and the 37 chrome colors
   of `UiColors` (`theme.ui.tab_bg`, under the file's own names).
   `Theme::indexed` says what each of the 256 colors a program asks
-  for by number is (`indexed.rs`, its numbers in `constants.rs`):
-  the first sixteen are the theme's own, and the rest are the same
-  in every theme, a cube of six levels each of red, green and
-  blue from the 16th, red slowest, and 24 grays from the 232nd (8,
-  and up by 10). It is here, and not with whoever draws a cell, as
-  it is a fact of a palette: whoever answers a program that asks
-  what a color is reads the same table, and may not name the
-  views. The cube's levels are xterm's (0, 95, 135, 175, 215,
-  255), a table of constants: every other terminal has them, and
-  color schemes are written against them. The old Flux's cube went
-  by even steps of 51. (The choice of xterm's is Claude's, not yet
-  read by Matt.) Only
+  for by number is: the first sixteen are the theme's own, and the
+  rest are the same in every theme. The table is `flux-palette`'s
+  (`indexed`, above), and not with whoever draws a cell, as it is
+  a fact of a palette: whoever answers a program that asks what a
+  color is reads the same table, and names neither the views nor
+  a theme. `Theme::palette` gives what a shell's side is handed of
+  a theme, a `flux-palette` `Palette`: its `foreground`, its
+  `background`, its `cursor` and its sixteen. It is made when
+  asked and not kept: the four are the theme's own fields, read
+  under the file's names by every view, and a palette kept beside
+  them would be a second home for each. So it is asked where a
+  shell is started, and not at each keep (`flux-engine`). Only
   `background` and `foreground` must be set; whatever a theme leaves
   out is worked out from its own colors and kept readable (`ui.rs`,
   `shade.rs`). A file is read leniently and reported strictly: every
@@ -1207,7 +1360,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`WINDOW_SIZE_FILE`: rows, columns, and the whole screen's pixels
   across and down). `stty` prints no pixels, so perl asks, which a
   Mac and Linux both have; where there is none the file says so
-  (`NO_PERL`) and the test fails saying why. Such a test starts `/bin/sh` and
+  (`NO_PERL`) and the test fails saying why. And
+  `BACKGROUND_SCRIPT`, lines for `/bin/sh` that ask the terminal
+  its background (`OSC 11 ; ?`), read the 24 bytes of the answer
+  with the terminal neither echoing them nor waiting for a line,
+  and print it on a row that begins with `BACKGROUND_SAID`. Such a test starts `/bin/sh` and
   never the person's shell, with a made-up home in a
   `flux-testdir` folder, a fixed prompt and no history file, and
   waits for a state it names up to a deadline: none sleeps and
@@ -2037,7 +2194,20 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`contents.rs`), one field of `State`, with private fields: one
   map from a `PaneId` to a `PaneContent`, the terminal's style
   (a `TerminalStyle`, for its font's cell),
-  and who makes a shell. A `PaneContent` (`pane_content.rs`) is
+  and who makes a shell. It keeps no color: the theme has one
+  home, `State`'s `theme`, and a keep is lent it each time. What a
+  keep is handed with the tabs and their room is one value with a
+  name for each thing (`KeepWith` in `contents.rs`: `text`, who
+  measures; `pixels`, who says the cell in pixels; `theme`), made
+  in `router/panes.rs` at each keep, so one thing more for a keep
+  is a field there. A shell is started with the theme's palette
+  (`Theme::palette`), which is made of the theme lent where a
+  tab has a pane to fill, and not at each keep. So a theme
+  changed later is one assignment behind the door, and the next
+  shell has it. Nothing changes a theme while Flux runs: the step
+  that does adds only the telling of each shell that runs,
+  through a new method of `EngineShell`, as a size is told.
+  A `PaneContent` (`pane_content.rs`) is
   what fills one pane, with private fields: what it holds
   (`Fills`), the size that was last told (a `flux-math`
   `TerminalSize`, so the same cells with other pixels is another
@@ -2135,7 +2305,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   makes one
   is a second trait, `MakeShell`, boxed and handed to the state
   when it is made (`StateStart`), and it is handed a `ShellStart`:
-  the pane's id, its folder and its size, a `TerminalSize`. It
+  the pane's id, its folder, its size, a `TerminalSize`, and the
+  palette, lent: the colors its program is answered with when it
+  asks what a color is, which go from the keep to the maker, the
+  session and its terminal, as its size does. An
+  answer itself never passes through the engine: it goes from a
+  shell's terminal to its own program. It
   gives the shell or a
   `NoShell`, the engine's own error, which says only that no shell
   could be started and keeps whatever failed as its cause: the
@@ -2296,7 +2471,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `contents.rs` and no other file, and `cell_pixels` by
   `contents.rs` alone; and no file of the router names pixels at
   all but `router/panes.rs`, in the one line that hands
-  `Handed`'s `pixels` to the keep. So a file that lays out, hits
+  `Handed`'s `pixels` to the keep, as a field of what it is
+  handed. So a file that lays out, hits
   or draws does not come to read pixels unnoticed.
   That the keep then does its job after every kind of call, one
   handed a new cell among them, is held
@@ -2341,7 +2517,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   start (`ShellToStart`: the program and whether it is a login
   shell), the home folder, and who makes a
   pane's wake. It reads no environment. `make` turns a
-  `ShellStart` into a `flux-shell` `Launch` and starts a session.
+  `ShellStart` into a `flux-shell` `Launch` and starts a session,
+  which it hands the start's size and a copy of its palette.
   What the launch says the terminal is (`TERM`, `COLORTERM`) is no
   choice handed in: the maker names the session's two constants.
   A shell whose folder is gone (the session's `NoFolder`) starts
@@ -2379,8 +2556,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   bytes and read the cells drawn, their colors and the fills
   behind them; and `fakes.rs`' `Desk`, whose
   terminals a test goes on feeding once the state holds them, as
-  a shell's thread would, and which notes what each is sent:
-  `shell_news.rs`, `shell_ends.rs`, `typing.rs` and `cursor.rs`
+  a shell's thread would, and which notes what each is sent and
+  what each answered its program:
+  `shell_news.rs`, `shell_ends.rs`, `typing.rs`, `cursor.rs` and
+  `colors.rs`
   use it)
   and in the `picture` example.
   `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
@@ -2531,8 +2710,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   each platform and each choice of the settings; of `run.rs`: the
   window's config made of the settings; of `Contents`: a pane asked for or typed
   to that nothing fills, a pane of a tab behind, and where the
-  person was, and what a round of closing came to, each line it
-  logs among them;
+  person was, that a shell is started with the colors of the
+  theme its keep was handed, and what a round of closing came to,
+  each line it logs among them;
   of `engine.rs`: a pane's wake; of the real maker:
   the `Launch` it makes of a pane, and the fall back to the home
   folder; of the shell's choice: what it says in the log); three of
@@ -2555,13 +2735,22 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   it takes it back, the pane in focus is solid and another a
   border, the search field's keys and the window losing the
   keyboard make every cursor a border, and through the `Engine`
-  the window is asked for a frame at each. What
+  the window is asked for a frame at each. What a program is
+  told a color is is `colors.rs`, through a real terminal behind
+  `EngineShell`, with a theme of four colors no theme has: a
+  pane's shell answers with the colors of the theme the state was
+  handed, as does each pane opened later; a question is answered
+  by the terminal of the pane that asked and by no other, and
+  nothing is typed to any shell for it; and a program that writes
+  in the default color, one of the sixteen, one of the cube and a
+  gray, and asks what each is, is told the color its cell is
+  drawn in. What
   becomes of a pane whose shell ends is `shell_ends.rs`: which
   pane closes, where the focus goes (a split whose shell ended at
   once among them, where it goes on and not back), a tab's only
   pane and a tab behind, the last pane of all, an end found at
   each of the four takes and said once though its shell says it
-  twice, and one found by the keep after a closing. Four
+  twice, and one found by the keep after a closing. Five
   tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `Router` made with the real maker, whose
@@ -2577,7 +2766,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   after a new scale with the same cells, the new pixels; and in
   the fourth, of two panes each with a real shell, `exit` typed
   as key inputs closes the pane in focus, and the other draws
-  what is typed next. `flux-pty`
+  what is typed next; and in the fifth the state is handed a
+  theme with a background no theme has, and the shell's program
+  asks its background (`flux-testpty`'s script, typed as key
+  inputs) and prints the one it read, once. `flux-pty`
   and `flux-testpty` are `[dev-dependencies]` entries for it: the
   first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app

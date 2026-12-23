@@ -33,7 +33,11 @@ pub(crate) const OSC_MOST: usize = 2 * 1024 * 1024;
 // `;` with it, and no word said, so one that comes with this many
 // may have lost its end.
 pub(crate) const OSC_PARTS_KEPT: usize = 16;
-pub(crate) const OSC_BETWEEN_PARTS: u8 = b';';
+
+// What the parts of an OSC are joined by in the payload told. It is
+// public, so whoever takes a payload apart splits it by what it was
+// joined by here, and the two cannot come to disagree.
+pub const OSC_BETWEEN_PARTS: u8 = b';';
 
 // The last byte of each control sequence read here, and what marks
 // one as private.

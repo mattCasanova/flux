@@ -659,6 +659,7 @@ dependencies = [
  "flux-math",
  "flux-mux",
  "flux-notices",
+ "flux-palette",
  "flux-paneframe",
  "flux-paths",
  "flux-pty",
@@ -741,6 +742,13 @@ name = "flux-notices"
 version = "0.7.0"
 
 [[package]]
+name = "flux-palette"
+version = "0.7.0"
+dependencies = [
+ "flux-color",
+]
+
+[[package]]
 name = "flux-paneframe"
 version = "0.7.0"
 dependencies = [
@@ -811,7 +819,9 @@ name = "flux-shellsession"
 version = "0.7.0"
 dependencies = [
  "flux-cells",
+ "flux-color",
  "flux-math",
+ "flux-palette",
  "flux-paneframe",
  "flux-pty",
  "flux-shell",
@@ -828,7 +838,9 @@ name = "flux-terminal"
 version = "0.7.0"
 dependencies = [
  "flux-cells",
+ "flux-color",
  "flux-math",
+ "flux-palette",
  "flux-paneframe",
  "flux-screenbuffer",
  "flux-testlog",
@@ -874,6 +886,7 @@ dependencies = [
  "flux-color",
  "flux-file",
  "flux-math",
+ "flux-palette",
  "flux-testdir",
  "flux-testlog",
  "log",

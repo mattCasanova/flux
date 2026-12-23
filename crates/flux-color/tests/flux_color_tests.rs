@@ -89,3 +89,23 @@ fn a_color_is_written_as_a_theme_file_writes_it() {
     let color = Color::new(0.2, 0.4, 0.6, 0.8);
     assert_eq!(Color::from_hex(&color.to_hex()), Some(color));
 }
+
+#[test]
+fn a_color_made_of_three_bytes_gives_those_bytes_back() {
+    for byte in 0..=u8::MAX {
+        let (other, third) = (byte.wrapping_add(85), byte.wrapping_add(170));
+        assert_eq!(
+            Color::from_rgb(byte, other, third).to_rgb(),
+            [byte, other, third]
+        );
+    }
+}
+
+// A color a theme works out need be no whole byte a channel. How
+// opaque it is is no part of the three.
+#[test]
+fn the_three_bytes_of_a_color_are_each_channel_s_nearest_and_never_past_either_end() {
+    assert_eq!(Color::new(0.5, 0.498, 0.502, 0.1).to_rgb(), [128, 127, 128]);
+    assert_eq!(Color::new(-1.0, 2.0, 0.0, 1.0).to_rgb(), [0, 255, 0]);
+    assert_eq!(Color::new(0.2, 0.4, 0.6, 0.0).to_rgb(), [51, 102, 153]);
+}

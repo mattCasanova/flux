@@ -27,6 +27,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
@@ -40,10 +41,13 @@ use flux_mux::{PaneId, Tab};
 use flux_shellsession::StartError;
 use flux_testdir::Scratch;
 use flux_testlog::logged_by;
-use flux_testpty::{NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip};
+use flux_testpty::{
+    BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip,
+};
 use flux_testscene::{
     HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
 };
+use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
 const PROMPT: &str = "flux-engine-pty>";
@@ -106,13 +110,13 @@ fn handed() -> Handed<'static> {
     }
 }
 
-fn start(home: &Path, shells: Box<dyn MakeShell>) -> StateStart {
+fn start(home: &Path, theme: Theme, shells: Box<dyn MakeShell>) -> StateStart {
     StateStart {
         window: WINDOW,
         keymap: Keymap::defaults(),
         keyboard: KEYBOARD,
         home: Some(home.to_path_buf()),
-        theme: default_theme(),
+        theme,
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
@@ -236,6 +240,15 @@ fn with_a_real_shell(home: &Path) -> Option<(Router, Receiver<PaneId>)> {
 
 // The same, made with what the engine hands on some other screen.
 fn with_a_real_shell_handed(home: &Path, handed: Handed<'_>) -> Option<(Router, Receiver<PaneId>)> {
+    with_a_real_shell_themed(home, handed, default_theme())
+}
+
+// The same, with the theme the state is handed.
+fn with_a_real_shell_themed(
+    home: &Path,
+    handed: Handed<'_>,
+    theme: Theme,
+) -> Option<(Router, Receiver<PaneId>)> {
     let program = home.join(SCRIPT);
     fs::write(&program, script(home)).expect("the script is written");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
@@ -258,7 +271,7 @@ fn with_a_real_shell_handed(home: &Path, handed: Handed<'_>) -> Option<(Router, 
         sessions,
         skipped: Rc::clone(&skipped),
     });
-    let router = Router::new(start(home, shells), handed);
+    let router = Router::new(start(home, theme, shells), handed);
     (!skipped.get()).then_some((router, news))
 }
 
@@ -491,6 +504,38 @@ fn a_real_shells_program_reads_the_cell_s_pixels_the_router_was_handed() {
         window_size_read_by_the_shell(&mut router, home.path(), on(&retina)),
         "35 96 1632 1190\n",
         "the same cells on another screen"
+    );
+    drop(router);
+    until_the_shell_is_gone(&news);
+}
+
+const ASK_THE_BACKGROUND: &str = "ask-the-background";
+
+// The whole way, with nothing made up but the color: the theme the
+// state is handed, the pane's start, the engine's own maker, the
+// session and its terminal, and back down the PTY to a real shell's
+// program, which prints what it read. No theme has this background,
+// so the answer can only be of the theme handed in.
+#[test]
+fn a_real_shells_program_reads_the_background_of_the_theme_the_state_was_handed() {
+    let home = Scratch::for_this_test(&[(ASK_THE_BACKGROUND, BACKGROUND_SCRIPT)]);
+    let theme = Theme {
+        background: Color::from_rgb(0xab, 0xcd, 0xef),
+        ..default_theme()
+    };
+    let Some((mut router, news)) = with_a_real_shell_themed(home.path(), handed(), theme) else {
+        return;
+    };
+    let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+    type_a_line(&mut router, &format!(". ./{ASK_THE_BACKGROUND}"));
+    let answer = format!("{BACKGROUND_SAID}abab/cdcd/efef");
+    let (_news, drawn) = until_drawn(&mut router, &news, handed(), "the answer", |drawn| {
+        drawn.contains(&answer) && drawn.last().is_some_and(|row| row == PROMPT)
+    });
+    assert_eq!(
+        drawn.iter().filter(|row| row.contains("rgb:")).count(),
+        1,
+        "one answer: {drawn:#?}"
     );
     drop(router);
     until_the_shell_is_gone(&news);

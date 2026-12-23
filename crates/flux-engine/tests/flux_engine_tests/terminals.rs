@@ -5,7 +5,7 @@ use flux_math::{GridSize, Size, TerminalSize};
 use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
-use flux_testscene::TERMINAL_FONT;
+use flux_testscene::{TERMINAL_FONT, default_theme};
 use flux_views::TerminalStyle;
 use log::Level;
 
@@ -45,7 +45,7 @@ struct Fed(&'static [u8]);
 
 impl MakeShell for Fed {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid);
+        let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
         // No program is there to be answered.
         let _answers = terminal.feed(self.0);
         Ok(Box::new(Threadless(terminal)))
@@ -186,7 +186,7 @@ fn a_shell_with_no_thread_gives_a_frame_once_for_each_change_and_then_says_nothi
         columns: 20,
         rows: 4,
     };
-    let mut terminal = Terminal::new(size);
+    let mut terminal = Terminal::new(size, default_theme().palette());
     let _answers = terminal.feed(b"$ ");
     let mut shell: Box<dyn EngineShell> = Box::new(Threadless(terminal));
     let first = shell.latest();
@@ -306,7 +306,7 @@ struct OneFrameEach;
 
 impl MakeShell for OneFrameEach {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid);
+        let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(OneFrame(terminal)))
     }

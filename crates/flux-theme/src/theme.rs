@@ -1,7 +1,7 @@
 use flux_color::Color;
+use flux_palette::{Palette, indexed};
 
 use crate::constants::{BLOCK_FAILED_SHARE, BLOCK_HEADER_SHARE, RED};
-use crate::indexed::indexed;
 use crate::shade::blend;
 use crate::ui::{UiColors, from_palette};
 
@@ -39,12 +39,23 @@ impl Theme {
 
     // One of the 256 colors a program asks for by its number: the
     // first sixteen are this theme's, and the rest are every
-    // theme's. Here, and not with whoever draws a cell, as it is a
-    // fact of a palette: whoever answers a program that asks what a
-    // color is reads the same table.
+    // theme's. The table is the palette's own (`flux-palette`), so a
+    // cell is drawn in the color its program is told it is.
     #[must_use]
     pub fn indexed(&self, index: u8) -> Color {
         indexed(&self.ansi, index)
+    }
+
+    // What a shell's side is handed of this theme: the colors a
+    // program can ask for, so whoever answers one names no theme.
+    // It is made when asked and not kept: the four are this theme's
+    // own fields, and a palette kept beside them would be a second
+    // home for each. It is asked where a shell is started.
+    #[must_use]
+    pub const fn palette(&self) -> Palette {
+        Palette::new(self.foreground, self.background)
+            .with_cursor(self.cursor)
+            .with_sixteen(self.ansi)
     }
 
     // The failed header is worked out from whichever header is in force.

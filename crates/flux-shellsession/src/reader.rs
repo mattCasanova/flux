@@ -72,7 +72,9 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use flux_color::Color;
     use flux_math::GridSize;
+    use flux_palette::Palette;
     use flux_terminal::Terminal;
     use flux_testlog::{logged, logged_by};
     use log::Level;
@@ -86,12 +88,15 @@ mod tests {
         rows: 3,
     };
     const PRINTED: &[u8] = b"PRINTEDSECRET";
+    // White on black: the one test here that asks a color asks what
+    // is behind the text.
+    const PALETTE: Palette = Palette::new(Color::WHITE, Color::BLACK);
 
     fn shared() -> (Shared, Arc<AtomicUsize>) {
         let wakes = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&wakes);
         let shared = Shared::new(
-            Terminal::new(SIZE),
+            Terminal::new(SIZE, PALETTE),
             Box::new(move || {
                 counted.fetch_add(1, Ordering::SeqCst);
             }),
@@ -178,6 +183,23 @@ mod tests {
         let (shared, wakes) = shared();
         read(&b""[..], &shared, |_| {});
         assert_eq!(wakes.load(Ordering::SeqCst), 1);
+    }
+
+    // What a program is told a color is leaves as the screen's own
+    // answers do: all that one step answers is one send, in the
+    // order asked, so it waits to be written under the one bound
+    // for answers.
+    #[test]
+    fn a_colors_answer_is_handed_on_with_the_screens_own_in_one_send() {
+        let (shared, _wakes) = shared();
+        let answers = RefCell::new(Vec::new());
+        read(&b"\x1b[6n\x1b]11;?\x07\x1b[5n"[..], &shared, |answer| {
+            answers.borrow_mut().push(answer);
+        });
+        assert_eq!(
+            answers.into_inner(),
+            [b"\x1b[1;1R\x1b]11;rgb:0000/0000/0000\x07\x1b[0n".to_vec()]
+        );
     }
 
     // The cursor's place is asked twice, a byte a read: each answer

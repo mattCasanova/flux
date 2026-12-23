@@ -13,7 +13,7 @@ mod size;
 mod style;
 mod tell;
 
-pub use constants::{COLORTERM, TERM};
+pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM};
 pub use feed::Feed;
 pub use happened::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen};
 pub use modes::Modes;

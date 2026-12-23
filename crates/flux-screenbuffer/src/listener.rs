@@ -39,11 +39,8 @@ impl EventListener for Listener {
                     log::error!("the screen's queue of answers is closed: an answer is lost");
                 }
             }
-            // Answered once the screen is handed the colors and a
-            // cell's size in pixels, which it is not yet.
-            Event::ColorRequest(..) => {
-                log::debug!("a program asked what a color is, and is not answered yet");
-            }
+            // Answered once the screen is handed a cell's size in
+            // pixels, which it is not yet.
             Event::TextAreaSizeRequest(_) => {
                 log::debug!("a program asked the screen's size in pixels, and is not answered yet");
             }
@@ -55,11 +52,16 @@ impl EventListener for Listener {
                     "the library read a clipboard request it is told to leave: nothing is done with it"
                 );
             }
-            // A title is read from its OSC, as told. A bell waits for
-            // the step that rings it. The rest are hints to a
-            // window, or come from the library's own PTY loop,
-            // which is not run.
-            Event::Title(_)
+            // The library's own word of a question about a color is
+            // left unanswered on purpose: the question is told as
+            // its OSC, and whoever is told answers it from that,
+            // with colors the screen holds none of. An answer from
+            // here too would be a second one. A title is read from
+            // its OSC, as told. A bell waits for the step that
+            // rings it. The rest are hints to a window, or come
+            // from the library's own PTY loop, which is not run.
+            Event::ColorRequest(..)
+            | Event::Title(_)
             | Event::ResetTitle
             | Event::Bell
             | Event::MouseCursorDirty

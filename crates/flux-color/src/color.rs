@@ -70,17 +70,28 @@ impl Color {
         Some(Self::new(pair(0)?, pair(2)?, pair(4)?, alpha))
     }
 
+    // What `from_rgb` reads back: each channel as its nearest byte.
+    // How opaque the color is is left out.
+    #[must_use]
+    pub const fn to_rgb(self) -> [u8; 3] {
+        [byte(self.r), byte(self.g), byte(self.b)]
+    }
+
     // What `from_hex` reads back: "#rrggbb" when fully opaque.
     #[must_use]
     pub fn to_hex(self) -> String {
-        let byte = |value: f32| nearest_u8(value.clamp(0.0, 1.0) * f32_from_u8(u8::MAX));
-        let (r, g, b, a) = (byte(self.r), byte(self.g), byte(self.b), byte(self.a));
+        let [r, g, b] = self.to_rgb();
+        let a = byte(self.a);
         if a == u8::MAX {
             format!("#{r:02x}{g:02x}{b:02x}")
         } else {
             format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
         }
     }
+}
+
+const fn byte(channel: f32) -> u8 {
+    nearest_u8(channel.clamp(0.0, 1.0) * f32_from_u8(u8::MAX))
 }
 
 const fn channel(byte: u8) -> f32 {

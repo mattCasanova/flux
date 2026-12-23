@@ -4,6 +4,7 @@ use std::path::Path;
 
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
+use flux_palette::Palette;
 use flux_paneframe::Latest;
 
 // What the engine asks of one running shell, and no more: a trait,
@@ -33,13 +34,17 @@ pub trait EngineShell: fmt::Debug {
 }
 
 // What a new shell needs to start: which pane it is for, the folder
-// to start in, if the pane has one, and its first size, cells and
-// a cell's pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// to start in, if the pane has one, its first size, cells and a
+// cell's pixels, and the colors its program is answered with when
+// it asks what a color is: the theme's, as its cells are drawn. A
+// maker whose shells answer no program leaves the colors where they
+// are, so they are lent and not copied for each.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShellStart<'a> {
     pub pane: PaneId,
     pub folder: Option<&'a Path>,
     pub size: TerminalSize,
+    pub palette: &'a Palette,
 }
 
 // Who makes the shell for a new pane. The state is handed one when

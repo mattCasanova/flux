@@ -101,13 +101,21 @@ fn a_mode_asked_about_in_bytes_split_anywhere_is_answered_once_at_its_last_byte(
     }
 }
 
-// The library asks whoever holds it for a color, and nothing holds
-// the colors yet: the question is handed on as any OSC is, and no
-// answer is made up.
+// The library asks whoever holds it for a color, and the screen
+// holds none. The question is told as any OSC is, for whoever is
+// told to answer from: an answer from the screen too would be a
+// second one.
 #[test]
-fn a_question_about_a_color_is_handed_on_and_not_answered_yet() {
+fn a_question_about_a_color_is_told_as_its_osc_and_the_screen_answers_it_nothing() {
     let mut screen = screen(20, 4);
-    assert_eq!(happened(&mut screen, b"\x1b]11;?\x07"), [osc(b"11;?")]);
+    for question in ["10;?", "11;?", "12;?", "4;1;?", "4;1;?;232;?", "10;?;?;?"] {
+        let bytes = format!("\x1b]{question}\x07");
+        assert_eq!(
+            happened(&mut screen, bytes.as_bytes()),
+            [osc(question.as_bytes())],
+            "{question}"
+        );
+    }
 }
 
 #[test]

@@ -3,7 +3,7 @@ use std::time::Instant;
 use flux_mux::PaneId;
 
 use super::{State, refusal, scene, way_out};
-use crate::contents::{Kept, Round, Unfilled};
+use crate::contents::{KeepWith, Kept, Round, Unfilled};
 use crate::handed::Handed;
 
 // What fills the panes is brought back in step with the mux and the
@@ -65,9 +65,12 @@ fn close(state: &mut State, ended: &[PaneId]) {
 
 fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
     let room = scene::panes_room(state);
-    state
-        .contents
-        .keep(&state.mux, room, handed.text, handed.pixels)
+    let with = KeepWith {
+        text: handed.text,
+        pixels: handed.pixels,
+        theme: &state.theme,
+    };
+    state.contents.keep(&state.mux, room, with)
 }
 
 // A pane no shell could be started for is not kept: it is closed, a

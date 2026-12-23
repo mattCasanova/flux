@@ -1,6 +1,7 @@
 use std::mem;
 
 use flux_math::GridSize;
+use flux_palette::Palette;
 use flux_paneframe::{Latest, Modes, PaneFrame};
 use flux_screenbuffer::ScreenBuffer;
 
@@ -12,6 +13,12 @@ use crate::feed::feed;
 #[derive(Debug)]
 pub struct Terminal {
     screen: ScreenBuffer,
+    // The colors a program that asks what a color is is answered
+    // with: those its cells are drawn in. It is handed them when it
+    // is made, and nothing changes them after: no theme changes
+    // while Flux runs. The step that changes one adds the way to
+    // tell a terminal, here.
+    palette: Palette,
     // The size it was last told, or was made at: not always the
     // one its screen took, so a new size is told from an old one
     // by this and never by the screen's.
@@ -23,25 +30,28 @@ pub struct Terminal {
 
 impl Terminal {
     #[must_use]
-    pub fn new(size: GridSize) -> Self {
+    pub fn new(size: GridSize, palette: Palette) -> Self {
         Self {
             screen: ScreenBuffer::new(size),
+            palette,
             told: size,
             changed: true,
             ended: false,
         }
     }
 
-    // What a program wrote. What the screen answers it is given
-    // back, in the order it was answered: whoever feeds a terminal
-    // writes that to the program, and nothing else is asked of it.
-    #[must_use = "what the screen answers is to be written to the program"]
+    // What a program wrote. What it is answered is given back, in
+    // the order it asked: what the screen answers, and among that
+    // what a question about a color is answered. Whoever feeds a
+    // terminal writes that to the program, and nothing else is
+    // asked of it.
+    #[must_use = "what a program is answered is to be written to it"]
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         if bytes.is_empty() {
             return Vec::new();
         }
         self.changed = true;
-        feed(&mut self.screen, bytes)
+        feed(&mut self.screen, &self.palette, bytes)
     }
 
     // The size its screen really has, which is not always the one

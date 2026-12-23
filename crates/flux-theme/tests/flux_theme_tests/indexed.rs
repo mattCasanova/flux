@@ -8,10 +8,6 @@ fn theme(name: &str) -> Theme {
         .theme
 }
 
-// xterm's own levels (its `256colres.pl`): none, then 95 and up by
-// 40.
-const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
-
 #[test]
 fn the_first_sixteen_of_the_256_are_the_themes_own() {
     for name in [DEFAULT_THEME, "catppuccin-latte"] {
@@ -22,53 +18,13 @@ fn the_first_sixteen_of_the_256_are_the_themes_own() {
     }
 }
 
-// Its corners, a step along each side, and one from its middle,
-// each as xterm draws it.
+// The table itself is the palette's, and its tests are `flux-palette`'s:
+// one from the cube and the two ends of the grays say it is that
+// table a theme reads.
 #[test]
-fn a_color_of_the_cube_is_xterms() {
+fn a_color_past_the_sixteen_is_xterms_cube_or_its_grays() {
     let theme = theme(DEFAULT_THEME);
-    for (number, [red, green, blue]) in [
-        (16, [0, 0, 0]),
-        (17, [0, 0, 95]),
-        (18, [0, 0, 135]),
-        (21, [0, 0, 255]),
-        (22, [0, 95, 0]),
-        (46, [0, 255, 0]),
-        (52, [95, 0, 0]),
-        (110, [135, 175, 215]),
-        (196, [255, 0, 0]),
-        (208, [255, 135, 0]),
-        (226, [255, 255, 0]),
-        (231, [255, 255, 255]),
-    ] {
-        let color = Color::from_rgb(red, green, blue);
-        assert_eq!(theme.indexed(number), color, "{number}");
-    }
-}
-
-#[test]
-fn the_cube_is_every_level_of_red_green_and_blue_from_16_with_red_slowest() {
-    let theme = theme(DEFAULT_THEME);
-    let mut number = 16;
-    for red in LEVELS {
-        for green in LEVELS {
-            for blue in LEVELS {
-                let color = Color::from_rgb(red, green, blue);
-                assert_eq!(theme.indexed(number), color, "{number}");
-                number += 1;
-            }
-        }
-    }
-    assert_eq!(number, 232, "216 colors, and the grays come next");
-}
-
-#[test]
-fn the_last_24_are_grays_from_8_up_by_10() {
-    let theme = theme(DEFAULT_THEME);
-    for (number, gray) in (232..=255).zip((8_u8..).step_by(10)) {
-        let color = Color::from_rgb(gray, gray, gray);
-        assert_eq!(theme.indexed(number), color, "{number}");
-    }
+    assert_eq!(theme.indexed(110), Color::from_rgb(135, 175, 215));
     assert_eq!(theme.indexed(232), Color::from_rgb(8, 8, 8));
     assert_eq!(theme.indexed(255), Color::from_rgb(238, 238, 238));
 }
@@ -79,5 +35,36 @@ fn the_cube_and_the_grays_are_the_same_in_every_theme() {
     assert_ne!(dark.ansi, light.ansi);
     for number in 16..=255 {
         assert_eq!(dark.indexed(number), light.indexed(number), "{number}");
+    }
+}
+
+// What a shell's side is handed of a theme: the colors a program
+// can ask for, and those alone.
+#[test]
+fn a_themes_palette_is_its_foreground_its_background_its_cursor_and_its_sixteen() {
+    for name in [DEFAULT_THEME, "catppuccin-latte"] {
+        let theme = theme(name);
+        let palette = theme.palette();
+        assert_eq!(palette.foreground(), theme.foreground, "{name}");
+        assert_eq!(palette.background(), theme.background, "{name}");
+        assert_eq!(palette.cursor(), theme.cursor, "{name}");
+        assert_eq!(palette.sixteen(), &theme.ansi, "{name}");
+    }
+}
+
+// A cell is drawn by the theme and a program answered by the
+// palette: the two say one color for every number.
+#[test]
+fn a_themes_palette_says_each_of_the_256_as_the_theme_does() {
+    for name in [DEFAULT_THEME, "catppuccin-latte"] {
+        let theme = theme(name);
+        let palette = theme.palette();
+        for number in 0..=u8::MAX {
+            assert_eq!(
+                palette.indexed(number),
+                theme.indexed(number),
+                "{name}, {number}"
+            );
+        }
     }
 }

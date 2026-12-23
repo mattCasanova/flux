@@ -67,7 +67,7 @@ fn the_router_holds_the_door_and_nothing_else() {
 }
 
 const THE_PANES: &str = "router/panes.rs";
-const THE_KEEP: &str = ".keep(&state.mux, room, handed.text, handed.pixels)";
+const THE_HAND_ON: &str = "        pixels: handed.pixels,\n";
 
 // The files that name `word`, in the order of their names.
 fn naming(word: &str) -> Vec<String> {
@@ -98,7 +98,8 @@ fn only_the_files_that_carry_the_cell_s_pixels_to_a_shell_name_them() {
 // Under the router lie the files that lay out, hit and draw, and
 // each is handed a `Handed`. None of them reads pixels: the word is
 // in one line there, the one that hands them on to where the panes
-// are kept. A router file that came to read them would be a second.
+// are kept, as a field of what a keep is handed. A router file that
+// came to read them would be a second.
 #[test]
 fn no_file_of_the_router_reads_pixels_but_to_hand_them_to_the_keep() {
     let of_the_router: Vec<(String, String)> = sources()
@@ -107,10 +108,14 @@ fn no_file_of_the_router_reads_pixels_but_to_hand_them_to_the_keep() {
         .collect();
     assert!(of_the_router.len() > 5, "the router's files have moved");
     for (name, text) in of_the_router {
-        let named = text.to_lowercase().matches("pixel").count();
+        let lowered = text.to_lowercase();
+        let named = lowered
+            .lines()
+            .filter(|line| line.contains("pixel"))
+            .count();
         if name == THE_PANES {
             assert_eq!(named, 1, "{name}");
-            assert!(text.contains(THE_KEEP), "{name}");
+            assert!(text.contains(THE_HAND_ON), "{name}");
         } else {
             assert_eq!(named, 0, "{name} names pixels");
         }

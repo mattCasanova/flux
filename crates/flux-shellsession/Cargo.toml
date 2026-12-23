@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 flux-math = { workspace = true }
+flux-palette = { workspace = true }
 flux-paneframe = { workspace = true }
 flux-pty = { workspace = true }
 flux-shell = { workspace = true }
@@ -18,6 +19,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 flux-cells = { workspace = true }
+flux-color = { workspace = true }
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }
 flux-testpty = { workspace = true }

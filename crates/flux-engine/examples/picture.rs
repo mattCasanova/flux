@@ -107,7 +107,7 @@ impl MakeShell for Shells {
             Fills::TestCards => TestCards.make(start),
             Fills::Nothing(why) => Err(NoShell::new(why)),
             Fills::Fed(written, _) => {
-                let mut terminal = Terminal::new(start.size.grid);
+                let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
                 Ok(Box::new(Threadless(terminal)))

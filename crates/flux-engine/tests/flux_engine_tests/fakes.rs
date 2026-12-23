@@ -417,6 +417,7 @@ pub(crate) struct Desk {
     terminals: RefCell<HashMap<PaneId, Rc<RefCell<Terminal>>>>,
     takes: RefCell<Vec<PaneId>>,
     sent: RefCell<Vec<(PaneId, Vec<u8>)>>,
+    answered: RefCell<Vec<(PaneId, Vec<u8>)>>,
 }
 
 impl Desk {
@@ -424,9 +425,21 @@ impl Desk {
         Rc::clone(&self.terminals.borrow()[&pane])
     }
 
+    // No program is there to be answered: what one would have been
+    // is noted, with the pane whose terminal answered.
     pub(crate) fn feed(&self, pane: PaneId, written: &[u8]) {
-        // No program is there to be answered.
-        let _answers = self.terminal(pane).borrow_mut().feed(written);
+        let answers = self.terminal(pane).borrow_mut().feed(written);
+        if !answers.is_empty() {
+            self.answered.borrow_mut().push((pane, answers));
+        }
+    }
+
+    // What each terminal answered its program since the last look,
+    // in the order answered. An answer goes from a shell to its own
+    // program and never through the engine, so it is not among
+    // what was `sent`.
+    pub(crate) fn answered(&self) -> Vec<(PaneId, Vec<u8>)> {
+        self.answered.take()
     }
 
     pub(crate) fn end(&self, pane: PaneId) {
@@ -481,7 +494,10 @@ impl DeskShells {
 
 impl MakeShell for DeskShells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let terminal = Rc::new(RefCell::new(Terminal::new(start.size.grid)));
+        let terminal = Rc::new(RefCell::new(Terminal::new(
+            start.size.grid,
+            start.palette.clone(),
+        )));
         self.0
             .terminals
             .borrow_mut()

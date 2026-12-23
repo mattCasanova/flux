@@ -10,7 +10,9 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use flux_color::Color;
 use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_palette::Palette;
 use flux_shell::Launch;
 use flux_shellsession::{ShellSession, StartError};
 
@@ -24,6 +26,9 @@ const SIZE: TerminalSize = TerminalSize {
         height: 17,
     },
 };
+
+// Neither shell here starts, so nothing asks what a color is.
+const PALETTE: Palette = Palette::new(Color::WHITE, Color::BLACK);
 
 fn manifest() -> String {
     fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
@@ -58,7 +63,7 @@ fn a_shell_whose_folder_is_gone_does_not_start_and_the_error_says_why() {
         unset: Vec::<OsString>::new(),
         folder: Some(gone),
     };
-    let error = ShellSession::start(&launch, SIZE, || {}).expect_err("no such folder");
+    let error = ShellSession::start(&launch, SIZE, PALETTE, || {}).expect_err("no such folder");
     assert!(matches!(
         &error,
         StartError::NoFolder(folder) if folder == Path::new("/no/such/folder/for/flux")
@@ -82,7 +87,7 @@ fn a_start_that_fails_for_any_other_reason_keeps_the_ptys_error_as_its_cause() {
         unset: Vec::<OsString>::new(),
         folder: None,
     };
-    let error = ShellSession::start(&launch, SIZE, || {}).expect_err("no such program");
+    let error = ShellSession::start(&launch, SIZE, PALETTE, || {}).expect_err("no such program");
     assert!(matches!(&error, StartError::Pty(_)), "{error:?}");
     assert_eq!(error.to_string(), "the shell did not start");
     assert!(error.source().is_some());

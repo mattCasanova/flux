@@ -19,6 +19,7 @@ flux-keys = { workspace = true }
 flux-math = { workspace = true }
 flux-mux = { workspace = true }
 flux-notices = { workspace = true }
+flux-palette = { workspace = true }
 flux-paneframe = { workspace = true }
 flux-shell = { workspace = true }
 flux-shellsession = { workspace = true }

@@ -11,6 +11,7 @@ use flux_keys::{Action, Chord, KeySpec, Keymap};
 use flux_math::{GridSize, Padding, Point, Rect, Size, TerminalSize};
 use flux_mux::{PaneId, Tab, TabId};
 use flux_testscene::{CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme};
+use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
 use crate::fakes::{Desk, DeskShells, NotingShells, ShellsRecord};
@@ -363,9 +364,17 @@ pub(crate) fn holds(place: Rect, cell: CellSize) -> GridSize {
 
 // A router whose one pane's first frame is taken, with nothing on it.
 pub(crate) fn on_a_desk() -> (Router, Rc<Desk>) {
+    on_a_desk_themed(default_theme())
+}
+
+// The same, with the theme the state is handed.
+pub(crate) fn on_a_desk_themed(theme: Theme) -> (Router, Rc<Desk>) {
     let (shells, desk) = DeskShells::new();
     let sidebar = Config::default().sidebar;
-    let start = start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells));
+    let start = StateStart {
+        theme,
+        ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
+    };
     let router = Router::new(start, any_moment());
     let _the_first = desk.takes();
     (router, desk)

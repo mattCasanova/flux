@@ -4,7 +4,9 @@ use std::env;
 use std::error::Error;
 
 use crate::constants::REQUIRE_PTY;
-pub use crate::constants::{NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT};
+pub use crate::constants::{
+    BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT,
+};
 
 // No crate ships this one: it is only ever a `[dev-dependencies]`
 // entry. It takes what starting on a PTY gave, and who says whether
