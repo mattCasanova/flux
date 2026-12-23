@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod clears;
+mod colors;
 mod feed;
 mod helpers;
 mod history;

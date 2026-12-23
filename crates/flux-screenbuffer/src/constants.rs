@@ -1,3 +1,6 @@
+use alacritty_terminal::term::cell::Flags;
+use flux_cells::Mark;
+
 // The least the library can hold: it needs two columns for a wide
 // character, and says of fewer that they "can cause all kind of
 // bugs" (its `MIN_COLUMNS` and `MIN_SCREEN_LINES`, `term/mod.rs`).
@@ -57,6 +60,17 @@ pub(crate) const COLUMNS_MODE: u16 = 3;
 // a mode's state (`p`), the screen's size (`t`), the keyboard's
 // mode (`u`).
 pub(crate) const ANSWERED: [char; 5] = ['c', 'n', 'p', 't', 'u'];
+
+// The library's flag for each mark a cell can have. `Flags::DIM`
+// alone: its `DIM_BOLD` is both bits, and would find dim text only
+// where it is bold too.
+pub(crate) const MARKS: [(Flags, Mark); 5] = [
+    (Flags::BOLD, Mark::Bold),
+    (Flags::ITALIC, Mark::Italic),
+    (Flags::DIM, Mark::Dim),
+    (Flags::INVERSE, Mark::Inverse),
+    (Flags::HIDDEN, Mark::Hidden),
+];
 
 // The library keeps a tab in the cell it began in, for copying. It
 // draws as nothing.

@@ -21,6 +21,12 @@ impl Color {
     #[must_use]
     pub const fn hex(rgb: u32) -> Self {
         let [_, r, g, b] = rgb.to_be_bytes();
+        Self::from_rgb(r, g, b)
+    }
+
+    // A byte a channel, as a program names a color; fully opaque.
+    #[must_use]
+    pub const fn from_rgb(r: u8, g: u8, b: u8) -> Self {
         Self::new(channel(r), channel(g), channel(b), 1.0)
     }
 

@@ -1,6 +1,6 @@
 use flux_math::Point;
 use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
-use flux_views::Context;
+use flux_views::{Context, TerminalStyle};
 
 // A test program cannot add methods to `Given`, another crate's
 // type, and `flux-testscene` cannot name `Context`, so what the tests
@@ -19,7 +19,10 @@ impl AsContext for Given {
             tabs: &self.tabs,
             home: self.home.as_deref(),
             frames: &self.frames,
-            terminal: TERMINAL_FONT,
+            terminal: TerminalStyle {
+                font: TERMINAL_FONT,
+                bold_is_bright: true,
+            },
             notice: None,
         }
     }

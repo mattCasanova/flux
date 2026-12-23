@@ -4,8 +4,8 @@ use toml::{Table, Value};
 
 use crate::constants::{
     FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS, SIDEBAR_VISIBLE,
-    SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_NAME, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
-    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
+    WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -17,9 +17,7 @@ pub struct Config {
     pub font: Font,
     pub window: Window,
     pub sidebar: Sidebar,
-    // `[theme] name`: a built-in theme, or a file in the themes folder.
-    // None means the default theme.
-    pub theme: Option<String>,
+    pub theme: Theme,
     pub terminal: Terminal,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
@@ -64,6 +62,18 @@ pub struct Sidebar {
     pub width: f32,
 }
 
+// `[theme]`: which theme, and what goes with whichever theme is in
+// use. The colors themselves are the theme's file's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Theme {
+    // A built-in theme, or a file in the themes folder. None means
+    // the default theme.
+    pub name: Option<String>,
+    // Bold text in the bright one of its color (bold blue is drawn
+    // in bright blue), as iTerm and Terminal.app draw it.
+    pub bold_is_bright: bool,
+}
+
 // `[terminal]`: what a program in a pane is sent and may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminal {
@@ -86,7 +96,6 @@ impl Config {
     // in it: each setting from its row, which says what it is when
     // `table` does not set it or sets what cannot be used.
     pub(crate) fn from_table(table: &Table, problems: &mut Vec<Problem>) -> Self {
-        let theme = value::read(table, &THEME_NAME, problems);
         Self {
             font: Font {
                 family: value::read(table, &FONT_FAMILY, problems),
@@ -110,7 +119,10 @@ impl Config {
                 shown: value::read(table, &SIDEBAR_VISIBLE, problems),
                 width: value::read(table, &SIDEBAR_WIDTH, problems),
             },
-            theme,
+            theme: Theme {
+                name: value::read(table, &THEME_NAME, problems),
+                bold_is_bright: value::read(table, &THEME_BOLD_IS_BRIGHT, problems),
+            },
             terminal: Terminal {
                 option_as_alt: value::read(table, &TERMINAL_OPTION_AS_ALT, problems),
             },

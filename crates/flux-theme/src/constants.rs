@@ -95,6 +95,16 @@ pub(crate) const CURSOR: &str = "cursor";
 pub(crate) const BLOCK_HEADER: &str = "block_header";
 pub(crate) const UI: &str = "ui";
 
+// The 256 colors a program asks for by number: the theme's sixteen,
+// then a cube of six levels a side from 16, then 24 grays from 232.
+// The levels and the grays are xterm's.
+pub(crate) const CUBE_FIRST: u8 = 16;
+pub(crate) const CUBE_SIDE: u8 = 6;
+pub(crate) const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+pub(crate) const GRAY_FIRST: u8 = 232;
+pub(crate) const GRAY_DARKEST: u8 = 8;
+pub(crate) const GRAY_STEP: u8 = 10;
+
 // The sixteen numbered colors, in order, as a theme file names them.
 pub(crate) const ANSI_KEYS: [&str; 16] = [
     "black",

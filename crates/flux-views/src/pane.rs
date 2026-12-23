@@ -1,4 +1,5 @@
-use flux_drawlist::{Cell, CellGrid, CellRow, DrawList};
+use flux_cells::Cell as Written;
+use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill};
 use flux_font::CellSize;
 use flux_math::{GridSize, Point, Rect, Size};
 use flux_paneframe::PaneFrame;
@@ -7,6 +8,7 @@ use crate::constants::{
     LEAST_GRID_COLUMNS, LEAST_GRID_ROWS, LEAST_PANE_COLUMNS, LEAST_PANE_ROWS, PANE_FLOOR_SLACK,
 };
 use crate::hit::Hit;
+use crate::look::{Look, Looks};
 use crate::view::{Context, View};
 
 // One pane's shell, as its frame says it is: the screen's rows as one
@@ -43,34 +45,65 @@ pub(crate) fn floor(cell: CellSize) -> Size {
 
 impl PaneView<'_> {
     // No cell past the screen's own size, whatever the frame holds.
-    fn rows(self, context: Context<'_>) -> Vec<CellRow> {
+    fn grid(self, origin: Point, context: Context<'_>) -> CellGrid {
         let size = self.frame.size();
-        (0..size.rows)
-            .zip(self.frame.rows())
-            .filter_map(|(row, written)| {
-                let cells: Vec<Cell> = (0..size.columns)
-                    .zip(written.cells())
-                    .filter(|(_, cell)| !cell.is_blank())
-                    .map(|(column, cell)| Cell {
-                        weight: context.terminal.weight,
-                        slant: context.terminal.slant,
-                        ..Cell::new(column, cell.character(), context.theme.foreground)
-                    })
-                    .collect();
-                (!cells.is_empty()).then_some(CellRow { row, cells })
-            })
-            .collect()
+        let looks = Looks::new(context);
+        let mut grid = CellGrid {
+            origin,
+            size: context.terminal.font.size,
+            rows: Vec::new(),
+            fills: Vec::new(),
+        };
+        for (row, line) in (0..size.rows).zip(self.frame.rows()) {
+            let written = line.cells().iter().take(usize::from(size.columns));
+            let shown: Vec<Look> = written.clone().map(|cell| looks.of(*cell)).collect();
+            let cells: Vec<Drawn> = (0..)
+                .zip(written)
+                .zip(&shown)
+                .filter_map(|((column, cell), look)| drawn(column, *cell, *look))
+                .collect();
+            if !cells.is_empty() {
+                grid.rows.push(CellRow { row, cells });
+            }
+            grid.fills.extend(fills(row, &shown));
+        }
+        grid
     }
+}
+
+fn drawn(column: u16, cell: Written, look: Look) -> Option<Drawn> {
+    Some(Drawn {
+        weight: look.weight,
+        slant: look.slant,
+        ..Drawn::new(column, cell.character(), look.text?)
+    })
+}
+
+// A row's fills, from how its cells look, the first of them in
+// column 0: one fill for each run of cells side by side with the
+// same color behind them, and none where a cell stands on the
+// pane's own. So a status line across the screen is one fill, and
+// an empty row none. A cell joins the fill before it only where
+// that fill ends at the cell and is its color.
+fn fills(row: u16, looks: &[Look]) -> Vec<Fill> {
+    let mut fills: Vec<Fill> = Vec::new();
+    for (column, look) in (0..).zip(looks) {
+        let Some(color) = look.background else {
+            continue;
+        };
+        match fills.last_mut() {
+            Some(run) if run.columns.end == column && run.color == color => {
+                run.columns.end = column + 1;
+            }
+            _ => fills.push(Fill::new(row, column..column + 1, color)),
+        }
+    }
+    fills
 }
 
 impl View for PaneView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let grid = CellGrid {
-            origin: bounds.origin,
-            size: context.terminal.size,
-            rows: self.rows(context),
-            fills: Vec::new(),
-        };
+        let grid = self.grid(bounds.origin, context);
         list.clip(bounds, |list| list.cell_grid(grid));
     }
 
@@ -82,10 +115,79 @@ impl View for PaneView<'_> {
 
 #[cfg(test)]
 mod tests {
-    use flux_font::CellSize;
+    use flux_color::Color;
+    use flux_drawlist::Fill;
+    use flux_font::{CellSize, Slant, Weight};
     use flux_math::{GridSize, Point, Rect, Size};
 
-    use super::{floor, grid_size};
+    use super::{fills, floor, grid_size};
+    use crate::look::Look;
+
+    const RED: Color = Color::from_rgb(200, 0, 0);
+    const BLUE: Color = Color::from_rgb(0, 0, 200);
+
+    fn on(background: Option<Color>) -> Look {
+        Look {
+            text: None,
+            background,
+            weight: Weight::Regular,
+            slant: Slant::Upright,
+        }
+    }
+
+    fn behind<const N: usize>(row: [Option<Color>; N]) -> [Look; N] {
+        row.map(on)
+    }
+
+    #[test]
+    fn a_row_with_nothing_behind_its_cells_has_no_fill() {
+        assert_eq!(fills(3, &[]), []);
+        assert_eq!(fills(3, &behind([None; 5])), []);
+    }
+
+    #[test]
+    fn cells_side_by_side_with_one_color_behind_them_are_one_fill_in_their_row() {
+        let bar = behind([Some(RED); 80]);
+        assert_eq!(fills(23, &bar), [Fill::new(23, 0..80, RED)]);
+        let part = behind([None, None, Some(RED), Some(RED), Some(RED), None]);
+        assert_eq!(fills(0, &part), [Fill::new(0, 2..5, RED)]);
+        let last = behind([None, Some(BLUE)]);
+        assert_eq!(fills(7, &last), [Fill::new(7, 1..2, BLUE)]);
+    }
+
+    #[test]
+    fn a_fill_ends_at_a_gap_or_at_another_color_and_the_next_begins_at_its_own_cell() {
+        let (red, blue) = (Some(RED), Some(BLUE));
+        let row = behind([red, red, None, red, blue, blue, None, None, blue, red]);
+        assert_eq!(
+            fills(1, &row),
+            [
+                Fill::new(1, 0..2, RED),
+                Fill::new(1, 3..4, RED),
+                Fill::new(1, 4..6, BLUE),
+                Fill::new(1, 8..9, BLUE),
+                Fill::new(1, 9..10, RED),
+            ]
+        );
+    }
+
+    // Only what is behind a cell says where a fill ends.
+    #[test]
+    fn cells_that_differ_in_their_text_alone_share_a_fill() {
+        let row = [
+            Look {
+                text: Some(BLUE),
+                weight: Weight::Bold,
+                ..on(Some(RED))
+            },
+            on(Some(RED)),
+            Look {
+                slant: Slant::Italic,
+                ..on(Some(RED))
+            },
+        ];
+        assert_eq!(fills(0, &row), [Fill::new(0, 0..3, RED)]);
+    }
 
     const CELL: CellSize = CellSize {
         width: 8.0,

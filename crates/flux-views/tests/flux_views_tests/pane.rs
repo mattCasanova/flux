@@ -1,12 +1,13 @@
-use flux_cells::Row;
-use flux_drawlist::{Cell, CellGrid, CellRow, CellText, DrawList, Item};
+use flux_cells::{Ansi, Cell as Written, CellColor, Mark, Row};
+use flux_color::Color;
+use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_font::{CellSize, Font, Slant, Weight};
 use flux_math::{GridSize, Padding, Rect};
 use flux_mux::{Axis, PaneId};
 use flux_paneframe::PaneFrame;
 use flux_testlog::logged;
 use flux_testscene::{CELL, Given, TERMINAL_FONT, given, given_tabs};
-use flux_views::{Context, MainArea, View};
+use flux_views::{Context, MainArea, TerminalStyle, View};
 
 use crate::helpers::AsContext as _;
 
@@ -89,11 +90,11 @@ fn a_pane_draws_its_frame_as_one_grid_from_its_top_left_shown_only_inside_it() {
                 rows: vec![
                     CellRow {
                         row: 0,
-                        cells: vec![Cell::new(0, 'a', ink), Cell::new(1, 'b', ink)],
+                        cells: vec![Drawn::new(0, 'a', ink), Drawn::new(1, 'b', ink)],
                     },
                     CellRow {
                         row: 2,
-                        cells: vec![Cell::new(1, 'c', ink)],
+                        cells: vec![Drawn::new(1, 'c', ink)],
                     },
                 ],
                 fills: Vec::new(),
@@ -184,7 +185,10 @@ fn every_cell_has_the_weight_and_the_slant_of_the_terminals_font() {
         ..TERMINAL_FONT
     };
     let list = drawn_with(Context {
-        terminal: bold_italic,
+        terminal: TerminalStyle {
+            font: bold_italic,
+            bold_is_bright: true,
+        },
         ..given.context(None)
     });
     let grids = grids(&list);
@@ -194,9 +198,281 @@ fn every_cell_has_the_weight_and_the_slant_of_the_terminals_font() {
     assert_eq!(
         grid.rows[0].cells,
         [
-            Cell::new(0, 'a', ink).bold().italic(),
-            Cell::new(1, 'b', ink).bold().italic(),
+            Drawn::new(0, 'a', ink).bold().italic(),
+            Drawn::new(1, 'b', ink).bold().italic(),
         ]
+    );
+}
+
+const RED: CellColor = Ansi::Red.color();
+const BLUE: CellColor = Ansi::Blue.color();
+const ORANGE: CellColor = CellColor::Rgb {
+    red: 255,
+    green: 128,
+    blue: 0,
+};
+
+// The one grid drawn for a screen of 20 columns and 4 rows holding
+// these rows.
+fn grid_of(given: &mut Given, rows: Vec<Vec<Written>>) -> CellGrid {
+    grid_with(given, rows, true)
+}
+
+fn grid_with(given: &mut Given, rows: Vec<Vec<Written>>, bold_is_bright: bool) -> CellGrid {
+    let pane = places(given)[0].0;
+    let size = GridSize {
+        columns: 20,
+        rows: 4,
+    };
+    let rows = rows.into_iter().map(Row::new).collect();
+    given.frames.insert(pane, PaneFrame::new(size, rows));
+    let list = drawn_with(Context {
+        terminal: TerminalStyle {
+            font: TERMINAL_FONT,
+            bold_is_bright,
+        },
+        ..given.context(None)
+    });
+    let grids = grids(&list);
+    assert_eq!(grids.len(), 1);
+    grids[0].0.clone()
+}
+
+fn bar(length: usize, color: CellColor) -> Vec<Written> {
+    vec![Written::BLANK.with_background(color); length]
+}
+
+#[test]
+fn a_cell_is_drawn_in_the_color_its_program_asked_for_as_the_theme_has_it() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let grid = grid_of(
+        &mut given,
+        vec![vec![
+            Written::new('a').with_foreground(RED),
+            Written::new('b').with_foreground(CellColor::Indexed(1)),
+            Written::new('c').with_foreground(Ansi::BrightGreen.color()),
+            Written::new('d').with_foreground(ORANGE),
+            Written::new('e').with_foreground(CellColor::Indexed(196)),
+            Written::new('f'),
+        ]],
+    );
+    assert_eq!(
+        grid.rows,
+        [CellRow {
+            row: 0,
+            cells: vec![
+                Drawn::new(0, 'a', theme.ansi[1]),
+                Drawn::new(1, 'b', theme.ansi[1]),
+                Drawn::new(2, 'c', theme.ansi[10]),
+                Drawn::new(3, 'd', Color::from_rgb(255, 128, 0)),
+                Drawn::new(4, 'e', Color::from_rgb(255, 0, 0)),
+                Drawn::new(5, 'f', theme.foreground),
+            ],
+        }]
+    );
+    assert_eq!(grid.fills, [], "none has a background of its own");
+}
+
+#[test]
+fn a_run_of_cells_with_one_background_is_one_fill_with_text_in_it_or_none() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let mut row = vec![
+        Written::new('a').with_background(RED),
+        Written::new('b').with_background(RED),
+    ];
+    row.extend(bar(18, RED));
+    let grid = grid_of(&mut given, vec![row]);
+    assert_eq!(grid.fills, [Fill::new(0, 0..20, theme.ansi[1])]);
+    assert_eq!(written(&grid), [(0, "ab".to_owned())]);
+}
+
+#[test]
+fn backgrounds_side_by_side_are_one_fill_where_they_are_the_same_and_two_where_they_differ() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let mut row = bar(2, RED);
+    row.extend(bar(2, BLUE));
+    row.push(Written::BLANK);
+    row.extend(bar(1, BLUE));
+    row.extend(bar(1, CellColor::Indexed(4)));
+    row.extend(bar(1, ORANGE));
+    let grid = grid_of(&mut given, vec![row]);
+    assert_eq!(
+        grid.fills,
+        [
+            Fill::new(0, 0..2, theme.ansi[1]),
+            Fill::new(0, 2..4, theme.ansi[4]),
+            Fill::new(0, 5..7, theme.ansi[4]),
+            Fill::new(0, 7..8, Color::from_rgb(255, 128, 0)),
+        ],
+        "a gap parts two runs; blue by name and by number are one color"
+    );
+}
+
+#[test]
+fn a_blank_cell_with_a_background_adds_a_fill_and_no_character() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let grid = grid_of(&mut given, vec![Vec::new(), bar(1, RED)]);
+    assert_eq!(grid.rows, []);
+    assert_eq!(grid.fills, [Fill::new(1, 0..1, theme.ansi[1])]);
+}
+
+#[test]
+fn a_run_ends_with_its_row() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let grid = grid_of(&mut given, vec![bar(20, RED), bar(3, RED), bar(1, BLUE)]);
+    assert_eq!(
+        grid.fills,
+        [
+            Fill::new(0, 0..20, theme.ansi[1]),
+            Fill::new(1, 0..3, theme.ansi[1]),
+            Fill::new(2, 0..1, theme.ansi[4]),
+        ]
+    );
+}
+
+#[test]
+fn no_fill_is_drawn_past_the_screens_own_size() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let rows = vec![bar(30, RED); 6];
+    let grid = grid_of(&mut given, rows);
+    let whole: Vec<Fill> = (0..4)
+        .map(|row| Fill::new(row, 0..20, theme.ansi[1]))
+        .collect();
+    assert_eq!(grid.fills, whole);
+}
+
+// A status line in `less`: text with its colors swapped, on the
+// default ones.
+#[test]
+fn swapped_cells_are_drawn_in_the_background_s_color_on_a_fill_of_the_text_s() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let row = vec![
+        Written::new(':').with(Mark::Inverse),
+        Written::BLANK.with(Mark::Inverse),
+        Written::new('x'),
+    ];
+    let grid = grid_of(&mut given, vec![row]);
+    assert_eq!(grid.fills, [Fill::new(0, 0..2, theme.foreground)]);
+    assert_eq!(
+        grid.rows[0].cells,
+        [
+            Drawn::new(0, ':', theme.background),
+            Drawn::new(2, 'x', theme.foreground),
+        ]
+    );
+}
+
+#[test]
+fn hidden_text_draws_its_background_and_no_character() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let row = vec![
+        Written::new('p').with_background(BLUE).with(Mark::Hidden),
+        Written::new('w').with(Mark::Hidden),
+        Written::new('!'),
+    ];
+    let grid = grid_of(&mut given, vec![row]);
+    assert_eq!(grid.fills, [Fill::new(0, 0..1, theme.ansi[4])]);
+    assert_eq!(grid.rows[0].cells, [Drawn::new(2, '!', theme.foreground)]);
+}
+
+#[test]
+fn dim_text_is_drawn_fainter_than_the_same_text_and_in_no_other_way() {
+    let mut given = given();
+    let theme = given.theme.clone();
+    let row = vec![Written::new('a').with(Mark::Dim), Written::new('a')];
+    let grid = grid_of(&mut given, vec![row]);
+    let (dim, plain) = (&grid.rows[0].cells[0], &grid.rows[0].cells[1]);
+    assert_eq!(plain.color, theme.foreground);
+    let gap = |color: Color| {
+        (color.r - theme.background.r).abs()
+            + (color.g - theme.background.g).abs()
+            + (color.b - theme.background.b).abs()
+    };
+    assert!(
+        gap(dim.color) < gap(plain.color) * 0.7 && gap(dim.color) > gap(plain.color) * 0.6,
+        "two thirds of the way from the background: {:?}",
+        dim.color
+    );
+    assert_eq!((dim.weight, dim.slant), (plain.weight, plain.slant));
+    assert_eq!(grid.fills, []);
+}
+
+#[test]
+fn a_bold_or_an_italic_cell_is_drawn_so_whatever_the_terminals_font_is() {
+    let mut given = given();
+    let pane = places(&given)[0].0;
+    let row = vec![
+        Written::new('a'),
+        Written::new('b').with(Mark::Bold),
+        Written::new('c').with(Mark::Italic),
+        Written::new('d').with(Mark::Bold).with(Mark::Italic),
+    ];
+    let size = GridSize {
+        columns: 20,
+        rows: 4,
+    };
+    given
+        .frames
+        .insert(pane, PaneFrame::new(size, vec![Row::new(row)]));
+    let ink = given.theme.foreground;
+    let cells_in = |font: Font| {
+        let list = drawn_with(Context {
+            terminal: TerminalStyle {
+                font,
+                bold_is_bright: false,
+            },
+            ..given.context(None)
+        });
+        grids(&list)[0].0.rows[0].cells.clone()
+    };
+    assert_eq!(
+        cells_in(TERMINAL_FONT),
+        [
+            Drawn::new(0, 'a', ink),
+            Drawn::new(1, 'b', ink).bold(),
+            Drawn::new(2, 'c', ink).italic(),
+            Drawn::new(3, 'd', ink).bold().italic(),
+        ]
+    );
+    let italic = Font {
+        slant: Slant::Italic,
+        ..TERMINAL_FONT
+    };
+    assert_eq!(
+        cells_in(italic),
+        [
+            Drawn::new(0, 'a', ink).italic(),
+            Drawn::new(1, 'b', ink).bold(),
+            Drawn::new(2, 'c', ink).italic(),
+            Drawn::new(3, 'd', ink).bold().italic(),
+        ],
+        "a program's bold is upright on a screen of italics"
+    );
+}
+
+#[test]
+fn bold_text_takes_the_bright_one_of_its_color_only_where_the_settings_say_so() {
+    let row = || {
+        vec![vec![
+            Written::new('a').with_foreground(RED).with(Mark::Bold),
+        ]]
+    };
+    let mut given = given();
+    let theme = given.theme.clone();
+    let on = grid_with(&mut given, row(), true);
+    assert_eq!(on.rows[0].cells, [Drawn::new(0, 'a', theme.ansi[9]).bold()]);
+    let off = grid_with(&mut given, row(), false);
+    assert_eq!(
+        off.rows[0].cells,
+        [Drawn::new(0, 'a', theme.ansi[1]).bold()]
     );
 }
 

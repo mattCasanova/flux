@@ -41,7 +41,10 @@ fn the_old_flux_s_default_file_reads_with_no_problem_and_its_values() {
     assert_eq!(loaded.config.window, defaults.window);
     assert_eq!(loaded.config.sidebar, defaults.sidebar);
     assert_eq!(loaded.config.terminal, defaults.terminal);
-    assert_eq!(loaded.config.theme.as_deref(), Some("tokyo-night-storm"));
+    assert_eq!(
+        loaded.config.theme.name.as_deref(),
+        Some("tokyo-night-storm")
+    );
     assert_eq!(loaded.config.keys, []);
     assert!(!loaded.later.contains(&"version".to_owned()));
     assert!(loaded.later.contains(&"[scrollback] lines".to_owned()));
@@ -85,7 +88,7 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
     );
     assert!(config.sidebar.shown, "not set, so the default");
     assert_eq!(config.sidebar.width, 269.0);
-    assert_eq!(config.theme.as_deref(), Some("tokyo-night-neon"));
+    assert_eq!(config.theme.name.as_deref(), Some("tokyo-night-neon"));
     let mut later = loaded.later;
     later.sort();
     assert_eq!(
@@ -121,6 +124,29 @@ fn colors_left_in_the_theme_section_are_said_unused_when_a_theme_is_named() {
     }
 }
 
+// It goes with whichever theme is in use, so it is read with a
+// theme named and with none.
+#[test]
+fn bold_is_bright_is_on_until_the_file_turns_it_off_and_is_no_setting_for_later() {
+    let unset = loaded("[theme]\nname = \"nord\"\n");
+    assert!(unset.config.theme.bold_is_bright);
+    for text in [
+        "[theme]\nbold_is_bright = false\n",
+        "[theme]\nname = \"nord\"\nbold_is_bright = false\n",
+    ] {
+        let off = loaded(text);
+        assert_eq!(said(&off), Vec::<String>::new());
+        assert!(!off.config.theme.bold_is_bright, "{text}");
+        assert_eq!(off.later, Vec::<String>::new(), "{text}");
+    }
+    let wrong = loaded("[theme]\nbold_is_bright = \"yes\"\n");
+    assert_eq!(
+        said(&wrong),
+        ["[theme] bold_is_bright must be true or false"]
+    );
+    assert!(wrong.config.theme.bold_is_bright, "the default is kept");
+}
+
 #[test]
 fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     let (defaults, lines) = flux_testlog::logged(Config::default);
@@ -140,7 +166,8 @@ fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     assert_eq!(defaults.window.padding, Padding::new(10.0, 10.0));
     assert!(defaults.sidebar.shown);
     assert_eq!(defaults.sidebar.width, 230.0);
-    assert_eq!(defaults.theme, None);
+    assert_eq!(defaults.theme.name, None);
+    assert!(defaults.theme.bold_is_bright);
     assert_eq!(defaults.terminal.option_as_alt, OptionAsAlt::Neither);
     assert_eq!(defaults.keys, []);
 }
@@ -192,7 +219,7 @@ fn each_mistake_is_named_and_the_rest_still_applies() {
     let defaults = Config::default();
     assert_eq!(loaded.config.window, defaults.window);
     assert_eq!(loaded.config.sidebar, defaults.sidebar);
-    assert_eq!(loaded.config.theme.as_deref(), Some("nord"));
+    assert_eq!(loaded.config.theme.name.as_deref(), Some("nord"));
     assert_eq!(
         loaded.config.keys,
         [("close_pane".to_owned(), "cmd+shift+w".to_owned())]

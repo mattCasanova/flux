@@ -1,17 +1,23 @@
 use std::path::{Path, PathBuf};
 
-use flux_cells::{Cell, Row};
+use flux_cells::{Ansi, Cell as Written, CellColor, Row};
 use flux_math::{GridSize, TerminalSize};
 use flux_paneframe::{Latest, Modes, PaneFrame};
 
-use crate::constants::{CARD_BETWEEN_TENS, CARD_NO_FOLDER, CARD_TENTH};
+use crate::constants::{
+    CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
+};
 use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
 
 // A stand-in for a shell: no program runs, and its screen is a card
 // that shows its own size. A ruler runs along the first row with a
 // figure at every tenth column, each row below has its number at
 // its left, and in the middle are the size the shell was last told
-// and the folder it was to start in.
+// and the folder it was to start in. Under those, where there are
+// rows for them: the sixteen colors as text, the sixteen behind
+// blank cells, bold, italic, dim and inverse, each by name, and
+// some of the 256 past the sixteen behind blank cells: the cube's
+// levels of red, of green and of blue, and the grays.
 //
 // Flux itself never makes one: it is what the tests and the
 // `picture` example fill a pane with, where no shell may be started.
@@ -56,7 +62,7 @@ impl EngineShell for TestCard {
 }
 
 fn card(size: GridSize, folder: Option<&Path>) -> PaneFrame {
-    let mut rows: Vec<Vec<char>> = (0..size.rows)
+    let mut rows: Vec<Vec<Written>> = (0..size.rows)
         .map(|row| numbered(row, size.columns))
         .collect();
     // Under the ruler, where there is a row under it.
@@ -65,30 +71,73 @@ fn card(size: GridSize, folder: Option<&Path>) -> PaneFrame {
         || CARD_NO_FOLDER.to_owned(),
         |folder| folder.display().to_string(),
     );
-    let lines = [format!("{} x {}", size.columns, size.rows), folder];
-    for (row, line) in rows.iter_mut().skip(middle).zip(&lines) {
-        write_in_the_middle(row, line);
+    let lines = [
+        plain(&format!("{} x {}", size.columns, size.rows)),
+        plain(&folder),
+        sixteen_as_text(),
+        sixteen_behind(),
+        marks(),
+        past_the_sixteen(),
+    ];
+    for ((number, row), line) in rows.iter_mut().enumerate().skip(middle).zip(&lines) {
+        write_in_the_middle(row, line, number.to_string().len() + 1);
     }
-    let rows = rows
-        .into_iter()
-        .map(|row| Row::new(row.into_iter().map(Cell::new).collect()))
+    PaneFrame::new(size, rows.into_iter().map(Row::new).collect())
+}
+
+fn plain(line: &str) -> Vec<Written> {
+    line.chars().map(Written::new).collect()
+}
+
+fn sixteen_as_text() -> Vec<Written> {
+    CARD_SIXTEEN
+        .chars()
+        .zip(Ansi::ALL)
+        .map(|(figure, color)| Written::new(figure).with_foreground(color.color()))
+        .collect()
+}
+
+fn sixteen_behind() -> Vec<Written> {
+    Ansi::ALL
+        .map(|color| Written::BLANK.with_background(color.color()))
+        .to_vec()
+}
+
+// Each mark's name, written with the mark, a plain blank between
+// two of them.
+fn marks() -> Vec<Written> {
+    let words: Vec<Vec<Written>> = CARD_MARKS
+        .iter()
+        .map(|(name, mark)| {
+            name.chars()
+                .map(|letter| Written::new(letter).with(*mark))
+                .collect()
+        })
         .collect();
-    PaneFrame::new(size, rows)
+    words.join(&Written::BLANK)
+}
+
+// A plain blank between the cube's colors and the grays.
+fn past_the_sixteen() -> Vec<Written> {
+    let behind = |number: u8| Written::BLANK.with_background(CellColor::Indexed(number));
+    let cube: Vec<Written> = CARD_CUBE.into_iter().map(behind).collect();
+    let grays: Vec<Written> = CARD_GRAYS.map(behind).collect();
+    [cube, grays].join(&Written::BLANK)
 }
 
 // The ruler on the first row; its own number at the left of each
 // row under it.
-fn numbered(row: u16, columns: u16) -> Vec<char> {
+fn numbered(row: u16, columns: u16) -> Vec<Written> {
     if row == 0 {
-        return ruler(columns);
+        return plain(&ruler(columns));
     }
-    let mut cells = vec![Cell::BLANK.character(); usize::from(columns)];
-    write(&mut cells, 0, &row.to_string());
+    let mut cells = vec![Written::BLANK; usize::from(columns)];
+    write(&mut cells, 0, &plain(&row.to_string()));
     cells
 }
 
 // At each tenth column, which ten it is.
-fn ruler(columns: u16) -> Vec<char> {
+fn ruler(columns: u16) -> String {
     (0..=columns / CARD_TENTH)
         .flat_map(|ten| {
             format!("{}{CARD_BETWEEN_TENS}", ten % CARD_TENTH)
@@ -99,14 +148,17 @@ fn ruler(columns: u16) -> Vec<char> {
         .collect()
 }
 
-fn write_in_the_middle(row: &mut [char], line: &str) {
-    let from = row.len().saturating_sub(line.chars().count()) / 2;
-    write(row, from, line);
+// No further left than `least`, so that a narrow card's rows keep
+// their numbers: a line of blank cells would else leave a row with
+// nothing written on it.
+fn write_in_the_middle(row: &mut [Written], line: &[Written], least: usize) {
+    let from = row.len().saturating_sub(line.len()) / 2;
+    write(row, from.max(least), line);
 }
 
 // As much of `line` as the row has room for from `from`.
-fn write(row: &mut [char], from: usize, line: &str) {
-    for (cell, character) in row.iter_mut().skip(from).zip(line.chars()) {
-        *cell = character;
+fn write(row: &mut [Written], from: usize, line: &[Written]) {
+    for (cell, written) in row.iter_mut().skip(from).zip(line) {
+        *cell = *written;
     }
 }

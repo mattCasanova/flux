@@ -1,5 +1,7 @@
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
+use flux_cells::Mark;
 use flux_log::LogConfig;
 
 pub(crate) const APP_NAME: &str = "Flux";
@@ -49,3 +51,19 @@ pub const SAME_PRESS: Duration = Duration::from_millis(30);
 pub(crate) const CARD_TENTH: u16 = 10;
 pub(crate) const CARD_BETWEEN_TENS: &str = "----+----";
 pub(crate) const CARD_NO_FOLDER: &str = "no folder";
+// A figure for each of the sixteen colors, which the card writes
+// in that color, and the name of each mark, written with it.
+pub(crate) const CARD_SIXTEEN: &str = "0123456789abcdef";
+pub(crate) const CARD_MARKS: [(&str, Mark); 4] = [
+    ("bold", Mark::Bold),
+    ("italic", Mark::Italic),
+    ("dim", Mark::Dim),
+    ("inverse", Mark::Inverse),
+];
+// Of the 256 past the sixteen, what the card shows behind blank
+// cells: the cube's six levels of red, then of green, then of
+// blue, each from black, and after them every gray.
+pub(crate) const CARD_CUBE: [u8; 18] = [
+    16, 52, 88, 124, 160, 196, 16, 22, 28, 34, 40, 46, 16, 17, 18, 19, 20, 21,
+];
+pub(crate) const CARD_GRAYS: RangeInclusive<u8> = 232..=255;

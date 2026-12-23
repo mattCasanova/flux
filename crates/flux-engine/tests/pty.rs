@@ -44,6 +44,7 @@ use flux_testpty::{NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip};
 use flux_testscene::{
     HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
 };
+use flux_views::TerminalStyle;
 
 const PROMPT: &str = "flux-engine-pty>";
 // What the test types, and what the shell then prints on a row of
@@ -114,7 +115,10 @@ fn start(home: &Path, shells: Box<dyn MakeShell>) -> StateStart {
         theme: default_theme(),
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
-        terminal: TERMINAL_FONT,
+        terminal: TerminalStyle {
+            font: TERMINAL_FONT,
+            bold_is_bright: true,
+        },
         shells,
     }
 }

@@ -3,27 +3,29 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use flux_font::{CellPixels, CellSize, Font, Measure};
+use flux_font::{CellPixels, CellSize, Measure};
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
-use flux_views::{Frames, MainArea};
+use flux_views::{Frames, MainArea, TerminalStyle};
 
 use crate::pane_content::{PaneContent, Telling};
 use crate::shell::{MakeShell, NoShell, ShellStart};
 use crate::typing::Typing;
 
-// What fills each pane, kept by the pane's id, outside the mux. The
-// font the terminal's text is drawn in is here too, as a shell's size
-// comes from that font's cell: its cells from the cell in points,
-// by the layout, and with them the cell in pixels, for its PTY.
+// What fills each pane, kept by the pane's id, outside the mux. How
+// the terminal's text is drawn is here too, the one value of it the
+// state holds: a shell's size comes from its font's cell (its cells
+// from the cell in points, by the layout, and with them the cell in
+// pixels, for its PTY), and the rest of it is handed whole to
+// whoever draws.
 //
 // Panes come and go in many places (the start, a new tab, a split, a
 // closed tab, a closed pane), and none of them makes or drops a
 // shell: `keep` does both, from what the mux then holds.
 #[derive(Debug)]
 pub(crate) struct Contents {
-    font: Font,
+    terminal: TerminalStyle,
     maker: Box<dyn MakeShell>,
     panes: HashMap<PaneId, PaneContent>,
     // The panes a frame was asked for and there was none, so that
@@ -145,9 +147,9 @@ impl ScreenCell {
 }
 
 impl Contents {
-    pub(crate) fn new(font: Font, maker: Box<dyn MakeShell>) -> Self {
+    pub(crate) fn new(terminal: TerminalStyle, maker: Box<dyn MakeShell>) -> Self {
         Self {
-            font,
+            terminal,
             maker,
             panes: HashMap::new(),
             missed: RefCell::new(HashSet::new()),
@@ -155,12 +157,12 @@ impl Contents {
         }
     }
 
-    pub(crate) const fn font(&self) -> Font {
-        self.font
+    pub(crate) const fn terminal(&self) -> TerminalStyle {
+        self.terminal
     }
 
     pub(crate) fn cell(&self, text: &dyn Measure) -> CellSize {
-        text.cell(self.font.size)
+        text.cell(self.terminal.font.size)
     }
 
     // Brought back in step with the mux and with the layout, the
@@ -195,7 +197,7 @@ impl Contents {
     ) -> Kept {
         let cell = ScreenCell {
             points: self.cell(text),
-            pixels: pixels.cell_pixels(self.font.size),
+            pixels: pixels.cell_pixels(self.terminal.font.size),
         };
         let mut kept = Kept::default();
         let mut open = HashSet::new();
@@ -376,7 +378,7 @@ mod tests {
     use flux_paneframe::PaneFrame;
     use flux_testlog::logged;
     use flux_testscene::{CELL_PIXELS, HalfItsSize, KEYBOARD, TERMINAL_FONT, typed};
-    use flux_views::Frames as _;
+    use flux_views::{Frames as _, TerminalStyle};
     use log::Level;
 
     use super::{Contents, Kept, Round, Unfilled};
@@ -384,11 +386,16 @@ mod tests {
     use crate::test_card::TestCards;
     use crate::typing::Typing;
 
+    const TERMINAL: TerminalStyle = TerminalStyle {
+        font: TERMINAL_FONT,
+        bold_is_bright: true,
+    };
+
     // 96 columns of 8 points and 35 rows of 16.
     const ROOM: Rect = Rect::new(230.0, 34.0, 770.0, 566.0);
 
     fn contents() -> Contents {
-        Contents::new(TERMINAL_FONT, Box::new(TestCards))
+        Contents::new(TERMINAL, Box::new(TestCards))
     }
 
     // On the made-up plain screen.
@@ -540,7 +547,7 @@ mod tests {
     #[test]
     fn where_the_person_was_is_where_they_were_when_every_pane_was_last_filled() {
         let mut mux = Mux::new(None);
-        let mut contents = Contents::new(TERMINAL_FONT, Box::new(StartsOnly(2)));
+        let mut contents = Contents::new(TERMINAL, Box::new(StartsOnly(2)));
         assert_eq!(contents.was(), None, "nothing is kept yet");
         let _second = mux
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))

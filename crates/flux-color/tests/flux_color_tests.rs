@@ -30,6 +30,13 @@ fn hex_ignores_bits_above_the_three_channels() {
 }
 
 #[test]
+fn a_color_from_three_bytes_is_the_one_hex_reads_of_them_and_opaque() {
+    assert_eq!(Color::from_rgb(0x33, 0x66, 0x99), Color::hex(0x33_66_99));
+    assert_eq!(Color::from_rgb(0, 0, 0), Color::BLACK);
+    assert_eq!(Color::from_rgb(255, 255, 255), Color::WHITE);
+}
+
+#[test]
 fn a_theme_files_color_is_the_same_as_one_written_in_code() {
     assert_eq!(Color::from_hex("#1a1c2b"), Some(Color::hex(0x1a_1c_2b)));
     assert_eq!(Color::from_hex("7aa2f7"), Some(Color::hex(0x7a_a2_f7)));

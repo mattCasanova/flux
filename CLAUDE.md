@@ -278,7 +278,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   are one thing, and "notice" is the word (Matt, 2026-12-21). It
   depends on nothing.
 - `flux-color`: a color, four channels from 0 to 1, read from and
-  written as `#rrggbbaa`. It depends on `flux-math`. Themes use it.
+  written as `#rrggbbaa`, or made of three bytes as a program names
+  one (`from_rgb`). It depends on `flux-math`. Themes use it.
   The draw list uses it. A theme does not depend on the draw list.
 - `flux-font`: the font a view asks for, and the terminal's cell. A
   `Font` is a `Face`, a size in points, a `Weight` (`Regular`,
@@ -362,14 +363,53 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   renderer walks the list and never sees a view.
 - `flux-cells`: what one cell of a terminal's screen holds, and a
   row of them, as the old Flux's `flux-types` had its `cells.rs`. A
-  `Cell` is one character today, with private fields, made by
-  `Cell::new` and read by `character`, so its color and its style
-  are fields added later and no caller changes; `Cell::BLANK` is
-  the space, and `is_blank` says so. A `Row` is one line's cells
+  `Cell` is one character and how a program asked for it to look,
+  with private fields. It is made by `Cell::new`, in the default
+  colors and with no mark, and changed by methods that give the
+  cell back: `with_foreground`, `with_background` and `with`, which
+  takes a `Mark`. Each is read back (`character`, `foreground`,
+  `background`, and `has` for a mark), so what a later step adds
+  changes no caller. A color is the program's word and not a color
+  to draw (`CellColor`, `color.rs`): `Default`, one of the 256 by
+  its number (`Indexed`), or a red, a green and a blue (`Rgb`).
+  There is one way to say a color: red asked for by its name
+  (`CSI 31 m`) and color 1 of the 256 are one color, and compare
+  equal. `Ansi` is names for the first sixteen (`ALL` of them in
+  order, each one's `number`, and `color`, or `CellColor::from`,
+  which makes the color of it), for whoever writes a color by hand
+  and reads it better by name: no cell holds one. What a color is
+  drawn as is the theme's to say, by whoever draws: this crate
+  names no theme, so a theme changed later recolors what is
+  already on screen. A `Mark` (`marks.rs`) is one thing a program
+  asked of a cell's text besides its colors, a value: `Bold`,
+  `Italic`, `Dim`, `Inverse` (its two colors swapped) and `Hidden`,
+  with `ALL` of them, so whoever has a table of marks (the screen's
+  flags, the test card's names) holds a `Mark` in it and no
+  function. A cell's marks are bits of one byte, private, so a
+  cell is 16 bytes, where one character was 4. Underlines, a line
+  through, blinking, a link and a wide character's width are not a
+  cell's yet.
+  `Cell::BLANK` is the space. `is_blank` says a cell draws
+  nothing: a space on the default background with no mark a space
+  shows. A space with a background of its own is a part of a
+  colored bar, and a space with its colors swapped stands on the
+  text's color: neither is blank. A space's foreground and its
+  other marks show nothing, and such a space is blank. A hidden
+  character is not: it is still there. `shows_its_character` says
+  whether a cell's character is drawn: not a space's, and not a
+  hidden one's. Which marks a space shows and which keep a
+  character from being drawn are said once, beside the marks
+  (`Mark`'s two private matches, with every mark named), and both
+  questions are asked of the cell: `is_blank` by whoever trims a
+  row, `shows_its_character` by whoever draws. A mark added later
+  (a line under the text) stops the build there, in the one place.
+  A `Row` is one line's cells
   from its first column, as many as were written: it may be shorter
-  than the screen is wide. `Row::from` makes one of a line of text,
-  a cell a character. It depends on nothing, and a test keeps it
-  from naming the window, the GPU, the views or the engine
+  than the screen is wide. `Row::trimmed` makes one of a line's
+  cells as far as the last that is not blank, so a bar that runs to
+  the screen's edge is kept whole. `Row::from` makes one of a line
+  of text, a cell a character. It depends on nothing, and a test
+  keeps it from naming the window, the GPU, the views or the engine
   (`tests/flux_cells_tests.rs`, with its other public tests).
 - `flux-paneframe`: what one pane's shell shows at a moment, as a
   value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
@@ -415,8 +455,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   A `ScreenBuffer` is made at a `GridSize` and told a new one
   (`resize`); it gives its size, its rows (`rows`: a `flux-cells`
   `Row` for each row of the screen in front, top first, each as far
-  as its last cell that is not blank) and which `Screen` is in
-  front (`in_front`: `Main` or `Alternate`). A size under the
+  as its last cell that is not blank, `Row::trimmed`) and which
+  `Screen` is in front (`in_front`: `Main` or `Alternate`). A size under the
   library's least is held at two columns and one row (`size.rs`),
   and `size` says the size the screen really took: whoever tells a
   PTY its size must tell it that one.
@@ -516,6 +556,32 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   second, so a cell's place in its row is its column. A mark that
   combines with a letter is not in the row yet: a `Cell` holds one
   character.
+  A cell has the colors and the marks the library's cell has
+  (`style.rs`), each as the program asked: its foreground and its
+  background (the library's `Foreground` and `Background` are
+  `Default`; each of its sixteen names is the `Indexed` color of
+  that number, as a number is; three bytes are `Rgb`), and its
+  marks from the library's flags (`MARKS` in `constants.rs`, a
+  flag against a `flux-cells` `Mark`). The library reads a color
+  written with colons as it reads one with semicolons
+  (`38:2:r:g:b`, `38:2::r:g:b`, `38:5:n`). Its other names for a
+  color (the cursor's, a dim one of each) are for whoever draws
+  its cells, and no sequence puts one in a cell: one found there
+  is an error in the log, and the cell is in the default color.
+  It is said once a screen, by the first such cell (`Unasked`, a
+  `Once` the screen holds): the rows are read at every frame, and
+  a line for each cell each time would be thousands a frame.
+  Where the library's cell and Flux's meet, here, the library's
+  is imported as `LibraryCell`.
+  The library's erase leaves blank cells with the background a
+  program has set and nothing else of its style (its
+  `Cell::reset`), so a bar erased to the screen's edge is cells
+  that are not blank, and its row runs to the edge. A tab's cell
+  is a blank that keeps its colors. Underlines, a line through
+  and a link are left in the library's cell. The colors are the
+  program's words only: a program that sets the palette itself
+  (OSC 4, 10, 11) is told as any OSC is and changes nothing, as
+  the sixteen and the default colors are the theme's.
   The main screen keeps the rows that leave its top, up to 2,000
   of them (`HISTORY_ROWS`, the library's history). Nothing scrolls
   to them: `rows` gives the screen's own rows and never one kept
@@ -584,11 +650,16 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   recorded with the system's `script` (`vim.rs` says how), 2,277
   bytes with no path, user or host name in them. `history.rs` is
   the rows kept: a test for each way a row leaves and each way it
-  comes back or does not. The few at the foot of `feed.rs`,
-  `tell.rs`, `listener.rs` and `screen_buffer.rs` are of what is
-  not public: a count no parser gives, an answer at a stop that
-  asked for none, the listener's two should-not-happens, and that
-  as many rows are kept as the bound says.
+  comes back or does not. `colors.rs` is a cell's style: each way
+  a program asks for a color or a mark, each reset, and what an
+  erase leaves. The few at the foot of `feed.rs`,
+  `tell.rs`, `listener.rs` and `screen_buffer.rs` are
+  of what is not public: a count no parser gives, an answer at a
+  stop that asked for none, the listener's two should-not-happens,
+  that as many rows are kept as the bound says, and a color no
+  program can ask for, put in a cell by hand: that it is the
+  default color and an error in the log, and that a second such
+  cell and a second reading of the rows add no line.
 - `flux-terminal`: one pane's shell with no thread and no lock:
   what whoever runs a shell wraps, and what a test holds bare. A
   `Terminal` holds a `ScreenBuffer` today; marks and blocks join it
@@ -916,7 +987,20 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   licenses and `NOTICE.md`) are compiled in. A `Theme` holds every
   color the format has: the background, the text, the cursor, the
   sixteen terminal colors, the block headers, and the 37 chrome colors
-  of `UiColors` (`theme.ui.tab_bg`, under the file's own names). Only
+  of `UiColors` (`theme.ui.tab_bg`, under the file's own names).
+  `Theme::indexed` says what each of the 256 colors a program asks
+  for by number is (`indexed.rs`, its numbers in `constants.rs`):
+  the first sixteen are the theme's own, and the rest are the same
+  in every theme, a cube of six levels each of red, green and
+  blue from the 16th, red slowest, and 24 grays from the 232nd (8,
+  and up by 10). It is here, and not with whoever draws a cell, as
+  it is a fact of a palette: whoever answers a program that asks
+  what a color is reads the same table, and may not name the
+  views. The cube's levels are xterm's (0, 95, 135, 175, 215,
+  255), a table of constants: every other terminal has them, and
+  color schemes are written against them. The old Flux's cube went
+  by even steps of 51. (The choice of xterm's is Claude's, not yet
+  read by Matt.) Only
   `background` and `foreground` must be set; whatever a theme leaves
   out is worked out from its own colors and kept readable (`ui.rs`,
   `shade.rs`). A file is read leniently and reported strictly: every
@@ -983,7 +1067,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   terminal's text (`Config::font`): its family, its size (4 to 200
   points), its weight and its style (the two choices) and its line
   height (0.5 to 4 times the size), with the old Flux's ranges and
-  defaults. `[window]`'s `padding_horizontal` and
+  defaults. `[theme]` is `Config::theme`: its `name`, and
+  `bold_is_bright`, on or off and on where the file does not set
+  it, the old Flux's: bold text is drawn in the bright one of its
+  color. It is no color and not a theme's to say, so it is here
+  and in no theme file, and goes with whichever theme is in use.
+  `[window]`'s `padding_horizontal` and
   `padding_vertical` are the room kept clear round the panes
   (`Config::window.padding`, a `flux-math` `Padding`): each from
   none to 400 points, the old Flux's range (`PADDING`), and 10
@@ -1394,9 +1483,42 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   those lines each pane draws what its shell shows: a `PaneView`
   (`pane.rs`), built for one draw from the pane's `PaneFrame`,
   adds one `CellGrid` from the pane's top left, clipped to the
-  pane, in the terminal's `Font` and the theme's `foreground`; a
-  blank cell adds nothing, and no cell past the frame's own size is
-  drawn. A pane has no inset of its own: its place is already
+  pane, at the size of the terminal's font; a blank cell adds
+  nothing, and no cell past the frame's own size is drawn. Each
+  cell is drawn as its program asked. How is worked out in one
+  place, `look.rs`, with no draw: `Looks` is the theme and the
+  terminal's style (`TerminalStyle`, below), and its `of`
+  turns a `flux-cells` `Cell` into a `Look`: the color of its
+  text, or none where no character is drawn; the color behind it,
+  or none where it stands on the pane's own; its weight and its
+  slant. Every rule there is the old Flux's. The default
+  foreground is the theme's `foreground`. What each of the 256
+  is, is the theme's to say (`Theme::indexed`): the views hold no
+  number of it. Bold text in one of the
+  first eight colors takes its bright one where `bold_is_bright`
+  is on, and not while it is dim too. Swapped colors put the
+  text's color behind the cell, the theme's `foreground` where it
+  is the default, and the background's in the text. Dim text
+  keeps 0.66 of its color and takes the rest from what it stands
+  on (`DIM_STRENGTH`), after the swap. Whether a cell's character
+  is drawn is the cell's to say (`shows_its_character`): hidden
+  text and a space show what is behind them and no character. A
+  cell that is bold or italic is
+  drawn as it says, bold upright or regular italic, and only a
+  cell that is neither takes the weight and the slant of the
+  settings' font. What is behind the cells goes in the grid as
+  `Fill`s, and a row's fills are a function of that row's looks
+  and of nothing else (`fills` in `pane.rs`): one for each run of
+  cells side by side with
+  the same color behind them, text in them or none, and none for
+  a cell on the default background, so a status line is one fill
+  and an empty screen none. A run ends where the color changes,
+  at a cell on the default background and with its row. Three
+  types are named `Cell`, and where two of them meet each has one
+  alias: `flux-cells`' is `Written` and the draw list's is `Drawn`,
+  in the views and in the engine, and the library's is
+  `LibraryCell` in `flux-screenbuffer`. A pane
+  has no inset of its own: its place is already
   inside the padding, so its clip is its whole place, and its last
   column and row are whole. The views are
   handed frames as values and know no shell. They ask for one
@@ -1500,9 +1622,21 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`tabs`), the home folder that cuts its titles short, each
   pane's `flux-paneframe` `PaneFrame` by its `PaneId` (`frames`, a
   `&dyn Frames`),
-  the `Font` of the terminal's text (`terminal`), and the
+  how the settings say the terminal's text is drawn (`terminal`,
+  a `TerminalStyle`), and the
   `flux-notices` `Notice` showing at the moment of the draw, if
-  any.
+  any. A `TerminalStyle` (`terminal_style.rs`) is one value, with
+  public fields: the `Font` of the terminal's text (`font`) and
+  whether bold text takes the bright one of its color
+  (`bold_is_bright`). One thing more the settings come to say of
+  that text (a cursor's shape, its blink) is a field there, and
+  no signature changes. It is the views' own type, as `Context`
+  is: the views read it, the engine makes it, and nobody else
+  names it. `flux-font` has the `Font` it holds, but the renderer
+  names that crate too and is told nothing of how a program's
+  colors are answered; `flux-theme` is colors and nothing else.
+  So `flux-testscene`, which cannot name the views, has no style
+  of its own: a test makes one of `TERMINAL_FONT`.
   Everything is in points, so no view knows the scale. The views name
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
@@ -1510,10 +1644,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   subject; one reads the source (`seam.rs`): no view names a pixel
   type (`PixelSize`, `PixelRect`, `TerminalSize`) or `CellPixels`,
   so the one pixel value that leaves the renderer goes round the
-  views. The pixel tests are `tests/capture.rs`. The tests left at
+  views. The pixel tests are `tests/capture.rs` (among them that a
+  cell's background is its color across the whole cell and no
+  pixel past it, and that a red letter is red, at scales 1 and 2).
+  The tests left at
   the foot of a file are of what is not public: the views built for
   one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
-  `PaneView` and the floor beside it),
+  `PaneView`, the floor beside it and a row's fills from its
+  looks),
+  how a cell is drawn (`look.rs`, a table for each rule),
   `fit.rs`, the layout functions of `root.rs` and `sidebar/draw.rs`,
   where a text field's caret is, and how text being composed is
   split (`text_field/composing.rs`). Both kinds build their scene
@@ -1708,11 +1847,20 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   ways at start (`terminal_font.rs`): the renderer is told the
   family and the line height when it is made, and the rest is one
   `Font` (the size, `Weight::Bold` for bold, `Slant::Italic` for
-  italic), which `Contents` holds and the views are handed when
-  they draw the terminal's text. The engine asks
+  italic). That font and `[theme] bold_is_bright` are made into
+  one value there, once (`terminal_font::style`, a `flux-views`
+  `TerminalStyle`): all the settings say of how the terminal's
+  text is drawn. The state is handed it when it is made
+  (`StateStart.terminal`) and it has one home, `Contents`, which
+  reads the font's size from it for a shell's cells and hands it
+  whole to the views with each draw (`Context.terminal`). `State`
+  has no field for any part of it, so the next setting of the
+  kind is a field of the one value and goes the same road with no
+  line changed on it. The engine asks
   the renderer for its cell once at start, so that the log names
   the font and its cell (the renderer's own line has the pixels and
-  the family really used). `[window]`'s padding goes one way: the
+  the family really used). `[window]`'s
+  padding goes one way: the
   state is handed it when it is made (`StateStart.padding`) and
   makes its `MainArea` with it, which keeps it; `State` has no
   field for it. Every room the engine asks the views for
@@ -1723,7 +1871,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   tests of the padding (`padding.rs`) set their own.
   What fills a pane is kept by the pane's id in `Contents`
   (`contents.rs`), one field of `State`, with private fields: one
-  map from a `PaneId` to a `PaneContent`, the terminal's `Font`,
+  map from a `PaneId` to a `PaneContent`, the terminal's style
+  (a `TerminalStyle`, for its font's cell),
   and who makes a shell. A `PaneContent` (`pane_content.rs`) is
   what fills one pane, with private fields: what it holds
   (`Fills`), the size that was last told (a `flux-math`
@@ -2045,14 +2194,24 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   it stands in for. Its shell shows a fixed screen, a ruler along the first
   row with a figure at every tenth column, the rows numbered down
   the left, and in the middle the screen's size (`80 x 24`) over
-  the pane's folder. The tests wrap it in a maker that
+  the pane's folder. Under those, where it has the rows: a figure
+  for each of the sixteen colors, written in that color; sixteen
+  blank cells, each on one of the sixteen; `bold`, `italic`,
+  `dim` and `inverse`, each word written with its mark; and, of
+  the 256 past the sixteen, blank cells on the cube's six levels
+  of red, then of green, then of blue, each from black, a plain
+  blank, and blank cells on the 24 grays. A line is
+  written no further left than past its row's number, so every
+  row of a narrow card still has something written on it. The
+  tests wrap it in a maker that
   notes each shell made, told a size, shown or hidden, sent bytes
   and dropped, that can be told to start none, and whose shells a
   test ends, then or before their first take (`fakes.rs`). A
   shell with no thread and no lock is `flux-terminal`'s `Terminal`
   behind `EngineShell`, a dozen lines kept where they are used and
   not in the library: in the tests (`terminals.rs`, which feed one
-  bytes and read the cells drawn; and `fakes.rs`' `Desk`, whose
+  bytes and read the cells drawn, their colors and the fills
+  behind them; and `fakes.rs`' `Desk`, whose
   terminals a test goes on feeding once the state holds them, as
   a shell's thread would, and which notes what each is sent:
   `shell_news.rs`, `shell_ends.rs` and `typing.rs` use it)
@@ -2241,7 +2400,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   a split is closed again with a notice. One scene, `vim`, fills its pane with a
   terminal fed `flux-screenbuffer`'s recorded vim, up to where vim
   is at rest, in a window made as large as puts 80 columns and 24
-  rows in the pane.
+  rows in the pane. vim with no settings of its own colors one
+  thing, the tildes past the file's end, in bright blue, and the
+  picture shows them so.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a

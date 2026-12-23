@@ -84,3 +84,11 @@ pub(crate) const ROW_GAP: f32 = 1.0;
 pub(crate) const ROW_INSET: f32 = 6.0;
 pub(crate) const ROW_PADDING: f32 = 10.0;
 pub(crate) const TEXT_SIZE: f32 = 13.0;
+// The first eight of the sixteen have a bright one each, this many
+// after it.
+pub(crate) const BRIGHT_AFTER: u8 = 8;
+// How much of its own color dim text keeps: the rest is what it
+// stands on. The old Flux's, and Alacritty's 0.66, which goes
+// toward black where this goes toward the background, so dim text
+// is fainter on a light theme too.
+pub(crate) const DIM_STRENGTH: f32 = 0.66;

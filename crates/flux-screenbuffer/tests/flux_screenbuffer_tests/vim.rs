@@ -1,3 +1,4 @@
+use flux_cells::{Ansi, Cell};
 use flux_screenbuffer::{Cleared, Happened, Modes, Screen};
 
 use crate::helpers::{happened, replied, screen, text, told};
@@ -57,6 +58,32 @@ fn while_vim_shows_the_screen_holds_the_file_its_tildes_and_its_status_line() {
         assert_eq!(held, "~", "row {row}");
     }
     assert_eq!(rows[23], "\"notes.txt\" 4L, 68B");
+}
+
+// With no settings of its own vim colors one thing: the tildes on
+// the rows past the file's end, in bright blue (`CSI 94 m`).
+#[test]
+fn while_vim_shows_the_files_text_is_in_the_default_color_and_its_tildes_in_bright_blue() {
+    let mut screen = screen(80, 24);
+    let _told = happened(&mut screen, &TAPE[..at_rest()]);
+    let rows = screen.rows();
+    for (row, held) in rows.iter().enumerate().take(4) {
+        assert!(
+            held.cells()
+                .iter()
+                .all(|cell| *cell == Cell::new(cell.character())),
+            "row {row}: the file's own text is plain"
+        );
+    }
+    let tilde = Cell::new('~').with_foreground(Ansi::BrightBlue.color());
+    for (row, held) in rows.iter().enumerate().take(23).skip(4) {
+        assert_eq!(held.cells(), [tilde], "row {row}");
+    }
+    assert_eq!(
+        rows[23].cells()[0],
+        Cell::new('"'),
+        "the status line is plain"
+    );
 }
 
 // vim asks for the arrows in their application form for as long as

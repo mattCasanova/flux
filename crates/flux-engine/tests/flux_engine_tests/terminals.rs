@@ -1,10 +1,12 @@
-use flux_drawlist::{CellText, DrawList, Item};
-use flux_engine::{EngineShell, MakeShell, NoShell, Router, ShellStart};
+use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
+use flux_engine::{EngineShell, MakeShell, NoShell, Router, ShellStart, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, Size, TerminalSize};
 use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
+use flux_testscene::TERMINAL_FONT;
+use flux_views::TerminalStyle;
 use log::Level;
 
 use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, plain, start_with};
@@ -99,6 +101,79 @@ fn bytes_fed_to_a_shell_with_no_thread_are_the_cells_its_pane_draws() {
             line(4, "  deep")
         ]
     );
+}
+
+// Red text, then bold text on a blue bar that an erase runs to the
+// pane's edge, 96 columns along.
+#[test]
+fn the_colors_a_program_asked_for_are_the_colors_of_the_cells_and_the_fills_its_pane_draws() {
+    let written = b"\x1b[31mred\x1b[m \x1b[1;44mbar\x1b[K\x1b[m\r\nplain";
+    let router = router_of(Box::new(Fed(written)));
+    let theme = router.theme();
+    let list = router.drawn();
+    let grids: Vec<&CellGrid> = list
+        .items()
+        .iter()
+        .filter_map(|item| match item {
+            Item::CellGrid(grid) => Some(grid),
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        })
+        .collect();
+    assert_eq!(grids.len(), 1);
+    let (red, blue, ink) = (theme.ansi[1], theme.ansi[4], theme.foreground);
+    assert_eq!(
+        grids[0].rows,
+        [
+            CellRow {
+                row: 0,
+                cells: vec![
+                    Drawn::new(0, 'r', red),
+                    Drawn::new(1, 'e', red),
+                    Drawn::new(2, 'd', red),
+                    Drawn::new(4, 'b', ink).bold(),
+                    Drawn::new(5, 'a', ink).bold(),
+                    Drawn::new(6, 'r', ink).bold(),
+                ],
+            },
+            CellRow {
+                row: 1,
+                cells: "plain"
+                    .chars()
+                    .zip(0..)
+                    .map(|(letter, column)| Drawn::new(column, letter, ink))
+                    .collect(),
+            },
+        ]
+    );
+    assert_eq!(grids[0].fills, [Fill::new(0, 4..96, blue)]);
+}
+
+// `[theme] bold_is_bright`, as the state is handed it.
+#[test]
+fn bold_red_is_drawn_in_bright_red_where_the_settings_say_so_and_in_red_where_they_do_not() {
+    let color_with = |bold_is_bright: bool| {
+        let sidebar = flux_config::Config::default().sidebar;
+        let shells = Box::new(Fed(b"\x1b[1;31mx"));
+        let start = StateStart {
+            terminal: TerminalStyle {
+                font: TERMINAL_FONT,
+                bold_is_bright,
+            },
+            ..start_with(WINDOW, Keymap::defaults(), sidebar, shells)
+        };
+        let router = Router::new(start, any_moment());
+        let list = router.drawn();
+        let drawn = list.items().iter().find_map(|item| match item {
+            Item::CellGrid(grid) => grid.rows.first().and_then(|row| row.cells.first().cloned()),
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        });
+        let theme = router.theme();
+        (drawn.map(|cell| cell.color), theme.ansi[1], theme.ansi[9])
+    };
+    let (on, _, bright) = color_with(true);
+    assert_eq!(on, Some(bright));
+    let (off, red, _) = color_with(false);
+    assert_eq!(off, Some(red));
 }
 
 #[test]

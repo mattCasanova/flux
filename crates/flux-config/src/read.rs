@@ -38,7 +38,7 @@ fn settings(table: &Table) -> Loaded {
     let mut later = Vec::new();
     check_names(table, &mut problems, &mut later);
     let config = Config::from_table(table, &mut problems);
-    say_colors_unused(table, config.theme.as_deref());
+    say_colors_unused(table, config.theme.name.as_deref());
     Loaded {
         config,
         problems,

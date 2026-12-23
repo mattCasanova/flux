@@ -93,8 +93,8 @@ impl Engine<Window, Renderer, SystemClock> {
             window.scale(),
             terminal_font::face(&config.font),
         )?;
-        let terminal = terminal_font::font(&config.font);
-        terminal_font::say(terminal, &renderer);
+        let terminal = terminal_font::style(config);
+        terminal_font::say(terminal.font, &renderer);
         // Whatever a thread has to tell the engine wakes the window's
         // loop, and the thread never knows there is a window. A
         // `Wake` is `Clone`: what starts a thread is handed one made
@@ -115,7 +115,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 keymap,
                 keyboard,
                 home,
-                theme: settings::theme(&settings::themes(folder), config.theme.as_deref())?,
+                theme: settings::theme(&settings::themes(folder), config.theme.name.as_deref())?,
                 sidebar: config.sidebar,
                 padding: config.window.padding,
                 terminal,

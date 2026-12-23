@@ -11,6 +11,7 @@ use flux_keys::{Action, Chord, KeySpec, Keymap};
 use flux_math::{GridSize, Padding, Point, Rect, Size, TerminalSize};
 use flux_mux::{PaneId, Tab, TabId};
 use flux_testscene::{CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme};
+use flux_views::TerminalStyle;
 
 use crate::fakes::{Desk, DeskShells, NotingShells, ShellsRecord};
 
@@ -122,7 +123,10 @@ pub(crate) fn start_with(
         // None, so the panes' room is all of the main area: the
         // tests of the padding (`padding.rs`) set their own.
         padding: Padding::NONE,
-        terminal: TERMINAL_FONT,
+        terminal: TerminalStyle {
+            font: TERMINAL_FONT,
+            bold_is_bright: true,
+        },
         shells,
     }
 }

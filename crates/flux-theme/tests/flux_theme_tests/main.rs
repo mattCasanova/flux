@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod error;
+mod indexed;
 mod parse;
 mod theme;
 mod themes;

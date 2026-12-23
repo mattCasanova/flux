@@ -50,7 +50,7 @@ fn context<'a>(state: &'a State, text: &'a dyn Measure) -> Context<'a> {
         tabs: &state.mux,
         home: state.home.as_deref(),
         frames: &state.contents,
-        terminal: state.contents.font(),
+        terminal: state.contents.terminal(),
         // Only a draw shows it, and a draw knows the moment.
         notice: None,
     }

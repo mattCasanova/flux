@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
+use flux_color::Color;
 use flux_config::{Config, Sidebar};
-use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Item};
+use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_engine::{Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::Input;
@@ -13,7 +14,7 @@ use flux_window::App as _;
 
 use crate::drive::{
     Drive as _, LEFT_PRESS, LEFT_RELEASE, ON_THE_EDGE, WINDOW, any_moment, at_any_moment, cells,
-    every_pane, holds, noting, places, plain,
+    every_pane, flux, holds, noting, places, plain,
 };
 use crate::engine::{SIZE, running_on};
 use crate::fakes::{Asked, Made, cell_at, pixels_at};
@@ -460,6 +461,112 @@ fn line(row: &CellRow) -> String {
         }
     }
     line
+}
+
+// The default window's pane holds 96 columns and 35 rows: the card
+// writes its size on row 17 and its folder under it, and under
+// those the sixteen as text from column 40, the sixteen behind
+// blank cells, each mark by name from column 36, and from column 26
+// eighteen colors of the cube, a blank, and the 24 grays.
+#[test]
+fn a_test_card_shows_the_sixteen_colors_as_text_and_behind_it_and_each_mark() {
+    let router = flux();
+    let theme = router.theme();
+    let list = router.drawn();
+    let grids = grids(&list);
+    let grid = grids[0].0;
+    // Past the row's own number at its left.
+    let row = |number: u16| {
+        grid.rows
+            .iter()
+            .find(|row| row.row == number)
+            .map_or_default(|row| {
+                let middle = row.cells.iter().filter(|cell| cell.column >= 36);
+                middle.cloned().collect::<Vec<Drawn>>()
+            })
+    };
+    let sixteen: Vec<Drawn> = "0123456789abcdef"
+        .chars()
+        .zip(40..)
+        .zip(theme.ansi)
+        .map(|((figure, column), color)| Drawn::new(column, figure, color))
+        .collect();
+    assert_eq!(row(19), sixteen);
+    let behind: Vec<Fill> = (40..)
+        .zip(theme.ansi)
+        .map(|(column, color)| Fill::new(20, column..column + 1, color))
+        .collect();
+    assert_eq!(grid.fills[..16], behind);
+    assert_eq!(row(20), [], "blank cells, each on its color");
+    let ink = theme.foreground;
+    let marks = row(21);
+    let part = |from: usize, letters: usize| -> Vec<Drawn> {
+        marks.iter().skip(from).take(letters).cloned().collect()
+    };
+    let named = |from: u16, name: &str, color| -> Vec<Drawn> {
+        name.chars()
+            .zip(from..)
+            .map(|(letter, column)| Drawn::new(column, letter, color))
+            .collect()
+    };
+    let bold: Vec<Drawn> = named(36, "bold", ink)
+        .into_iter()
+        .map(Drawn::bold)
+        .collect();
+    assert_eq!(part(0, 4), bold);
+    let italic: Vec<Drawn> = named(41, "italic", ink)
+        .into_iter()
+        .map(Drawn::italic)
+        .collect();
+    assert_eq!(part(4, 6), italic);
+    let dim = part(10, 3);
+    assert_eq!(line_of(&dim), "dim");
+    assert!(
+        dim.iter()
+            .all(|cell| cell.color != ink && cell.color != theme.background),
+        "fainter than the text, and still there: {dim:?}"
+    );
+    assert_eq!(part(13, 7), named(52, "inverse", theme.background));
+    assert_eq!(grid.fills[16], Fill::new(21, 52..59, ink));
+}
+
+// Under the marks, from column 26: the cube's six levels of red, of
+// green and of blue, each from black, which ends one and begins the
+// next, so each cell is a fill of its own; a blank; and the 24
+// grays.
+#[test]
+fn a_test_card_shows_some_of_the_cube_and_every_gray_behind_blank_cells() {
+    let router = flux();
+    let theme = router.theme();
+    let list = router.drawn();
+    let grids = grids(&list);
+    let grid = grids[0].0;
+    let cube = [
+        16, 52, 88, 124, 160, 196, 16, 22, 28, 34, 40, 46, 16, 17, 18, 19, 20, 21,
+    ];
+    let wanted: Vec<Fill> = (26..)
+        .zip(cube)
+        .chain((45..).zip(232..=255))
+        .map(|(column, number)| Fill::new(22, column..column + 1, theme.indexed(number)))
+        .collect();
+    assert_eq!(wanted.len(), 42);
+    assert_eq!(grid.fills[17..], wanted);
+    let written: Vec<&CellRow> = grid.rows.iter().filter(|row| row.row == 22).collect();
+    assert_eq!(written.len(), 1);
+    assert_eq!(line_of(&written[0].cells), "22", "its number, and blanks");
+    let reds: Vec<Color> = wanted.iter().take(6).map(|fill| fill.color).collect();
+    let xterm = [0, 95, 135, 175, 215, 255].map(|level| Color::from_rgb(level, 0, 0));
+    assert_eq!(reds, xterm, "the cube's levels are xterm's");
+}
+
+fn line_of(cells: &[Drawn]) -> String {
+    cells
+        .iter()
+        .map(|cell| match &cell.text {
+            CellText::Char(character) => character.to_string(),
+            CellText::Cluster(cluster) => cluster.to_string(),
+        })
+        .collect()
 }
 
 // A test card says its own size, so a pane that drew another pane's

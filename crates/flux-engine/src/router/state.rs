@@ -1,14 +1,13 @@
 use std::path::PathBuf;
 
 use flux_config::Sidebar as SidebarSettings;
-use flux_font::Font;
 use flux_input::Modifiers;
 use flux_keys::{Keyboard, Keymap};
 use flux_math::{Padding, Point, Size};
 use flux_mux::Mux;
 use flux_notices::Notices;
 use flux_theme::Theme;
-use flux_views::{MainArea, Sidebar};
+use flux_views::{MainArea, Sidebar, TerminalStyle};
 
 use crate::contents::Contents;
 use crate::menu_link::MenuLink;
@@ -37,8 +36,8 @@ pub struct StateStart {
     pub sidebar: SidebarSettings,
     // The room kept clear round the panes: `[window]`'s padding.
     pub padding: Padding,
-    // The terminal's text: the settings' size, weight and style.
-    pub terminal: Font,
+    // How the terminal's text is drawn, as the settings say it.
+    pub terminal: TerminalStyle,
     pub shells: Box<dyn MakeShell>,
 }
 

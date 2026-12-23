@@ -28,6 +28,7 @@ use flux_renderer::Renderer;
 use flux_terminal::Terminal;
 use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
+use flux_views::TerminalStyle;
 
 // A Retina screen's, so the picture is as sharp as the window there.
 const SCALE: Scale = Scale(2.0);
@@ -303,7 +304,10 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
         sidebar: config.sidebar,
         padding: config.window.padding,
         // The default settings' text, as the renderer's face is.
-        terminal: TERMINAL_FONT,
+        terminal: TerminalStyle {
+            font: TERMINAL_FONT,
+            bold_is_bright: config.theme.bold_is_bright,
+        },
         shells: Box::new(shells),
     })
 }

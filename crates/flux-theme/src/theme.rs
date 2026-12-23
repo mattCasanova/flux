@@ -1,6 +1,7 @@
 use flux_color::Color;
 
 use crate::constants::{BLOCK_FAILED_SHARE, BLOCK_HEADER_SHARE, RED};
+use crate::indexed::indexed;
 use crate::shade::blend;
 use crate::ui::{UiColors, from_palette};
 
@@ -34,6 +35,16 @@ impl Theme {
             block_failed: blend(block_header, ansi[RED], BLOCK_FAILED_SHARE),
             ui: from_palette(&ansi, foreground, background, cursor),
         }
+    }
+
+    // One of the 256 colors a program asks for by its number: the
+    // first sixteen are this theme's, and the rest are every
+    // theme's. Here, and not with whoever draws a cell, as it is a
+    // fact of a palette: whoever answers a program that asks what a
+    // color is reads the same table.
+    #[must_use]
+    pub fn indexed(&self, index: u8) -> Color {
+        indexed(&self.ansi, index)
     }
 
     // The failed header is worked out from whichever header is in force.

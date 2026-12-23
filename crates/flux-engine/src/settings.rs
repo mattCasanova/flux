@@ -197,6 +197,7 @@ mod tests {
     use flux_testlog::{at, logged};
     use flux_testscene::{HalfItsSize, KEYBOARD, TERMINAL_FONT};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
+    use flux_views::TerminalStyle;
     use log::Level;
 
     use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
@@ -244,7 +245,7 @@ mod tests {
         let (config, lines) = logged(|| read_config(Ok(&folder)));
         assert_eq!(config.window, Config::default().window);
         assert_eq!(config.sidebar, Config::default().sidebar);
-        assert_eq!(config.theme.as_deref(), Some(DEFAULT_THEME));
+        assert_eq!(config.theme.name.as_deref(), Some(DEFAULT_THEME));
         let said = at(&lines, Level::Info);
         assert_eq!(
             said[..2],
@@ -567,7 +568,10 @@ mod tests {
                 theme: built_in(DEFAULT_THEME),
                 sidebar: Config::default().sidebar,
                 padding: Config::default().window.padding,
-                terminal: TERMINAL_FONT,
+                terminal: TerminalStyle {
+                    font: TERMINAL_FONT,
+                    bold_is_bright: true,
+                },
                 shells: Box::new(TestCards),
             },
             Handed {

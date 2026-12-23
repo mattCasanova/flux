@@ -8,6 +8,7 @@ mod never_holds;
 mod rows;
 mod screen_buffer;
 mod size;
+mod style;
 mod tell;
 
 pub use constants::{COLORTERM, TERM};

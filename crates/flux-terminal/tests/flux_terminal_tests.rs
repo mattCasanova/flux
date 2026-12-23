@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::Row;
+use flux_cells::{Ansi, Cell, CellColor, Mark, Row};
 use flux_math::GridSize;
 use flux_paneframe::{Latest, Modes, PaneFrame};
 use flux_terminal::Terminal;
@@ -46,6 +46,22 @@ fn bytes_fed_are_in_the_next_frame_taken() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"$ ls\r\nsrc"), b"");
     assert_eq!(terminal.latest(), frame(["$ ls", "src", ""]));
+}
+
+#[test]
+fn a_frames_cells_have_the_colors_and_the_marks_their_program_asked_for() {
+    let mut terminal = Terminal::new(SIZE);
+    let _first = terminal.latest();
+    let _answers = terminal.feed(b"\x1b[1;31;48;5;236mx\x1b[m y");
+    let frame = terminal.latest().frame.expect("a frame after a feed");
+    let red_on_gray = Cell::new('x')
+        .with(Mark::Bold)
+        .with_foreground(Ansi::Red.color())
+        .with_background(CellColor::Indexed(236));
+    assert_eq!(
+        frame.rows()[0].cells(),
+        [red_on_gray, Cell::BLANK, Cell::new('y')]
+    );
 }
 
 #[test]

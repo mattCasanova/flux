@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use flux_drawlist::DrawList;
-use flux_font::{Font, Measure};
+use flux_font::Measure;
 use flux_keys::Keymap;
 use flux_math::{Point, Rect};
 use flux_mux::Mux;
@@ -10,6 +10,7 @@ use flux_theme::Theme;
 
 use crate::frames::Frames;
 use crate::hit::Hit;
+use crate::terminal_style::TerminalStyle;
 
 // What every view reads and none owns, like SwiftUI's environment.
 #[derive(Clone, Copy, Debug)]
@@ -24,10 +25,10 @@ pub struct Context<'a> {
     // home folder their titles are cut short by.
     pub tabs: &'a Mux,
     pub home: Option<&'a Path>,
-    // What each pane's shell shows, and the font it is drawn in: the
-    // terminal's, at the settings' size, weight and style.
+    // What each pane's shell shows, and how the settings say its
+    // text is drawn.
     pub frames: &'a dyn Frames,
-    pub terminal: Font,
+    pub terminal: TerminalStyle,
     // What Flux has to say at this moment, if anything.
     pub notice: Option<&'a Notice>,
 }
@@ -47,6 +48,7 @@ pub(crate) mod tests {
     use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
 
     use super::Context;
+    use crate::terminal_style::TerminalStyle;
 
     // `Given` is `flux-testscene`'s, which cannot name `Context`: it
     // would be built against a `flux-views` that is not the one under
@@ -65,7 +67,10 @@ pub(crate) mod tests {
                 tabs: &self.tabs,
                 home: self.home.as_deref(),
                 frames: &self.frames,
-                terminal: TERMINAL_FONT,
+                terminal: TerminalStyle {
+                    font: TERMINAL_FONT,
+                    bold_is_bright: true,
+                },
                 notice: None,
             }
         }

@@ -34,6 +34,7 @@ pub(crate) const SIDEBAR: &str = "sidebar";
 pub(crate) const VISIBLE: &str = "visible";
 pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
+pub(crate) const BOLD_IS_BRIGHT: &str = "bold_is_bright";
 pub(crate) const TERMINAL: &str = "terminal";
 pub(crate) const OPTION_AS_ALT: &str = "option_as_alt";
 pub(crate) const KEYS: &str = "keys";
@@ -84,6 +85,7 @@ settings! {
     SIDEBAR_VISIBLE = [SIDEBAR] VISIBLE: OnOrOff { default: true };
     SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
     THEME_NAME = [THEME] NAME: Name {};
+    THEME_BOLD_IS_BRIGHT = [THEME] BOLD_IS_BRIGHT: OnOrOff { default: true };
     TERMINAL_OPTION_AS_ALT = [TERMINAL] OPTION_AS_ALT: Choice<OptionAsAlt> {
         default: ("none", OptionAsAlt::Neither),
         others: &[
@@ -99,7 +101,7 @@ settings! {
 // Each leaves this table for a row of `USED` when Flux uses it.
 pub(crate) const LATER: [(&str, &[&str]); 14] = [
     (WINDOW, &["confirm_quit"]),
-    (THEME, &["alt_screen_background", "bold_is_bright"]),
+    (THEME, &["alt_screen_background"]),
     (SIDEBAR, &["rail", "animate"]),
     ("session", &["restore"]),
     ("cursor", &["style", "blink"]),

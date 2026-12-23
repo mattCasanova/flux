@@ -1,10 +1,11 @@
-use flux_config::{FontStyle, FontWeight};
+use flux_config::{Config, FontStyle, FontWeight};
 use flux_font::{Face, Font, Measure, Slant, TerminalFace, Weight};
+use flux_views::TerminalStyle;
 
 // `[font]` goes two ways. The renderer, which loads fonts, is told
 // the family and how far apart the lines are when it is made. The
 // rest is the `Font` whoever draws the terminal's text asks for it
-// in: one value, the settings' size, weight and style.
+// in: the settings' size, weight and style.
 pub(crate) fn face(settings: &flux_config::Font) -> TerminalFace<'_> {
     TerminalFace {
         family: &settings.family,
@@ -12,7 +13,18 @@ pub(crate) fn face(settings: &flux_config::Font) -> TerminalFace<'_> {
     }
 }
 
-pub(crate) const fn font(settings: &flux_config::Font) -> Font {
+// How the terminal's text is drawn, all of it that the settings
+// say: that font, and what `[theme]` says of a program's colors.
+// It is made here, once, and whoever draws or sizes the terminal's
+// text reads it from the one value.
+pub(crate) const fn style(config: &Config) -> TerminalStyle {
+    TerminalStyle {
+        font: font(&config.font),
+        bold_is_bright: config.theme.bold_is_bright,
+    }
+}
+
+const fn font(settings: &flux_config::Font) -> Font {
     Font {
         face: Face::Mono,
         size: settings.size,
@@ -49,7 +61,9 @@ mod tests {
     use flux_testscene::{HalfItsSize, TERMINAL_FONT};
     use log::Level;
 
-    use super::{face, font, say};
+    use flux_views::TerminalStyle;
+
+    use super::{face, font, say, style};
 
     fn settings(weight: FontWeight, style: FontStyle) -> flux_config::Font {
         flux_config::Font {
@@ -71,6 +85,35 @@ mod tests {
                 line_spacing: 1.4,
             }
         );
+    }
+
+    // The one value whoever draws the terminal's text is handed.
+    #[test]
+    fn the_terminals_style_is_the_settings_font_and_what_theme_says_of_bold() {
+        let defaults = Config::default();
+        assert_eq!(
+            style(&defaults),
+            TerminalStyle {
+                font: TERMINAL_FONT,
+                bold_is_bright: true,
+            }
+        );
+        let changed = Config {
+            font: settings(FontWeight::Bold, FontStyle::Italic),
+            theme: flux_config::Theme {
+                name: None,
+                bold_is_bright: false,
+            },
+            ..Config::default()
+        };
+        assert_eq!(
+            style(&changed),
+            TerminalStyle {
+                font: font(&changed.font),
+                bold_is_bright: false,
+            }
+        );
+        assert!((style(&changed).font.size - 11.5).abs() < f32::EPSILON);
     }
 
     #[test]

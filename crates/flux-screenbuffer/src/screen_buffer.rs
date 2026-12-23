@@ -15,6 +15,7 @@ use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
 use crate::rows::rows;
 use crate::size::{Lines, held};
+use crate::style::Unasked;
 
 // The screen a program can reach: the grid it writes on, the modes
 // it sets, and the alternate screen behind it. Bytes come in through
@@ -26,6 +27,7 @@ pub struct ScreenBuffer {
     finder: Finder,
     answers: Answers,
     size: GridSize,
+    unasked: Unasked,
 }
 
 impl ScreenBuffer {
@@ -54,6 +56,7 @@ impl ScreenBuffer {
             finder: Finder::default(),
             answers,
             size,
+            unasked: Unasked::new(),
         }
     }
 
@@ -88,7 +91,7 @@ impl ScreenBuffer {
     // A row for each row of the screen in front, top first.
     #[must_use]
     pub fn rows(&self) -> Vec<Row> {
-        rows(self.term.grid())
+        rows(self.term.grid(), &self.unasked)
     }
 
     #[must_use]
@@ -133,10 +136,74 @@ impl fmt::Debug for ScreenBuffer {
 
 #[cfg(test)]
 mod tests {
+    use alacritty_terminal::index::{Column, Line};
+    use alacritty_terminal::vte::ansi::{Color, NamedColor};
+    use flux_cells::{CellColor, Row};
     use flux_math::GridSize;
+    use flux_testlog::{at, logged};
+    use log::Level;
 
     use super::ScreenBuffer;
     use crate::constants::HISTORY_ROWS;
+
+    const UNASKED: &str = "a cell's color is the library's DimRed, which no program can ask for: \
+                           such cells are in the default color, and this screen says so no more";
+
+    // No sequence leaves such a cell, so only cells colored by hand
+    // have one: the first two of the screen's first row.
+    fn with_colors_no_program_can_ask_for() -> ScreenBuffer {
+        let mut screen = ScreenBuffer::new(GridSize {
+            columns: 10,
+            rows: 2,
+        });
+        let mut feed = screen.feed(b"abc");
+        while feed.step().is_some() {}
+        drop(feed);
+        let row = &mut screen.term.grid_mut()[Line(0)];
+        row[Column(0)].fg = Color::Named(NamedColor::DimRed);
+        row[Column(1)].bg = Color::Named(NamedColor::DimRed);
+        screen
+    }
+
+    #[test]
+    fn a_color_no_program_can_ask_for_is_the_default_and_an_error_in_the_log() {
+        let screen = with_colors_no_program_can_ask_for();
+        let (rows, lines) = logged(|| screen.rows());
+        let cells = rows.first().map_or_default(Row::cells);
+        let colors: Vec<(CellColor, CellColor)> = cells
+            .iter()
+            .map(|cell| (cell.foreground(), cell.background()))
+            .collect();
+        assert_eq!(colors, [(CellColor::Default, CellColor::Default); 3]);
+        assert_eq!(at(&lines, Level::Error), [UNASKED]);
+    }
+
+    // The rows are read at every frame.
+    #[test]
+    fn a_second_such_cell_and_a_second_reading_of_the_rows_add_no_line() {
+        let screen = with_colors_no_program_can_ask_for();
+        let ((), lines) = logged(|| {
+            for _ in 0_u8..3 {
+                let _rows = screen.rows();
+            }
+        });
+        assert_eq!(at(&lines, Level::Error), [UNASKED]);
+        let ((), later) = logged(|| drop(screen.rows()));
+        assert!(later.is_empty(), "nor a reading after that: {later:?}");
+    }
+
+    #[test]
+    fn each_screen_says_it_for_itself() {
+        let (first, second) = (
+            with_colors_no_program_can_ask_for(),
+            with_colors_no_program_can_ask_for(),
+        );
+        let ((), lines) = logged(|| {
+            drop(first.rows());
+            drop(second.rows());
+        });
+        assert_eq!(at(&lines, Level::Error), [UNASKED, UNASKED]);
+    }
 
     // Ten more lines than the bound and the screen's one row hold,
     // each on a row of its own, on a screen then made tall enough

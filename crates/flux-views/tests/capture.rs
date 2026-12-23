@@ -6,17 +6,19 @@ mod tests {
     use std::ops::Range;
     use std::path::Path;
 
-    use flux_cells::Row;
+    use flux_cells::{Ansi, Cell as Written, Row};
     use flux_drawlist::DrawList;
+    use flux_font::{CellSize, Measure as _};
     use flux_input::Modifiers;
     use flux_keys::Keymap;
+    use flux_math::num::{usize_from_u32, whole_pixels};
     use flux_math::{GridSize, Padding, PixelSize, Point, Rect, Scale};
     use flux_mux::{Axis, Mux, PaneId};
     use flux_notices::Notice;
     use flux_paneframe::PaneFrame;
     use flux_renderer::{Frame, Renderer};
     use flux_testscene::{CELL, HOME, TERMINAL, TERMINAL_FONT, default_theme, typed};
-    use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, View};
+    use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, TerminalStyle, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     // The default theme's title bar is its background's color.
@@ -86,28 +88,57 @@ mod tests {
         notice: Option<&Notice>,
         frames: &HashMap<PaneId, PaneFrame>,
     ) -> Option<Frame> {
-        let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0), TERMINAL))?;
+        let seen = Seen {
+            mux,
+            pointer,
+            notice,
+            frames,
+        };
+        capture_at(root, seen, SIZE, Scale(1.0)).map(|(frame, _)| frame)
+    }
+
+    // What a capture shows besides its root.
+    #[derive(Clone, Copy)]
+    struct Seen<'a> {
+        mux: &'a Mux,
+        pointer: Option<Point>,
+        notice: Option<&'a Notice>,
+        frames: &'a HashMap<PaneId, PaneFrame>,
+    }
+
+    // The same 400 by 300 points at any scale, with the terminal's
+    // cell as the renderer measured it there.
+    fn capture_at(
+        root: Root<'_>,
+        seen: Seen<'_>,
+        pixels: PixelSize,
+        scale: Scale,
+    ) -> Option<(Frame, CellSize)> {
+        let mut renderer = flux_testgpu::or_skip(Renderer::headless(pixels, scale, TERMINAL))?;
         let theme = default_theme();
         let keymap = Keymap::defaults();
         let mut list = DrawList::new();
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         let context = Context {
             theme: &theme,
-            pointer,
+            pointer: seen.pointer,
             keymap: &keymap,
             text: &renderer,
-            tabs: mux,
+            tabs: seen.mux,
             home: Some(Path::new(HOME)),
-            frames,
-            terminal: TERMINAL_FONT,
-            notice,
+            frames: seen.frames,
+            terminal: TerminalStyle {
+                font: TERMINAL_FONT,
+                bold_is_bright: true,
+            },
+            notice: seen.notice,
         };
         root.draw(bounds, context, &mut list);
-        Some(
-            renderer
-                .capture(theme.background, &list)
-                .expect("a capture"),
-        )
+        let cell = renderer.cell(TERMINAL_FONT.size);
+        let frame = renderer
+            .capture(theme.background, &list)
+            .expect("a capture");
+        Some((frame, cell))
     }
 
     // The sidebar after a press on its search field and `text` typed.
@@ -259,6 +290,103 @@ mod tests {
         assert!(!inked(&frame, 0..400, 34..46), "nor above it");
         assert!(!inked(&frame, 380..400, 34..300), "nor past its room");
         assert!(!inked(&frame, 0..400, 97..300), "three rows and no more");
+    }
+
+    // The default theme's red and green, as a program names them.
+    const GREEN: [u8; 4] = [0x73, 0xda, 0xca, 0xff];
+
+    // Red as the theme has it is 247, 118, 142: a pixel most of the
+    // way to it from the background, and no pixel of the default
+    // text's color, which has as much green and more blue.
+    fn reddish(pixel: [u8; 4]) -> bool {
+        pixel[0] > 150 && pixel[0] > pixel[1].saturating_add(60)
+    }
+
+    fn count(
+        frame: &Frame,
+        across: Range<u32>,
+        down: Range<u32>,
+        is: fn([u8; 4]) -> bool,
+    ) -> usize {
+        across
+            .flat_map(|x| down.clone().map(move |y| (x, y)))
+            .filter(|&(x, y)| frame.pixel(x, y).is_some_and(is))
+            .count()
+    }
+
+    // The sidebar hidden, so the one pane's grid starts at the
+    // frame's left, 34 points down. A red M, a plain M, a blank, a
+    // blank on green, and a plain M on the first row.
+    fn colored_row() -> (Mux, HashMap<PaneId, PaneFrame>) {
+        let mux = Mux::new(None);
+        let below_the_title = Rect::new(0.0, 34.0, 400.0, 266.0);
+        let pane = mux.current_tab().expect("a tab").places(below_the_title)[0].0;
+        let row = vec![
+            Written::new('M').with_foreground(Ansi::Red.color()),
+            Written::new('M'),
+            Written::BLANK,
+            Written::BLANK.with_background(Ansi::Green.color()),
+            Written::new('M'),
+        ];
+        let size = GridSize {
+            columns: 40,
+            rows: 10,
+        };
+        let mut frames = HashMap::new();
+        frames.insert(pane, PaneFrame::new(size, vec![Row::new(row)]));
+        (mux, frames)
+    }
+
+    #[test]
+    fn a_cells_background_fills_its_whole_cell_and_a_red_letter_is_red_at_scales_1_and_2() {
+        let twice = PixelSize {
+            width: 800,
+            height: 600,
+        };
+        for (scale, pixels) in [(Scale(1.0), SIZE), (Scale(2.0), twice)] {
+            let (mux, frames) = colored_row();
+            let root = Root {
+                sidebar: &HIDDEN,
+                main_area: &MainArea::new(Padding::NONE),
+                window_buttons_width: 78.0,
+            };
+            let seen = Seen {
+                mux: &mux,
+                pointer: None,
+                notice: None,
+                frames: &frames,
+            };
+            let Some((frame, cell)) = capture_at(root, seen, pixels, scale) else {
+                return;
+            };
+            let wide = whole_pixels(scale.pixels(cell.width));
+            let tall = whole_pixels(scale.pixels(cell.height));
+            let top = whole_pixels(scale.pixels(34.0));
+            let rows = top..top + tall;
+            let on_green = |pixel| pixel == GREEN;
+            assert_eq!(
+                count(&frame, 3 * wide..4 * wide, rows.clone(), on_green),
+                usize_from_u32(wide * tall),
+                "every pixel of the cell at {scale:?}"
+            );
+            assert_eq!(
+                count(&frame, 0..pixels.width, 0..pixels.height, on_green),
+                usize_from_u32(wide * tall),
+                "and no pixel outside it at {scale:?}"
+            );
+            let red = count(&frame, 0..wide, rows.clone(), reddish);
+            assert!(red > 5, "the red M at {scale:?}: {red} red pixels");
+            assert_eq!(
+                count(&frame, wide..pixels.width, rows.clone(), reddish),
+                0,
+                "and no other letter at {scale:?}"
+            );
+            assert!(inked(&frame, wide..2 * wide, rows.clone()), "the plain M");
+            assert!(
+                inked(&frame, 4 * wide..5 * wide, rows),
+                "the M past the green"
+            );
+        }
     }
 
     #[test]

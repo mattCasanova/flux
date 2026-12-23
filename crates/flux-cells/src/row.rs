@@ -12,6 +12,19 @@ impl Row {
         Self { cells }
     }
 
+    // As far as the last cell that is not blank: what a program
+    // wrote on a line, and none of the screen's empty room after
+    // it. A colored bar that runs to the screen's edge is kept
+    // whole, as its spaces are not blank.
+    #[must_use]
+    pub fn trimmed(cells: &[Cell]) -> Self {
+        let kept = cells
+            .iter()
+            .rposition(|cell| !cell.is_blank())
+            .map_or(0, |last| last + 1);
+        Self::new(cells.iter().take(kept).copied().collect())
+    }
+
     #[must_use]
     pub fn cells(&self) -> &[Cell] {
         &self.cells

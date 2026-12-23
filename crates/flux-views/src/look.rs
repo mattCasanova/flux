@@ -1,0 +1,388 @@
+use flux_cells::{Cell as Written, CellColor, Mark};
+use flux_color::Color;
+use flux_font::{Slant, Weight};
+use flux_theme::Theme;
+
+use crate::constants::{BRIGHT_AFTER, DIM_STRENGTH};
+use crate::terminal_style::TerminalStyle;
+use crate::view::Context;
+
+// How one cell of a terminal is drawn: what a program asked for,
+// answered by the theme and the settings. `text` is none where no
+// character is drawn (a space, or hidden text), and `background` is
+// none where the cell stands on the pane's own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Look {
+    pub(crate) text: Option<Color>,
+    pub(crate) background: Option<Color>,
+    pub(crate) weight: Weight,
+    pub(crate) slant: Slant,
+}
+
+// What answers: the theme's colors, and the settings' style of the
+// terminal's text, which says whether bold text takes the bright
+// one of its color and has the font whose weight and slant a cell
+// with neither of its own is drawn in. Every rule here is the old
+// Flux's (`cell_colors`, `text_color`, `cell_style`). What each of
+// the 256 colors is, is the theme's to say.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Looks<'a> {
+    theme: &'a Theme,
+    style: TerminalStyle,
+}
+
+impl<'a> Looks<'a> {
+    pub(crate) const fn new(context: Context<'a>) -> Self {
+        Self {
+            theme: context.theme,
+            style: context.terminal,
+        }
+    }
+
+    pub(crate) fn of(self, cell: Written) -> Look {
+        let foreground = self
+            .color(self.asked_foreground(cell))
+            .unwrap_or(self.theme.foreground);
+        let background = self.color(cell.background());
+        // Swapped, the text's color is behind the cell even where
+        // it is the default one: a status line in `less`, the
+        // chosen row of a menu.
+        let (ink, behind) = if cell.has(Mark::Inverse) {
+            (
+                background.unwrap_or(self.theme.background),
+                Some(foreground),
+            )
+        } else {
+            (foreground, background)
+        };
+        let ink = if cell.has(Mark::Dim) {
+            dimmed(ink, behind.unwrap_or(self.theme.background))
+        } else {
+            ink
+        };
+        let (weight, slant) = self.style(cell);
+        Look {
+            text: cell.shows_its_character().then_some(ink),
+            background: behind,
+            weight,
+            slant,
+        }
+    }
+
+    // Bold text in the bright one of its color, where the settings
+    // ask for it. Not when it is dim as well: bright and dim pull
+    // opposite ways, so such text is bold in its plain color, dimmed.
+    const fn asked_foreground(self, cell: Written) -> CellColor {
+        if self.style.bold_is_bright && cell.has(Mark::Bold) && !cell.has(Mark::Dim) {
+            brightened(cell.foreground())
+        } else {
+            cell.foreground()
+        }
+    }
+
+    // None for the default color, which is one thing for text and
+    // another behind it.
+    fn color(self, asked: CellColor) -> Option<Color> {
+        match asked {
+            CellColor::Default => None,
+            CellColor::Indexed(index) => Some(self.theme.indexed(index)),
+            CellColor::Rgb { red, green, blue } => Some(Color::from_rgb(red, green, blue)),
+        }
+    }
+
+    // A cell that is bold or italic is drawn as it says, and not as
+    // the settings' font is: a program's bold stands out from a
+    // screen whose every other letter is italic.
+    const fn style(self, cell: Written) -> (Weight, Slant) {
+        let (bold, italic) = (cell.has(Mark::Bold), cell.has(Mark::Italic));
+        if !bold && !italic {
+            return (self.style.font.weight, self.style.font.slant);
+        }
+        let weight = if bold { Weight::Bold } else { Weight::Regular };
+        let slant = if italic {
+            Slant::Italic
+        } else {
+            Slant::Upright
+        };
+        (weight, slant)
+    }
+}
+
+// The bright one of the first eight colors. Any other color has
+// none.
+const fn brightened(asked: CellColor) -> CellColor {
+    match asked {
+        CellColor::Indexed(number) if number < BRIGHT_AFTER => {
+            CellColor::Indexed(number + BRIGHT_AFTER)
+        }
+        CellColor::Default | CellColor::Indexed(_) | CellColor::Rgb { .. } => asked,
+    }
+}
+
+// Dim text over what is behind it: its own color weakened toward
+// that one. It keeps its own alpha.
+fn dimmed(text: Color, behind: Color) -> Color {
+    let mixed = |own: f32, other: f32| own * DIM_STRENGTH + other * (1.0 - DIM_STRENGTH);
+    Color::new(
+        mixed(text.r, behind.r),
+        mixed(text.g, behind.g),
+        mixed(text.b, behind.b),
+        text.a,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_cells::{Ansi, Cell as Written, CellColor, Mark};
+    use flux_color::Color;
+    use flux_font::{Font, Slant, Weight};
+    use flux_testscene::{TERMINAL_FONT, default_theme};
+    use flux_theme::Theme;
+
+    use super::{Look, Looks};
+    use crate::terminal_style::TerminalStyle;
+
+    const TEXT: Color = Color::from_rgb(250, 250, 250);
+    const PAPER: Color = Color::from_rgb(10, 10, 10);
+    const RED: CellColor = Ansi::Red.color();
+    const ORANGE: CellColor = CellColor::Rgb {
+        red: 255,
+        green: 128,
+        blue: 0,
+    };
+
+    // The sixteenth of the theme's colors is told from every other
+    // by its red, and from every color of the cube by its blue.
+    fn sixteen(number: u8) -> Color {
+        Color::from_rgb(number, 0, 77)
+    }
+
+    fn theme() -> Theme {
+        let mut theme = default_theme();
+        theme.foreground = TEXT;
+        theme.background = PAPER;
+        for (number, color) in (0..).zip(&mut theme.ansi) {
+            *color = sixteen(number);
+        }
+        theme
+    }
+
+    fn look(cell: Written, bold_is_bright: bool, font: Font) -> Look {
+        let theme = theme();
+        Looks {
+            theme: &theme,
+            style: TerminalStyle {
+                font,
+                bold_is_bright,
+            },
+        }
+        .of(cell)
+    }
+
+    fn text(cell: Written) -> Option<Color> {
+        look(cell, true, TERMINAL_FONT).text
+    }
+
+    fn behind(cell: Written) -> Option<Color> {
+        look(cell, true, TERMINAL_FONT).background
+    }
+
+    fn close(got: Option<Color>, wanted: Color) -> bool {
+        got.is_some_and(|got| {
+            [
+                got.r - wanted.r,
+                got.g - wanted.g,
+                got.b - wanted.b,
+                got.a - wanted.a,
+            ]
+            .iter()
+            .all(|gap| gap.abs() < 1e-6)
+        })
+    }
+
+    #[test]
+    fn each_kind_of_color_is_the_themes_answer_or_the_color_itself() {
+        let kinds = [
+            (RED, sixteen(1)),
+            (Ansi::Black.color(), sixteen(0)),
+            (Ansi::BrightWhite.color(), sixteen(15)),
+            (CellColor::Indexed(15), sixteen(15)),
+            (CellColor::Indexed(16), Color::BLACK),
+            (CellColor::Indexed(196), Color::from_rgb(255, 0, 0)),
+            (CellColor::Indexed(255), Color::from_rgb(238, 238, 238)),
+            (ORANGE, Color::from_rgb(255, 128, 0)),
+        ];
+        for (asked, drawn) in kinds {
+            assert_eq!(text(Written::new('a').with_foreground(asked)), Some(drawn));
+            assert_eq!(
+                behind(Written::new('a').with_background(asked)),
+                Some(drawn)
+            );
+        }
+        assert_eq!(text(Written::new('a')), Some(TEXT), "the default text");
+        assert_eq!(behind(Written::new('a')), None, "the pane's own background");
+    }
+
+    // Which color each number is, is the theme's to say, and its
+    // tests': here, only that the theme is asked.
+    #[test]
+    fn every_one_of_the_256_is_the_themes_answer_as_text_and_behind_it() {
+        let theme = theme();
+        for number in 0..=u8::MAX {
+            let asked = CellColor::Indexed(number);
+            let drawn = Some(theme.indexed(number));
+            assert_eq!(text(Written::new('a').with_foreground(asked)), drawn);
+            assert_eq!(behind(Written::new('a').with_background(asked)), drawn);
+        }
+    }
+
+    #[test]
+    fn dim_text_keeps_two_thirds_of_its_color_and_takes_the_rest_from_what_it_stands_on() {
+        let on_paper = text(Written::new('a').with_foreground(ORANGE).with(Mark::Dim));
+        let mixed = |own: f32, other: f32| own * 0.66 + other * 0.34;
+        let paper = 10.0 / 255.0;
+        let wanted = Color::new(
+            mixed(1.0, paper),
+            mixed(128.0 / 255.0, paper),
+            mixed(0.0, paper),
+            1.0,
+        );
+        assert!(close(on_paper, wanted), "{on_paper:?}");
+        let white = CellColor::Rgb {
+            red: 255,
+            green: 255,
+            blue: 255,
+        };
+        let on_white = text(
+            Written::new('a')
+                .with_foreground(ORANGE)
+                .with_background(white)
+                .with(Mark::Dim),
+        );
+        let faint = Color::new(1.0, mixed(128.0 / 255.0, 1.0), 0.34, 1.0);
+        assert!(close(on_white, faint), "{on_white:?}");
+        assert_eq!(
+            behind(Written::new('a').with_background(ORANGE).with(Mark::Dim)),
+            Some(Color::from_rgb(255, 128, 0)),
+            "what is behind it is not dimmed"
+        );
+    }
+
+    #[test]
+    fn swapped_colors_put_the_texts_color_behind_and_the_backgrounds_in_the_text() {
+        let plain = Written::new('a').with(Mark::Inverse);
+        assert_eq!(text(plain), Some(PAPER));
+        assert_eq!(behind(plain), Some(TEXT), "the default text's, drawn");
+        let colored = Written::new('a')
+            .with_foreground(RED)
+            .with_background(ORANGE)
+            .with(Mark::Inverse);
+        assert_eq!(text(colored), Some(Color::from_rgb(255, 128, 0)));
+        assert_eq!(behind(colored), Some(sixteen(1)));
+        let half = Written::new('a').with_foreground(RED).with(Mark::Inverse);
+        assert_eq!(text(half), Some(PAPER));
+        assert_eq!(behind(half), Some(sixteen(1)));
+        let dim = text(Written::new('a').with(Mark::Inverse).with(Mark::Dim));
+        let mixed = (10.0 / 255.0) * 0.66 + (250.0 / 255.0) * 0.34;
+        assert!(
+            close(dim, Color::new(mixed, mixed, mixed, 1.0)),
+            "dimmed toward the color now behind it: {dim:?}"
+        );
+    }
+
+    #[test]
+    fn hidden_text_and_a_space_show_what_is_behind_them_and_no_character() {
+        let hidden = Written::new('a')
+            .with_foreground(RED)
+            .with_background(ORANGE)
+            .with(Mark::Hidden);
+        assert_eq!(text(hidden), None);
+        assert_eq!(behind(hidden), Some(Color::from_rgb(255, 128, 0)));
+        let bar = Written::BLANK.with_background(RED);
+        assert_eq!(text(bar), None);
+        assert_eq!(behind(bar), Some(sixteen(1)));
+        assert_eq!(text(Written::BLANK.with(Mark::Inverse)), None);
+        assert_eq!(behind(Written::BLANK.with(Mark::Inverse)), Some(TEXT));
+    }
+
+    #[test]
+    fn bold_text_in_one_of_the_first_eight_is_drawn_in_its_bright_one_where_the_settings_ask() {
+        let bright =
+            |asked: CellColor| text(Written::new('a').with_foreground(asked).with(Mark::Bold));
+        assert_eq!(bright(RED), Some(sixteen(9)));
+        assert_eq!(bright(Ansi::White.color()), Some(sixteen(15)));
+        assert_eq!(bright(CellColor::Indexed(1)), Some(sixteen(9)), "by number");
+        assert_eq!(bright(CellColor::Indexed(0)), Some(sixteen(8)));
+        assert_eq!(bright(CellColor::Indexed(7)), Some(sixteen(15)));
+        assert_eq!(bright(Ansi::BrightRed.color()), Some(sixteen(9)));
+        assert_eq!(bright(CellColor::Indexed(8)), Some(sixteen(8)), "has none");
+        assert_eq!(bright(CellColor::Indexed(16)), Some(Color::BLACK));
+        assert_eq!(bright(ORANGE), Some(Color::from_rgb(255, 128, 0)));
+        assert_eq!(bright(CellColor::Default), Some(TEXT));
+        let plain = text(Written::new('a').with_foreground(RED));
+        assert_eq!(plain, Some(sixteen(1)), "text that is not bold");
+        let behind_bold = behind(Written::new('a').with_background(RED).with(Mark::Bold));
+        assert_eq!(behind_bold, Some(sixteen(1)), "nor what is behind it");
+        let swapped = Written::new('a')
+            .with_foreground(RED)
+            .with(Mark::Bold)
+            .with(Mark::Inverse);
+        assert_eq!(behind(swapped), Some(sixteen(9)), "bright before the swap");
+    }
+
+    // Bright and dim pull opposite ways.
+    #[test]
+    fn bold_text_that_is_dim_too_or_with_the_setting_off_keeps_its_plain_color() {
+        let bold = Written::new('a').with_foreground(RED).with(Mark::Bold);
+        let off = look(bold, false, TERMINAL_FONT).text;
+        assert_eq!(off, Some(sixteen(1)));
+        let dim = text(bold.with(Mark::Dim));
+        let paper = 10.0 / 255.0;
+        let wanted = Color::new(
+            (1.0 / 255.0) * 0.66 + paper * 0.34,
+            paper * 0.34,
+            (77.0 / 255.0) * 0.66 + paper * 0.34,
+            1.0,
+        );
+        assert!(close(dim, wanted), "plain red, dimmed: {dim:?}");
+    }
+
+    #[test]
+    fn a_cell_that_is_bold_or_italic_is_drawn_so_and_any_other_as_the_settings_font_is() {
+        let fonts = [
+            (Weight::Regular, Slant::Upright),
+            (Weight::Bold, Slant::Upright),
+            (Weight::Regular, Slant::Italic),
+            (Weight::Bold, Slant::Italic),
+        ];
+        for (weight, slant) in fonts {
+            let font = Font {
+                weight,
+                slant,
+                ..TERMINAL_FONT
+            };
+            let style = |cell: Written| {
+                let look = look(cell, true, font);
+                (look.weight, look.slant)
+            };
+            let plain = Written::new('a');
+            assert_eq!(style(plain), (weight, slant));
+            assert_eq!(
+                style(plain.with(Mark::Dim).with(Mark::Inverse)),
+                (weight, slant)
+            );
+            assert_eq!(
+                style(plain.with(Mark::Bold)),
+                (Weight::Bold, Slant::Upright)
+            );
+            assert_eq!(
+                style(plain.with(Mark::Italic)),
+                (Weight::Regular, Slant::Italic)
+            );
+            assert_eq!(
+                style(plain.with(Mark::Bold).with(Mark::Italic)),
+                (Weight::Bold, Slant::Italic)
+            );
+        }
+    }
+}
