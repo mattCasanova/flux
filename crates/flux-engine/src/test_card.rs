@@ -42,7 +42,7 @@ impl EngineShell for TestCard {
 
     fn latest(&mut self) -> Latest {
         Latest {
-            frame: card(self.size, self.folder.as_deref()),
+            frame: Some(card(self.size, self.folder.as_deref())),
         }
     }
 }

@@ -39,12 +39,15 @@ fn two_frames_of_the_same_screen_are_equal_and_a_changed_row_is_not() {
 }
 
 #[test]
-fn what_a_shell_gives_back_holds_its_frame() {
+fn what_a_shell_gives_back_holds_its_frame_or_none_where_nothing_is_new() {
     let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
     let latest = Latest {
-        frame: frame.clone(),
+        frame: Some(frame.clone()),
     };
-    assert_eq!(latest.frame, frame);
+    assert_eq!(latest.frame, Some(frame));
+    let nothing_new = Latest { frame: None };
+    assert_ne!(latest, nothing_new);
+    assert_eq!(nothing_new.frame, None);
 }
 
 // The views and the shell's side both name this crate so that

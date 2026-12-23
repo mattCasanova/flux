@@ -7,6 +7,7 @@ use flexi_logger::{Cleanup, Criterion, Duplicate, FileSpec, Logger, LoggerHandle
 use crate::constants::{CRASHES_DIR, DEFAULT_LOG_LEVEL, LOG_ENV, LOG_FILES_KEPT, LOG_ROTATE_BYTES};
 use crate::crash;
 use crate::error::LogError;
+use crate::quiet::Quiet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LogConfig {
@@ -15,6 +16,10 @@ pub struct LogConfig {
     pub version: &'static str,
     pub commit: &'static str,
     pub issues_url: &'static str,
+    // Crates whose lines are written only when they are warnings or
+    // errors, whatever level is asked for: those that log what they
+    // are handed, which no line of the log may hold.
+    pub warnings_only: &'static [&'static str],
 }
 
 #[must_use = "dropping it stops the log"]
@@ -52,6 +57,9 @@ pub fn start(config: LogConfig, folder: &Path) -> Result<Log, LogError> {
                 )
                 .append()
                 .duplicate_to_stderr(Duplicate::Warn)
+                .filter(Box::new(Quiet {
+                    crates: config.warnings_only,
+                }))
                 .format_for_files(flexi_logger::detailed_format)
                 .start()
         })

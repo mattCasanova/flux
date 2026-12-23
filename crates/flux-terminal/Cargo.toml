@@ -1,0 +1,21 @@
+[package]
+name = "flux-terminal"
+description = "One pane's shell with no thread: its screen, and what happens in what a program writes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flux-math = { workspace = true }
+flux-paneframe = { workspace = true }
+flux-screenbuffer = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+flux-cells = { workspace = true }
+flux-testlog = { workspace = true }
+
+[lints]
+workspace = true

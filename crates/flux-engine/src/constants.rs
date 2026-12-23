@@ -12,7 +12,15 @@ pub(crate) const LOG: LogConfig = LogConfig {
     version: VERSION,
     commit: env!("FLUX_GIT_SHA"),
     issues_url: concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new"),
+    warnings_only: &LOG_WARNINGS_ONLY,
 };
+// The terminal's library and its parser log what a program printed,
+// at debug and at trace: a title, a link's address, each OSC they
+// have no use for, a shell's marks among them. No line of the log
+// may hold that, so theirs are written only as warnings and errors.
+// A test of `flux-screenbuffer` (`log.rs`) holds every such line to
+// these two names.
+const LOG_WARNINGS_ONLY: [&str; 2] = ["alacritty_terminal", "vte"];
 
 // The old Flux's: how close together a key and a menu pick of one
 // action count as one press sent twice. Far shorter than a held

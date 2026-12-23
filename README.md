@@ -48,6 +48,12 @@ when unset).
   and a row of them.
 - `crates/flux-paneframe`: what one pane's shell shows at a moment:
   its rows in view and its size in cells.
+- `crates/flux-screenbuffer`: the screen a program writes on, fed
+  bytes: its rows, and what happened at each byte (a mark, a clear,
+  a switch to the alternate screen, an answer). It is built on
+  `alacritty_terminal`, and is the only crate that names it.
+- `crates/flux-terminal`: one pane's shell with no thread: its
+  screen, fed bytes, and the frame a pane draws.
 - `crates/flux-theme`: themes, and the 35 built-in theme files
   (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
 - `crates/flux-paths`: where Flux keeps its files: the settings folder

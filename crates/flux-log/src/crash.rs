@@ -161,6 +161,7 @@ mod tests {
         version: "1.2.3",
         commit: "abc1234",
         issues_url: "https://example.com/issues",
+        warnings_only: &[],
     };
 
     #[test]

@@ -1,0 +1,198 @@
+use flux_drawlist::{CellText, DrawList, Item};
+use flux_engine::{EngineShell, MakeShell, ShellStart, State};
+use flux_keys::Keymap;
+use flux_math::{GridSize, Size};
+use flux_paneframe::Latest;
+use flux_terminal::Terminal;
+use flux_testlog::{at, logged};
+use flux_testscene::HalfItsSize;
+use log::Level;
+
+use crate::drive::{Drive as _, WINDOW, every_pane, start_with};
+
+// A shell with no thread and no lock: the terminal itself behind
+// what the engine asks of a shell, so a test feeds it bytes and
+// reads what the engine draws.
+#[derive(Debug)]
+struct Threadless(Terminal);
+
+impl EngineShell for Threadless {
+    fn resize(&mut self, size: GridSize) {
+        self.0.resize(size);
+    }
+
+    fn latest(&mut self) -> Latest {
+        self.0.latest()
+    }
+}
+
+// Makes each pane a terminal already fed these bytes. The engine
+// takes a shell's frame when the shell is made and at each new size,
+// and at no other time until a shell can wake it.
+#[derive(Debug)]
+struct Fed(&'static [u8]);
+
+impl MakeShell for Fed {
+    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+        let mut terminal = Terminal::new(start.size);
+        // No program is there to be answered.
+        let _answers = terminal.feed(self.0);
+        Box::new(Threadless(terminal))
+    }
+}
+
+fn state_of(shells: Box<dyn MakeShell>) -> State {
+    let sidebar = flux_config::Config::default().sidebar;
+    let start = start_with(WINDOW, Keymap::defaults(), sidebar, shells);
+    State::new(start, &HalfItsSize)
+}
+
+// Each row drawn in a grid and what it says, with a space where it
+// has no cell.
+fn lines(list: &DrawList) -> Vec<(u16, String)> {
+    let mut lines = Vec::new();
+    for (item, _) in list.clipped() {
+        let Item::CellGrid(grid) = item else {
+            continue;
+        };
+        for row in &grid.rows {
+            let mut line = String::new();
+            for cell in &row.cells {
+                while line.chars().count() < usize::from(cell.column) {
+                    line.push(' ');
+                }
+                match &cell.text {
+                    CellText::Char(character) => line.push(*character),
+                    CellText::Cluster(cluster) => line.push_str(cluster),
+                }
+            }
+            lines.push((row.row, line));
+        }
+    }
+    lines
+}
+
+fn line(row: u16, says: &str) -> (u16, String) {
+    (row, says.to_owned())
+}
+
+// A wide character has its own column and leaves the next empty, so
+// the letter after it is two columns on.
+#[test]
+fn bytes_fed_to_a_shell_with_no_thread_are_the_cells_its_pane_draws() {
+    let written = "$ ls\r\nsrc  \u{6f22}x\x1b[5;3Hdeep".as_bytes();
+    let state = state_of(Box::new(Fed(written)));
+    assert_eq!(
+        lines(&state.drawn()),
+        [
+            line(0, "$ ls"),
+            line(1, "src  \u{6f22} x"),
+            line(4, "  deep")
+        ]
+    );
+}
+
+#[test]
+fn a_shell_with_no_thread_gives_a_frame_once_for_each_change_and_then_says_nothing_new() {
+    let size = GridSize {
+        columns: 20,
+        rows: 4,
+    };
+    let mut terminal = Terminal::new(size);
+    let _answers = terminal.feed(b"$ ");
+    let mut shell: Box<dyn EngineShell> = Box::new(Threadless(terminal));
+    let first = shell.latest();
+    assert_eq!(first.frame.map(|frame| frame.size()), Some(size));
+    assert_eq!(shell.latest(), Latest { frame: None });
+    assert_eq!(shell.latest(), Latest { frame: None });
+    let taller = GridSize {
+        columns: 20,
+        rows: 6,
+    };
+    shell.resize(taller);
+    assert_eq!(shell.latest().frame.map(|frame| frame.size()), Some(taller));
+    assert_eq!(shell.latest(), Latest { frame: None });
+}
+
+// The main area of the default window holds 35 rows of 16 points,
+// and of one 246 points shorter, 20. A shorter screen keeps the
+// cursor's row by letting rows go off its top: ten of them here.
+#[test]
+fn a_shell_with_no_thread_is_told_the_windows_new_size_and_the_frame_it_then_gives_is_drawn() {
+    let mut state = state_of(Box::new(Fed(b"top\x1b[30;1Hlow")));
+    assert_eq!(lines(&state.drawn()), [line(0, "top"), line(29, "low")]);
+    state.resize(Size::new(1000.0, 354.0), &HalfItsSize);
+    assert_eq!(lines(&state.drawn()), [line(19, "low")]);
+}
+
+#[derive(Debug)]
+struct NeverAFrame;
+
+impl EngineShell for NeverAFrame {
+    fn resize(&mut self, _: GridSize) {}
+
+    fn latest(&mut self) -> Latest {
+        Latest { frame: None }
+    }
+}
+
+#[derive(Debug)]
+struct NoFrames;
+
+impl MakeShell for NoFrames {
+    fn make(&mut self, _: ShellStart<'_>) -> Box<dyn EngineShell> {
+        Box::new(NeverAFrame)
+    }
+}
+
+// A shell owes a frame at its first take. One that gives none is a
+// bug in the shell, and the pane has nothing to draw.
+#[test]
+fn a_shell_with_no_frame_at_its_first_take_is_drawn_empty_and_is_an_error_in_the_log() {
+    let (state, logged) = logged(|| state_of(Box::new(NoFrames)));
+    let pane = every_pane(&state)[0];
+    assert_eq!(
+        at(&logged, Level::Error),
+        [format!(
+            "the shell made for {pane:?} gave no frame at its first take: the pane is drawn empty"
+        )]
+    );
+    assert_eq!(lines(&state.drawn()), []);
+}
+
+// A frame at its first take and never again, whatever it is told.
+#[derive(Debug)]
+struct OneFrame(Terminal);
+
+impl EngineShell for OneFrame {
+    fn resize(&mut self, _: GridSize) {}
+
+    fn latest(&mut self) -> Latest {
+        self.0.latest()
+    }
+}
+
+#[derive(Debug)]
+struct OneFrameEach;
+
+impl MakeShell for OneFrameEach {
+    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+        let mut terminal = Terminal::new(start.size);
+        let _answers = terminal.feed(b"kept");
+        Box::new(OneFrame(terminal))
+    }
+}
+
+// A shell owes a frame at the take after a new size too.
+#[test]
+fn a_shell_with_no_frame_after_a_new_size_keeps_the_frame_it_had_and_is_an_error_in_the_log() {
+    let mut state = state_of(Box::new(OneFrameEach));
+    let ((), logged) = logged(|| state.resize(Size::new(1000.0, 354.0), &HalfItsSize));
+    assert_eq!(
+        at(&logged, Level::Error),
+        [
+            "a shell told it is GridSize { columns: 96, rows: 20 } gave no frame at the take after: the pane keeps the frame it had"
+        ]
+    );
+    assert_eq!(lines(&state.drawn()), [line(0, "kept")]);
+}

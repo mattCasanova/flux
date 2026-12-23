@@ -32,8 +32,9 @@ impl PaneFrame {
 // frame alone, because what happened in the shell since the last ask
 // will come with the frame: both are read under one hold of the
 // shell's lock, so a frame never shows a command's rows before its
-// start is known.
+// start is known. There is no frame where the screen shows what the
+// last frame given did, so a shell with nothing new copies nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Latest {
-    pub frame: PaneFrame,
+    pub frame: Option<PaneFrame>,
 }

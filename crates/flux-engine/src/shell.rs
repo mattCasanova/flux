@@ -11,8 +11,11 @@ use flux_paneframe::Latest;
 pub trait EngineShell: fmt::Debug {
     // How many columns and rows it has from now on.
     fn resize(&mut self, size: GridSize);
-    // Its frame as it is now. It is taken, not read: what happened
-    // since the last take is to come with it, once.
+    // What is new of it since the last take. It is taken, not
+    // read: what happened since then is to come with the frame,
+    // once. There is a frame at the first take and at the take
+    // after a new size. At any other there may be none, which says
+    // the screen shows what the last frame given did.
     fn latest(&mut self) -> Latest;
 }
 

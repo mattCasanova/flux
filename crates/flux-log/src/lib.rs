@@ -3,6 +3,7 @@ mod constants;
 mod crash;
 mod error;
 mod logger;
+mod quiet;
 
 pub use chain::chain;
 pub use error::LogError;

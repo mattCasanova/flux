@@ -33,6 +33,7 @@ log = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+flux-terminal = { workspace = true }
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }
 flux-testscene = { workspace = true }

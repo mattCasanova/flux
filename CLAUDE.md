@@ -268,10 +268,158 @@ renderer turns points back into pixels as it draws.
   makes one by hand. A `Latest` is what a shell gives each time it
   is asked: the frame, one value, so that what happened since the
   last asking (a title, a bell, the shell's end) comes with the
-  frame it belongs to as fields added later. Of Flux's crates it
-  names only `flux-cells` and `flux-math`, and a test keeps it from
-  naming the window, the GPU, the views or the engine
+  frame it belongs to as fields added later. Its frame is an
+  `Option`: none says the screen shows what the last frame given
+  did, so a shell with nothing new copies no rows. Of Flux's crates
+  it names only `flux-cells` and `flux-math`, and a test keeps it
+  from naming the window, the GPU, the views or the engine
   (`tests/flux_paneframe_tests.rs`, with its other public tests).
+- `flux-screenbuffer`: the screen a program can reach, fed bytes:
+  the grid it writes on, the modes it sets and the alternate screen
+  behind it. The only crate that names `alacritty_terminal`, and no
+  type of that library or of its parser is in the public API. The
+  parser, `vte`, is reached as the library hands it on
+  (`alacritty_terminal::vte`) and is named in no manifest. It is
+  pure: it reads no clock, file or environment and starts no
+  thread, so the same bytes give the same screen. It uses neither
+  the library's `tty` nor its event loop. Of Flux's crates it names
+  only `flux-cells` and `flux-math`. There is no trait over it: it
+  is a value, and a test feeds a real one.
+  A `ScreenBuffer` is made at a `GridSize` and told a new one
+  (`resize`); it gives its size, its rows (`rows`: a `flux-cells`
+  `Row` for each row of the screen in front, top first, each as far
+  as its last cell that is not blank) and which `Screen` is in
+  front (`in_front`: `Main` or `Alternate`). A size under the
+  library's least is held at two columns and one row (`size.rs`),
+  and `size` says the size the screen really took: whoever tells a
+  PTY its size must tell it that one.
+  Bytes come in one way, `feed`, which gives a `Feed` (`feed.rs`):
+  a stepper that holds the screen for as long as it lives. Each
+  `step` feeds the screen up to and including the last byte of the
+  next thing that happens in the bytes, and no further, and gives
+  that thing (`Happened`); until the step after, `Feed::screen` is
+  the screen as it was at that byte. Nothing else can read the
+  screen or feed it while a `Feed` lives, which the borrow checker
+  holds, so nobody is told of a thing with the screen behind it or
+  ahead of it. The things one sequence holds (a clear and a switch
+  in one set of modes) are told one after another with the screen
+  at that sequence's last byte. Whoever is told can read the screen
+  at a thing and no more today: it cannot stop there, and it cannot
+  change the screen. It is a stepper and not a function called back
+  so that both can be added without a new shape: the step that
+  lifts rows adds the way to stop and the verb that changes the
+  screen. A `Feed` let go before its end still feeds every byte,
+  and says so as an error in the log: what happened in them was
+  told to nobody.
+  Two parsers read the same bytes. Flux's own (`finder.rs`, the
+  parser with Flux's `Perform`) reads first and stops at the last
+  byte of the first sequence it finds something in; the library is
+  then fed that far; then what was found is told (`tell.rs`), the
+  screen's answers first. Both parsers keep their place from one
+  feed to the next, so bytes split anywhere tell the same things
+  with the same screens as bytes fed whole. The library drops every
+  OSC it has no use for, a shell's marks among them, and says
+  nothing of a clear or a batch: that is why Flux reads them
+  itself. Each rule of the finder is the library's own, read from
+  its source, as what is found must be what the library then does.
+  What happens (`happened.rs`, shown in the log by kind and length
+  and never by its bytes):
+  `Osc`, every OSC, with nothing read into it and whether or not
+  the library knows it: its payload, and how it was ended (`OscEnd`:
+  `Bell` or `St`), as an answer made from one ends as the question
+  did. The payload is what the parser gives, its parts joined by
+  the `;` it took out, and that is not always the bytes as sent. A
+  control character inside an OSC is left out (a line feed or a
+  tab in a title); a delete is kept. An OSC cut short by a cancel,
+  a substitute or an escape that begins something else is told as
+  if it were whole, ended by `St`: the parser says only whether a
+  bell ended it. An OSC ended by ST is told at the escape of
+  `ESC \`. The parser keeps 16 parts of one and drops what follows
+  with no word, so an OSC that comes with 16 parts or more is told
+  as `OscNotWhole` (`TooManyParts`) and not told cut short, and
+  one past 2 MiB is `OscNotWhole` (`TooLong`). That bound is on
+  what is told: built as an app the parser itself keeps an OSC of
+  any length (its 1024-byte bound is for builds without `std`),
+  which a later step must bound.
+  `Cleared`: `Screen` at an erase of the whole screen (`CSI 2 J`)
+  and at the 132-column mode set or reset (`CSI ? 3 h`, `l`), which
+  the library answers by clearing; `Scrollback` at `CSI 3 J`. An
+  erase of part of the screen is no clear.
+  `Reset` at `ESC c`, after a `Switched` to the main screen if the
+  alternate one was in front.
+  `Switched`, only when the screen in front changed: the library
+  knows mode 1049 and neither 47 nor 1047, which it ignores, so
+  those two switch nothing and tell nothing (a test holds it to
+  that).
+  `Batch`, `Began` and `Ended`, at mode 2026 set and reset. The
+  library knows no DCS form of it. Its parser would hold a batch's
+  bytes back itself, on a timer that reads the clock; it is handed
+  a timer that is never pending (`never_holds.rs`), so every byte
+  reaches the screen as it is fed. The hold is not built: it is
+  for whoever is told.
+  `Replied`: what the screen answers the program, as bytes, in
+  order, none dropped, and written nowhere by this crate. An
+  answer is one of the things told, in its place among them, and
+  not kept in a list of its own: a color question will be answered
+  from its OSC by whoever is told, and that answer must leave in
+  order with the screen's own. The
+  library hands its answers to a listener (`listener.rs`, which
+  names every event the library can send), and the feed stops at
+  each sequence the library may answer (what the terminal is, a
+  status, the cursor's place, a mode's state, the screen's size in
+  cells), so an answer is told with the screen at its question. An
+  answer found at any other stop is still told, with a warning. A
+  question about a color or the size in pixels is not answered yet:
+  the screen holds neither.
+  A wide character is in its first cell with a blank in its
+  second, so a cell's place in its row is its column. A mark that
+  combines with a letter is not in the row yet: a `Cell` holds one
+  character. No row that leaves the top of the screen is kept (the
+  library's history is 0 rows): nothing can read it until rows are
+  lifted, and kept rows would come back onto a taller screen.
+  `resize` is the library's own, until its step: a wider main
+  screen joins a wrapped line, a narrower one wraps it again and
+  makes room at the top, so with no history what that pushes off
+  is gone; the alternate screen is cut, not wrapped; a shorter
+  screen keeps the cursor's row and loses rows off the top.
+  The library logs what it is fed, at debug and at trace, under
+  its own targets (`alacritty_terminal`, `vte`): a title, a link,
+  and each OSC it has no use for. A test holds Flux's own lines to
+  hold no byte fed and the library's to those targets, which the
+  log writes only as warnings and errors (below, "Logging").
+  Its public tests are `tests/flux_screenbuffer_tests/`, a file
+  for each subject, with `tests/tapes/vim-80x24.bin`: a real vim
+  recorded with the system's `script` (`vim.rs` says how), 2,277
+  bytes with no path, user or host name in them. The few at the
+  foot of `feed.rs`, `tell.rs` and `listener.rs` are of what is
+  not public: a count no parser gives, an answer at a stop that
+  asked for none, and the listener's two should-not-happens.
+- `flux-terminal`: one pane's shell with no thread and no lock:
+  what whoever runs a shell wraps, and what a test holds bare. A
+  `Terminal` holds a `ScreenBuffer` today; marks and blocks join it
+  as their steps come. It is made at a size, told a new one
+  (`resize`), says the size its screen really took (`size`, the
+  one a PTY is to be told), is fed bytes (`feed`) and gives a
+  `flux-paneframe` `Latest` (`latest`). `feed` steps the screen's
+  `Feed` and acts on each thing that happens, the screen then at
+  that thing's byte (`feed.rs`): the one place that can, so no
+  list of what happened is handed up, and no type of the screen's
+  is in its public face. Its switch names every kind of `Happened`
+  with one call each and no catch-all, so a new kind stops the
+  build there. Most of those calls do nothing yet, and each says
+  which step fills it (a mark, a clear, a switch and a batch at
+  T2c; a color question at T5a; a copy at T6d; a title at T9); an
+  OSC that did not come whole is said at debug, by its kind. What
+  `feed` gives back is only what its caller must do: the bytes the
+  screen answers the program, in the order they came, to be
+  written to it. The frame is taken, not read: it is given once
+  for each change, a feed or a new size, and a take with neither
+  since the last gives none. Of Flux's crates it names
+  `flux-screenbuffer`, `flux-paneframe` and `flux-math` (and
+  `flux-cells` and `flux-testlog` for its tests), and a test keeps
+  it from naming the window, the GPU, the views, the engine or the
+  library (`tests/flux_terminal_tests.rs`, with its other public
+  tests).
 - `flux-file`: reads and writes Flux's own TOML files, so no other
   crate checks, opens, versions or changes a file. Reading gives a
   file up to its table. `read` refuses
@@ -451,8 +599,11 @@ renderer turns points back into pixels as it draws.
 - `flux-testlog`: for tests only, as `flux-testgpu` is, ported from
   the old Flux's: `logged(|| work())` gives back what the work
   returned and what it logged on its thread, and `at` keeps one
-  level's lines. Tests running side by side never see each other's
-  lines. It holds the one exception to "no globals" (below).
+  level's lines. `logged_by` gives each `Line` with who logged it
+  (its target, the module it came from), for a test of what one
+  crate logs while a crate it calls logs too. Tests running side by
+  side never see each other's lines. It holds the one exception to
+  "no globals" (below).
 - `flux-window`: the operating system's side, the window and its event
   loop. winit lives here and nowhere else, and no winit type is in its
   public API. It opens the window (winit makes one only inside its
@@ -976,6 +1127,9 @@ renderer turns points back into pixels as it draws.
   from a `ShellStart` with its first frame (`start`), tells its
   shell a size only when that is not the size it has and then
   takes the frame again (`tell`), and gives its frame (`frame`).
+  A shell owes a frame at each of those two takes. One that gives
+  none is an error in the log: at the start the pane is drawn
+  empty, and after a new size it keeps the frame it had.
   So a pane that has content has a frame, there is no second map
   to keep in step with the first, and what a pane comes to have
   besides (a title, a place scrolled to, its input box) is a field
@@ -984,7 +1138,10 @@ renderer turns points back into pixels as it draws.
   there, so nothing a shell gives once is dropped unseen. A shell is
   met at a trait (`shell.rs`), `EngineShell`: it is told its size
   in cells (`resize`) and asked what it shows (`latest`, one call
-  that gives one value, `flux-paneframe`'s `Latest`). Who makes one
+  that gives one value, `flux-paneframe`'s `Latest`, whose frame is
+  none where nothing is new; nothing takes one between a shell's
+  start and a new size until a shell can wake the engine). Who
+  makes one
   is a second trait, `MakeShell`, boxed and handed to the state
   when it is made (`StateStart`), and it is handed a `ShellStart`:
   the pane's id, its folder and its size. No place that opens or
@@ -1025,7 +1182,12 @@ renderer turns points back into pixels as it draws.
   row with a figure at every tenth column, the rows numbered down
   the left, and in the middle the screen's size (`80 x 24`) over
   the pane's folder. The tests use it too, wrapped by a maker that
-  notes each shell made, told a size and dropped (`fakes.rs`). A pointer
+  notes each shell made, told a size and dropped (`fakes.rs`). A
+  shell with no thread and no lock is `flux-terminal`'s `Terminal`
+  behind `EngineShell`, a dozen lines kept where they are used and
+  not in the library: in the tests (`terminals.rs`, which feed one
+  bytes and read the cells drawn) and in the `picture` example.
+  `flux-terminal` is a `[dev-dependencies]` entry until T2b. A pointer
   move redraws only when the hit under it that shows the pointer has
   changed, which is when a mark or a tooltip comes or goes. A drag
   is held by the part it began on: while the sidebar holds the
@@ -1135,18 +1297,26 @@ renderer turns points back into pixels as it draws.
   file of the person's and nothing of their environment: the
   default settings, the built-in default theme, the platform's
   default keys, a made-up home folder, and in every pane the test
-  card's fixed screen.
+  card's fixed screen. One scene, `vim`, fills its pane with a
+  terminal fed `flux-screenbuffer`'s recorded vim, up to where vim
+  is at rest, in a window made as large as puts 80 columns and 24
+  rows in the pane.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
-  `LogConfig` (name, file name, version, commit, issues link) and the
-  folder to write in.
+  `LogConfig` (name, file name, version, commit, issues link, and
+  the crates whose lines are written only as warnings and errors)
+  and the folder to write in. Those crates' lines below a warning
+  are refused by a filter on the logger (`quiet.rs`), after the
+  level the environment asks for has had its say, so no level
+  asked for lets them in; a crate is told by a line's target, its
+  name or its name and a module's.
   Its public tests are five, of `chain` and `LogError`
   (`tests/flux_log_tests.rs`). `start` sets the process's one logger
   and its panic hook, so no test calls it: the rest stay at the foot
   of their files, of what is not public, the level the environment
-  names (`logger.rs`) and a crash report's name and text
-  (`crash.rs`).
+  names (`logger.rs`), which line is written (`quiet.rs`) and a
+  crash report's name and text (`crash.rs`).
 
 Logging: every crate calls the `log` macros (`log::info!`, …) and
 none chooses where they go. Only `main` does, first thing, through
@@ -1157,7 +1327,14 @@ per crash in `crashes/` beside it. Read both when something went
 wrong. An error is logged whole, cause by cause, with
 `flux_log::chain`. No line of the log holds what a person typed, at
 any level: an input is logged as its `Debug` text, which leaves it
-out (`flux-input`). A test that makes Flux crash runs on a copy of the
+out (`flux-input`). Nor does one hold what a program printed. The
+terminal's library and its parser log that themselves, at debug and
+at trace (a title, a link's address, each OSC they have no use for),
+so the lines of `alacritty_terminal` and `vte` are written only as
+warnings and errors, whatever `RUST_LOG` asks for: `run` names the
+two in the `LogConfig` (`LOG_WARNINGS_ONLY`), and `flux-log` refuses
+the rest. That the real logger refuses them is read, not run: only
+its rule is tested. A test that makes Flux crash runs on a copy of the
 source in the scratchpad, built there: never an edit to this checkout
 or a build into its `target/`, so what Matt runs is never broken.
 
@@ -1273,7 +1450,7 @@ cargo run -p flux-renderer --example snapshot -- target/pictures/card-15x.png ca
 cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
-                            # composing
+                            # composing, vim
 ```
 
 The pre-commit hook (`.githooks/pre-commit`, turned on with

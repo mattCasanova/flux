@@ -6,19 +6,26 @@
 //
 //     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 
+use std::cell::Cell;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Instant;
 
 use flux_config::{Config, WriteError};
-use flux_engine::{Handed, News, NotSaved, State, StateStart, TestCards, WindowShape};
-use flux_font::TerminalFace;
+use flux_engine::{
+    EngineShell, Handed, MakeShell, News, NotSaved, ShellStart, State, StateStart, TestCards,
+    WindowShape,
+};
+use flux_font::{Measure, TerminalFace};
 use flux_input::{Button, Composing, Input, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
-use flux_math::{PixelSize, Point, Scale};
+use flux_math::{GridSize, PixelSize, Point, Scale, Size};
+use flux_paneframe::Latest;
 use flux_renderer::Renderer;
+use flux_terminal::Terminal;
 use flux_testscene::{HOME, TERMINAL_FONT, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
 
@@ -28,6 +35,19 @@ const SCALE: Scale = Scale(2.0);
 // No window is here to draw them, so that much of the bar is empty.
 const BUTTONS_WIDTH: f32 = 78.0;
 const DEFAULT_SCENE: &str = "start";
+const VIM_SCENE: &str = "vim";
+// A real vim, recorded: what it wrote from its start to its end.
+// `flux-screenbuffer`'s tests say how it was made (`vim.rs`).
+const VIM_TAPE: &[u8] = include_bytes!("../../flux-screenbuffer/tests/tapes/vim-80x24.bin");
+// The size vim was recorded at, which it draws for: its last line
+// goes on row 24 wherever the screen ends.
+const VIM_SIZE: GridSize = GridSize {
+    columns: 80,
+    rows: 24,
+};
+// Vim hides the cursor for the last time just before it draws the
+// `:q` that ends it: up to there, it is at rest with the file shown.
+const VIM_HIDES_THE_CURSOR: &[u8] = b"\x1b[?25l";
 // In the default window, with the sidebar as the settings start it.
 const ON_THE_SEARCH_FIELD: Point = Point::new(100.0, 51.0);
 
@@ -35,6 +55,53 @@ enum Step {
     Run(Action),
     Give(Input),
     Tell(News),
+}
+
+// What fills each pane of a scene.
+#[derive(Clone, Copy, Debug)]
+enum Fills {
+    // As in Flux itself until a shell runs.
+    TestCards,
+    // A terminal with no thread, fed these bytes, in a window whose
+    // one pane is this size.
+    Fed(&'static [u8], GridSize),
+}
+
+// A shell with no thread and no lock: the terminal itself behind
+// what the engine asks of a shell.
+#[derive(Debug)]
+struct Threadless(Terminal);
+
+impl EngineShell for Threadless {
+    fn resize(&mut self, size: GridSize) {
+        self.0.resize(size);
+    }
+
+    fn latest(&mut self) -> Latest {
+        self.0.latest()
+    }
+}
+
+// Makes each pane's shell, and notes the size the last was made at.
+#[derive(Debug)]
+struct Shells {
+    fills: Fills,
+    made_at: Rc<Cell<Option<GridSize>>>,
+}
+
+impl MakeShell for Shells {
+    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+        self.made_at.set(Some(start.size));
+        match self.fills {
+            Fills::TestCards => TestCards.make(start),
+            Fills::Fed(written, _) => {
+                let mut terminal = Terminal::new(start.size);
+                // No program is there to be answered.
+                let _answers = terminal.feed(written);
+                Box::new(Threadless(terminal))
+            }
+        }
+    }
 }
 
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
@@ -90,7 +157,21 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 })),
             ],
         ),
+        // Vim with a file of four lines open, as a real one drew it.
+        (VIM_SCENE, vec![]),
     ]
+}
+
+fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
+    if scene != VIM_SCENE {
+        return Ok(Fills::TestCards);
+    }
+    let at_rest = VIM_TAPE
+        .windows(VIM_HIDES_THE_CURSOR.len())
+        .rposition(|bytes| bytes == VIM_HIDES_THE_CURSOR)
+        .and_then(|end| VIM_TAPE.get(..end))
+        .ok_or("the tape has no vim at rest in it")?;
+    Ok(Fills::Fed(at_rest, VIM_SIZE))
 }
 
 fn main() -> ExitCode {
@@ -123,40 +204,42 @@ fn main() -> ExitCode {
 
 fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     let steps = steps_of(scene)?;
+    let fills = fills_of(scene)?;
     let config = Config::default();
-    let size = config.window.size;
-    let pixels = PixelSize {
-        width: whole_pixels(SCALE.pixels(size.width)),
-        height: whole_pixels(SCALE.pixels(size.height)),
-    };
     let terminal = TerminalFace {
         family: &config.font.family,
         line_spacing: config.font.line_height,
     };
-    let mut renderer = Renderer::headless(pixels, SCALE, terminal)?;
+    let mut renderer = Renderer::headless(pixels_of(config.window.size), SCALE, terminal)?;
+    let made_at = Rc::new(Cell::new(None));
+    let size = match fills {
+        Fills::TestCards => config.window.size,
+        Fills::Fed(_, wanted) => {
+            let size = window_holding(wanted, &config, &renderer)?;
+            renderer.resize(pixels_of(size));
+            size
+        }
+    };
     // One moment for every step and for the draw, so a notice a step
     // put up is still showing in the picture.
     let handed = Handed {
         text: &renderer,
         now: Instant::now(),
     };
-    let mut state = State::new(
-        StateStart {
-            window: WindowShape {
-                size,
-                buttons_width: BUTTONS_WIDTH,
-            },
-            keymap: Keymap::defaults(),
-            home: Some(PathBuf::from(HOME)),
-            theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
-            sidebar: config.sidebar,
-            padding: config.window.padding,
-            // The default settings' text, as the face above is.
-            terminal: TERMINAL_FONT,
-            shells: Box::new(TestCards),
-        },
-        handed.text,
-    );
+    let shells = Shells {
+        fills,
+        made_at: Rc::clone(&made_at),
+    };
+    let mut state = State::new(start(&config, size, shells)?, handed.text);
+    if let Fills::Fed(_, wanted) = fills
+        && made_at.get() != Some(wanted)
+    {
+        return Err(format!(
+            "the pane holds {:?}, and what fills it was written for {wanted:?}",
+            made_at.get()
+        )
+        .into());
+    }
     for step in steps {
         match step {
             Step::Run(action) => state.run(action, handed),
@@ -175,6 +258,56 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     }
     frame.write_png(path)?;
     Ok(())
+}
+
+const fn pixels_of(size: Size) -> PixelSize {
+    PixelSize {
+        width: whole_pixels(SCALE.pixels(size.width)),
+        height: whole_pixels(SCALE.pixels(size.height)),
+    }
+}
+
+fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<dyn Error>> {
+    Ok(StateStart {
+        window: WindowShape {
+            size,
+            buttons_width: BUTTONS_WIDTH,
+        },
+        keymap: Keymap::defaults(),
+        home: Some(PathBuf::from(HOME)),
+        theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
+        sidebar: config.sidebar,
+        padding: config.window.padding,
+        // The default settings' text, as the renderer's face is.
+        terminal: TERMINAL_FONT,
+        shells: Box::new(shells),
+    })
+}
+
+// The window whose one pane holds `wanted`: the default window,
+// wider and taller by the cells its pane is short of that.
+fn window_holding(
+    wanted: GridSize,
+    config: &Config,
+    text: &dyn Measure,
+) -> Result<Size, Box<dyn Error>> {
+    let made_at = Rc::new(Cell::new(None));
+    let shells = Shells {
+        fills: Fills::TestCards,
+        made_at: Rc::clone(&made_at),
+    };
+    let default = config.window.size;
+    let _default_window = State::new(start(config, default, shells)?, text);
+    let held: GridSize = made_at
+        .get()
+        .ok_or("no shell was made for the first pane")?;
+    let cell = text.cell(TERMINAL_FONT.size);
+    let more_columns = f32::from(wanted.columns) - f32::from(held.columns);
+    let more_rows = f32::from(wanted.rows) - f32::from(held.rows);
+    Ok(Size::new(
+        more_columns.mul_add(cell.width, default.width),
+        more_rows.mul_add(cell.height, default.height),
+    ))
 }
 
 fn steps_of(scene: &str) -> Result<Vec<Step>, Box<dyn Error>> {

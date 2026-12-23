@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_testlog::{at, logged};
+use flux_testlog::{Line, at, logged, logged_by};
 use log::Level;
 
 #[test]
@@ -52,4 +52,27 @@ fn at_keeps_the_lines_of_one_level() {
     ];
     assert_eq!(at(&lines, Level::Warn), ["a", "c"]);
     assert_eq!(at(&lines, Level::Error), Vec::<&str>::new());
+}
+
+#[test]
+fn a_line_is_caught_with_who_logged_it_its_module_unless_it_names_another() {
+    let ((), lines) = logged_by(|| {
+        log::warn!("from here");
+        log::debug!(target: "another_crate::its_module", "from there");
+    });
+    assert_eq!(
+        lines,
+        [
+            Line {
+                target: "flux_testlog_tests".to_owned(),
+                level: Level::Warn,
+                text: "from here".to_owned(),
+            },
+            Line {
+                target: "another_crate::its_module".to_owned(),
+                level: Level::Debug,
+                text: "from there".to_owned(),
+            },
+        ]
+    );
 }
