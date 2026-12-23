@@ -3,19 +3,20 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use flux_font::{CellSize, Font, Measure};
-use flux_math::{GridSize, Rect};
+use flux_font::{CellPixels, CellSize, Font, Measure};
+use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
 use flux_views::{Frames, MainArea};
 
-use crate::pane_content::PaneContent;
+use crate::pane_content::{PaneContent, Telling};
 use crate::shell::{MakeShell, NoShell, ShellStart};
 use crate::typing::Typing;
 
 // What fills each pane, kept by the pane's id, outside the mux. The
 // font the terminal's text is drawn in is here too, as a shell's size
-// comes from that font's cell.
+// comes from that font's cell: its cells from the cell in points,
+// by the layout, and with them the cell in pixels, for its PTY.
 //
 // Panes come and go in many places (the start, a new tab, a split, a
 // closed tab, a closed pane), and none of them makes or drops a
@@ -45,8 +46,36 @@ pub(crate) struct Kept {
 #[derive(Debug)]
 pub(crate) struct Unfilled {
     pub(crate) pane: PaneId,
-    pub(crate) size: GridSize,
+    pub(crate) size: TerminalSize,
     pub(crate) why: NoShell,
+}
+
+// The terminal's cell on the screen of the moment, both ways, each
+// field named for its unit: in points, which the layout counts a
+// pane's cells by, and in the pixels it is drawn with, which a
+// shell is told with those cells. Both are asked once a keep, of
+// the one font size, and the pixels are handed on as they came:
+// nothing here works one out from the other.
+#[derive(Clone, Copy, Debug)]
+struct ScreenCell {
+    points: CellSize,
+    pixels: PixelSize,
+}
+
+impl ScreenCell {
+    // What each pane of a tab holds in a room, as its shell is told
+    // it: the layout's cells, with the cell's pixels joined on.
+    fn sizes(self, tab: &Tab, room: Rect) -> impl Iterator<Item = (PaneId, TerminalSize)> {
+        MainArea::grid_sizes(tab, room, self.points)
+            .into_iter()
+            .map(move |(pane, grid)| {
+                let size = TerminalSize {
+                    grid,
+                    cell_pixels: self.pixels,
+                };
+                (pane, size)
+            })
+    }
 }
 
 impl Contents {
@@ -74,16 +103,26 @@ impl Contents {
     // if every pane has something, each is told whether it is on
     // screen (its tab is in front) where that has changed, and each
     // pane of the tab in front whose place holds another number of
-    // cells than its shell was last told is told the new one. A pane
-    // that is not on screen is told its size when its tab next comes
-    // in front.
+    // cells than its shell was last told, or whose cells are another
+    // number of pixels (a screen of another scale), is told the new
+    // size, both in one telling. A pane that is not on screen is
+    // told its size when its tab next comes in front.
     //
     // Where a pane could not be filled, no shell is told anything:
     // the pane is about to be closed, and a shell beside it would be
     // told a size, or one behind it that it is hidden, for a layout
     // that never comes to be. The keep after it is closed tells them.
-    pub(crate) fn keep(&mut self, tabs: &Mux, room: Rect, text: &dyn Measure) -> Kept {
-        let cell = self.cell(text);
+    pub(crate) fn keep(
+        &mut self,
+        tabs: &Mux,
+        room: Rect,
+        text: &dyn Measure,
+        pixels: &dyn CellPixels,
+    ) -> Kept {
+        let cell = ScreenCell {
+            points: self.cell(text),
+            pixels: pixels.cell_pixels(self.font.size),
+        };
         let mut kept = Kept::default();
         let mut open = HashSet::new();
         for (index, tab) in tabs.tabs().iter().enumerate() {
@@ -93,8 +132,8 @@ impl Contents {
             // at what the pane would hold in front.
             if panes.iter().any(|pane| !self.panes.contains_key(pane)) {
                 let on_screen = index == tabs.current();
-                for (pane, size) in MainArea::grid_sizes(tab, room, cell) {
-                    self.fill(tab, (pane, size), on_screen, &mut kept);
+                for sized in cell.sizes(tab, room) {
+                    self.fill(tab, sized, on_screen, &mut kept);
                 }
             }
             open.extend(panes);
@@ -123,8 +162,10 @@ impl Contents {
     }
 
     // Each pane is told whether it is on screen, and each on screen
-    // its size. True when what a pane on screen shows changed.
-    fn tell(&mut self, tabs: &Mux, room: Rect, cell: CellSize) -> bool {
+    // its size. True when what a pane on screen shows changed: a
+    // pane told the cells it had, of other pixels, shows what it
+    // did.
+    fn tell(&mut self, tabs: &Mux, room: Rect, cell: ScreenCell) -> bool {
         let mut changed = false;
         for (index, tab) in tabs.tabs().iter().enumerate() {
             let on_screen = index == tabs.current();
@@ -136,14 +177,16 @@ impl Contents {
             if !on_screen {
                 continue;
             }
-            for (pane, size) in MainArea::grid_sizes(tab, room, cell) {
-                if self
-                    .panes
-                    .get_mut(&pane)
-                    .is_some_and(|content| content.tell(size))
-                {
-                    log::debug!("{pane:?} is now {size:?}");
-                    changed = true;
+            for (pane, size) in cell.sizes(tab, room) {
+                let Some(content) = self.panes.get_mut(&pane) else {
+                    continue;
+                };
+                match content.tell(size) {
+                    Telling::Same => {}
+                    Telling::Told { new_frame } => {
+                        log::debug!("{pane:?} is now {size:?}");
+                        changed |= new_frame;
+                    }
                 }
             }
         }
@@ -153,7 +196,7 @@ impl Contents {
     fn fill(
         &mut self,
         tab: &Tab,
-        (pane, size): (PaneId, GridSize),
+        (pane, size): (PaneId, TerminalSize),
         on_screen: bool,
         kept: &mut Kept,
     ) {
@@ -250,7 +293,7 @@ mod tests {
     use flux_views::Frames as _;
     use log::Level;
 
-    use super::Contents;
+    use super::{Contents, Kept};
     use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;
     use crate::typing::Typing;
@@ -260,6 +303,11 @@ mod tests {
 
     fn contents() -> Contents {
         Contents::new(TERMINAL_FONT, Box::new(TestCards))
+    }
+
+    // On the made-up plain screen.
+    fn keep(contents: &mut Contents, mux: &Mux, room: Rect) -> Kept {
+        contents.keep(mux, room, &HalfItsSize, &HalfItsSize)
     }
 
     fn panes(mux: &Mux) -> Vec<PaneId> {
@@ -283,7 +331,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error}"));
         let kept = Mux::new(None);
         let mut contents = contents();
-        assert!(contents.keep(&kept, ROOM, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &kept, ROOM).changed);
         let known = panes(&kept)[0];
         let (found, lines) = logged(|| {
             let first = contents.frame(stranger).is_some();
@@ -310,7 +358,7 @@ mod tests {
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
             .unwrap_or_else(|error| panic!("{error}"));
         let mut contents = contents();
-        assert!(contents.keep(&Mux::new(None), ROOM, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &Mux::new(None), ROOM).changed);
         let key = typed("s");
         let composed = Composed {
             text: "secret".to_owned(),
@@ -347,18 +395,15 @@ mod tests {
         let mut mux = Mux::new(None);
         let _second = mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
         let mut contents = contents();
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &mux, ROOM).changed);
         let panes = panes(&mux);
         assert_eq!(size_shown(&contents, panes[0]), Some((96, 35)), "behind");
         assert_eq!(size_shown(&contents, panes[1]), Some((96, 35)), "in front");
         let smaller = Rect::new(230.0, 34.0, 400.0, 160.0);
-        assert!(contents.keep(&mux, smaller, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &mux, smaller).changed);
         assert_eq!(size_shown(&contents, panes[0]), Some((96, 35)), "untold");
         assert_eq!(size_shown(&contents, panes[1]), Some((50, 10)));
-        assert!(
-            !contents.keep(&mux, smaller, &HalfItsSize).changed,
-            "nothing new"
-        );
+        assert!(!keep(&mut contents, &mux, smaller).changed, "nothing new");
     }
 
     // The first tab gains a pane and goes behind before anything is
@@ -368,19 +413,19 @@ mod tests {
     fn filling_a_pane_of_a_tab_behind_tells_the_tabs_other_panes_nothing() {
         let mut mux = Mux::new(None);
         let mut contents = contents();
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &mux, ROOM).changed);
         let new = mux
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
             .unwrap_or_else(|error| panic!("{error}"));
         let _second = mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &mux, ROOM).changed);
         let panes = panes(&mux);
         assert_eq!(panes[1], new);
         assert_eq!(size_shown(&contents, panes[0]), Some((96, 35)), "untold");
         assert_eq!(size_shown(&contents, panes[1]), Some((47, 35)), "its half");
         assert_eq!(size_shown(&contents, panes[2]), Some((96, 35)));
         mux.select_tab(0);
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
+        assert!(keep(&mut contents, &mux, ROOM).changed);
         assert_eq!(size_shown(&contents, panes[0]), Some((47, 35)), "in front");
     }
 
@@ -416,19 +461,19 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error}"));
         let first = panes(&mux)[0];
         assert!(mux.focus_pane(first));
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize).unfilled.is_empty());
+        assert!(keep(&mut contents, &mux, ROOM).unfilled.is_empty());
         let before = place(&mux);
         assert_eq!(contents.was(), before);
 
         let _tab = mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
-        let kept = contents.keep(&mux, ROOM, &HalfItsSize);
+        let kept = keep(&mut contents, &mux, ROOM);
         assert_eq!(kept.unfilled.len(), 1, "the new tab's pane");
         assert_ne!(place(&mux), before, "the mux has moved on");
         assert_eq!(contents.was(), before, "and this has not");
 
         assert!(!mux.close_pane_by_id(kept.unfilled[0].pane));
         assert!(!mux.close_pane_by_id(first));
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize).unfilled.is_empty());
+        assert!(keep(&mut contents, &mux, ROOM).unfilled.is_empty());
         assert_eq!(contents.was(), place(&mux), "every pane is filled again");
         assert_ne!(contents.was(), before);
     }

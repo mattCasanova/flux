@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use flux_math::GridSize;
+use flux_math::{GridSize, PixelSize, TerminalSize};
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, TERM};
@@ -27,6 +27,12 @@ const EXIT: &str = "exit\n";
 const SIZE: GridSize = GridSize {
     columns: 40,
     rows: 6,
+};
+// No screen draws this shell, so its cell is made up: Menlo's at 14
+// points on a plain screen.
+const CELL: PixelSize = PixelSize {
+    width: 8,
+    height: 17,
 };
 const DEADLINE: Duration = Duration::from_secs(10);
 
@@ -74,10 +80,17 @@ fn show(folder: &Path) -> Result<(), String> {
         .extend(["ENV", "BASH_ENV", "PROMPT_COMMAND"].map(OsString::from));
 
     let (wake, wakes) = channel();
-    let mut session = ShellSession::start(&launch, SIZE, move || {
-        // The run may end with the shell still writing.
-        let _ended = wake.send(());
-    })
+    let mut session = ShellSession::start(
+        &launch,
+        TerminalSize {
+            grid: SIZE,
+            cell_pixels: CELL,
+        },
+        move || {
+            // The run may end with the shell still writing.
+            let _ended = wake.send(());
+        },
+    )
     .map_err(|error| chain(&error))?;
 
     let start = Instant::now();

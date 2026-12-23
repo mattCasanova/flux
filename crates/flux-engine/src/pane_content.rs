@@ -1,4 +1,6 @@
-use flux_math::GridSize;
+use std::mem;
+
+use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 
 use crate::fills::Fills;
@@ -8,17 +10,29 @@ use crate::shell::{MakeShell, NoShell, ShellStart};
 use crate::typing::Typing;
 
 // What fills one pane: what it holds (a shell, or why it has none),
-// the size that was last told, whether it was last told it is on
-// screen, and the last frame it gave. It is made with a frame and
-// never without one, so a pane that has content has something to
-// show. What every pane has is a field here; what only a pane with
-// a shell has is the shell's own (`PaneShell`).
+// the size that was last told, its cells and a cell's pixels,
+// whether it was last told it is on screen, and the last frame it
+// gave. It is made with a frame and never without one, so a pane
+// that has content has something to show. What every pane has is a
+// field here; what only a pane with a shell has is the shell's own
+// (`PaneShell`).
 #[derive(Debug)]
 pub(crate) struct PaneContent {
     fills: Fills,
-    told: GridSize,
+    told: TerminalSize,
     shown: bool,
     frame: PaneFrame,
+}
+
+// What came of handing a pane's content a size. Whether it was told
+// and whether what the pane shows changed are two things: the same
+// cells of other pixels are told, for the shell's PTY, and show
+// what they did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Telling {
+    // It is the size the content has, and nothing was told.
+    Same,
+    Told { new_frame: bool },
 }
 
 impl PaneContent {
@@ -37,16 +51,16 @@ impl PaneContent {
             shown: true,
             // A shell that gave no first frame has said so itself:
             // its pane is drawn empty until it gives one.
-            frame: first.unwrap_or_else(|| PaneFrame::new(start.size, Vec::new())),
+            frame: first.unwrap_or_else(|| PaneFrame::new(start.size.grid, Vec::new())),
         };
         let _nothing_new = content.show(on_screen);
         Ok(content)
     }
 
-    pub(crate) fn saying(size: GridSize, why: &NoShell) -> Self {
+    pub(crate) fn saying(size: TerminalSize, why: &NoShell) -> Self {
         let reason = Reason::of(why);
         Self {
-            frame: reason.frame(size),
+            frame: reason.frame(size.grid),
             fills: Fills::Reason(reason),
             told: size,
             shown: true,
@@ -54,17 +68,20 @@ impl PaneContent {
     }
 
     // What fills the pane is told `size` only when that is not the
-    // size it has, and its frame is then taken again: given none,
-    // the pane keeps the frame it had. True when it was told.
-    pub(crate) fn tell(&mut self, size: GridSize) -> bool {
+    // size it has, in its cells or in a cell's pixels, and its
+    // frame is then taken again: given none, the pane keeps the
+    // frame it had.
+    pub(crate) fn tell(&mut self, size: TerminalSize) -> Telling {
         if self.told == size {
-            return false;
+            return Telling::Same;
         }
-        self.told = size;
-        if let Some(frame) = self.fills.tell(size) {
+        let was = mem::replace(&mut self.told, size);
+        let frame = self.fills.tell(size, was);
+        let new_frame = frame.is_some();
+        if let Some(frame) = frame {
             self.frame = frame;
         }
-        true
+        Telling::Told { new_frame }
     }
 
     // What fills the pane is told whether it is on screen only when

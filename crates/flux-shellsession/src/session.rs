@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::thread;
 
-use flux_math::GridSize;
+use flux_math::TerminalSize;
 use flux_paneframe::Latest;
-use flux_pty::{Pty, PtySize, Start, Started};
+use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::Terminal;
 
@@ -12,6 +12,7 @@ use crate::error::{ResizeError, StartError};
 use crate::outbox::{Most, Outbox};
 use crate::reader::read;
 use crate::shared::Shared;
+use crate::told::Told;
 
 // One running shell: a terminal behind a lock, a thread that reads
 // the shell's PTY and feeds it, and a thread that writes to the PTY.
@@ -26,6 +27,7 @@ pub struct ShellSession {
     shared: Arc<Shared>,
     pty: Pty,
     outbox: Outbox,
+    told: Told,
 }
 
 impl ShellSession {
@@ -38,7 +40,11 @@ impl ShellSession {
     // The folder is checked and the program forked here, on the
     // caller's thread, which is the one that draws: neither waits
     // on the program.
-    pub fn start<W>(launch: &Launch, size: GridSize, wake: W) -> Result<Self, StartError>
+    //
+    // The screen is told the cells of `size` and no more. The PTY is
+    // told the cells the screen took, and a cell's pixels as they
+    // are in `size`.
+    pub fn start<W>(launch: &Launch, size: TerminalSize, wake: W) -> Result<Self, StartError>
     where
         W: Fn() + Send + Sync + 'static,
     {
@@ -52,8 +58,9 @@ impl ShellSession {
             unset,
             folder,
         } = launch;
-        let terminal = Terminal::new(size);
+        let terminal = Terminal::new(size.grid);
         let took = terminal.size();
+        let mut told = Told::default();
         let Started {
             pty,
             reader,
@@ -65,7 +72,7 @@ impl ShellSession {
             unset,
             set,
             folder: folder.as_deref(),
-            size: told(took),
+            size: told.size(took, size.cell_pixels),
         })
         .map_err(StartError::from_pty)?;
         let shared = Arc::new(Shared::new(terminal, Box::new(wake)));
@@ -82,33 +89,41 @@ impl ShellSession {
             })
             .map_err(StartError::NoThread)?;
         log::info!(
-            "a shell started: {}{}, {} by {}",
+            "a shell started: {}{}, {} by {}, each cell {} by {} pixels",
             program.display(),
             arg0.as_ref()
                 .map_or_else(String::new, |arg0| format!(" as {}", arg0.display())),
             took.columns,
-            took.rows
+            took.rows,
+            size.cell_pixels.width,
+            size.cell_pixels.height
         );
         Ok(Self {
             shared,
             pty,
             outbox,
+            told,
         })
     }
 
     // The screen first, then the PTY, and the PTY is told the size
     // the screen really took: a program draws for the size it is
     // told, and must never be told one its screen does not have.
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "one holder is meant: two sizes told at once could reach the PTY out of order"
-    )]
-    pub fn resize(&mut self, size: GridSize) -> Result<(), ResizeError> {
+    // The cells and a cell's pixels reach the PTY in one telling,
+    // so the program is sent one signal for both. The screen is
+    // told only the cells, and the terminal takes the cells it was
+    // last told as nothing new: a size that differs from the last
+    // in a cell's pixels alone leaves the screen alone, and the
+    // take after it gives no frame for it. One holder is meant:
+    // two sizes told at once could reach the PTY out of order.
+    pub fn resize(&mut self, size: TerminalSize) -> Result<(), ResizeError> {
         let took = self
             .shared
-            .resize(size)
+            .resize(size.grid)
             .map_err(|_poisoned| ResizeError::Stopped)?;
-        self.pty.resize(told(took)).map_err(ResizeError::Pty)
+        self.pty
+            .resize(self.told.size(took, size.cell_pixels))
+            .map_err(ResizeError::Pty)
     }
 
     // What is new since the last take, whether the shell has ended
@@ -148,15 +163,5 @@ impl ShellSession {
 impl Drop for ShellSession {
     fn drop(&mut self) {
         self.shared.stop();
-    }
-}
-
-// A pane's cell in pixels is not known yet.
-const fn told(size: GridSize) -> PtySize {
-    PtySize {
-        columns: size.columns,
-        rows: size.rows,
-        cell_width: 0,
-        cell_height: 0,
     }
 }

@@ -8,6 +8,7 @@ mod main_area;
 mod padding;
 mod pane;
 mod root;
+mod seam;
 mod sidebar;
 mod sidebar_draw;
 mod text_field;

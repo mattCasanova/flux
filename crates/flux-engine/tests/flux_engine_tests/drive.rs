@@ -8,9 +8,9 @@ use flux_engine::{Handed, MakeShell, News, Router, StateStart, TestCards, Window
 use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
-use flux_math::{GridSize, Padding, Point, Rect, Size};
+use flux_math::{GridSize, Padding, Point, Rect, Size, TerminalSize};
 use flux_mux::{PaneId, Tab, TabId};
-use flux_testscene::{HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme};
+use flux_testscene::{CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme};
 
 use crate::fakes::{Desk, DeskShells, NotingShells, ShellsRecord};
 
@@ -47,9 +47,12 @@ pub(crate) fn any_moment() -> Handed<'static> {
     handed(Instant::now())
 }
 
+// On the made-up plain screen, whatever measures: a test of what a
+// cell's pixels do hands its own (`pixels.rs`).
 pub(crate) fn at_any_moment(text: &dyn Measure) -> Handed<'_> {
     Handed {
         text,
+        pixels: &HalfItsSize,
         now: Instant::now(),
     }
 }
@@ -58,6 +61,7 @@ pub(crate) fn at_any_moment(text: &dyn Measure) -> Handed<'_> {
 pub(crate) const fn handed(now: Instant) -> Handed<'static> {
     Handed {
         text: &HalfItsSize,
+        pixels: &HalfItsSize,
         now,
     }
 }
@@ -331,6 +335,19 @@ pub(crate) fn every_pane(router: &Router) -> Vec<PaneId> {
         .iter()
         .flat_map(Tab::pane_ids)
         .collect()
+}
+
+// What a shell is told on the made-up plain screen: these cells,
+// each the made-up cell's pixels.
+pub(crate) const fn plain(grid: GridSize) -> TerminalSize {
+    TerminalSize {
+        grid,
+        cell_pixels: CELL_PIXELS,
+    }
+}
+
+pub(crate) const fn cells(columns: u16, rows: u16) -> TerminalSize {
+    plain(GridSize { columns, rows })
 }
 
 // What a pane in `place` holds, worked out here and not asked of

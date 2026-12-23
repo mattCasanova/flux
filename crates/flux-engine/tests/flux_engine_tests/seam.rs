@@ -65,3 +65,54 @@ fn the_router_holds_the_door_and_nothing_else() {
         "a new area's state is a field of `State`, behind the door"
     );
 }
+
+const THE_PANES: &str = "router/panes.rs";
+const THE_KEEP: &str = ".keep(&state.mux, room, handed.text, handed.pixels)";
+
+// The files that name `word`, in the order of their names.
+fn naming(word: &str) -> Vec<String> {
+    let mut names: Vec<String> = sources()
+        .into_iter()
+        .filter(|(_, text)| text.contains(word))
+        .map(|(name, _)| name)
+        .collect();
+    names.sort();
+    names
+}
+
+// One pixel value passes through the engine, the terminal's cell on
+// its way from the renderer to a shell, and it is for the shell's
+// PTY alone. Who says it is named by the three files that carry
+// that: the renderer's trait, `Handed`, and where the panes are
+// kept, which asks. Only that last file names the value itself, to
+// ask for it and to put it in a shell's size.
+#[test]
+fn only_the_files_that_carry_the_cell_s_pixels_to_a_shell_name_them() {
+    assert_eq!(
+        naming("CellPixels"),
+        ["contents.rs", "handed.rs", "parts.rs"]
+    );
+    assert_eq!(naming("cell_pixels"), ["contents.rs"]);
+}
+
+// Under the router lie the files that lay out, hit and draw, and
+// each is handed a `Handed`. None of them reads pixels: the word is
+// in one line there, the one that hands them on to where the panes
+// are kept. A router file that came to read them would be a second.
+#[test]
+fn no_file_of_the_router_reads_pixels_but_to_hand_them_to_the_keep() {
+    let of_the_router: Vec<(String, String)> = sources()
+        .into_iter()
+        .filter(|(name, _)| name == THE_ROUTER || name.starts_with("router/"))
+        .collect();
+    assert!(of_the_router.len() > 5, "the router's files have moved");
+    for (name, text) in of_the_router {
+        let named = text.to_lowercase().matches("pixel").count();
+        if name == THE_PANES {
+            assert_eq!(named, 1, "{name}");
+            assert!(text.contains(THE_KEEP), "{name}");
+        } else {
+            assert_eq!(named, 0, "{name} names pixels");
+        }
+    }
+}

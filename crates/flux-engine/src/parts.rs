@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::Measure;
+use flux_font::{CellPixels, Measure};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
@@ -20,7 +20,10 @@ pub trait EngineWindow {
 }
 
 // It measures text too: the layout a click lands on is the one drawn.
-pub trait EngineRenderer: Measure {
+// And it says the terminal's cell in the pixels it draws it with,
+// for the one thing outside it and the window that is told pixels:
+// a shell's PTY (`Handed`).
+pub trait EngineRenderer: Measure + CellPixels {
     fn resize(&mut self, size: PixelSize);
     fn end_resize(&mut self);
     fn set_scale(&mut self, scale: Scale);

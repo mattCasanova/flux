@@ -18,12 +18,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flux_math::GridSize;
+use flux_math::{GridSize, PixelSize, TerminalSize};
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_testdir::Scratch;
 use flux_testlog::logged;
-use flux_testpty::or_skip;
+use flux_testpty::{NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip};
 use log::Level;
 
 const SH: &str = "/bin/sh";
@@ -33,10 +33,13 @@ const PROMPT: &str = "flux-session-test>";
 const DEADLINE: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(10);
 const TAKES: u32 = 1_000;
-const SIZE: GridSize = GridSize {
-    columns: 80,
-    rows: 24,
+// Menlo's cell at 14 points on a plain screen, as a made-up one: its
+// two sides are not the same number.
+const CELL: PixelSize = PixelSize {
+    width: 8,
+    height: 17,
 };
+const SIZE: TerminalSize = of(80, 24);
 // Some 190,000 bytes, three steps of the reader's at least, and
 // then a file that says the shell has written them all.
 const FLOOD: &str = "i=0; while [ $i -lt 3000 ]; do echo \"$i of a flood, each line some sixty characters long, as these are\"; i=$((i+1)); done; : > flooded";
@@ -174,6 +177,21 @@ impl Running {
         }
     }
 
+    // The size the system has for the shell's terminal, as a
+    // program started now reads it: "rows columns across down",
+    // the last two the whole screen's pixels.
+    fn window_size(&mut self) -> String {
+        self.typed(". ./ask-the-window-size");
+        let size = self.until_file(WINDOW_SIZE_FILE);
+        assert_ne!(
+            size, NO_PERL,
+            "this test reads a PTY's size in pixels with perl, and there is none here"
+        );
+        fs::remove_file(self.home.path().join(WINDOW_SIZE_FILE)).expect("the file just read");
+        self.until_prompt();
+        size
+    }
+
     // Its process id, which it is asked for: the session gives none.
     fn pid(&mut self) -> String {
         self.typed("echo pid=$$");
@@ -227,7 +245,14 @@ fn is_no_pty(error: &StartError) -> bool {
 // the person's own taken out: a home with nothing in it but the
 // files asked for, a fixed prompt, and no file named to read at
 // the start.
-fn started(size: GridSize, files: &[(&str, &str)]) -> Option<Running> {
+const fn of(columns: u16, rows: u16) -> TerminalSize {
+    TerminalSize {
+        grid: GridSize { columns, rows },
+        cell_pixels: CELL,
+    }
+}
+
+fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
     let home = Scratch::for_this_test(files);
     let mut launch = launch(Known {
         program: Path::new(SH),
@@ -268,7 +293,12 @@ fn started(size: GridSize, files: &[(&str, &str)]) -> Option<Running> {
 fn shell() -> Option<Running> {
     let mut running = started(
         SIZE,
-        &[("ask", ASK), ("asks", ASKS), ("asks-behind", ASKS_BEHIND)],
+        &[
+            ("ask", ASK),
+            ("asks", ASKS),
+            ("asks-behind", ASKS_BEHIND),
+            ("ask-the-window-size", WINDOW_SIZE_SCRIPT),
+        ],
     )?;
     running.until_prompt();
     Some(running)
@@ -278,7 +308,7 @@ fn shell() -> Option<Running> {
 fn the_shells_prompt_is_on_the_first_row_of_what_is_taken() {
     let Some(running) = shell() else { return };
     assert_eq!(running.rows.first().map(String::as_str), Some(PROMPT));
-    assert_eq!(running.rows.len(), usize::from(SIZE.rows));
+    assert_eq!(running.rows.len(), usize::from(SIZE.grid.rows));
     assert!(!running.ended);
 }
 
@@ -355,14 +385,98 @@ fn a_new_size_is_the_screens_and_the_shell_is_told_it() {
     let Some(mut running) = shell() else { return };
     running
         .session
-        .resize(GridSize {
-            columns: 97,
-            rows: 31,
-        })
+        .resize(of(97, 31))
         .expect("a shell that runs takes a size");
     running.typed("stty size");
     running.until_row("31 97");
     assert_eq!(running.rows.len(), 31);
+}
+
+// The program's side of it: what the system says the terminal's
+// size is, pixels and all, at the start and after each new size.
+// The screen's pixels are its cells times one cell's, across by the
+// width and down by the height, which the PTY works out. A new
+// scale with the same cells is a new size, and so is a cell too
+// large to tell, which is told as not known both ways.
+#[test]
+fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size() {
+    let Some(mut running) = shell() else { return };
+    assert_eq!(
+        running.window_size(),
+        "24 80 640 408\n",
+        "80 by 8, 24 by 17"
+    );
+
+    let on_retina = TerminalSize {
+        cell_pixels: PixelSize {
+            width: 17,
+            height: 34,
+        },
+        ..SIZE
+    };
+    running
+        .session
+        .resize(on_retina)
+        .expect("a shell that runs takes a size");
+    assert_eq!(running.window_size(), "24 80 1360 816\n", "the same cells");
+    assert_eq!(running.rows.len(), 24, "and the same screen");
+
+    let smaller = TerminalSize {
+        grid: GridSize {
+            columns: 100,
+            rows: 30,
+        },
+        cell_pixels: PixelSize {
+            width: 13,
+            height: 25,
+        },
+    };
+    running
+        .session
+        .resize(smaller)
+        .expect("a shell that runs takes a size");
+    assert_eq!(running.window_size(), "30 100 1300 750\n", "both at once");
+
+    let too_large = TerminalSize {
+        cell_pixels: PixelSize {
+            width: 65_536,
+            height: 25,
+        },
+        ..smaller
+    };
+    running
+        .session
+        .resize(too_large)
+        .expect("a shell that runs takes a size");
+    assert_eq!(running.window_size(), "30 100 0 0\n", "not known");
+}
+
+// A program that draws by the window's pixels asks again when the
+// system sends it the signal that says the window changed, and it
+// sends one for a size that differs in a cell's pixels alone. The
+// shell runs what it was told to at a signal before its next
+// command, so a command is typed, and has run, before the file is
+// asked for.
+#[test]
+fn a_new_size_that_differs_in_a_cells_pixels_alone_signals_the_program() {
+    let Some(mut running) = shell() else { return };
+    running.typed("trap 'echo changed >> signals' WINCH; : > trapped");
+    running.until_file("trapped");
+    let on_retina = TerminalSize {
+        cell_pixels: PixelSize {
+            width: 17,
+            height: 34,
+        },
+        ..SIZE
+    };
+    running
+        .session
+        .resize(on_retina)
+        .expect("a shell that runs takes a size");
+    running.typed(": > nudged");
+    running.until_file("nudged");
+    running.typed("mv signals signalled");
+    assert_eq!(running.until_file("signalled"), "changed\n");
 }
 
 // The reader holds the lock for a step of bytes it has, never while
@@ -401,10 +515,7 @@ fn with_the_shell_silent_a_take_comes_back_at_once_again_and_again() {
 // the screen there is: it is told two, not the one asked for.
 #[test]
 fn the_shell_is_told_the_size_its_screen_really_took() {
-    let tiny = GridSize {
-        columns: 1,
-        rows: 1,
-    };
+    let tiny = of(1, 1);
     let Some(mut running) = started(tiny, &[]) else {
         return;
     };
@@ -598,7 +709,7 @@ fn no_line_of_the_log_holds_what_was_typed_or_printed() {
     assert!(
         lines
             .iter()
-            .any(|(_, line)| line == "a shell started: /bin/sh, 80 by 24"),
+            .any(|(_, line)| line == "a shell started: /bin/sh, 80 by 24, each cell 8 by 17 pixels"),
         "{lines:?}"
     );
     for (level, line) in &lines {

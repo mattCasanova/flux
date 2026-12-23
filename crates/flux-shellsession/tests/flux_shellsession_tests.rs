@@ -10,13 +10,19 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use flux_math::GridSize;
+use flux_math::{GridSize, PixelSize, TerminalSize};
 use flux_shell::Launch;
 use flux_shellsession::{ShellSession, StartError};
 
-const SIZE: GridSize = GridSize {
-    columns: 80,
-    rows: 24,
+const SIZE: TerminalSize = TerminalSize {
+    grid: GridSize {
+        columns: 80,
+        rows: 24,
+    },
+    cell_pixels: PixelSize {
+        width: 8,
+        height: 17,
+    },
 };
 
 fn manifest() -> String {

@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod cell_grid;
+mod cell_pixels;
 mod clip;
 mod helpers;
 mod icons;

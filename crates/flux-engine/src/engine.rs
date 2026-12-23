@@ -56,6 +56,18 @@ pub(crate) struct Settled<'a> {
 // has something new, and so wakes the loop. The shell's side calls a
 // plain function and names neither the engine nor its news, and the
 // messenger knows no kind of news.
+// What the router is handed with each call, made here and nowhere
+// else: the one renderer is both who measures and who says the cell
+// in pixels, so the cell in points and the cell in pixels a keep
+// reads are of one scale and one font.
+fn handed<R: EngineRenderer>(renderer: &R, now: Instant) -> Handed<'_> {
+    Handed {
+        text: renderer,
+        pixels: renderer,
+        now,
+    }
+}
+
 fn wake_of(messenger: &Messenger, pane: PaneId) -> Wake {
     let messenger = messenger.clone();
     Wake::new(move || messenger.tell(News::Shell(pane)))
@@ -109,10 +121,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 terminal,
                 shells: Box::new(shells),
             },
-            Handed {
-                text: &renderer,
-                now: clock.now(),
-            },
+            handed(&renderer, clock.now()),
         );
         let saved = Saved::new(settings::file_to_save_in(folder, messenger), config);
         let parts = Parts {
@@ -153,11 +162,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         let mut changed = false;
         for told in news {
             log::debug!("told of {}", told.kind());
-            let handed = Handed {
-                text: &self.renderer,
-                now,
-            };
-            changed |= self.router.hear(told, handed);
+            changed |= self.router.hear(told, handed(&self.renderer, now));
         }
         self.settle(changed);
     }
@@ -199,10 +204,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // window's size.
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size);
-        let handed = Handed {
-            text: &self.renderer,
-            now: self.clock.now(),
-        };
+        let handed = handed(&self.renderer, self.clock.now());
         self.router.resize(self.window.size(), handed);
         self.draw();
     }
@@ -221,10 +223,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
-        let handed = Handed {
-            text: &self.renderer,
-            now: self.clock.now(),
-        };
+        let handed = handed(&self.renderer, self.clock.now());
         let changed = self.router.input(input, handed);
         self.settle(changed);
     }
@@ -234,10 +233,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     fn pick(&mut self, action: Action) {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
-        let handed = Handed {
-            text: &self.renderer,
-            now: self.clock.now(),
-        };
+        let handed = handed(&self.renderer, self.clock.now());
         let changed = self.router.pick(action, handed);
         self.settle(changed);
     }
@@ -250,10 +246,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     }
 
     fn draw(&mut self) {
-        let list = self.router.draw_list(Handed {
-            text: &self.renderer,
-            now: self.clock.now(),
-        });
+        let list = self
+            .router
+            .draw_list(handed(&self.renderer, self.clock.now()));
         self.renderer.draw(self.router.theme().background, &list);
     }
 

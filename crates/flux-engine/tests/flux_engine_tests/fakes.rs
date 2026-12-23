@@ -11,13 +11,13 @@ use flux_engine::{
     Clock, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Settings, ShellStart,
     TestCards,
 };
-use flux_font::{CellSize, Font, Measure};
+use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_input::PointerShape;
-use flux_math::{GridSize, PixelSize, Rect, Scale, Size};
+use flux_math::{PixelSize, Rect, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
 use flux_terminal::Terminal;
-use flux_testscene::{CELL, HalfItsSize};
+use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
@@ -73,22 +73,48 @@ pub(crate) enum Asked {
 }
 
 // Its cell is the made-up one until it is told a scale, as the real
-// renderer's is another number of points on another screen.
+// renderer's is another number of points, and of pixels, on another
+// screen.
 #[derive(Debug)]
 pub(crate) struct FakeRenderer {
     asked: Rc<RefCell<Vec<Asked>>>,
     cell: CellSize,
+    pixels: PixelSize,
 }
 
-// The made-up cell at scale 1; at any other, a Retina screen's
-// Menlo, which is half a point wider and a point taller.
+fn is(scale: Scale, this: f32) -> bool {
+    (scale.0 - this).abs() < f32::EPSILON
+}
+
+// The made-up cell at scales 1 and 3; at any other, a Retina
+// screen's Menlo, which is half a point wider and a point taller.
 pub(crate) fn cell_at(scale: Scale) -> CellSize {
-    if (scale.0 - 1.0).abs() < f32::EPSILON {
+    if is(scale, 1.0) || is(scale, 3.0) {
         CELL
     } else {
         CellSize {
             width: 8.5,
             height: 17.0,
+        }
+    }
+}
+
+// The same cells in pixels: the made-up cell's at scale 1, three
+// times those at scale 3, where the cell is the same points, and a
+// Retina screen's Menlo at any other. Made up, and not worked out
+// from the points: the engine is to hand on what its renderer says.
+pub(crate) fn pixels_at(scale: Scale) -> PixelSize {
+    if is(scale, 1.0) {
+        CELL_PIXELS
+    } else if is(scale, 3.0) {
+        PixelSize {
+            width: 24,
+            height: 48,
+        }
+    } else {
+        PixelSize {
+            width: 17,
+            height: 34,
         }
     }
 }
@@ -99,6 +125,7 @@ impl FakeRenderer {
         let renderer = Self {
             asked: Rc::clone(&asked),
             cell: CELL,
+            pixels: CELL_PIXELS,
         };
         (renderer, asked)
     }
@@ -114,6 +141,12 @@ impl Measure for FakeRenderer {
     }
 }
 
+impl CellPixels for FakeRenderer {
+    fn cell_pixels(&self, _size: f32) -> PixelSize {
+        self.pixels
+    }
+}
+
 impl EngineRenderer for FakeRenderer {
     fn resize(&mut self, size: PixelSize) {
         self.asked.borrow_mut().push(Asked::Resize(size));
@@ -125,6 +158,7 @@ impl EngineRenderer for FakeRenderer {
 
     fn set_scale(&mut self, scale: Scale) {
         self.cell = cell_at(scale);
+        self.pixels = pixels_at(scale);
         self.asked.borrow_mut().push(Asked::SetScale(scale));
     }
 
@@ -176,7 +210,7 @@ impl Settings for FakeSettings {
 pub(crate) struct Made {
     pub(crate) pane: PaneId,
     pub(crate) folder: Option<PathBuf>,
-    pub(crate) size: GridSize,
+    pub(crate) size: TerminalSize,
 }
 
 // What the shells of a `NotingShells` were asked, in the order asked,
@@ -185,11 +219,11 @@ pub(crate) struct Made {
 pub(crate) struct ShellsRecord {
     made: RefCell<Vec<Made>>,
     refused: RefCell<Vec<PaneId>>,
-    resized: RefCell<Vec<(PaneId, GridSize)>>,
+    resized: RefCell<Vec<(PaneId, TerminalSize)>>,
     shown: RefCell<Vec<(PaneId, bool)>>,
     sent: RefCell<Vec<(PaneId, Vec<u8>)>>,
     dropped: RefCell<Vec<PaneId>>,
-    sizes: RefCell<HashMap<PaneId, GridSize>>,
+    sizes: RefCell<HashMap<PaneId, TerminalSize>>,
     hidden: RefCell<HashSet<PaneId>>,
     failing: Cell<Option<&'static str>>,
 }
@@ -218,9 +252,10 @@ impl ShellsRecord {
         self.refused.borrow().clone()
     }
 
-    // Each new size a shell was told since the last look. The size a
-    // shell is made with is not among them: that is in `made`.
-    pub(crate) fn told(&self) -> Vec<(PaneId, GridSize)> {
+    // Each new size a shell was told since the last look, its cells
+    // and a cell's pixels. The size a shell is made with is not
+    // among them: that is in `made`.
+    pub(crate) fn told(&self) -> Vec<(PaneId, TerminalSize)> {
         self.resized.take()
     }
 
@@ -245,7 +280,7 @@ impl ShellsRecord {
 
     // The size a pane's shell has: the last it was told, at its
     // making or since.
-    pub(crate) fn size_of(&self, pane: PaneId) -> Option<GridSize> {
+    pub(crate) fn size_of(&self, pane: PaneId) -> Option<TerminalSize> {
         self.sizes.borrow().get(&pane).copied()
     }
 
@@ -301,7 +336,7 @@ struct NotedShell {
 }
 
 impl EngineShell for NotedShell {
-    fn resize(&mut self, size: GridSize) {
+    fn resize(&mut self, size: TerminalSize) {
         self.record.resized.borrow_mut().push((self.pane, size));
         self.record.sizes.borrow_mut().insert(self.pane, size);
         self.card.resize(size);
@@ -377,8 +412,8 @@ struct OnTheDesk {
 }
 
 impl EngineShell for OnTheDesk {
-    fn resize(&mut self, size: GridSize) {
-        self.terminal.borrow_mut().resize(size);
+    fn resize(&mut self, size: TerminalSize) {
+        self.terminal.borrow_mut().resize(size.grid);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -405,7 +440,7 @@ impl DeskShells {
 
 impl MakeShell for DeskShells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let terminal = Rc::new(RefCell::new(Terminal::new(start.size)));
+        let terminal = Rc::new(RefCell::new(Terminal::new(start.size.grid)));
         self.0
             .terminals
             .borrow_mut()

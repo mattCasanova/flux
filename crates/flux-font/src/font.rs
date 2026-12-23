@@ -1,3 +1,5 @@
+use flux_math::PixelSize;
+
 use crate::cell::CellSize;
 use crate::constants::LINE_SPACING;
 
@@ -75,4 +77,13 @@ pub trait Measure: std::fmt::Debug {
             Face::Mono => self.cell(font.size).height,
         }
     }
+}
+
+// The terminal's cell in the whole pixels it is drawn with, at the
+// scale of the moment: what a shell's PTY is told beside its columns
+// and rows, and the one pixel value that leaves the renderer. It is
+// a trait of its own and no part of `Measure`: a view is handed a
+// `Measure` and works in points, so no view can ask for this.
+pub trait CellPixels: std::fmt::Debug {
+    fn cell_pixels(&self, size: f32) -> PixelSize;
 }

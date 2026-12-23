@@ -34,13 +34,15 @@ use flux_engine::{
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press};
 use flux_keys::Keymap;
-use flux_math::{Padding, Size};
+use flux_math::{Padding, PixelSize, Scale, Size};
 use flux_mux::PaneId;
 use flux_shellsession::StartError;
 use flux_testdir::Scratch;
 use flux_testlog::logged_by;
-use flux_testpty::or_skip;
-use flux_testscene::{HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme, named, typed};
+use flux_testpty::{NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip};
+use flux_testscene::{
+    HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
+};
 
 const PROMPT: &str = "flux-engine-pty>";
 // What the test types, and what the shell then prints on a row of
@@ -97,6 +99,7 @@ fn script(home: &Path) -> String {
 fn handed() -> Handed<'static> {
     Handed {
         text: &HalfItsSize,
+        pixels: &HalfItsSize,
         now: Instant::now(),
     }
 }
@@ -141,10 +144,13 @@ fn rows(list: &DrawList) -> Vec<String> {
 // Each wake is news of its pane, handed to the router as the engine
 // hands it, until the pane draws what is waited for. A wake that
 // never came would leave this waiting to its deadline. The news it
-// took, and the rows then drawn.
+// took, and the rows then drawn. `handed` is what the engine hands
+// with each call, the same screen at each: news heard with another
+// screen's cell would tell the shell that cell.
 fn until_drawn<D>(
     router: &mut Router,
     news: &Receiver<PaneId>,
+    handed: Handed<'_>,
     waited_for: &str,
     done: D,
 ) -> (Vec<PaneId>, Vec<String>)
@@ -154,7 +160,7 @@ where
     let began = Instant::now();
     let mut told = Vec::new();
     loop {
-        let drawn = rows(&router.draw_list(handed()));
+        let drawn = rows(&router.draw_list(handed));
         if done(&drawn) {
             return (told, drawn);
         }
@@ -162,7 +168,7 @@ where
         match news.recv_timeout(left) {
             Ok(pane) => {
                 told.push(pane);
-                let _changed = router.hear(News::Shell(pane), handed());
+                let _changed = router.hear(News::Shell(pane), handed);
             }
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                 panic!("{waited_for} was never drawn; news of {told:?}; drawn: {drawn:#?}")
@@ -171,8 +177,12 @@ where
     }
 }
 
-fn until_the_prompt_is_drawn(router: &mut Router, news: &Receiver<PaneId>) -> Vec<PaneId> {
-    let (told, _drawn) = until_drawn(router, news, "the prompt", |drawn| {
+fn until_the_prompt_is_drawn(
+    router: &mut Router,
+    news: &Receiver<PaneId>,
+    handed: Handed<'_>,
+) -> Vec<PaneId> {
+    let (told, _drawn) = until_drawn(router, news, handed, "the prompt", |drawn| {
         drawn.first().is_some_and(|row| row == PROMPT)
     });
     told
@@ -194,6 +204,11 @@ fn until_the_shell_is_gone(news: &Receiver<PaneId>) {
 // A router whose one pane has a real shell, with the news of it, or
 // none where no PTY opens here.
 fn with_a_real_shell(home: &Path) -> Option<(Router, Receiver<PaneId>)> {
+    with_a_real_shell_handed(home, handed())
+}
+
+// The same, made with what the engine hands on some other screen.
+fn with_a_real_shell_handed(home: &Path, handed: Handed<'_>) -> Option<(Router, Receiver<PaneId>)> {
     let program = home.join(SCRIPT);
     fs::write(&program, script(home)).expect("the script is written");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
@@ -216,7 +231,7 @@ fn with_a_real_shell(home: &Path) -> Option<(Router, Receiver<PaneId>)> {
         sessions,
         skipped: Rc::clone(&skipped),
     });
-    let router = Router::new(start(home, shells), handed());
+    let router = Router::new(start(home, shells), handed);
     (!skipped.get()).then_some((router, news))
 }
 
@@ -226,7 +241,7 @@ fn a_pane_draws_the_prompt_of_the_real_shell_the_engine_started_for_it() {
     let (ran, lines) = logged_by(|| {
         let (mut router, news) = with_a_real_shell(home.path())?;
         let pane = router.tabs().current_tab().map(flux_mux::Tab::focus);
-        let told = until_the_prompt_is_drawn(&mut router, &news);
+        let told = until_the_prompt_is_drawn(&mut router, &news, handed());
         drop(router);
         until_the_shell_is_gone(&news);
         Some((pane, told))
@@ -282,12 +297,13 @@ fn a_command_typed_in_the_window_is_run_by_the_real_shell_and_what_it_prints_is_
     let home = Scratch::for_this_test(&[]);
     let (drawn, lines) = logged_by(|| {
         let (mut router, news) = with_a_real_shell(home.path())?;
-        let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news);
+        let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
         for input in keys_for(COMMAND) {
             assert!(!router.input(input, handed()), "a key sent draws nothing");
         }
         assert!(!router.input(Input::Key(named(NamedKey::Enter)), handed()));
-        let (_news, drawn) = until_drawn(&mut router, &news, "what the command prints", |drawn| {
+        let waited_for = "what the command prints";
+        let (_news, drawn) = until_drawn(&mut router, &news, handed(), waited_for, |drawn| {
             drawn.len() >= 3 && drawn.get(2).is_some_and(|row| row == PROMPT)
         });
         drop(router);
@@ -307,4 +323,80 @@ fn a_command_typed_in_the_window_is_run_by_the_real_shell_and_what_it_prints_is_
         assert!(!line.text.contains(PRINTED), "{line:?}");
         assert!(!line.text.contains("echo"), "{line:?}");
     }
+}
+
+const ASK_THE_WINDOW_SIZE: &str = "ask";
+
+// On a screen where the made-up cell is `cell` pixels.
+fn on(cell: &WithPixels) -> Handed<'_> {
+    Handed {
+        text: &HalfItsSize,
+        pixels: cell,
+        now: Instant::now(),
+    }
+}
+
+// What the system says the shell's terminal is, asked by a command
+// typed in the window: "rows columns across down". The file is read
+// once it is there, and removed for the next asking.
+fn window_size_read_by_the_shell(router: &mut Router, home: &Path, handed: Handed<'_>) -> String {
+    for input in keys_for(&format!(". ./{ASK_THE_WINDOW_SIZE}")) {
+        let _nothing_drawn = router.input(input, handed);
+    }
+    let _nothing_drawn = router.input(Input::Key(named(NamedKey::Enter)), handed);
+    let file = home.join(WINDOW_SIZE_FILE);
+    let began = Instant::now();
+    let size = loop {
+        if let Ok(size) = fs::read_to_string(&file) {
+            break size;
+        }
+        assert!(
+            began.elapsed() < DEADLINE,
+            "the shell never wrote its window's size"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_ne!(
+        size, NO_PERL,
+        "this test reads a PTY's size in pixels with perl, and there is none here"
+    );
+    fs::remove_file(&file).expect("the file just read");
+    size
+}
+
+// The whole way, with nothing made up but the screen: the pixels
+// the router is handed, as the engine hands on its renderer's, are
+// the pixels a real shell's program reads from the system. The main
+// area of the window holds 96 columns and 35 rows of the made-up
+// cell, and the screen's pixels are those times one cell's: across
+// by its width and down by its height, each as it was handed in. A
+// new scale with the same cells reaches the program too.
+#[test]
+fn a_real_shells_program_reads_the_cell_s_pixels_the_router_was_handed() {
+    let home = Scratch::for_this_test(&[(ASK_THE_WINDOW_SIZE, WINDOW_SIZE_SCRIPT)]);
+    let plain = WithPixels(PixelSize {
+        width: 13,
+        height: 25,
+    });
+    let retina = WithPixels(PixelSize {
+        width: 17,
+        height: 34,
+    });
+    let Some((mut router, news)) = with_a_real_shell_handed(home.path(), on(&plain)) else {
+        return;
+    };
+    let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, on(&plain));
+    assert_eq!(
+        window_size_read_by_the_shell(&mut router, home.path(), on(&plain)),
+        "35 96 1248 875\n",
+        "96 by 13, 35 by 25"
+    );
+    assert!(router.input(Input::Scale(Scale(2.0)), on(&retina)));
+    assert_eq!(
+        window_size_read_by_the_shell(&mut router, home.path(), on(&retina)),
+        "35 96 1632 1190\n",
+        "the same cells on another screen"
+    );
+    drop(router);
+    until_the_shell_is_gone(&news);
 }

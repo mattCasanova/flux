@@ -26,7 +26,21 @@ LiquidMetal2D (`~/src/games/LiquidMetal2D`: `viewControllers/` beside
 Flux works in points: one pixel on most screens, two on Retina. Only
 the window and the renderer, the two edges, meet pixels: the window
 turns the system's pixels into points as they come in, and the
-renderer turns points back into pixels as it draws.
+renderer turns points back into pixels as it draws. One pixel value
+goes further: the terminal's cell, in the pixels the renderer draws
+it with, is told to each shell's PTY with the shell's size in cells,
+as a program on a PTY may ask the system how many pixels its screen
+is. That stands as long as screens of more than one pixel to a point
+are handled correctly (Matt, 2026-12-23). Two sets of tests hold
+that: the renderer's, that the cell it says in pixels is the cell it
+draws at scales 1, 1.5 and 2 (`tests/capture/cell_pixels.rs`), and
+the engine's, that a change of scale reaches each shell
+(`tests/flux_engine_tests/pixels.rs`, and the walk). The renderer
+says the cell, the engine asks for it and hands it on as it came,
+and no view is handed it; nothing on the way does arithmetic on it
+(how it is carried is Claude's, not yet read by Matt). Another pixel
+value leaving the window and the renderer is a new exception, to ask
+Matt for (Claude's reading of his answer, not yet read by Matt).
 
 - `flux-math`: the pure types every layer shares, as the math module
   of Matt's engines: `Point` (a place), `Size`, `Rect` (a `Point` and
@@ -38,7 +52,11 @@ renderer turns points back into pixels as it draws.
   point); `GridSize` (whole cells across and down, a terminal's
   columns and rows, so whatever holds a grid need not name the font
   crate to say its size); `PixelSize` (whole pixels, for the window
-  and the renderer only); and `num`, every number conversion that needs an `as`. It
+  and the renderer, and for the one pixel value that leaves them,
+  the terminal's cell on its way to a PTY); `TerminalSize` (a
+  shell's size as its PTY is told it: its `grid`, a `GridSize`,
+  and its `cell_pixels`, one cell of it as a `PixelSize`, named
+  for its unit as a cell elsewhere is in points); and `num`, every number conversion that needs an `as`. It
   depends on nothing.
 - `flux-input`: Flux's own events, pure: `Input` (`input.rs`), keys
   and `Modifiers` (`key.rs`), mouse buttons and the wheel
@@ -289,7 +307,14 @@ renderer turns points back into pixels as it draws.
   smaller than one cell or the cell has no size. A room a
   thousandth of a cell short of one more still holds it
   (`FIT_SLACK`): a room of whole cells, turned from pixels to
-  points, divides to a hair under the count. A `TerminalFace` is
+  points, divides to a hair under the count. `CellPixels` is a
+  second trait, beside `Measure` and no part of it: `cell_pixels`
+  says the terminal's cell at a size in the whole pixels it is
+  drawn with (`flux-math`'s `PixelSize`), for a shell's PTY and
+  for nothing that lays out or draws. A view is handed a
+  `&dyn Measure`, so it cannot ask. It is here and not the
+  engine's own so that one made-up measurer of the tests says the
+  cell both ways. A `TerminalFace` is
   what the renderer is told of the terminal's font when it is made,
   the two things a `Font` does not hold: the family's name, and how
   far apart its lines are as a multiple of the size. Loading the
@@ -530,7 +555,15 @@ renderer turns points back into pixels as it draws.
   screen answers the program, in the order they came, to be
   written to it. The frame is taken, not read: it is given once
   for each change, a feed or a new size, and a take with neither
-  since the last gives none. `end` notes that its shell has ended:
+  since the last gives none. A new size is one other than the
+  size last told, which the terminal keeps, as the screen may
+  have taken another. Told that one again, the screen is left
+  alone and no frame is given for it: whoever holds a terminal
+  may be telling a size for its PTY's sake alone, the same cells
+  of other pixels, and that must copy no row. A new size the
+  screen could not take is a frame all the same. The rule is
+  here, where frames are promised, so the session and every
+  shell of a test that wraps a terminal live by the one. `end` notes that its shell has ended:
   every `latest` from then on says so (`Latest`'s `ended`), and
   the end alone is no new frame. Every `latest` also says what
   the program has asked for (`Latest`'s `modes`): the screen's
@@ -594,7 +627,9 @@ renderer turns points back into pixels as it draws.
   (`PtySize`: columns, rows, and a cell's width and height in
   pixels, 0 where unknown; the screen's pixels are told both ways
   or neither, as a program would believe a size with one side
-  filled in). `start` is handed a `Start` (program,
+  filled in; `tells_pixels` says whether a program on a PTY of
+  that size is told them, for whoever hands the size over to say
+  when it is not). `start` is handed a `Start` (program,
   the name it is started under, arguments, environment to take out
   and to set, folder, size) and gives a `Started`, three values
   that can each go to a thread of its own: the `Pty`, a
@@ -630,7 +665,8 @@ renderer turns points back into pixels as it draws.
   `ShellSession` (`session.rs`) is a `flux-terminal` `Terminal`
   behind a lock, the shell's `flux-pty` PTY, a thread that reads
   the PTY and feeds the terminal, and a thread that writes to it.
-  `start` is handed a `flux-shell` `Launch`, a size and a wake, a
+  `start` is handed a `flux-shell` `Launch`, a size (`flux-math`'s
+  `TerminalSize`: the cells, and one cell's pixels) and a wake, a
   plain function: it names neither the window nor the engine. It
   takes the `Launch` apart with every field named, so one it gains
   stops the build there. It checks the folder and forks the
@@ -642,13 +678,30 @@ renderer turns points back into pixels as it draws.
   Whoever holds a session is drawing, so nothing it calls waits on
   the shell: `latest` takes the lock for one take and gives the
   terminal's `Latest`, the frame and whether the shell has ended
-  under one hold; `resize` tells the screen, then
-  tells the PTY the size the screen really took, with the cell's
-  pixels 0 until they are known; `show` says whether its pane is
+  under one hold; `resize` is handed a `TerminalSize`, tells the
+  screen its cells, then tells the PTY the cells the screen really
+  took and the cell's pixels as they were handed in, in one
+  telling, so a program is sent one signal for a size that differs
+  in both; `show` says whether its pane is
   on screen; `send` queues bytes typed to the shell. One holder is
   meant, and the type says so: `resize`, `latest` and `show` take
   `&mut self`, as two sizes told at once could reach the PTY out
-  of order (`send` takes `&self`: its queue keeps the order). The reader
+  of order (`send` takes `&self`: its queue keeps the order).
+  The screen is told cells and never pixels: a size that differs
+  from the last in a cell's pixels alone (a window moved to a
+  screen of another scale) changes no row, and the take after it
+  gives no frame for it, as the terminal takes the cells it was
+  last told as nothing new. What the PTY is told is
+  made in one place (`told.rs`, `Told`), the one conversion of the
+  cell's pixels between the renderer and the PTY: each side goes
+  from `u32` to the PTY's `u16` by `u16::try_from`, and a cell
+  with a side that does not fit is told as not known both ways (0
+  by 0), never cut to fit. Where the program is told no pixels
+  (such a cell, a cell of none, or a screen whose pixels the PTY
+  cannot keep, which is `flux-pty`'s rule) it is a warning in the
+  log, once for each cell and not at each new size. The line that
+  says a shell started names its cells and the cell's pixels. The
+  reader
   (`reader.rs`) reads up to 64 KiB (`STEP_BYTES`, Alacritty's
   figure), takes the lock, feeds that one step, lets go, and round
   again; it writes nothing itself and reads no clock. The lock
@@ -750,14 +803,20 @@ renderer turns points back into pixels as it draws.
   (`flux-engine`'s `shell_sessions.rs`).
   Its tests that need no PTY are `tests/flux_shellsession_tests.rs`
   (what it may name, no clock, no guard in its public face); those
-  that start `/bin/sh` on a real PTY are `tests/pty.rs`; those at
+  that start `/bin/sh` on a real PTY are `tests/pty.rs`, two of
+  them of the pixels: the shell's program reads from the system
+  the screen's pixels it was started with and each new size's,
+  those of a size that differs in the cell alone and none where
+  the cell is too large; and a size that differs in a cell's
+  pixels alone signals the program. Those at
   the foot of its files are of what is not public: the lock (two
   threads, counted in the holder's steps and not in time), the
-  wakes, the reader's loop on made-up bytes, what waits, and the
+  wakes, the reader's loop on made-up bytes, what waits, what a
+  PTY is told of a size, and the
   outbox (a made-up PTY held in its write and let go by the test,
   so what is taken and refused is counted and not timed). The
-  `prompt` example starts `/bin/sh` in a folder of its own and
-  prints its screen as text.
+  `prompt` example starts `/bin/sh` in a folder of its own, with a
+  made-up cell, and prints its screen as text.
 - `flux-file`: reads and writes Flux's own TOML files, so no other
   crate checks, opens, versions or changes a file. Reading gives a
   file up to its table. `read` refuses
@@ -922,7 +981,14 @@ renderer turns points back into pixels as it draws.
   Claude Code's sandbox). That one error skips the test, or fails
   it where `FLUX_REQUIRE_PTY=1`; any other is handed back for the
   test to judge. It names neither the PTY's crate nor the
-  session's, so both use it, and the engine. Such a test starts `/bin/sh` and
+  session's, so both use it, and the engine. It keeps one thing
+  more for them (`constants.rs`): `WINDOW_SIZE_SCRIPT`, lines for
+  `/bin/sh` that ask the system what a program's terminal is,
+  pixels and all, and write the answer to a file
+  (`WINDOW_SIZE_FILE`: rows, columns, and the whole screen's pixels
+  across and down). `stty` prints no pixels, so perl asks, which a
+  Mac and Linux both have; where there is none the file says so
+  (`NO_PERL`) and the test fails saying why. Such a test starts `/bin/sh` and
   never the person's shell, with a made-up home in a
   `flux-testdir` folder, a fixed prompt and no history file, and
   waits for a state it names up to a deadline: none sleeps and
@@ -942,9 +1008,14 @@ renderer turns points back into pixels as it draws.
   tests of the views and of the engine build a scene from, kept
   once. `HalfItsSize` is the made-up `Measure`, each character as
   wide as half the font's size, and the terminal's cell 8 by 16
-  points at any size (`CELL`). `WithCell` is the same measure with
+  points at any size (`CELL`). It is the made-up `CellPixels` too:
+  that cell is 8 by 16 pixels (`CELL_PIXELS`), a screen of scale 1.
+  `WithCell` is the same measure with
   the cell a test gives it, for a test that changes the scale
-  between one call and the next. `TERMINAL` is the default settings'
+  between one call and the next, and `WithPixels` says the cell in
+  pixels a test gives it, which need be no multiple of any cell in
+  points: a test of what a shell is told hands in pixels nothing
+  could have worked out. `TERMINAL` is the default settings'
   terminal face, for a test that draws with the real renderer.
   `TERMINAL_FONT` is the default settings' terminal font, 14 points.
   `KEYBOARD` is the keyboard of a test that turns on none, the
@@ -1129,6 +1200,13 @@ renderer turns points back into pixels as it draws.
   `Face::Ui` keeps its `LINE_SPACING` box. Along the line such text
   is still shaped as the font advances: what is placed by the cell
   is a grid of cells.
+  `Renderer` implements `flux-font`'s `CellPixels` too:
+  `cell_pixels` gives that cell before it is handed back in
+  points, the `PixelSize` it was worked out as, at the scale of
+  the moment (`Cells::pixels`, which `cell` and `cell_grid.rs`
+  both go through). So the cell a shell's PTY is told is the cell
+  a grid is drawn with, and nobody turns points back into pixels
+  to say it.
   A `CellGrid` is drawn by `cell_grid.rs`. The grid's corner goes
   on a whole pixel once, and each cell is whole cells from it,
   across and down, so every cell's edge is on a pixel: column 80
@@ -1187,9 +1265,12 @@ renderer turns points back into pixels as it draws.
   last, that one-cell fills side by side and down a hundred rows
   from that corner leave no gap and no pixel drawn twice, that a
   grid between two pixels is drawn as the grid on the nearest one,
-  that a glyph sits the same in a tight cell and a tall one, and
+  that a glyph sits the same in a tight cell and a tall one,
   that a rect, a line of text, an icon and a grid's cells and fills
-  are each drawn only inside their clip), and its other public
+  are each drawn only inside their clip, and, in `cell_pixels.rs`,
+  that the cell in pixels is the cell in points times the scale,
+  whole, at scales 1, 1.5 and 2, follows a new scale, and is the
+  pixels each way that one cell of a grid is drawn), and its other public
   tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
   their files, of what is not public: among them two that open a
@@ -1372,7 +1453,10 @@ renderer turns points back into pixels as it draws.
   neither winit nor wgpu. They do not depend on the renderer; a pixel
   test may, to read a frame back. They know nothing of the window.
   Its public tests are `tests/flux_views_tests/`, a file for each
-  subject. The pixel tests are `tests/capture.rs`. The tests left at
+  subject; one reads the source (`seam.rs`): no view names a pixel
+  type (`PixelSize`, `PixelRect`, `TerminalSize`) or `CellPixels`,
+  so the one pixel value that leaves the renderer goes round the
+  views. The pixel tests are `tests/capture.rs`. The tests left at
   the foot of a file are of what is not public: the views built for
   one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
   `PaneView` and the floor beside it),
@@ -1428,7 +1512,9 @@ renderer turns points back into pixels as it draws.
   only on a change and the caret's area only on a change, and
   `Saved` is handed the width at rest. A new
   thing the engine asks of the window or the renderer is a new
-  method on the trait, and the stand-in notes it. A third trait
+  method on the trait, and the stand-in notes it. Of the renderer
+  it asks `flux-font`'s two traits besides: `Measure`, and
+  `CellPixels`, the terminal's cell in pixels. A third trait
   there is the `Clock`: the engine is the one thing in Flux that
   reads the time, and it hands the router (below) the moment
   with each input, each draw and each `before_sleep`, so no model
@@ -1584,7 +1670,9 @@ renderer turns points back into pixels as it draws.
   map from a `PaneId` to a `PaneContent`, the terminal's `Font`,
   and who makes a shell. A `PaneContent` (`pane_content.rs`) is
   what fills one pane, with private fields: what it holds
-  (`Fills`), the size that was last told, whether it was last
+  (`Fills`), the size that was last told (a `flux-math`
+  `TerminalSize`, so the same cells with other pixels is another
+  size), whether it was last
   told its pane is on screen, and the last frame it gave: what
   every pane has. `Fills` (`fills.rs`) is a shell or the reason
   there is none, and has a method for each thing that turns on
@@ -1601,10 +1689,19 @@ renderer turns points back into pixels as it draws.
   once when the pane is shown again (`show`), takes what is new
   when asked (`take`) and gives its frame (`frame`).
   A shell owes a frame at the first take and at the take after a
-  new size. One that gives
+  new size in cells. One that gives
   none is an error in the log, said by `PaneShell` (`start`,
   `resize`), which knows it is a shell and which pane's:
-  `PaneContent` says nothing. At the start the pane is drawn
+  `PaneContent` says nothing. A size that differs from the last
+  in a cell's pixels alone changes no row, so no frame is owed
+  for it: `PaneContent::tell` hands down the size the shell had
+  with the new one (`Fills::tell`, `PaneShell::resize`), and the
+  error is said only where the cells differ. A real shell gives
+  none then (`flux-terminal`), and a frame given all the same is
+  kept. What `tell` gives back says two things apart
+  (`Telling`): whether the content was told, and whether a frame
+  came of it. A reason too is as it was with the cells it had.
+  At the start the pane is drawn
   empty, and after a new size it keeps the frame it had.
   So a pane that has content has a frame, there is no second map
   to keep in step with the first, and what a pane comes to have
@@ -1653,7 +1750,8 @@ renderer turns points back into pixels as it draws.
   that nothing fills is an error in the log, once a pane, without
   what was typed. A shell is
   met at a trait (`shell.rs`), `EngineShell`: it is told its size
-  in cells (`resize`), told whether its pane is on screen (`show`:
+  (`resize`, a `TerminalSize`: its cells and one cell's pixels, in
+  one telling), told whether its pane is on screen (`show`:
   shown from its making, and one not shown need not wake the
   engine for each change), asked what it has (`latest`, one
   call that gives one value, `flux-paneframe`'s `Latest`, whose
@@ -1664,7 +1762,8 @@ renderer turns points back into pixels as it draws.
   makes one
   is a second trait, `MakeShell`, boxed and handed to the state
   when it is made (`StateStart`), and it is handed a `ShellStart`:
-  the pane's id, its folder and its size. It gives the shell or a
+  the pane's id, its folder and its size, a `TerminalSize`. It
+  gives the shell or a
   `NoShell`, the engine's own error, which says only that no shell
   could be started and keeps whatever failed as its cause: the
   engine says the causes on screen and knows none of the ways a
@@ -1676,8 +1775,21 @@ renderer turns points back into pixels as it draws.
   gone. Then, if every pane has something, it tells each pane
   whether it is on screen, which is whether its tab is in front,
   and each pane of the tab in front what its place now holds
-  (`MainArea::grid_sizes`). A shell is told only on a
-  change, and a tab behind is told its size when it next comes in
+  (`MainArea::grid_sizes`), with the cell's pixels. The views'
+  rule gives cells, as before, and `keep` joins the pixels on
+  (`ScreenCell` in `contents.rs`, its fields named for their
+  units: `points`, asked of the `Measure`, and `pixels`, asked of
+  the `CellPixels`, each once a keep at the size of the
+  terminal's font). The pixels go on as
+  they came: the engine works nothing out from them and never
+  makes them from points. A shell is told only on a
+  change, of its cells or of a cell's pixels, and both in one
+  telling: a window moved to a screen of another scale tells each
+  shell on screen once, though its cells be the same. What `keep`
+  says changed is what a pane shows, a frame that came: a telling
+  of other pixels alone is none, and asks for no frame to be
+  drawn (the new scale's own input does that). A tab
+  behind is told its size when it next comes in
   front. Where a pane could not be filled, no shell is told
   anything in that `keep`: the pane is about to be closed, and a
   program beside it would be told half its room and then the whole
@@ -1749,14 +1861,24 @@ renderer turns points back into pixels as it draws.
   makes a `State` (`State::new` is named nowhere else, and a
   `State` has no `Default` and no `Clone`), that the door's one
   field is private to its file, and that the router's one
-  field is the door.
+  field is the door. Two more there hold where the cell's pixels
+  go: `CellPixels` is named by `parts.rs`, `handed.rs` and
+  `contents.rs` and no other file, and `cell_pixels` by
+  `contents.rs` alone; and no file of the router names pixels at
+  all but `router/panes.rs`, in the one line that hands
+  `Handed`'s `pixels` to the keep. So a file that lays out, hits
+  or draws does not come to read pixels unnoticed.
   That the keep then does its job after every kind of call, one
   handed a new cell among them, is held
   by the walk (`tests/flux_engine_tests/shells_walk.rs`), which
   calls every public
   `&mut` method of `Router`, with an input of every kind, in a
   random order, and checks after each call that every pane has its
-  one shell, each pane on screen the size its place holds, and
+  one shell, each pane on screen the size its place holds with
+  the cell's pixels of the screen of the moment (its scale inputs
+  move it among four made-up screens, two of them the same cell
+  in points and other pixels, so some tellings are of new pixels
+  alone, which it counts), and
   each shell the word of whether it is on screen; a
   new method, a new kind of `Input` and a new kind of `News` is
   added to it. It checks too that what an input types is sent to
@@ -1855,8 +1977,14 @@ renderer turns points back into pixels as it draws.
   the `Measure` with each input and each draw, as the layout a click
   lands on is the one drawn; the engine hands it the renderer. What
   the engine hands with a call is one value, `Handed` (`handed.rs`):
-  the measurer and the moment today, so one thing more to hand is a
-  field there and no signature changes. `Router::new` and
+  the measurer, who says the terminal's cell in pixels (`pixels`,
+  a `&dyn CellPixels`, read only where the panes are kept) and the
+  moment today, so one thing more to hand is a
+  field there and no signature changes. The engine hands the
+  renderer as both the first two, so the cell in points and the
+  cell in pixels are of one scale: one function in `engine.rs`
+  (`handed`) makes every `Handed` the engine hands, from the one
+  renderer. `Router::new` and
   `resize`
   are handed one too: either may open a pane whose shell does not
   start, and the notice that says so needs the moment. What only
@@ -1933,7 +2061,18 @@ renderer turns points back into pixels as it draws.
   the `Launch` it makes of a pane, and the fall back to the home
   folder; of the shell's choice: what it says in the log); three of
   `settings.rs`'s run the real thread that writes
-  the settings file, and wait for it on a channel. Two tests start
+  the settings file, and wait for it on a channel. What a shell
+  is told of a cell's pixels is `pixels.rs`: a shell is started
+  with and told the stand-in's pixels as they were said, at cells
+  no arithmetic on points gives (one too large for a PTY among
+  them, which is the session's to judge); a new scale that leaves
+  the cells tells each shell on screen once, and a pane behind
+  when its tab comes in front; the same size again tells nothing;
+  through the `Engine` and its stand-in renderer the pixels of
+  each scale arrive; and a terminal told new pixels and the same
+  cells gives no frame, which is no error and changes nothing
+  drawn, as with a pane that shows why it has no shell. Three
+  tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `Router` made with the real maker, whose
   program is a script that sets a made-up home and a fixed prompt
@@ -1941,7 +2080,11 @@ renderer turns points back into pixels as it draws.
   up to a deadline, until the pane draws the prompt; and in the
   second a command is then typed as key inputs, and the pane
   draws the line the shell echoed, what the command printed on a
-  row of its own, and the prompt again. `flux-pty`
+  row of its own, and the prompt again; and in the third the
+  shell's program asks the system its screen's size
+  (`flux-testpty`'s script, typed as key inputs), and reads the
+  cells of the pane with the pixels the router was handed, and
+  after a new scale with the same cells, the new pixels. `flux-pty`
   and `flux-testpty` are `[dev-dependencies]` entries for it: the
   first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app
@@ -2035,7 +2178,19 @@ until he has read it.
 - A value's unit is its type, not a comment. Every place and length
   outside the window and the renderer is in points; a pixel value has
   its own type (`PixelSize`, the renderer's `PixelRect`) and never
-  leaves those two.
+  leaves those two, but for one: the terminal's cell in pixels,
+  which a shell's PTY is told, as long as screens of more than one
+  pixel to a point are handled correctly (Matt, 2026-12-23). The
+  tests that hold that are the renderer's at scales 1, 1.5 and 2
+  (`tests/capture/cell_pixels.rs`) and the engine's on a change of
+  scale (`tests/flux_engine_tests/pixels.rs`, and the walk). The
+  value leaves the renderer as a `PixelSize` and goes on inside a
+  `TerminalSize`, as its `cell_pixels`; no view is handed it, and
+  nothing between the renderer and the PTY does arithmetic on it
+  or lays anything out by it (how it is carried is Claude's, not
+  yet read by Matt). Another pixel value leaving the window and
+  the renderer is a new exception, to ask Matt for (Claude's
+  reading of his answer, not yet read by Matt).
 - No `unsafe`: the workspace denies it. One exception, Matt's yes
   on 2026-12-20: `flux-renderer`'s `metal.rs`, behind
   `#[expect(unsafe_code, reason = "…")]`. Another needs his yes; the

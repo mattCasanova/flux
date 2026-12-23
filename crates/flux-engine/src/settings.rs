@@ -572,6 +572,7 @@ mod tests {
             },
             Handed {
                 text: &HalfItsSize,
+                pixels: &HalfItsSize,
                 now: Instant::now(),
             },
         )
@@ -599,6 +600,7 @@ mod tests {
         let mut router = router_with_default_settings();
         let handed = Handed {
             text: &HalfItsSize,
+            pixels: &HalfItsSize,
             now: Instant::now(),
         };
         let ((), lines) = logged(|| {

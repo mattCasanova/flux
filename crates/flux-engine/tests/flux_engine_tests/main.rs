@@ -13,6 +13,7 @@ mod no_shell;
 mod notices;
 mod padding;
 mod panes;
+mod pixels;
 mod quitting;
 mod saved;
 mod seam;

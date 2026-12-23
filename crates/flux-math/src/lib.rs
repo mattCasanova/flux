@@ -9,4 +9,4 @@ pub use padding::Padding;
 pub use point::Point;
 pub use rect::Rect;
 pub use scale::Scale;
-pub use size::{GridSize, PixelSize, Size};
+pub use size::{GridSize, PixelSize, Size, TerminalSize};

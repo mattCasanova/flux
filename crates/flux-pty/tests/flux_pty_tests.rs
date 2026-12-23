@@ -77,6 +77,25 @@ fn an_error_says_what_failed_in_its_own_words_and_keeps_its_cause() {
 
 // The engine drops a PTY where it draws, a thread of the shell's
 // own reads it, and another writes to it.
+// A program reads the screen's pixels, which are the cells times one
+// cell's: 0 either way is "not known", and so is a side past the 16
+// bits the system keeps, where neither is told.
+#[test]
+fn a_size_says_whether_a_program_is_told_its_screens_pixels() {
+    let with_cell = |cell_width, cell_height| PtySize {
+        cell_width,
+        cell_height,
+        ..SIZE
+    };
+    assert!(with_cell(8, 17).tells_pixels());
+    assert!(!SIZE.tells_pixels(), "a cell of no known size");
+    assert!(!with_cell(8, 0).tells_pixels(), "one side not known");
+    assert!(!with_cell(0, 17).tells_pixels(), "the other");
+    assert!(with_cell(819, 2_730).tells_pixels(), "65,520 each way");
+    assert!(!with_cell(820, 17).tells_pixels(), "65,600 across");
+    assert!(!with_cell(8, 2_731).tells_pixels(), "65,544 down");
+}
+
 #[test]
 fn each_of_the_three_a_start_gives_can_go_to_a_thread_of_its_own() {
     fn handed_over<T: Send + 'static>() {}

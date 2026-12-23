@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use flux_cells::{Cell, Row};
-use flux_math::GridSize;
+use flux_math::{GridSize, TerminalSize};
 use flux_paneframe::{Latest, Modes, PaneFrame};
 
 use crate::constants::{CARD_BETWEEN_TENS, CARD_NO_FOLDER, CARD_TENTH};
@@ -24,7 +24,7 @@ impl MakeShell for TestCards {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         Ok(Box::new(TestCard {
             folder: start.folder.map(Path::to_path_buf),
-            size: start.size,
+            size: start.size.grid,
         }))
     }
 }
@@ -36,8 +36,9 @@ struct TestCard {
 }
 
 impl EngineShell for TestCard {
-    fn resize(&mut self, size: GridSize) {
-        self.size = size;
+    // A card shows its cells and nothing of a cell's pixels.
+    fn resize(&mut self, size: TerminalSize) {
+        self.size = size.grid;
     }
 
     fn show(&mut self, _shown: bool) {}

@@ -14,6 +14,11 @@ const SIZE: GridSize = GridSize {
     rows: 3,
 };
 
+const WIDER: GridSize = GridSize {
+    columns: 30,
+    rows: 3,
+};
+
 const NOTHING_ASKED: Modes = Modes { app_cursor: false };
 
 fn frame(rows: [&str; 3]) -> Latest {
@@ -121,23 +126,83 @@ fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
             ..NOTHING_NEW
         }
     );
-    terminal.resize(SIZE);
+    terminal.resize(WIDER);
     assert_eq!(
         terminal.latest(),
         Latest {
+            frame: Some(PaneFrame::new(WIDER, [""; 3].map(Row::from).to_vec())),
             ended: true,
-            ..frame(["", "", ""])
+            modes: NOTHING_ASKED,
         }
     );
 }
 
-// Whoever told the size takes the frame after it, and must get one.
+// A size is told for more than the screen's sake: the same cells of
+// other pixels are news for a PTY and none for the screen. Told the
+// size it was made at, or the one it was last told, a terminal has
+// nothing new, and a new size after it is still a frame.
 #[test]
-fn the_take_after_being_told_the_size_it_has_is_a_frame_too() {
+fn told_the_size_it_was_last_told_a_terminal_has_nothing_new() {
     let mut terminal = Terminal::new(SIZE);
     let _first = terminal.latest();
     terminal.resize(SIZE);
-    assert_eq!(terminal.latest(), frame(["", "", ""]));
+    assert_eq!(terminal.latest(), NOTHING_NEW, "the size it was made at");
+
+    terminal.resize(WIDER);
+    assert!(terminal.latest().frame.is_some(), "a new size");
+    terminal.resize(WIDER);
+    terminal.resize(WIDER);
+    assert_eq!(terminal.latest(), NOTHING_NEW, "the size last told");
+    assert_eq!(terminal.size(), WIDER);
+}
+
+// The size told again takes nothing away either: what was fed since
+// the last take is still the one frame of the take after.
+#[test]
+fn the_size_last_told_told_again_leaves_what_was_fed_to_be_taken_once() {
+    let mut terminal = Terminal::new(SIZE);
+    let _first = terminal.latest();
+    assert_eq!(terminal.feed(b"fed"), b"");
+    terminal.resize(SIZE);
+    assert_eq!(terminal.latest(), frame(["fed", "", ""]));
+    terminal.resize(SIZE);
+    assert_eq!(terminal.latest(), NOTHING_NEW);
+}
+
+// A new size is one other than the size last told, whatever the
+// screen took: a screen is never under two columns, so one column
+// and then none are two sizes told and one size taken, and whoever
+// told the second is still owed its frame.
+#[test]
+fn a_new_size_the_screen_could_not_take_is_still_a_frame_at_the_take_after() {
+    let held = GridSize {
+        columns: 2,
+        rows: 3,
+    };
+    let mut terminal = Terminal::new(SIZE);
+    terminal.resize(GridSize {
+        columns: 1,
+        rows: 3,
+    });
+    assert_eq!(terminal.size(), held);
+    assert!(terminal.latest().frame.is_some());
+    terminal.resize(GridSize {
+        columns: 0,
+        rows: 3,
+    });
+    assert_eq!(terminal.size(), held, "the screen is the size it was");
+    assert_eq!(
+        terminal.latest().frame.map(|frame| frame.size()),
+        Some(held),
+        "and the telling was a new one"
+    );
+    terminal.resize(held);
+    assert!(
+        terminal.latest().frame.is_some(),
+        "as is the size the screen has, when it is not the one last told"
+    );
+    terminal.resize(held);
+    assert_eq!(terminal.latest(), NOTHING_NEW);
 }
 
 // The mode is the screen's to keep, so a take says it whether or not
@@ -182,7 +247,7 @@ fn what_was_asked_outlives_the_shells_end_and_a_new_size() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
     terminal.end();
-    terminal.resize(SIZE);
+    terminal.resize(WIDER);
     let latest = terminal.latest();
     assert!(latest.ended);
     assert_eq!(latest.modes, asked);

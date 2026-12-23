@@ -22,7 +22,7 @@ use flux_font::TerminalFace;
 use flux_input::{Button, Composing, Input, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
-use flux_math::{GridSize, PixelSize, Point, Scale, Size};
+use flux_math::{GridSize, PixelSize, Point, Scale, Size, TerminalSize};
 use flux_paneframe::Latest;
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
@@ -77,8 +77,8 @@ enum Fills {
 struct Threadless(Terminal);
 
 impl EngineShell for Threadless {
-    fn resize(&mut self, size: GridSize) {
-        self.0.resize(size);
+    fn resize(&mut self, size: TerminalSize) {
+        self.0.resize(size.grid);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -100,12 +100,12 @@ struct Shells {
 
 impl MakeShell for Shells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        self.made_at.set(Some(start.size));
+        self.made_at.set(Some(start.size.grid));
         match self.fills {
             Fills::TestCards => TestCards.make(start),
             Fills::Nothing(why) => Err(NoShell::new(why)),
             Fills::Fed(written, _) => {
-                let mut terminal = Terminal::new(start.size);
+                let mut terminal = Terminal::new(start.size.grid);
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
                 Ok(Box::new(Threadless(terminal)))
@@ -236,6 +236,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         Fills::Fed(_, wanted) => {
             let handed = Handed {
                 text: &renderer,
+                pixels: &renderer,
                 now,
             };
             let size = window_holding(wanted, &config, handed)?;
@@ -245,6 +246,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     };
     let handed = Handed {
         text: &renderer,
+        pixels: &renderer,
         now,
     };
     let shells = Shells {

@@ -1,4 +1,4 @@
-use flux_math::GridSize;
+use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 
 use crate::pane_shell::PaneShell;
@@ -19,12 +19,15 @@ pub(crate) enum Fills {
 }
 
 impl Fills {
-    // Told its new size, it gives the frame it then shows. A shell
-    // may give none, and has then said so itself.
-    pub(crate) fn tell(&mut self, size: GridSize) -> Option<PaneFrame> {
+    // Told its new size, and the one it had, it gives the frame it
+    // then shows, where that is a new one. A shell may give none,
+    // and has then said so itself where it owed one. A reason is
+    // laid out by its cells alone: with the cells it had, of other
+    // pixels, it is as it was.
+    pub(crate) fn tell(&mut self, size: TerminalSize, was: TerminalSize) -> Option<PaneFrame> {
         match self {
-            Self::Shell(shell) => shell.resize(size),
-            Self::Reason(reason) => Some(reason.frame(size)),
+            Self::Shell(shell) => shell.resize(size, was),
+            Self::Reason(reason) => (size.grid != was.grid).then(|| reason.frame(size.grid)),
         }
     }
 

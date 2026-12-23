@@ -12,6 +12,10 @@ use crate::feed::feed;
 #[derive(Debug)]
 pub struct Terminal {
     screen: ScreenBuffer,
+    // The size it was last told, or was made at: not always the
+    // one its screen took, so a new size is told from an old one
+    // by this and never by the screen's.
+    told: GridSize,
     // Whether the screen may show what the last frame taken did not.
     changed: bool,
     ended: bool,
@@ -22,6 +26,7 @@ impl Terminal {
     pub fn new(size: GridSize) -> Self {
         Self {
             screen: ScreenBuffer::new(size),
+            told: size,
             changed: true,
             ended: false,
         }
@@ -48,8 +53,19 @@ impl Terminal {
     }
 
     // The take after a new size always gives a frame, whether or
-    // not the screen could take that size.
+    // not the screen could take that size. A new size is one other
+    // than the size last told. Told that one again, nothing is new:
+    // the screen is left alone and the next take gives no frame for
+    // it. Whoever holds a terminal may be telling a size for what
+    // is not the screen's (a cell of the same cells is now other
+    // pixels, which only a PTY is told), and such a telling must
+    // copy no row. It is held here, where the frames are promised,
+    // so everyone who holds a terminal lives by one rule.
     pub fn resize(&mut self, size: GridSize) {
+        if size == self.told {
+            return;
+        }
+        self.told = size;
         self.screen.resize(size);
         self.changed = true;
     }

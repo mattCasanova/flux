@@ -11,6 +11,7 @@ publish.workspace = true
 flux-font = { workspace = true }
 flux-input = { workspace = true }
 flux-keys = { workspace = true }
+flux-math = { workspace = true }
 flux-mux = { workspace = true }
 flux-paneframe = { workspace = true }
 flux-theme = { workspace = true }

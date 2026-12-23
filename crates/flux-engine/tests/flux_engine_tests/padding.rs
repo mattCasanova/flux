@@ -8,7 +8,8 @@ use flux_mux::Tab;
 use flux_testscene::{CELL, HalfItsSize};
 
 use crate::drive::{
-    Drive as _, LEFT_PRESS, WINDOW, any_moment, click, every_pane, noting_padded, outline_sides,
+    Drive as _, LEFT_PRESS, WINDOW, any_moment, cells, click, every_pane, noting_padded,
+    outline_sides, plain,
 };
 
 // The default settings' padding.
@@ -60,11 +61,11 @@ fn a_shell_is_told_the_whole_cells_of_the_room_inside_the_padding() {
     ] {
         let (mut router, shells) = noting_padded(WINDOW, shown(), padding, &HalfItsSize);
         let pane = every_pane(&router)[0];
-        assert_eq!(shells.made()[0].size, at_start, "{padding:?}");
+        assert_eq!(shells.made()[0].size, plain(at_start), "{padding:?}");
         let inside = Size::new(770.0 - 2.0 * padding.across, 566.0 - 2.0 * padding.down);
         assert_eq!(at_start, CELL.fit(inside), "{padding:?}: the room's own");
         router.resize(Size::new(800.0, 500.0), any_moment());
-        assert_eq!(shells.told(), [(pane, resized)], "{padding:?}");
+        assert_eq!(shells.told(), [(pane, plain(resized))], "{padding:?}");
     }
 }
 
@@ -120,7 +121,7 @@ fn a_dragged_gap_leaves_a_pane_its_floor_inside_the_padding() {
     let _on = router.given(Input::PointerMoved(Point::new(612.0, 300.0)));
     let _held = router.given(LEFT_PRESS);
     let _dragged = router.given(Input::PointerMoved(Point::new(-5_000.0, 300.0)));
-    assert_eq!(shells.size_of(panes[0]), Some(grid(20, 34)));
+    assert_eq!(shells.size_of(panes[0]), Some(cells(20, 34)));
     let list = router.drawn();
     assert_eq!(
         grids(&list)[0].1,

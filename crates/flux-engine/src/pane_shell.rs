@@ -1,7 +1,7 @@
 use std::mem;
 
 use flux_keys::{Asked, key_bytes};
-use flux_math::GridSize;
+use flux_math::TerminalSize;
 use flux_mux::PaneId;
 use flux_paneframe::{Latest, Modes, PaneFrame};
 
@@ -24,9 +24,9 @@ pub(crate) struct PaneShell {
 }
 
 // A shell owes a frame at its first take and at the take after a
-// new size. One that gives none broke that, and it is said here,
-// where what it is and whose it is are known: whoever keeps the
-// frame keeps the one it had and says nothing.
+// new size in cells. One that gives none broke that, and it is said
+// here, where what it is and whose it is are known: whoever keeps
+// the frame keeps the one it had and says nothing.
 impl PaneShell {
     pub(crate) fn start(pane: PaneId, shell: Box<dyn EngineShell>) -> (Self, Option<PaneFrame>) {
         let mut started = Self {
@@ -44,13 +44,20 @@ impl PaneShell {
         (started, first)
     }
 
-    pub(crate) fn resize(&mut self, size: GridSize) -> Option<PaneFrame> {
+    // `was` is the size it had. A size that differs from it in a
+    // cell's pixels alone (the window moved to a screen of another
+    // scale, where the pane holds as many cells as before) changes
+    // no row, so no frame is owed, and a real shell gives none
+    // (`flux-terminal`'s `Terminal::resize`). One given all the
+    // same is kept.
+    pub(crate) fn resize(&mut self, size: TerminalSize, was: TerminalSize) -> Option<PaneFrame> {
         self.shell.resize(size);
         let frame = self.take();
-        if frame.is_none() {
+        if frame.is_none() && size.grid != was.grid {
             log::error!(
-                "the shell of {:?}, told it is {size:?}, gave no frame at the take after: the pane keeps the frame it had",
-                self.pane
+                "the shell of {:?}, told it is {:?}, gave no frame at the take after: the pane keeps the frame it had",
+                self.pane,
+                size.grid
             );
         }
         frame

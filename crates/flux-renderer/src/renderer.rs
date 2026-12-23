@@ -8,7 +8,7 @@ use crate::capture;
 use crate::cell::Cells;
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::{CellSize, Font, Measure, TerminalFace};
+use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace};
 
 use crate::color::wgpu_color;
 use crate::constants::FRAME_LABEL;
@@ -247,5 +247,15 @@ impl Measure for Renderer {
     fn cell(&self, size: f32) -> CellSize {
         self.cells
             .of(&mut self.glyphs.borrow_mut(), size, self.scale)
+    }
+}
+
+// The number a grid of cells is drawn with (`cell_grid.rs` asks the
+// same `Cells`), so what a shell's program is told a cell is and
+// what is on screen cannot differ.
+impl CellPixels for Renderer {
+    fn cell_pixels(&self, size: f32) -> PixelSize {
+        self.cells
+            .pixels(&mut self.glyphs.borrow_mut(), size, self.scale)
     }
 }

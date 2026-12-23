@@ -35,7 +35,9 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
 
 fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
     let room = scene::panes_room(state);
-    state.contents.keep(&state.mux, room, handed.text)
+    state
+        .contents
+        .keep(&state.mux, room, handed.text, handed.pixels)
 }
 
 // A pane no shell could be started for is not kept: it is closed, a

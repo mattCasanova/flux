@@ -861,6 +861,7 @@ dependencies = [
  "flux-font",
  "flux-input",
  "flux-keys",
+ "flux-math",
  "flux-mux",
  "flux-paneframe",
  "flux-theme",

@@ -1,6 +1,7 @@
 use flux_font::{CellSize, Face, Font, Slant, TerminalFace, Weight};
 use flux_input::Modifiers;
 use flux_keys::{Chord, KeySpec, Keyboard, OptionAsAlt};
+use flux_math::PixelSize;
 
 pub const HOME: &str = "/Users/someone";
 pub(crate) const FOLDER: &str = "flux";
@@ -26,6 +27,14 @@ pub const KEYBOARD: Keyboard = Keyboard::Mac(OptionAsAlt::Neither);
 pub const CELL: CellSize = CellSize {
     width: 8.0,
     height: 16.0,
+};
+
+// The made-up cell in pixels: `CELL` on a plain screen, a pixel a
+// point. Its two sides are not one number, so a test tells them
+// apart.
+pub const CELL_PIXELS: PixelSize = PixelSize {
+    width: 8,
+    height: 16,
 };
 
 // The default settings' font, for a test that draws with the real

@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
-use flux_math::GridSize;
+use flux_math::TerminalSize;
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
 
@@ -10,8 +10,12 @@ use flux_paneframe::Latest;
 // as the window and the renderer are, so the engine's own rules are
 // tested with a stand-in that notes what it was asked.
 pub trait EngineShell: fmt::Debug {
-    // How many columns and rows it has from now on.
-    fn resize(&mut self, size: GridSize);
+    // How many columns and rows it has from now on, and how many
+    // pixels one cell of them is: one telling for both, so a
+    // program is told once of a size that differs in both. A size
+    // that differs from the last in a cell's pixels alone changes
+    // no row of its screen.
+    fn resize(&mut self, size: TerminalSize);
     // Whether its pane is on screen. A shell is shown from its
     // making until it is told otherwise. One that is not need not
     // wake the engine for each change to its screen: the engine
@@ -20,8 +24,8 @@ pub trait EngineShell: fmt::Debug {
     // What is new of it since the last take. It is taken, not
     // read: what happened since then is to come with the frame,
     // once. There is a frame at the first take and at the take
-    // after a new size. At any other there may be none, which says
-    // the screen shows what the last frame given did.
+    // after a new size in cells. At any other there may be none,
+    // which says the screen shows what the last frame given did.
     fn latest(&mut self) -> Latest;
     // Bytes for its program: what was typed. They are queued, and
     // this never waits on the program reading them.
@@ -29,12 +33,13 @@ pub trait EngineShell: fmt::Debug {
 }
 
 // What a new shell needs to start: which pane it is for, the folder
-// to start in, if the pane has one, and its first size.
+// to start in, if the pane has one, and its first size, cells and
+// a cell's pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShellStart<'a> {
     pub pane: PaneId,
     pub folder: Option<&'a Path>,
-    pub size: GridSize,
+    pub size: TerminalSize,
 }
 
 // Who makes the shell for a new pane. The state is handed one when

@@ -4,4 +4,4 @@ mod font;
 
 pub use cell::CellSize;
 pub use constants::LINE_SPACING;
-pub use font::{Face, Font, Measure, Slant, TerminalFace, Weight};
+pub use font::{CellPixels, Face, Font, Measure, Slant, TerminalFace, Weight};

@@ -1,13 +1,13 @@
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{EngineShell, MakeShell, NoShell, Router, ShellStart};
 use flux_keys::Keymap;
-use flux_math::{GridSize, Size};
+use flux_math::{GridSize, Size, TerminalSize};
 use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
 
-use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, start_with};
+use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, plain, start_with};
 
 const NOTHING_NEW: Latest = Latest {
     frame: None,
@@ -22,8 +22,8 @@ const NOTHING_NEW: Latest = Latest {
 struct Threadless(Terminal);
 
 impl EngineShell for Threadless {
-    fn resize(&mut self, size: GridSize) {
-        self.0.resize(size);
+    fn resize(&mut self, size: TerminalSize) {
+        self.0.resize(size.grid);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -43,7 +43,7 @@ struct Fed(&'static [u8]);
 
 impl MakeShell for Fed {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size);
+        let mut terminal = Terminal::new(start.size.grid);
         // No program is there to be answered.
         let _answers = terminal.feed(self.0);
         Ok(Box::new(Threadless(terminal)))
@@ -118,7 +118,7 @@ fn a_shell_with_no_thread_gives_a_frame_once_for_each_change_and_then_says_nothi
         columns: 20,
         rows: 6,
     };
-    shell.resize(taller);
+    shell.resize(plain(taller));
     assert_eq!(shell.latest().frame.map(|frame| frame.size()), Some(taller));
     assert_eq!(shell.latest(), NOTHING_NEW);
 }
@@ -138,7 +138,7 @@ fn a_shell_with_no_thread_is_told_the_windows_new_size_and_the_frame_it_then_giv
 struct NeverAFrame;
 
 impl EngineShell for NeverAFrame {
-    fn resize(&mut self, _: GridSize) {}
+    fn resize(&mut self, _: TerminalSize) {}
 
     fn show(&mut self, _: bool) {}
 
@@ -178,7 +178,7 @@ fn a_shell_with_no_frame_at_its_first_take_is_drawn_empty_and_is_an_error_in_the
 struct OneFrame(Terminal);
 
 impl EngineShell for OneFrame {
-    fn resize(&mut self, _: GridSize) {}
+    fn resize(&mut self, _: TerminalSize) {}
 
     fn show(&mut self, _: bool) {}
 
@@ -194,7 +194,7 @@ struct OneFrameEach;
 
 impl MakeShell for OneFrameEach {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size);
+        let mut terminal = Terminal::new(start.size.grid);
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(OneFrame(terminal)))
     }

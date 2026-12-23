@@ -15,6 +15,15 @@ impl PtySize {
         pty_process::Size::new_with_pixel(self.rows, self.columns, across, down)
     }
 
+    // Whether a program on a PTY of this size is told its screen's
+    // pixels at all. Whoever fills in a cell's pixels asks, to say
+    // once that they went untold: this crate says nothing at each
+    // new size.
+    #[must_use]
+    pub fn tells_pixels(self) -> bool {
+        self.pixels() != (0, 0)
+    }
+
     // What the system keeps is the whole screen's size in pixels,
     // and 0 is what a program reads as "not known". Both are told or
     // neither: where one side is not known, or is more than can be

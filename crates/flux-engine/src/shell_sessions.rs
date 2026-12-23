@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use flux_math::GridSize;
+use flux_math::TerminalSize;
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
 use flux_shell::{Known, Launch, launch};
@@ -101,7 +101,7 @@ impl fmt::Debug for ShellSessions {
 // that size all the same and the pane goes on drawing, so it is
 // said here, whole, and nowhere else.
 impl EngineShell for ShellSession {
-    fn resize(&mut self, size: GridSize) {
+    fn resize(&mut self, size: TerminalSize) {
         if let Err(error) = Self::resize(self, size) {
             log::error!("{}", flux_log::chain(&error));
         }

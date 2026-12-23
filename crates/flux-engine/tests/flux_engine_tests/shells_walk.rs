@@ -8,9 +8,9 @@ use flux_engine::{Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
-use flux_math::{Point, Rect, Scale, Size};
+use flux_math::{PixelSize, Point, Rect, Scale, Size, TerminalSize};
 use flux_mux::{PaneId, Tab};
-use flux_testscene::{CELL, WithCell, named, typed};
+use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 
 use crate::drive::{
     LEFT_PRESS, LEFT_RELEASE, WINDOW, chord_of, every_pane, holds, key_of, noting, panes_room,
@@ -19,16 +19,50 @@ use crate::drive::{
 use crate::fakes::ShellsRecord;
 
 const STEPS: usize = 2_500;
-// The made-up cell, a Retina screen's Menlo, and one at scale 1.5.
-const CELLS: [CellSize; 3] = [
-    CELL,
-    CellSize {
-        width: 8.5,
-        height: 17.0,
+// A screen the window can be on: the terminal's cell there, in
+// points and in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Screen {
+    cell: CellSize,
+    pixels: PixelSize,
+}
+
+const PLAIN: Screen = Screen {
+    cell: CELL,
+    pixels: CELL_PIXELS,
+};
+// The made-up plain screen, a Retina screen's Menlo, one at scale
+// 1.5, and a Retina screen where the cell is the made-up one's
+// points: moved between the first and the last, a pane holds the
+// same cells, and only their pixels are new.
+const SCREENS: [Screen; 4] = [
+    PLAIN,
+    Screen {
+        cell: CellSize {
+            width: 8.5,
+            height: 17.0,
+        },
+        pixels: PixelSize {
+            width: 17,
+            height: 34,
+        },
     },
-    CellSize {
-        width: 26.0 / 3.0,
-        height: 50.0 / 3.0,
+    Screen {
+        cell: CellSize {
+            width: 26.0 / 3.0,
+            height: 50.0 / 3.0,
+        },
+        pixels: PixelSize {
+            width: 13,
+            height: 25,
+        },
+    },
+    Screen {
+        cell: CELL,
+        pixels: PixelSize {
+            width: 16,
+            height: 32,
+        },
     },
 ];
 // Every action but Quit, which ends a walk: those that open and
@@ -135,34 +169,38 @@ impl Dice {
 
 // A router, with everything a walk changes that the router is handed
 // and does not hold: the window's size, the cell of the screen it is
-// on and the time.
+// on, in points and in pixels, and the time.
 struct Walk {
     router: Router,
     shells: Rc<ShellsRecord>,
     window: Size,
-    cell: CellSize,
+    screen: Screen,
     now: Instant,
     dice: Dice,
     called: HashSet<&'static str>,
     given: HashSet<&'static str>,
     heard: HashSet<&'static str>,
     keys_sent: usize,
+    // How often the window came to a screen where the cell is the
+    // same points and other pixels.
+    only_new_pixels: usize,
 }
 
 impl Walk {
     fn new(window: WindowShape, seed: u64) -> Self {
-        let (router, shells) = noting(window, Config::default().sidebar, &WithCell(CELL));
+        let (router, shells) = noting(window, Config::default().sidebar, &WithCell(PLAIN.cell));
         Self {
             router,
             shells,
             window: window.size,
-            cell: CELL,
+            screen: PLAIN,
             now: Instant::now(),
             dice: Dice(seed),
             called: HashSet::new(),
             given: HashSet::new(),
             heard: HashSet::new(),
             keys_sent: 0,
+            only_new_pixels: 0,
         }
     }
 
@@ -173,7 +211,8 @@ impl Walk {
         self.given.insert(kind(&input));
         self.called.insert("input");
         let handed = Handed {
-            text: &WithCell(self.cell),
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
         let focus = self.router.tabs().current_tab().map(Tab::focus);
@@ -189,7 +228,8 @@ impl Walk {
     fn run(&mut self, action: Action) {
         self.called.insert("run");
         let handed = Handed {
-            text: &WithCell(self.cell),
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
         self.router.run(action, handed);
@@ -198,7 +238,8 @@ impl Walk {
     fn pick(&mut self, action: Action) {
         self.called.insert("pick");
         let handed = Handed {
-            text: &WithCell(self.cell),
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
         let _changed = self.router.pick(action, handed);
@@ -208,7 +249,8 @@ impl Walk {
         self.heard.insert(news_kind(&news));
         self.called.insert("hear");
         let handed = Handed {
-            text: &WithCell(self.cell),
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
         let _changed = self.router.hear(news, handed);
@@ -218,7 +260,8 @@ impl Walk {
         self.called.insert("resize");
         self.window = size;
         let handed = Handed {
-            text: &WithCell(self.cell),
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
         self.router.resize(size, handed);
@@ -255,9 +298,13 @@ impl Walk {
                 format!("a resize to {size:?}")
             }
             9 => {
-                self.cell = self.dice.one_of(&CELLS);
+                let screen = self.dice.one_of(&SCREENS);
+                if screen.cell == self.screen.cell && screen.pixels != self.screen.pixels {
+                    self.only_new_pixels += 1;
+                }
+                self.screen = screen;
                 self.input(Input::Scale(Scale(2.0)));
-                format!("a new cell, {:?}", self.cell)
+                format!("a new screen, {screen:?}")
             }
             10 | 11 => self.drag_something(),
             12 => self.point(),
@@ -470,16 +517,10 @@ impl Walk {
             "after {after}: a shell is sent what is typed, and nothing but an input types"
         );
         let on_screen = places(&self.router, self.window);
-        for (pane, place) in &on_screen {
-            assert_eq!(
-                self.shells.size_of(*pane),
-                Some(holds(*place, self.cell)),
-                "after {after}: {pane:?}, in {place:?}, with a cell of {:?}",
-                self.cell
-            );
-        }
+        self.check_sizes(&on_screen, after);
         let list = self.router.draw_list(Handed {
-            text: &WithCell(self.cell),
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         });
         let grids: Vec<(Point, Option<Rect>, usize)> = list
@@ -493,7 +534,7 @@ impl Walk {
         let expected: Vec<(Point, Option<Rect>, usize)> = on_screen
             .iter()
             .map(|(_, place)| {
-                let rows = usize::from(holds(*place, self.cell).rows);
+                let rows = usize::from(holds(*place, self.screen.cell).rows);
                 (place.origin, Some(*place), rows)
             })
             .collect();
@@ -501,6 +542,23 @@ impl Walk {
             grids, expected,
             "after {after}: a grid for each pane on screen, in its place, of its rows"
         );
+    }
+
+    // Each shell on screen has its cells by where its pane lies, and
+    // each cell the pixels of the screen the window is on, as they
+    // were handed in.
+    fn check_sizes(&self, on_screen: &[(PaneId, Rect)], after: &str) {
+        for (pane, place) in on_screen {
+            assert_eq!(
+                self.shells.size_of(*pane),
+                Some(TerminalSize {
+                    grid: holds(*place, self.screen.cell),
+                    cell_pixels: self.screen.pixels,
+                }),
+                "after {after}: {pane:?}, in {place:?}, on {:?}",
+                self.screen
+            );
+        }
     }
 
     // A pane whose shell did not start is closed, and each shell
@@ -538,6 +596,11 @@ impl Walk {
             self.keys_sent
         );
         assert!(
+            self.only_new_pixels > 5,
+            "the window came to a screen of the same cell and other pixels: {}",
+            self.only_new_pixels
+        );
+        assert!(
             self.shells.refused().len() > 20,
             "shells did not start: {}",
             self.shells.refused().len()
@@ -567,7 +630,8 @@ impl Walk {
 // it missed would leave a pane with no shell, or a shell at an old
 // size. The cell is not behind the door, and a new one is held here
 // alone: a call handed another cell must leave every shell on screen
-// the size its place then holds.
+// the size its place then holds, and a call handed the same cell in
+// other pixels must leave every shell on screen told those.
 // Now and then no shell can be started, for a while: a pane opened
 // then is closed again, so the same holds. (The first shell of a
 // walk always starts: the one pane that would stay open without one

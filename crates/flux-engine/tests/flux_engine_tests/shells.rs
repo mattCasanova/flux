@@ -1,33 +1,28 @@
 use std::path::PathBuf;
-use std::time::Instant;
 
 use flux_config::{Config, Sidebar};
 use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Item};
-use flux_engine::{Handed, Router, WindowShape};
+use flux_engine::{Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::Action;
-use flux_math::{GridSize, PixelSize, Point, Rect, Scale, Size};
+use flux_math::{PixelSize, Point, Rect, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_testscene::{CELL, HOME, HalfItsSize, WithCell};
 use flux_window::App as _;
 
 use crate::drive::{
-    Drive as _, LEFT_PRESS, LEFT_RELEASE, ON_THE_EDGE, WINDOW, any_moment, every_pane, holds,
-    noting, places,
+    Drive as _, LEFT_PRESS, LEFT_RELEASE, ON_THE_EDGE, WINDOW, any_moment, at_any_moment, cells,
+    every_pane, holds, noting, places, plain,
 };
 use crate::engine::{SIZE, running_on};
-use crate::fakes::{Asked, Made, cell_at};
+use crate::fakes::{Asked, Made, cell_at, pixels_at};
 
 // A Retina screen's Menlo: not the made-up cell's number of points.
 const LARGER: CellSize = CellSize {
     width: 10.0,
     height: 22.0,
 };
-
-const fn grid(columns: u16, rows: u16) -> GridSize {
-    GridSize { columns, rows }
-}
 
 fn shown() -> Sidebar {
     Config::default().sidebar
@@ -48,11 +43,11 @@ fn window(width: f32, height: f32) -> WindowShape {
 }
 
 // What each pane on screen holds, from where it lies: the whole
-// cells of its whole place.
-fn fits(router: &Router, window: Size, cell: CellSize) -> Vec<(PaneId, GridSize)> {
+// cells of its whole place, on the made-up plain screen.
+fn fits(router: &Router, window: Size, cell: CellSize) -> Vec<(PaneId, TerminalSize)> {
     places(router, window)
         .into_iter()
-        .map(|(pane, place)| (pane, holds(place, cell)))
+        .map(|(pane, place)| (pane, plain(holds(place, cell))))
         .collect()
 }
 
@@ -68,7 +63,7 @@ fn at_the_start_the_one_pane_has_one_shell_told_its_folder_and_what_its_room_hol
         [Made {
             pane: panes[0],
             folder: Some(PathBuf::from(HOME)),
-            size: grid(96, 35),
+            size: cells(96, 35),
         }]
     );
     assert_eq!(shells.told(), [], "its size came with its making");
@@ -98,7 +93,7 @@ fn a_new_tab_a_split_right_and_a_split_down_each_make_one_shell_for_the_new_pane
                 [Made {
                     pane: new[0],
                     folder: Some(PathBuf::from(HOME)),
-                    size: CELL.fit(place.size),
+                    size: plain(CELL.fit(place.size)),
                 }]
                 .as_slice()
             ),
@@ -112,7 +107,7 @@ fn a_new_tab_a_split_right_and_a_split_down_each_make_one_shell_for_the_new_pane
             .iter()
             .map(|made| made.size)
             .collect::<Vec<_>>(),
-        [grid(96, 35), grid(96, 35), grid(47, 35), grid(47, 17)],
+        [cells(96, 35), cells(96, 35), cells(47, 35), cells(47, 17)],
         "each told what its own place holds"
     );
 }
@@ -185,7 +180,7 @@ fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
     let panes = every_pane(&router);
     assert_eq!(
         shells.told(),
-        [(panes[0], grid(47, 35))],
+        [(panes[0], cells(47, 35))],
         "the split halved the first pane"
     );
     let larger = Size::new(1200.0, 700.0);
@@ -193,13 +188,13 @@ fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
     // 970 by 666: halves of 478, which hold 59 columns, and 41 rows.
     assert_eq!(
         shells.told(),
-        [(panes[0], grid(59, 41)), (panes[1], grid(59, 41))]
+        [(panes[0], cells(59, 41)), (panes[1], cells(59, 41))]
     );
     router.resize(larger, any_moment());
     assert_eq!(shells.told(), [], "once: the same size again tells nothing");
     assert_eq!(
         fits(&router, larger, CELL),
-        [(panes[0], grid(59, 41)), (panes[1], grid(59, 41))]
+        [(panes[0], cells(59, 41)), (panes[1], cells(59, 41))]
     );
 }
 
@@ -213,7 +208,7 @@ fn a_resize_that_leaves_a_pane_the_same_cells_tells_its_shell_nothing() {
     router.resize(Size::new(1004.0, 612.0), any_moment());
     assert_eq!(
         shells.told(),
-        [(every_pane(&router)[0], grid(96, 36))],
+        [(every_pane(&router)[0], cells(96, 36))],
         "a row more"
     );
 }
@@ -226,12 +221,12 @@ fn a_split_tells_the_pane_it_cut_its_new_size_and_the_others_nothing() {
     let _first_split = shells.told();
     router.act(Action::SplitDown);
     let panes = every_pane(&router);
-    assert_eq!(shells.told(), [(panes[1], grid(47, 17))]);
+    assert_eq!(shells.told(), [(panes[1], cells(47, 17))]);
     assert_eq!(
         shells.made().last().map(|made| made.size),
-        Some(grid(47, 17))
+        Some(cells(47, 17))
     );
-    assert_eq!(shells.size_of(panes[0]), Some(grid(47, 35)));
+    assert_eq!(shells.size_of(panes[0]), Some(cells(47, 35)));
 }
 
 // A from 230 to 608; on the right, B from 34 to 310 over C from 324
@@ -250,19 +245,23 @@ fn a_dragged_gap_tells_the_panes_beside_it_and_no_other() {
     assert!(router.given(Input::PointerMoved(Point::new(800.0, 361.0))));
     assert_eq!(
         shells.told(),
-        [(panes[1], grid(47, 20)), (panes[2], grid(47, 14))]
+        [(panes[1], cells(47, 20)), (panes[2], cells(47, 14))]
     );
     assert!(router.given(Input::PointerMoved(Point::new(800.0, 363.0))));
     assert_eq!(shells.told(), [], "two points on: the same rows");
     let _let_go = router.given(LEFT_RELEASE);
     assert_eq!(shells.told(), []);
-    assert_eq!(shells.size_of(panes[0]), Some(grid(47, 35)), "A, as it was");
+    assert_eq!(
+        shells.size_of(panes[0]),
+        Some(cells(47, 35)),
+        "A, as it was"
+    );
     assert_eq!(
         fits(&router, WINDOW.size, CELL),
         [
-            (panes[0], grid(47, 35)),
-            (panes[1], grid(47, 20)),
-            (panes[2], grid(47, 14)),
+            (panes[0], cells(47, 35)),
+            (panes[1], cells(47, 20)),
+            (panes[2], cells(47, 14)),
         ]
     );
 }
@@ -273,9 +272,9 @@ fn hiding_and_showing_the_sidebar_tells_the_shells_their_new_columns() {
     let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
     let pane = every_pane(&router)[0];
     router.act(Action::ToggleSidebar);
-    assert_eq!(shells.told(), [(pane, grid(125, 35))]);
+    assert_eq!(shells.told(), [(pane, cells(125, 35))]);
     router.act(Action::ToggleSidebar);
-    assert_eq!(shells.told(), [(pane, grid(96, 35))]);
+    assert_eq!(shells.told(), [(pane, cells(96, 35))]);
 }
 
 // The sidebar is as wide as the pointer is far along, and the main
@@ -299,7 +298,7 @@ fn a_dragged_sidebar_edge_tells_the_shells_as_it_goes() {
     }
     assert_eq!(
         shells.told(),
-        [(pane, grid(87, 35)), (pane, grid(75, 35))],
+        [(pane, cells(87, 35)), (pane, cells(75, 35))],
         "300 and 301 leave the same columns"
     );
     let _let_go = router.given(LEFT_RELEASE);
@@ -315,14 +314,14 @@ fn a_pane_of_a_tab_not_in_front_is_told_nothing_until_its_tab_comes_in_front() {
     router.resize(larger, any_moment());
     assert_eq!(
         shells.told(),
-        [(panes[1], grid(121, 41))],
+        [(panes[1], cells(121, 41))],
         "the one in front"
     );
-    assert_eq!(shells.size_of(panes[0]), Some(grid(96, 35)), "as it was");
+    assert_eq!(shells.size_of(panes[0]), Some(cells(96, 35)), "as it was");
     router.act(Action::PrevTab);
     assert_eq!(
         shells.told(),
-        [(panes[0], grid(121, 41))],
+        [(panes[0], cells(121, 41))],
         "now it is shown"
     );
     router.act(Action::NextTab);
@@ -339,7 +338,7 @@ fn a_tab_brought_in_front_by_a_press_on_its_row_has_its_shells_told() {
     let _in_front = shells.told();
     let _on = router.given(Input::PointerMoved(Point::new(100.0, 80.0)));
     assert!(router.given(LEFT_PRESS));
-    assert_eq!(shells.told(), [(panes[0], grid(121, 41))]);
+    assert_eq!(shells.told(), [(panes[0], cells(121, 41))]);
 }
 
 // The window moved to a screen of another scale: the same room in
@@ -350,19 +349,16 @@ fn a_new_scale_is_a_new_cell_and_each_shell_on_screen_is_told_what_its_room_now_
     router.act(Action::SplitRight);
     let panes = every_pane(&router);
     let _split = shells.told();
-    let on_the_new_screen = Handed {
-        text: &WithCell(LARGER),
-        now: Instant::now(),
-    };
+    let on_the_new_screen = at_any_moment(&WithCell(LARGER));
     assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     // Each half is 378 by 566: 37 columns of 10, 25 rows of 22.
     assert_eq!(
         shells.told(),
-        [(panes[0], grid(37, 25)), (panes[1], grid(37, 25))]
+        [(panes[0], cells(37, 25)), (panes[1], cells(37, 25))]
     );
     assert_eq!(
         fits(&router, WINDOW.size, LARGER),
-        [(panes[0], grid(37, 25)), (panes[1], grid(37, 25))]
+        [(panes[0], cells(37, 25)), (panes[1], cells(37, 25))]
     );
     assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     assert_eq!(shells.told(), [], "the same cell again tells nothing");
@@ -371,15 +367,9 @@ fn a_new_scale_is_a_new_cell_and_each_shell_on_screen_is_told_what_its_room_now_
 #[test]
 fn a_new_shell_is_told_what_its_place_holds_in_the_cell_of_the_moment() {
     let (mut router, shells) = noting(WINDOW, shown(), &WithCell(LARGER));
-    assert_eq!(shells.made()[0].size, grid(77, 25), "770 by 566");
-    router.run(
-        Action::SplitRight,
-        Handed {
-            text: &WithCell(LARGER),
-            now: Instant::now(),
-        },
-    );
-    assert_eq!(shells.made()[1].size, grid(37, 25));
+    assert_eq!(shells.made()[0].size, cells(77, 25), "770 by 566");
+    router.run(Action::SplitRight, at_any_moment(&WithCell(LARGER)));
+    assert_eq!(shells.made()[1].size, cells(37, 25));
 }
 
 // A PTY of no rows or no columns is none. Beside a sidebar of 230
@@ -389,13 +379,13 @@ fn a_new_shell_is_told_what_its_place_holds_in_the_cell_of_the_moment() {
 fn a_shell_is_never_told_less_than_one_column_and_one_row() {
     let (mut router, shells) = noting(window(232.0, 40.0), shown(), &HalfItsSize);
     let pane = every_pane(&router)[0];
-    assert_eq!(shells.made()[0].size, grid(1, 1), "smaller than a cell");
+    assert_eq!(shells.made()[0].size, cells(1, 1), "smaller than a cell");
     router.resize(Size::new(1000.0, 40.0), any_moment());
-    assert_eq!(shells.told(), [(pane, grid(96, 1))], "no row is one row");
+    assert_eq!(shells.told(), [(pane, cells(96, 1))], "no row is one row");
     router.resize(Size::new(232.0, 600.0), any_moment());
-    assert_eq!(shells.told(), [(pane, grid(1, 35))], "no column is one");
+    assert_eq!(shells.told(), [(pane, cells(1, 35))], "no column is one");
     router.resize(Size::new(0.0, 0.0), any_moment());
-    assert_eq!(shells.told(), [(pane, grid(1, 1))], "no window at all");
+    assert_eq!(shells.told(), [(pane, cells(1, 1))], "no window at all");
     let list = router.drawn();
     assert_eq!(grids(&list)[0].0.rows.len(), 1, "and its one row is drawn");
 }
@@ -410,13 +400,7 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
         let text = WithCell(cell);
         let split = |size: WindowShape, action: Action| {
             let (mut router, _shells) = noting(size, hidden(), &text);
-            router.run(
-                action,
-                Handed {
-                    text: &text,
-                    now: Instant::now(),
-                },
-            );
+            router.run(action, at_any_moment(&text));
             every_pane(&router).len()
         };
         assert_eq!(split(window(wide, 600.0), Action::SplitRight), 2);
@@ -428,13 +412,7 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
     small_cell.act(Action::SplitRight);
     assert_eq!(every_pane(&small_cell).len(), 2);
     let (mut large_cell, _its_shells) = noting(window(400.0, 150.0), hidden(), &WithCell(LARGER));
-    large_cell.run(
-        Action::SplitRight,
-        Handed {
-            text: &WithCell(LARGER),
-            now: Instant::now(),
-        },
-    );
+    large_cell.run(Action::SplitRight, at_any_moment(&WithCell(LARGER)));
     assert_eq!(
         every_pane(&large_cell).len(),
         1,
@@ -456,7 +434,7 @@ fn a_dragged_gap_leaves_a_pane_the_floor_of_the_cell() {
         places(&router, WINDOW.size)[0].1,
         Rect::new(230.0, 34.0, 164.0, 566.0)
     );
-    assert_eq!(shells.size_of(panes[0]), Some(grid(20, 35)));
+    assert_eq!(shells.size_of(panes[0]), Some(cells(20, 35)));
 }
 
 // Each grid drawn with the rect it shows inside.
@@ -504,7 +482,7 @@ fn each_pane_on_screen_draws_its_own_shells_frame_inside_its_own_place() {
         assert_eq!(grid.origin, place.origin, "from the pane's top left");
         assert_eq!(*clip, Some(*place), "shown only inside the pane");
         let size = CELL.fit(place.size);
-        assert_eq!(shells.size_of(*pane), Some(size));
+        assert_eq!(shells.size_of(*pane), Some(plain(size)));
         assert_eq!(grid.rows.len(), usize::from(size.rows), "every row");
         assert_eq!(
             grid.rows.first().map(|ruler| ruler.cells.len()),
@@ -561,7 +539,7 @@ fn inside_a_resize_the_shells_are_told_before_the_frame_is_drawn() {
         height: 1000,
     });
     // 570 by 466: 71 columns, 29 rows.
-    assert_eq!(shells.told(), [(pane, grid(71, 29))]);
+    assert_eq!(shells.told(), [(pane, cells(71, 29))]);
     let rows_drawn: Vec<usize> = running
         .asked()
         .iter()
@@ -589,8 +567,12 @@ fn a_new_scale_reaches_the_renderer_before_the_shells_are_sized() {
     let mut running = running_on(router);
     running.engine.input(Input::Scale(Scale(2.0)));
     let room = Size::new(770.0, 566.0);
-    assert_eq!(shells.told(), [(pane, cell_at(Scale(2.0)).fit(room))]);
+    let on_retina = TerminalSize {
+        grid: cell_at(Scale(2.0)).fit(room),
+        cell_pixels: pixels_at(Scale(2.0)),
+    };
+    assert_eq!(shells.told(), [(pane, on_retina)]);
     assert_eq!(shells.told(), [], "once");
     running.engine.input(Input::Scale(Scale(1.0)));
-    assert_eq!(shells.told(), [(pane, grid(96, 35))]);
+    assert_eq!(shells.told(), [(pane, cells(96, 35))]);
 }
