@@ -4,6 +4,7 @@ mod engine;
 mod fills;
 mod handed;
 mod inbox;
+mod keyboard;
 mod menu_link;
 mod news;
 mod pane_content;

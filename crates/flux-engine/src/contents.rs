@@ -246,7 +246,7 @@ mod tests {
     use flux_mux::{Axis, Mux, PaneId, Tab, TabId};
     use flux_paneframe::PaneFrame;
     use flux_testlog::logged;
-    use flux_testscene::{HalfItsSize, TERMINAL_FONT, typed};
+    use flux_testscene::{HalfItsSize, KEYBOARD, TERMINAL_FONT, typed};
     use flux_views::Frames as _;
     use log::Level;
 
@@ -317,7 +317,14 @@ mod tests {
         };
         let (changed, lines) = logged(|| {
             let held = Modifiers::default();
-            let a_key = contents.type_in(stranger, Typing::Key { key: &key, held });
+            let a_key = contents.type_in(
+                stranger,
+                Typing::Key {
+                    key: &key,
+                    held,
+                    keyboard: KEYBOARD,
+                },
+            );
             let text = contents.type_in(stranger, Typing::Composed(&composed));
             (a_key, text)
         });

@@ -21,8 +21,15 @@ pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool
         // again for it would reach a shell.
         KeyIs::RestOfChord => false,
         KeyIs::Typing => {
-            let held = state.modifiers;
-            typing(state, Typing::Key { key, held })
+            let (held, keyboard) = (state.modifiers, state.keyboard);
+            typing(
+                state,
+                Typing::Key {
+                    key,
+                    held,
+                    keyboard,
+                },
+            )
         }
     }
 }
@@ -81,7 +88,8 @@ fn typing(state: &mut State, typed: Typing<'_>) -> bool {
 // each kind is handed to the method it has for it.
 fn in_the_sidebar(sidebar: &mut Sidebar, typed: Typing<'_>) -> bool {
     match typed {
-        Typing::Key { key, held } => sidebar.key(key, held),
+        // A field of Flux's own reads no key as a program would.
+        Typing::Key { key, held, .. } => sidebar.key(key, held),
         Typing::Composing(composing) => sidebar.compose(composing),
         Typing::Composed(composed) => sidebar.composed(&composed.text),
     }

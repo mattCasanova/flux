@@ -148,6 +148,28 @@ fn each_word_of_a_choice_is_taken_and_one_not_listed_is_named_with_those_that_ar
     assert!(choices > 0, "no row that is a choice was tried");
 }
 
+// Of three words or more, two could read as one value and each
+// still be unlike the default.
+#[test]
+fn no_two_words_of_a_choice_read_as_the_same_value() {
+    let scratch = Scratch::new("config-table-choice-apart");
+    for row in USED {
+        let Kind::Choice(choice) = row.kind else {
+            continue;
+        };
+        let read: Vec<(&str, Config)> = choice
+            .all()
+            .into_iter()
+            .map(|word| (word, with(&scratch, row, &format!("{word:?}")).config))
+            .collect();
+        for (at, (word, config)) in read.iter().enumerate() {
+            for (other, same) in read.iter().skip(at + 1) {
+                assert_ne!(config, same, "{row:?}: {word:?} and {other:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_value_of_the_wrong_type_is_named_as_its_row_s_kind_wants_and_the_default_stands() {
     let scratch = Scratch::new("config-table-type");

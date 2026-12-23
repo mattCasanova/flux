@@ -12,7 +12,9 @@ use flux_keys::Action;
 use flux_math::Scale;
 
 use crate::menu::{self, MenuBar};
-use crate::{App, RunError, StartError, Waker, Window, WindowConfig, os_input, window};
+use crate::{
+    App, RunError, StartError, Waker, Window, WindowConfig, option_keys, os_input, window,
+};
 
 pub(crate) fn run<A, S>(config: WindowConfig, start: S) -> Result<(), RunError>
 where
@@ -105,10 +107,13 @@ where
             log::debug!("a pick of {action:?} came after the loop closed");
         }
     });
-    let attributes = under_the_title_bar(
-        winit::window::Window::default_attributes()
-            .with_title(config.title.clone())
-            .with_inner_size(LogicalSize::new(config.size.width, config.size.height)),
+    let attributes = option_keys::told(
+        under_the_title_bar(
+            winit::window::Window::default_attributes()
+                .with_title(config.title.clone())
+                .with_inner_size(LogicalSize::new(config.size.width, config.size.height)),
+        ),
+        config.option_as_alt,
     );
     let window = event_loop
         .create_window(attributes)

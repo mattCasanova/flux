@@ -4,8 +4,8 @@ use toml::{Table, Value};
 
 use crate::constants::{
     FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS, SIDEBAR_VISIBLE,
-    SIDEBAR_WIDTH, THEME_NAME, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL,
-    WINDOW_TITLE, WINDOW_WIDTH,
+    SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_NAME, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
+    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -20,6 +20,7 @@ pub struct Config {
     // `[theme] name`: a built-in theme, or a file in the themes folder.
     // None means the default theme.
     pub theme: Option<String>,
+    pub terminal: Terminal,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
     pub keys: Vec<(String, String)>,
@@ -63,6 +64,23 @@ pub struct Sidebar {
     pub width: f32,
 }
 
+// `[terminal]`: what a program in a pane is sent and may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Terminal {
+    pub option_as_alt: OptionAsAlt,
+}
+
+// Which of a Mac's Option keys are sent to a program as Alt, and
+// type no characters of their own. Off a Mac it says nothing: Alt
+// is Alt there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionAsAlt {
+    Neither,
+    Left,
+    Right,
+    Both,
+}
+
 impl Config {
     // The one place a `Config` is made, and the one list of what is
     // in it: each setting from its row, which says what it is when
@@ -93,6 +111,9 @@ impl Config {
                 width: value::read(table, &SIDEBAR_WIDTH, problems),
             },
             theme,
+            terminal: Terminal {
+                option_as_alt: value::read(table, &TERMINAL_OPTION_AS_ALT, problems),
+            },
             keys: keys(table, problems),
         }
     }

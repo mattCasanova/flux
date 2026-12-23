@@ -1,6 +1,6 @@
 use flux_font::{CellSize, Face, Font, Slant, TerminalFace, Weight};
 use flux_input::Modifiers;
-use flux_keys::{Chord, KeySpec};
+use flux_keys::{Chord, KeySpec, Keyboard, OptionAsAlt};
 
 pub const HOME: &str = "/Users/someone";
 pub(crate) const FOLDER: &str = "flux";
@@ -15,6 +15,11 @@ pub const SIDEBAR_CHORD: Chord = Chord::new(
     },
     KeySpec::Char('b'),
 );
+
+// The keyboard of a test that turns on none: the same on every
+// machine, where the one Flux runs with is the platform's. A Mac's
+// as the default settings have it, its Option keys typing.
+pub const KEYBOARD: Keyboard = Keyboard::Mac(OptionAsAlt::Neither);
 
 // The made-up `Measure`'s cell, whatever the size asked for, so a
 // test knows every column and row without a font.

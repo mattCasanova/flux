@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
-use flux_keys::{Action, Keymap};
+use flux_keys::{Action, Keyboard, Keymap};
 use flux_math::{PixelSize, Rect};
 use flux_mux::PaneId;
 use flux_renderer::Renderer;
@@ -46,6 +46,7 @@ pub struct Engine<W, R, C> {
 pub(crate) struct Settled<'a> {
     pub(crate) config: &'a Config,
     pub(crate) keymap: Keymap,
+    pub(crate) keyboard: Keyboard,
     pub(crate) folder: Option<&'a Path>,
     pub(crate) home: Option<PathBuf>,
     pub(crate) shell: ShellToStart,
@@ -69,6 +70,7 @@ impl Engine<Window, Renderer, SystemClock> {
         let Settled {
             config,
             keymap,
+            keyboard,
             folder,
             home,
             shell,
@@ -99,6 +101,7 @@ impl Engine<Window, Renderer, SystemClock> {
                     buttons_width: window.buttons_width(),
                 },
                 keymap,
+                keyboard,
                 home,
                 theme: settings::theme(&settings::themes(folder), config.theme.as_deref())?,
                 sidebar: config.sidebar,

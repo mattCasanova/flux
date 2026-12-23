@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod folder;
+mod option_as_alt;
 mod read;
 mod table;
 mod write;

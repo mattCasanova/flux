@@ -365,7 +365,9 @@ pub(crate) const F3_NUMBER: u8 = 13;
 // Option with Left or Right, the old way, on a Mac: the shell's own
 // "back a word" and "forward a word", as Terminal.app sends them.
 // Readline and zsh know these out of the box, and do not know
-// `CSI 1 ; 3 D`.
+// `CSI 1 ; 3 D`. They are sent whichever Option keys the settings
+// make Alt: Terminal.app, Ghostty and WezTerm keep them so, and
+// `ESC b` is what Alt+B sends.
 pub(crate) const MAC_OPTION_ARROWS: [(NamedKey, &[u8]); 2] = [
     (NamedKey::ArrowLeft, b"\x1bb"),
     (NamedKey::ArrowRight, b"\x1bf"),

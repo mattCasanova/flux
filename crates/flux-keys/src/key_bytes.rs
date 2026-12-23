@@ -4,6 +4,7 @@ use crate::constants::{
     ALT_HELD, CONTROL_HELD, CONTROL_KEYS, CSI, CSI_LEAD, CURSOR_KEY_LETTERS, ESCAPE, F3_LETTER,
     F3_NUMBER, MAC_OPTION_ARROWS, OLD_FORMS, SHIFT_HELD, SHIFT_TAB, SPACE_TYPED, SS3_LEAD,
 };
+use crate::keyboard::{Keyboard, OptionAsAlt};
 
 // What the program in a terminal has asked of the keyboard. There
 // are two ways of saying a key. The old one (xterm's) sends a key
@@ -29,17 +30,6 @@ pub struct Asked {
     pub all_keys: bool,
     // With `all_keys`, the text a key types is sent along with it.
     pub with_text: bool,
-}
-
-// What the person's side says of the keyboard, where `Asked` is the
-// program's side: a plain value handed in, so the bytes of either
-// platform are worked out, and tested, on any machine. Whether
-// Option is sent as Alt (step T3b) is a field added here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Keyboard {
-    // A Mac's: Option with Left or Right is the shell's own "back a
-    // word" and "forward a word".
-    pub mac: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +66,7 @@ pub fn key_bytes(
     }
     // A named key with neither comes this far: Space, which types a
     // character as a letter does.
-    character_key(&key.unmodified, key.text.as_deref(), held, asked)
+    character_key(&key.unmodified, key.text.as_deref(), held, keyboard, asked)
 }
 
 const fn number_of(held: Modifiers) -> u8 {
@@ -157,7 +147,7 @@ fn control_key(named: NamedKey, byte: u8, held: Modifiers, asked: Asked) -> Vec<
 
 fn named_key(named: NamedKey, form: Old, number: u8, keyboard: Keyboard, asked: Asked) -> Vec<u8> {
     let new_way = asked.tell_apart || asked.all_keys;
-    if keyboard.mac
+    if matches!(keyboard, Keyboard::Mac(_))
         && !new_way
         && number == ALT_HELD
         && let Some(bytes) = mac_option_arrow(named)
@@ -201,39 +191,74 @@ fn character_key(
     plain: &Key,
     text: Option<&str>,
     held: Modifiers,
+    keyboard: Keyboard,
     asked: Asked,
 ) -> Option<Vec<u8>> {
-    // Alt is left out for a key that types, on every platform, and
-    // the character typed is sent as itself: that is right for a
-    // Mac's Option, which types characters (Option+3 is `#` on some
-    // layouts), and it is also what Alt does on Linux today. Whether
-    // Alt, or Option by a setting, is sent as Alt is step T3b's to
-    // decide.
-    let chord = number_of(held) & !ALT_HELD;
-    if let Some(code) = code_of(plain) {
+    let code = code_of(plain);
+    let alt = held.alt && alt_is_alt(keyboard, code, text, held);
+    // Alt that is not Alt is left out, and the character typed is
+    // sent as itself: a Mac's Option types characters (Option+3 is
+    // `#` on some layouts).
+    let chord = number_of(Modifiers { alt, ..held });
+    if let Some(code) = code {
         if asked.all_keys {
             let typed = text.filter(|text| !text.chars().any(char::is_control));
             // A character that is not this key's own, plain or
             // shifted (Option+a types `å`; a composed `é`; Caps
             // Lock): the code would name the wrong key. With its
             // text alongside, the program has it; without, the
-            // character is sent as itself.
+            // character is sent as itself. With Alt held as Alt the
+            // key is a chord, and is said as the key.
             if let Some(typed) = typed
+                && !alt
                 && !types_its_own(typed, code, held.shift)
                 && !asked.with_text
             {
                 return Some(typed.as_bytes().to_vec());
             }
-            let alongside = typed.filter(|_| asked.with_text);
+            // A chord with Alt types nothing, so no text goes with
+            // it, as none goes with one with Ctrl.
+            let alongside = typed.filter(|_| asked.with_text && !alt);
             return Some(new_form(u32::from(code), chord, alongside));
         }
-        // Ctrl+I is not Tab, and Ctrl+M is not Enter.
-        if asked.tell_apart && held.control {
+        // Ctrl+I is not Tab, Ctrl+M is not Enter, and Alt+B is not
+        // Escape and then B.
+        if asked.tell_apart && (held.control || alt) {
             return Some(new_form(u32::from(code), chord, None));
         }
     }
-    text.filter(|text| !text.is_empty())
-        .map(|text| text.as_bytes().to_vec())
+    let text = text.filter(|text| !text.is_empty())?;
+    // The old way says Alt with an escape in front, as a key that
+    // does not type says it (`control_key`).
+    let mut bytes = if alt { vec![ESCAPE] } else { Vec::new() };
+    bytes.extend_from_slice(text.as_bytes());
+    Some(bytes)
+}
+
+// Whether Alt, held with a key that types, is Alt to the program.
+fn alt_is_alt(keyboard: Keyboard, code: Option<char>, text: Option<&str>, held: Modifiers) -> bool {
+    match keyboard {
+        Keyboard::Linux | Keyboard::Mac(OptionAsAlt::Both) => true,
+        Keyboard::Mac(OptionAsAlt::Neither) => false,
+        // The encoder is told that an Option is held and not
+        // which. The window has the system leave out what the
+        // Option that is Alt would have typed, so that one is known
+        // by the text: the key's own character, in either case
+        // whatever Shift is, as Caps Lock gives a capital with none
+        // held and the Option that types gives a key's own letter
+        // in neither (Option+B is `∫`, with Shift `ı`). The limit:
+        // on a layout where the other Option types a key's own
+        // character, that one is sent as Alt for it too. With
+        // Control held the system leaves nothing out for either,
+        // and neither types a character: the text is the control
+        // character whichever is down, so either is Alt.
+        Keyboard::Mac(OptionAsAlt::Left | OptionAsAlt::Right) => {
+            code.zip(text).is_some_and(|(code, typed)| {
+                is_its_own_in_either_case(typed, code)
+                    || (held.control && is_a_control_character(typed))
+            })
+        }
+    }
 }
 
 // Whether `typed` is the one character of the key whose code is
@@ -244,6 +269,15 @@ fn types_its_own(typed: &str, code: char, shift: bool) -> bool {
         (Some(only), None) => only == code || (shift && only.to_lowercase().next() == Some(code)),
         _ => false,
     }
+}
+
+fn is_its_own_in_either_case(typed: &str, code: char) -> bool {
+    types_its_own(typed, code, true)
+}
+
+fn is_a_control_character(typed: &str) -> bool {
+    let mut characters = typed.chars();
+    matches!((characters.next(), characters.next()), (Some(only), None) if only.is_control())
 }
 
 #[cfg(test)]

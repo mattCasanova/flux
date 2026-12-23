@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use flux_keys::Keyboard;
 use flux_log::LogConfig;
 
 pub(crate) const APP_NAME: &str = "Flux";
@@ -34,10 +33,10 @@ pub(crate) const SEARCH_PATH_VARIABLE: &str = "PATH";
 // that says otherwise (`[shell] login`) is not read yet.
 pub(crate) const LOGIN_SHELL: bool = cfg!(target_os = "macos");
 // The one place the engine says which platform's keyboard a key
-// typed to a shell is read as.
-pub(crate) const KEYBOARD: Keyboard = Keyboard {
-    mac: cfg!(target_os = "macos"),
-};
+// typed to a shell is read as. What the keyboard is, the platform
+// and the settings together, is a value made from this at start
+// and handed on (`keyboard.rs`).
+pub(crate) const ON_A_MAC: bool = cfg!(target_os = "macos");
 
 // The old Flux's: how close together a key and a menu pick of one
 // action count as one press sent twice. Far shorter than a held

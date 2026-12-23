@@ -26,7 +26,7 @@ use flux_math::{GridSize, PixelSize, Point, Scale, Size};
 use flux_paneframe::Latest;
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
-use flux_testscene::{HOME, TERMINAL_FONT, typed};
+use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
 
 // A Retina screen's, so the picture is as sharp as the window there.
@@ -295,6 +295,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
             buttons_width: BUTTONS_WIDTH,
         },
         keymap: Keymap::defaults(),
+        keyboard: KEYBOARD,
         home: Some(PathBuf::from(HOME)),
         theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
         sidebar: config.sidebar,

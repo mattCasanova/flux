@@ -10,7 +10,7 @@ use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
 use flux_math::{GridSize, Padding, Point, Rect, Size};
 use flux_mux::{PaneId, Tab, TabId};
-use flux_testscene::{HOME, HalfItsSize, TERMINAL_FONT, default_theme};
+use flux_testscene::{HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme};
 
 use crate::fakes::{Desk, DeskShells, NotingShells, ShellsRecord};
 
@@ -109,6 +109,9 @@ pub(crate) fn start_with(
     StateStart {
         window,
         keymap,
+        // The same on every machine: the tests of what a keyboard
+        // changes (`keyboard.rs`) set their own.
+        keyboard: KEYBOARD,
         home: Some(PathBuf::from(HOME)),
         theme: default_theme(),
         sidebar,

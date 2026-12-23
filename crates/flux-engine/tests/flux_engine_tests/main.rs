@@ -7,6 +7,7 @@ mod drive;
 mod engine;
 mod fakes;
 mod gaps;
+mod keyboard;
 mod menu;
 mod no_shell;
 mod notices;

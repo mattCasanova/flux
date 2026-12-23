@@ -181,6 +181,18 @@ show_hidden = true
 # refuses them. No program is ever let read the clipboard.
 osc52_write = true
 
+# Which Option keys are sent to programs as Alt (macOS only: on Linux
+# Alt is always Alt, and this does nothing). An Option key that is
+# Alt moves by words at a prompt (Alt+B, Alt+F) and reaches Emacs and
+# tmux as Meta. It then types no characters of its own: no Option+3
+# for #, and no accents.
+#   "none"    neither: both type characters (the default)
+#   "left"    the left Option is Alt, and the right one types
+#   "right"   the right Option is Alt, and the left one types
+#   "both"    both are Alt
+# Takes effect in the next Flux you start.
+option_as_alt = "none"
+
 [shell]
 # Start each pane's shell as a login shell. A login shell reads its
 # login files: zsh reads ~/.zprofile and ~/.zlogin, bash reads

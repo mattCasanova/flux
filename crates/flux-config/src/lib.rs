@@ -7,7 +7,7 @@ mod setting;
 mod value;
 mod write;
 
-pub use config::{Config, Font, FontStyle, FontWeight, Sidebar, Window};
+pub use config::{Config, Font, FontStyle, FontWeight, OptionAsAlt, Sidebar, Terminal, Window};
 pub use constants::USED;
 pub use error::{Problem, Wanted};
 pub use flux_file::{CreateError, FileError, WriteError, Written};

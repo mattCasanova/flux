@@ -5,7 +5,6 @@ use flux_math::GridSize;
 use flux_mux::PaneId;
 use flux_paneframe::{Latest, Modes, PaneFrame};
 
-use crate::constants::KEYBOARD;
 use crate::shell::EngineShell;
 use crate::typing::Typing;
 
@@ -94,8 +93,12 @@ impl PaneShell {
             // What a key sends is the encoder's to say, by what the
             // program asked: nothing above this knows what Enter
             // sends.
-            Typing::Key { key, held } => {
-                if let Some(bytes) = key_bytes(key, held, KEYBOARD, asked(self.modes)) {
+            Typing::Key {
+                key,
+                held,
+                keyboard,
+            } => {
+                if let Some(bytes) = key_bytes(key, held, keyboard, asked(self.modes)) {
                     self.send(bytes);
                 }
                 false

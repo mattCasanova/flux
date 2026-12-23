@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod action;
+mod alt;
 mod chord;
 mod key_bytes;
 mod keymap;

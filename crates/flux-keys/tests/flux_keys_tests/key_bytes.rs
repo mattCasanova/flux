@@ -1,55 +1,61 @@
 use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
-use flux_keys::{Asked, Keyboard, key_bytes};
+use flux_keys::{Asked, Keyboard, OptionAsAlt, key_bytes};
 
-const MAC: Keyboard = Keyboard { mac: true };
-const LINUX: Keyboard = Keyboard { mac: false };
+// A Mac's as the default settings have it: Option types characters.
+pub(crate) const MAC: Keyboard = Keyboard::Mac(OptionAsAlt::Neither);
+pub(crate) const MAC_LEFT: Keyboard = Keyboard::Mac(OptionAsAlt::Left);
+pub(crate) const MAC_RIGHT: Keyboard = Keyboard::Mac(OptionAsAlt::Right);
+pub(crate) const MAC_BOTH: Keyboard = Keyboard::Mac(OptionAsAlt::Both);
+pub(crate) const LINUX: Keyboard = Keyboard::Linux;
+pub(crate) const MACS: [Keyboard; 4] = [MAC, MAC_LEFT, MAC_RIGHT, MAC_BOTH];
+pub(crate) const KEYBOARDS: [Keyboard; 5] = [LINUX, MAC, MAC_LEFT, MAC_RIGHT, MAC_BOTH];
 
-const NONE: Modifiers = Modifiers {
+pub(crate) const NONE: Modifiers = Modifiers {
     shift: false,
     control: false,
     alt: false,
     super_key: false,
 };
-const SHIFT: Modifiers = Modifiers {
+pub(crate) const SHIFT: Modifiers = Modifiers {
     shift: true,
     ..NONE
 };
-const CTRL: Modifiers = Modifiers {
+pub(crate) const CTRL: Modifiers = Modifiers {
     control: true,
     ..NONE
 };
-const ALT: Modifiers = Modifiers { alt: true, ..NONE };
+pub(crate) const ALT: Modifiers = Modifiers { alt: true, ..NONE };
 const CMD: Modifiers = Modifiers {
     super_key: true,
     ..NONE
 };
-const CTRL_SHIFT: Modifiers = Modifiers {
+pub(crate) const CTRL_SHIFT: Modifiers = Modifiers {
     shift: true,
     ..CTRL
 };
-const CTRL_ALT: Modifiers = Modifiers { alt: true, ..CTRL };
-const ALT_SHIFT: Modifiers = Modifiers { shift: true, ..ALT };
+pub(crate) const CTRL_ALT: Modifiers = Modifiers { alt: true, ..CTRL };
+pub(crate) const ALT_SHIFT: Modifiers = Modifiers { shift: true, ..ALT };
 
-const OLD: Asked = Asked {
+pub(crate) const OLD: Asked = Asked {
     app_cursor: false,
     tell_apart: false,
     all_keys: false,
     with_text: false,
 };
-const APP_CURSOR: Asked = Asked {
+pub(crate) const APP_CURSOR: Asked = Asked {
     app_cursor: true,
     ..OLD
 };
-const APART: Asked = Asked {
+pub(crate) const APART: Asked = Asked {
     tell_apart: true,
     ..OLD
 };
-const ALL: Asked = Asked {
+pub(crate) const ALL: Asked = Asked {
     tell_apart: true,
     all_keys: true,
     ..OLD
 };
-const WITH_TEXT: Asked = Asked {
+pub(crate) const WITH_TEXT: Asked = Asked {
     with_text: true,
     ..ALL
 };
@@ -69,7 +75,7 @@ fn named_key(key: NamedKey) -> KeyInput {
 }
 
 // The bare key, then what the press types.
-fn typed_key(plain: &str, text: &str) -> KeyInput {
+pub(crate) fn typed_key(plain: &str, text: &str) -> KeyInput {
     pressed(
         Key::Character(text.to_owned()),
         Key::Character(plain.to_owned()),
@@ -77,7 +83,7 @@ fn typed_key(plain: &str, text: &str) -> KeyInput {
     )
 }
 
-fn space(text: &str) -> KeyInput {
+pub(crate) fn space(text: &str) -> KeyInput {
     pressed(
         Key::Named(NamedKey::Space),
         Key::Named(NamedKey::Space),
@@ -85,17 +91,22 @@ fn space(text: &str) -> KeyInput {
     )
 }
 
-// What a key sends on either platform: every test that goes through
-// here holds both to the same bytes, whatever machine runs it. The
-// two keys that differ are asked for by platform (`sent_on`).
+// What a key sends on every keyboard, a Mac's with each choice of
+// its Option keys and Linux's: every test that goes through here
+// holds them all to the same bytes, whatever machine runs it. What
+// differs is asked for by keyboard: Option with Left or Right
+// (`sent_on`), and Alt with a key that types (`typed_on`, and
+// `alt.rs`).
 fn bytes(key: &KeyInput, held: Modifiers, asked: Asked) -> Option<Vec<u8>> {
-    let on_a_mac = key_bytes(key, held, MAC, asked);
     let on_linux = key_bytes(key, held, LINUX, asked);
-    assert_eq!(on_a_mac, on_linux, "{key:?}, {held:?}, {asked:?}");
-    on_a_mac
+    for mac in MACS {
+        let on_a_mac = key_bytes(key, held, mac, asked);
+        assert_eq!(on_a_mac, on_linux, "{mac:?}: {key:?}, {held:?}, {asked:?}");
+    }
+    on_linux
 }
 
-fn text_of(bytes: Option<Vec<u8>>, key: &KeyInput) -> String {
+pub(crate) fn text_of(bytes: Option<Vec<u8>>, key: &KeyInput) -> String {
     let bytes = bytes.unwrap_or_else(|| panic!("{key:?} sends nothing"));
     String::from_utf8(bytes).unwrap_or_else(|error| panic!("{error}"))
 }
@@ -115,6 +126,16 @@ fn named(key: NamedKey, held: Modifiers, asked: Asked) -> String {
 
 fn typed(plain: &str, text: &str, held: Modifiers, asked: Asked) -> String {
     sent(&typed_key(plain, text), held, asked)
+}
+
+pub(crate) fn typed_on(
+    keyboard: Keyboard,
+    (plain, text): (&str, &str),
+    held: Modifiers,
+    asked: Asked,
+) -> String {
+    let key = typed_key(plain, text);
+    text_of(key_bytes(&key, held, keyboard, asked), &key)
 }
 
 #[derive(Debug)]
@@ -151,12 +172,12 @@ fn the_old_way_plain_keys() {
         (Typed("a", "a"), NONE, OLD, "a"),
         (Typed("a", "A"), SHIFT, OLD, "A"),
         (Typed("c", "\x03"), CTRL, OLD, "\x03"),
-        // Option types a character.
-        (Typed("3", "#"), ALT, OLD, "#"),
         (Named(NamedKey::ArrowUp), NONE, APP_CURSOR, "\x1bOA"),
         (Named(NamedKey::Home), NONE, APP_CURSOR, "\x1bOH"),
         (Named(NamedKey::PageUp), NONE, APP_CURSOR, "\x1b[5~"),
     ]);
+    // A Mac's Option types a character.
+    assert_eq!(typed_on(MAC, ("3", "#"), ALT, OLD), "#");
 }
 
 #[test]
@@ -237,8 +258,8 @@ fn told_apart_when_the_program_asks() {
         (Named(NamedKey::ArrowUp), CTRL, APART, "\x1b[1;5A"),
         (Typed("a", "a"), NONE, APART, "a"),
         (Typed("a", "A"), SHIFT, APART, "A"),
-        (Typed("3", "#"), ALT, APART, "#"),
     ]);
+    assert_eq!(typed_on(MAC, ("3", "#"), ALT, APART), "#");
 }
 
 #[test]
@@ -277,13 +298,16 @@ fn option_and_the_arrows_the_old_way() {
 
 // Readline and zsh know `ESC b` and `ESC f` out of the box, as
 // Terminal.app sends them. Only a Mac's Option, alone, with Left or
-// Right, the old way, is said so: every other case is the key
-// itself, the same on both platforms.
+// Right, the old way, is said so, whichever Option keys the settings
+// make Alt: every other case is the key itself, the same on both
+// platforms.
 #[test]
 fn option_with_left_or_right_is_back_and_forward_a_word_on_a_mac_and_the_key_itself_on_linux() {
-    assert_eq!(sent_on(MAC, NamedKey::ArrowLeft, ALT, OLD), "\x1bb");
-    assert_eq!(sent_on(MAC, NamedKey::ArrowRight, ALT, OLD), "\x1bf");
-    assert_eq!(sent_on(MAC, NamedKey::ArrowLeft, ALT, APP_CURSOR), "\x1bb");
+    for mac in MACS {
+        assert_eq!(sent_on(mac, NamedKey::ArrowLeft, ALT, OLD), "\x1bb");
+        assert_eq!(sent_on(mac, NamedKey::ArrowRight, ALT, OLD), "\x1bf");
+        assert_eq!(sent_on(mac, NamedKey::ArrowLeft, ALT, APP_CURSOR), "\x1bb");
+    }
     assert_eq!(sent_on(LINUX, NamedKey::ArrowLeft, ALT, OLD), "\x1b[1;3D");
     assert_eq!(sent_on(LINUX, NamedKey::ArrowRight, ALT, OLD), "\x1b[1;3C");
     for arrow in [NamedKey::ArrowLeft, NamedKey::ArrowRight] {
@@ -340,15 +364,15 @@ fn every_function_key_has_its_number() {
 #[test]
 fn a_character_that_is_not_the_keys_own_is_not_sent_as_the_key() {
     // Option+a types `å`; Caps Lock gives `A` with no Shift held.
-    assert_eq!(typed("a", "å", ALT, ALL), "å");
-    assert_eq!(typed("3", "#", ALT, ALL), "#");
+    assert_eq!(typed_on(MAC, ("a", "å"), ALT, ALL), "å");
+    assert_eq!(typed_on(MAC, ("3", "#"), ALT, ALL), "#");
     assert_eq!(typed("a", "A", NONE, ALL), "A");
-    assert_eq!(typed("a", "å", ALT, WITH_TEXT), "\x1b[97;;229u");
+    assert_eq!(typed_on(MAC, ("a", "å"), ALT, WITH_TEXT), "\x1b[97;;229u");
     // The code is the bare key's, lower case, whatever case the
     // system reports it in.
     assert_eq!(typed("A", "\x01", CTRL, APART), "\x1b[97;5u");
-    // Option is not sent as Alt for a key that types.
-    assert_eq!(typed("a", "\x01", CTRL_ALT, APART), "\x1b[97;5u");
+    // Option that types is not sent as Alt for a key that types.
+    assert_eq!(typed_on(MAC, ("a", "\x01"), CTRL_ALT, APART), "\x1b[97;5u");
 }
 
 #[test]

@@ -40,7 +40,7 @@ use flux_shellsession::StartError;
 use flux_testdir::Scratch;
 use flux_testlog::logged_by;
 use flux_testpty::or_skip;
-use flux_testscene::{HalfItsSize, TERMINAL_FONT, default_theme, named, typed};
+use flux_testscene::{HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme, named, typed};
 
 const PROMPT: &str = "flux-engine-pty>";
 // What the test types, and what the shell then prints on a row of
@@ -105,6 +105,7 @@ fn start(home: &Path, shells: Box<dyn MakeShell>) -> StateStart {
     StateStart {
         window: WINDOW,
         keymap: Keymap::defaults(),
+        keyboard: KEYBOARD,
         home: Some(home.to_path_buf()),
         theme: default_theme(),
         sidebar: Config::default().sidebar,

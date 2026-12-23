@@ -1,7 +1,9 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use flux_config::{Config, FileError, Font, FontStyle, FontWeight, Loaded, create_default, read};
+use flux_config::{
+    Config, FileError, Font, FontStyle, FontWeight, Loaded, OptionAsAlt, create_default, read,
+};
 use flux_math::{Padding, Size};
 use flux_testdir::Scratch;
 use log::Level;
@@ -38,6 +40,7 @@ fn the_old_flux_s_default_file_reads_with_no_problem_and_its_values() {
     assert_eq!(loaded.config.font, defaults.font);
     assert_eq!(loaded.config.window, defaults.window);
     assert_eq!(loaded.config.sidebar, defaults.sidebar);
+    assert_eq!(loaded.config.terminal, defaults.terminal);
     assert_eq!(loaded.config.theme.as_deref(), Some("tokyo-night-storm"));
     assert_eq!(loaded.config.keys, []);
     assert!(!loaded.later.contains(&"version".to_owned()));
@@ -138,6 +141,7 @@ fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     assert!(defaults.sidebar.shown);
     assert_eq!(defaults.sidebar.width, 230.0);
     assert_eq!(defaults.theme, None);
+    assert_eq!(defaults.terminal.option_as_alt, OptionAsAlt::Neither);
     assert_eq!(defaults.keys, []);
 }
 

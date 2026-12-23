@@ -195,7 +195,7 @@ mod tests {
     use flux_paths::NoFolder;
     use flux_testdir::Scratch;
     use flux_testlog::{at, logged};
-    use flux_testscene::{HalfItsSize, TERMINAL_FONT};
+    use flux_testscene::{HalfItsSize, KEYBOARD, TERMINAL_FONT};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use log::Level;
 
@@ -562,6 +562,7 @@ mod tests {
                     buttons_width: 0.0,
                 },
                 keymap: Keymap::defaults(),
+                keyboard: KEYBOARD,
                 home: None,
                 theme: built_in(DEFAULT_THEME),
                 sidebar: Config::default().sidebar,

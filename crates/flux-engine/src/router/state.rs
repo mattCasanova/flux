@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use flux_config::Sidebar as SidebarSettings;
 use flux_font::Font;
 use flux_input::Modifiers;
-use flux_keys::Keymap;
+use flux_keys::{Keyboard, Keymap};
 use flux_math::{Padding, Point, Size};
 use flux_mux::Mux;
 use flux_notices::Notices;
@@ -28,6 +28,10 @@ pub struct WindowShape {
 pub struct StateStart {
     pub window: WindowShape,
     pub keymap: Keymap,
+    // What a key typed to a shell is read by: the platform's
+    // keyboard, and on a Mac which Option keys the settings make
+    // Alt.
+    pub keyboard: Keyboard,
     pub home: Option<PathBuf>,
     pub theme: Theme,
     pub sidebar: SidebarSettings,
@@ -49,6 +53,7 @@ pub(super) struct State {
     pub(super) pointer: Option<Point>,
     pub(super) modifiers: Modifiers,
     pub(super) keymap: Keymap,
+    pub(super) keyboard: Keyboard,
     pub(super) home: Option<PathBuf>,
     pub(super) mux: Mux,
     pub(super) theme: Theme,
@@ -70,6 +75,7 @@ impl State {
             pointer: None,
             modifiers: Modifiers::default(),
             keymap: start.keymap,
+            keyboard: start.keyboard,
             mux: Mux::new(start.home.clone()),
             home: start.home,
             theme: start.theme,

@@ -101,12 +101,17 @@ renderer turns points back into pixels as it draws.
   `key_bytes` (`key_bytes.rs`, the old Flux's, ported with its
   tests) says what a key sends the program in a terminal: a
   `flux-input` `KeyInput`, the modifiers held, what the person's
-  side says of the keyboard (`Keyboard`: today whether it is a
-  Mac's) and what the program asked of it (`Asked`) in, the bytes
+  side says of the keyboard (`Keyboard`, `keyboard.rs`) and what
+  the program asked of it (`Asked`) in, the bytes
   out, or none. It is pure: it knows no window, PTY or screen,
-  and reads no platform. The platform is handed in, so both
-  platforms' bytes are tested on any machine; Option as Alt (T3b)
-  is a field added to `Keyboard`. There are two ways
+  and reads no platform. The keyboard is handed in, so every
+  keyboard's bytes are tested on any machine. A `Keyboard` is a
+  Mac's, with which of its Option keys are Alt (`OptionAsAlt`:
+  `Neither`, `Left`, `Right` or `Both`), or Linux's, where Alt is
+  Alt and there is nothing to choose: an enum, so no keyboard
+  holds a choice that means nothing. `OptionAsAlt` is here, beside
+  the encoder it is a fact for, and the window is handed the same
+  type, as it is handed the `Keymap`. There are two ways
   of saying a key. The old one (xterm's) sends a key that types as
   its text, and a key that does not as an escape sequence with the
   modifiers as a number in it (`CSI 1 ; 5 C` is Ctrl+Right); the
@@ -120,18 +125,45 @@ renderer turns points back into pixels as it draws.
   with Cmd held sends nothing: Cmd is Flux's own. (The old Flux
   let Cmd+Backspace through as Backspace; that is not ported.) A
   key let go sends nothing, and a key held down sends again.
-  Alt is left out for a key that types, on every platform, and
-  the character typed is sent as itself: right for a Mac's
-  Option, and what Alt does on Linux until T3b decides it. Option
+  Whether Alt held with a key that types is Alt turns on the
+  keyboard (`alt_is_alt`; the rule and its four cases are
+  Claude's, not yet read by Matt). On Linux's it always is, and
+  on a Mac's with both Option keys as Alt. On a Mac's with
+  neither it never is: Option types characters, and what it typed
+  is sent as itself (Option+B is `∫`). With one Option as Alt the
+  encoder is told that an Option is held and not which. The
+  window has the system leave out what the Option that is Alt
+  would have typed, so Alt is Alt when the text is the key's own
+  character, in either case whatever Shift is, and otherwise the
+  text is sent as it is. (Either case, as Caps Lock gives a
+  capital with no Shift held, and the Option that types gives a
+  key's own letter in neither: Option+B is `∫`, with Shift `ı`.
+  So Caps Lock with Alt+B is `ESC B` here as on Linux.) Two
+  limits of that. On a layout where the other Option
+  types a key's own character, that one is Alt for it too. And
+  with Control held the system leaves nothing out and neither
+  Option types a character, so with Control and a control
+  character as the text either Option is Alt.
+  Where Alt is Alt, the old way sends an escape and then the
+  text (Alt+B is `ESC b`, Ctrl+Alt+C is `ESC` and the control
+  character); the newer way has it in the modifiers' number, a
+  key told apart is sent the new way for Alt as for Ctrl, and no
+  text goes along with a chord. Where it is not, it is left out
+  of the number. Option
   alone with Left or Right on a Mac's keyboard sends the shell's
-  own "back a word" and "forward a word" (`ESC b`, `ESC f`). A
+  own "back a word" and "forward a word" (`ESC b`, `ESC f`),
+  whichever Option keys are Alt: Terminal.app, Ghostty and
+  WezTerm keep the two so, and `ESC b` is what Alt+B sends. A
+  key that does not type says Alt on every keyboard, as before
+  (Alt+Enter is `ESC` and Enter). A
   named key with
   no form of its own (F13, a media key) sends whatever text the
   system gives with it, as in the old Flux. Each key's bytes are
   rows of tables in `constants.rs` (`CONTROL_KEYS`, `OLD_FORMS`),
   searched from the first row.
   Its public tests are `tests/flux_keys_tests/`, a file for each
-  subject. The few left at the foot of `keymap.rs`, `chord.rs` and
+  subject (`alt.rs` is the table of what Alt sends, a row a key,
+  on Linux's keyboard and a Mac's with each choice). The few left at the foot of `keymap.rs`, `chord.rs` and
   `key_bytes.rs` name what is not public: each platform's leading
   modifiers, `LATER_ACTIONS`, the table of named keys, a keymap's
   bindings, a chord's label or signs for a platform asked for, and
@@ -801,7 +833,9 @@ renderer turns points back into pixels as it draws.
   the old and the new Flux read one file. Where there is none,
   `create_default` writes the old Flux's default file, comments and
   all (`default-config.toml`, compiled in), so a person has a file
-  to change and Flux one to save in. The old Flux also wrote its
+  to change and Flux one to save in. A setting the old Flux had
+  not has its line there too (`[terminal] option_as_alt`); the old
+  Flux passes over a key it does not know. The old Flux also wrote its
   default over a file it could not read, after a backup; this one
   leaves such a file as it is. Otherwise Flux writes it only to
   keep a setting the person changed in the window: one line, through
@@ -841,6 +875,16 @@ renderer turns points back into pixels as it draws.
   (`Config::window.padding`, a `flux-math` `Padding`): each from
   none to 400 points, the old Flux's range (`PADDING`), and 10
   where the file does not set it, as its default file says.
+  Which of a Mac's Option keys are sent to a program as Alt is a
+  setting (Matt, 2026-12-22). It is `[terminal] option_as_alt`
+  (`Config::terminal.option_as_alt`, the crate's own
+  `OptionAsAlt`), a choice of four words: `"none"`, the default,
+  `"left"`, `"right"` and `"both"`. (Its section, its key and its
+  words are Claude's, not yet read by Matt. `[terminal]` is the
+  old format's section for what a program in a pane is sent and
+  may do; `[keys]` holds only actions and their chords, and
+  `[input]` is the old Flux's input box.) Off a Mac it changes
+  nothing, and the default file says so.
   `value.rs` reads
   one setting: a kind says what a written value is or what is wrong
   with it (`Mistake`), and `read` adds which setting it was and
@@ -903,6 +947,8 @@ renderer turns points back into pixels as it draws.
   between one call and the next. `TERMINAL` is the default settings'
   terminal face, for a test that draws with the real renderer.
   `TERMINAL_FONT` is the default settings' terminal font, 14 points.
+  `KEYBOARD` is the keyboard of a test that turns on none, the
+  same on every machine: a Mac's with neither Option as Alt.
   `default_theme` is the built-in default theme. A `Given` is what a view's `Context` borrows: that
   theme, a keymap of one chord that is the same on every platform
   (`SIDEBAR_CHORD`), tabs in a folder under `HOME`, and the frames
@@ -963,6 +1009,16 @@ renderer turns points back into pixels as it draws.
   composed) is still a key; and a modifier's own press is a key at
   any time. winit sends an empty preedit before each commit. On
   X11 it sends no key at all while text is composed.
+  The window is told which of a Mac's Option keys are Alt when it
+  is made (`WindowConfig`'s `option_as_alt`, a `flux-keys`
+  `OptionAsAlt`; `option_keys.rs` makes winit's value of it, and
+  does nothing off a Mac). That too is known from winit's source
+  (`replace_event` in the same file) and not from a key pressed:
+  for an Option that is Alt, winit hands on the key with the
+  characters it types without Option, Shift still counted, so no
+  special character comes and no accent waits for its letter; Alt
+  is still said held; the other Option types as before; and with
+  Control or Cmd held winit changes nothing for either.
   winit's own `Debug` of an event prints what a key typed and what
   an input method sent, so no log line uses it: `os_input::kind`
   names an event's kind in fixed text, and that is all `shell.rs`
@@ -995,6 +1051,8 @@ renderer turns points back into pixels as it draws.
   (`tests/flux_window_tests.rs`). The rest stay at the foot of
   their files, of what is not public: what `os_input.rs` makes of
   winit's events and of a caret's area, the menu's keys and its error (`menu/mac.rs`),
+  winit's value for each choice of the Option keys
+  (`option_keys.rs`, on a Mac only, where winit has the type),
   how long the loop sleeps (`shell.rs`), and how wakes are merged
   (`waker.rs`, with a counter where winit's proxy would be, which
   only a running loop gives).
@@ -1342,11 +1400,19 @@ renderer turns points back into pixels as it draws.
   on Linux (`LOGIN_SHELL` in `constants.rs`; the settings'
   `[shell] login` is not read yet). The home folder is read
   there too: `run` and what it calls are all that read the
-  environment. Then it gives
+  environment. `[terminal] option_as_alt` goes two ways at start
+  (`keyboard.rs`, as `terminal_font.rs` is for `[font]`): the
+  window's config is told which Option keys are Alt
+  (`window_config` in `run.rs`), and the keyboard a key typed to a
+  shell is read by is made once, a `flux-keys` `Keyboard`, from
+  the platform (`ON_A_MAC` in `constants.rs`, the one place the
+  engine names the platform for it) and the setting; the log names
+  it. Then it gives
   `flux_window::run` a window config
   and `Engine::start`, which is handed the window, its `Waker` and
   what `run` read (`Settled`: the settings, the keymap, the
-  settings folder, the home folder and the shell to start); the
+  keyboard, the settings folder, the home folder and the shell to
+  start); the
   engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It meets both through traits
@@ -1553,7 +1619,8 @@ renderer turns points back into pixels as it draws.
   (`shell_ended`, the one place the step that closes such a pane,
   T4b, changes).
   What is typed to a pane is one message, `Typing` (`typing.rs`):
-  a key with the modifiers held, text an input method made, or
+  a key with the modifiers held and the keyboard it was typed on,
+  text an input method made, or
   text it is still putting together; a paste will be a fourth.
   The router (`keys.rs`) hands it to `Contents::type_in` for
   the pane, and one
@@ -1562,13 +1629,18 @@ renderer turns points back into pixels as it draws.
   from there: `Contents` says no itself only for a pane nothing
   fills. The router knows no key's bytes, not Enter's.
   `PaneShell::type_in` matches on the message with every kind
-  named. A key asks `flux-keys`' `key_bytes` with the platform's
-  keyboard (`KEYBOARD` in `constants.rs`, the one place the
-  engine names the platform for it) and what the program asked
+  named. A key asks `flux-keys`' `key_bytes` with the keyboard
+  that came with it and what the program asked
   (`asked`, which names every field of `Modes`, and holds the
   Kitty protocol's three off until T6c), and sends what it gives;
-  a key that gives none sends nothing. Text an input method made
-  goes as its UTF-8. Text still being composed is not a
+  a key that gives none sends nothing. The keyboard is a value
+  handed in where the state is made (`StateStart.keyboard`), kept
+  by the state beside the keymap, and put in each key's message
+  by the router (`keys.rs`): no pane keeps a copy, and nothing
+  under the router names the platform, so a test hands a router
+  either platform's (`tests/flux_engine_tests/keyboard.rs`). Text
+  an input method made
+  goes as its UTF-8, and is never Alt, whatever is held. Text still being composed is not a
   pane's to show yet and sends nothing: its arm there
   is where the step that draws a pane's cursor will draw it. No
   state is kept of it, so a method that never says it has ended
@@ -1849,9 +1921,12 @@ renderer turns points back into pixels as it draws.
   files under `router/` have no tests at their feet: every
   test of `Router` is public. Those left at the foot of
   `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
-  `reason.rs`, `shell_sessions.rs`, `shell_choice.rs` and
+  `reason.rs`, `shell_sessions.rs`, `shell_choice.rs`,
+  `keyboard.rs`, `run.rs` and
   `engine.rs` are
-  of what is not public (of `Contents`: a pane asked for or typed
+  of what is not public (of `keyboard.rs`: the keyboard made of
+  each platform and each choice of the settings; of `run.rs`: the
+  window's config made of the settings; of `Contents`: a pane asked for or typed
   to that nothing fills, a pane of a tab behind, and where the
   person was;
   of `engine.rs`: a pane's wake; of the real maker:

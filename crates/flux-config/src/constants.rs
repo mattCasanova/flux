@@ -1,11 +1,13 @@
 use flux_file::Format;
 
-use crate::config::{FontStyle, FontWeight};
+use crate::config::{FontStyle, FontWeight, OptionAsAlt};
 use crate::setting::settings;
 
 pub(crate) const FILE: &str = "config.toml";
-// The old Flux's default settings file, as it shipped: what a person
-// with no settings file is given at the first start, to change.
+// The old Flux's default settings file, as it shipped, and a line
+// for each setting it had not (`[terminal] option_as_alt`): what a
+// person with no settings file is given at the first start, to
+// change.
 pub(crate) const DEFAULT_FILE: &str = include_str!("../default-config.toml");
 pub(crate) const THEMES: &str = "themes";
 // The settings file's format: at version 1, the old Flux's, with no
@@ -32,6 +34,8 @@ pub(crate) const SIDEBAR: &str = "sidebar";
 pub(crate) const VISIBLE: &str = "visible";
 pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
+pub(crate) const TERMINAL: &str = "terminal";
+pub(crate) const OPTION_AS_ALT: &str = "option_as_alt";
 pub(crate) const KEYS: &str = "keys";
 
 // The old Flux's range for a side of the window: past it a window
@@ -80,6 +84,14 @@ settings! {
     SIDEBAR_VISIBLE = [SIDEBAR] VISIBLE: OnOrOff { default: true };
     SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
     THEME_NAME = [THEME] NAME: Name {};
+    TERMINAL_OPTION_AS_ALT = [TERMINAL] OPTION_AS_ALT: Choice<OptionAsAlt> {
+        default: ("none", OptionAsAlt::Neither),
+        others: &[
+            ("left", OptionAsAlt::Left),
+            ("right", OptionAsAlt::Right),
+            ("both", OptionAsAlt::Both),
+        ]
+    };
 }
 
 // The old Flux's settings that nothing here uses yet, names only. A
@@ -94,7 +106,7 @@ pub(crate) const LATER: [(&str, &[&str]); 14] = [
     ("ui", &["font_size", "font_family"]),
     ("input", &["color"]),
     ("completion", &["show_hidden"]),
-    ("terminal", &["osc52_write"]),
+    (TERMINAL, &["osc52_write"]),
     ("shell", &["login"]),
     ("scrollback", &["lines"]),
     ("blocks", &["enabled"]),
