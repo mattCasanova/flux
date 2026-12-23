@@ -115,10 +115,7 @@ fn start(home: &Path, shells: Box<dyn MakeShell>) -> StateStart {
         theme: default_theme(),
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
-        terminal: TerminalStyle {
-            font: TERMINAL_FONT,
-            bold_is_bright: true,
-        },
+        terminal: TerminalStyle::new(TERMINAL_FONT),
         shells,
     }
 }

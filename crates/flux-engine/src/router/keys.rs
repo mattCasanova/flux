@@ -71,6 +71,15 @@ fn typist(state: &State) -> Option<Typist> {
     state.mux.current_tab().map(|tab| Typist::Pane(tab.focus()))
 }
 
+// The pane a key typed now would go to, where that is a pane: its
+// cursor is drawn as the one typed at.
+pub(super) fn typing_in(state: &State) -> Option<PaneId> {
+    match typist(state)? {
+        Typist::Sidebar => None,
+        Typist::Pane(pane) => Some(pane),
+    }
+}
+
 // Who has the keys is chosen first and what is typed handed to that
 // one alone, never tried at each place in turn: what a place gives
 // back is whether what is shown changed, not whether it took the

@@ -344,10 +344,25 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `italic()` give the cell back changed. A cell is made that way
   and not field by field, so a field a later step adds (a line
   under it, a span of two columns) changes no cell already
-  written. A `Fill` is a color behind some columns of one row (a
-  cell's background, later a selection), made by `Fill::new`, so a
-  kind of fill is a field added later. Every fill of a grid is
-  drawn under every character of it. Whatever must line up with
+  written. A `Fill` is a color on some columns of one row (a
+  cell's background, a cursor, later a selection), made by
+  `Fill::new`. Which part of those columns it colors is its
+  `FillKind`: all of them (`Whole`, what `Fill::new` makes), a
+  line along their foot (`Foot`), a line down their left edge
+  (`LeftEdge`), or a line round them with the middle left clear
+  (`Border`); `of_kind` gives the fill back as another. Each of
+  the three lines says how thick it is (`thickness`), in points
+  as every length of a draw list is: how thick a line is, is a
+  look, and so its view's to say, and the next lines to come
+  (under text being composed, under underlined text) will each
+  say their own. Whoever draws it makes that whole pixels of the
+  cell's own. A cursor is such
+  a fill, and no rect of a view's. Every fill of a grid is
+  drawn under every character of it, and the fills in the order
+  added, a later one over an earlier. So a line at a cell's foot
+  is under its character, and a letter's tail is drawn over it,
+  where the old Flux drew its underline cursor over the letter
+  (Claude's, not yet read by Matt). Whatever must line up with
   cells is the grid's and never a rect of the view's: a rect is
   placed in points, and its edge can fall a pixel off a cell's.
   `DrawList::clip` takes a rect and a closure: whatever the closure
@@ -361,8 +376,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   added in it shows nowhere.
   Views depend on this and on `flux-font`, not on the renderer. The
   renderer walks the list and never sees a view.
-- `flux-cells`: what one cell of a terminal's screen holds, and a
-  row of them, as the old Flux's `flux-types` had its `cells.rs`. A
+- `flux-cells`: what one cell of a terminal's screen holds, a row
+  of them, and the cursor among them, as the old Flux's
+  `flux-types` had its `cells.rs`. A
   `Cell` is one character and how a program asked for it to look,
   with private fields. It is made by `Cell::new`, in the default
   colors and with no mark, and changed by methods that give the
@@ -408,14 +424,30 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   than the screen is wide. `Row::trimmed` makes one of a line's
   cells as far as the last that is not blank, so a bar that runs to
   the screen's edge is kept whole. `Row::from` makes one of a line
-  of text, a cell a character. It depends on nothing, and a test
+  of text, a cell a character. A `Cursor` (`cursor.rs`) is where
+  a program's cursor is and how the program left it, a value with
+  private fields: its column and its row on the screen in front,
+  whether the program shows it (`shown`), and the shape the
+  program asked for, if it asked (`asked`, a `CursorShape`:
+  `Block`, `Underline` or `Bar`). It is made
+  by `Cursor::at`, shown and with no shape asked for, and changed
+  by `hidden` and `asking`, which give it back. Whether a shape
+  blinks is not said: blinking is not built. It is here, and not
+  a type of each crate it passes through as `Modes` is, as a
+  `Row` is: the screen makes it, the frame carries it and the
+  views read it, each the same four facts. It depends on nothing,
+  and a test
   keeps it from naming the window, the GPU, the views or the engine
   (`tests/flux_cells_tests.rs`, with its other public tests).
 - `flux-paneframe`: what one pane's shell shows at a moment, as a
   value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
   `GridSize`) and its rows in view, top first (`flux-cells`' `Row`):
   whoever draws one needs nothing else of the shell, and a test
-  makes one by hand. A `Latest` is what a shell gives each time it
+  makes one by hand. It also holds the program's cursor
+  (`cursor`, a `flux-cells` `Cursor`, or none): `PaneFrame::new`
+  makes a frame with none, as what stands where a shell could not
+  be started has no program, and `with_cursor` gives the frame
+  back with one. A `Latest` is what a shell gives each time it
   is asked, one value: the frame, and whether the shell has ended
   (`ended`, true at the take after its end and at every take
   after), so that what happened since the last asking comes with
@@ -460,6 +492,32 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   library's least is held at two columns and one row (`size.rs`),
   and `size` says the size the screen really took: whoever tells a
   PTY its size must tell it that one.
+  `cursor` says where the cursor of the screen in front is, a
+  `flux-cells` `Cursor` (`cursor.rs`): the cell the next character
+  goes in, by column and row of the screen; whether the program
+  shows it (`CSI ? 25 h` and `l`); and the shape it asked for
+  (`CSI n SP q`: 1 and 2 a block, 3 and 4 an underline, 5 and 6 a
+  bar), or none. The place is the library's own. After a character
+  in the last column it is still the last column: the library
+  wraps only when the next character comes, and the cursor is
+  never past the screen's edge. Each screen has its own place, and
+  leaving the alternate one puts the main screen's back; hidden or
+  shown and the shape are one for both. `CSI 0 SP q` and a full
+  reset take the asking back. The library does not say whether a
+  program asked: it gives the shape of its own settings where none
+  did. So it is handed a shape no sequence can set as that default
+  (`SHAPE_NOT_ASKED` in `constants.rs`, its hollow block), and
+  that shape read back is "none asked for". Two things besides a
+  shape's sequence would else read as an asking, and tests hold
+  that they do not: turning blinking on or off (`CSI ? 12 h`, `l`)
+  and asking whether it is on. Whether a shape blinks is not
+  read: a blinking shape is its steady one. A place on no screen,
+  or the library's word for a hidden cursor as a shape, is an
+  error in the log, and the cursor is taken as at 0 or as asking
+  for none. Each is said once a screen (`NoSuchCursor`), as a
+  color no program can ask for is, and by the one guard
+  (`said_once.rs`, `SaidOnce`): the cursor is read at every
+  frame, as the rows are.
   `modes` says what a program has asked for that outlasts the
   bytes that asked (`Modes`, `modes.rs`, the screen's own type):
   today `app_cursor`, the cursor-key mode (DECCKM, `CSI ? 1 h` and
@@ -652,10 +710,16 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the rows kept: a test for each way a row leaves and each way it
   comes back or does not. `colors.rs` is a cell's style: each way
   a program asks for a color or a mark, each reset, and what an
-  erase leaves. The few at the foot of `feed.rs`,
-  `tell.rs`, `listener.rs` and `screen_buffer.rs` are
+  erase leaves. `cursor.rs` is the cursor: its place after text,
+  after each move, at the right edge after a full row, on each
+  screen and after each new size; hidden and shown; each shape
+  asked for and each way the asking is taken back. The few at
+  the foot of `feed.rs`,
+  `tell.rs`, `listener.rs`, `cursor.rs` and `screen_buffer.rs` are
   of what is not public: a count no parser gives, an answer at a
   stop that asked for none, the listener's two should-not-happens,
+  the cursor's two, and that a second reading of such a cursor
+  adds no line,
   that as many rows are kept as the bound says, and a color no
   program can ask for, put in a cell by hand: that it is the
   default color and an error in the log, and that a second such
@@ -680,7 +744,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   screen answers the program, in the order they came, to be
   written to it. The frame is taken, not read: it is given once
   for each change, a feed or a new size, and a take with neither
-  since the last gives none. A new size is one other than the
+  since the last gives none. Each frame carries the screen's
+  cursor as it then is (`PaneFrame`'s `cursor`), so a feed that
+  only moves the cursor, hides it or asks for a shape is a change
+  as any other and gives a frame. A new size is one other than the
   size last told, which the terminal keeps, as the screen may
   have taken another. Told that one again, the screen is left
   alone and no frame is given for it: whoever holds a terminal
@@ -1072,6 +1139,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   it, the old Flux's: bold text is drawn in the bright one of its
   color. It is no color and not a theme's to say, so it is here
   and in no theme file, and goes with whichever theme is in use.
+  `[cursor] style` is the shape of a pane's cursor where its
+  program asks for none (`Config::cursor.style`, the crate's own
+  `CursorStyle`), a choice of the old Flux's two words: `"block"`,
+  the default, and `"underline"`. A bar is not offered: the old
+  and the new Flux read one file, and the old one refuses a word
+  it does not know. A program may still ask for one. (That no
+  third word is offered, and why, is Claude's, not yet read by
+  Matt.) `[cursor]
+  blink` stays in `LATER`: no cursor blinks yet.
   `[window]`'s `padding_horizontal` and
   `padding_vertical` are the room kept clear round the panes
   (`Config::window.padding`, a `flux-math` `Padding`): each from
@@ -1359,11 +1435,29 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   pixel would go a pixel to and fro where the corner is half way
   between two: rows 24 and 26 pixels apart at a scale of 1.5. The
   old Flux's cells were part pixels wide, and it nudged each edge
-  onto a pixel as it drew: its `snap.rs`, not ported.) A `Fill` is
+  onto a pixel as it drew: its `snap.rs`, not ported.) A whole
+  `Fill` is
   one quad however many columns it spans, on those same pixel
   cells, so two fills side by side or one above the other share an
   edge and leave no gap and no pixel drawn twice; all of a grid's
-  fills come before any of its characters. A cell's glyphs are
+  fills come before any of its characters, in the order they were
+  added. A fill of another kind is part of those same pixels
+  (`cell_fill.rs`, `areas`, which is pure and tested with no GPU):
+  every part's edges are the span's own or a whole number of
+  pixels from one, so no part is off the cell's pixels at any
+  scale, and none is outside the span however thick. How thick a
+  line is, is not the renderer's to say: the fill says it, in
+  points, and the renderer only makes it pixels, to the nearest
+  whole one and one at least, so no line is part of a pixel and
+  none is gone at a small scale, and cuts it to the span, so a
+  line asked for thicker than its cell is the cell. A border is
+  four quads that share
+  no pixel, the top and the foot from side to side and the left
+  and the right between them, so a color that is part clear is as
+  clear at the corners as along the sides. A part with no pixel in
+  it makes no quad. A line at a cell's foot is under its
+  character, as every fill is: where a letter's tail reaches the
+  foot, the tail is drawn over the line. A cell's glyphs are
   shaped alone, in a line box as tall as the cell, and placed from
   the cell's top left, never by the font's advance.
   `Glyphs::cell` keeps them (`cell_glyphs.rs`), as the old Flux's
@@ -1410,13 +1504,21 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   grid between two pixels is drawn as the grid on the nearest one,
   that a glyph sits the same in a tight cell and a tall one,
   that a rect, a line of text, an icon and a grid's cells and fills
-  are each drawn only inside their clip, and, in `cell_pixels.rs`,
+  are each drawn only inside their clip, in `cell_fill.rs`, at
+  scales 1, 1.5 and 2, that a whole fill is its cell and no pixel
+  more, that a foot and a left edge are whole pixels thick on the
+  cell's own edge, that a line is as thick as it was asked for,
+  one pixel at least and its cell at most, that a border leaves
+  the middle clear and draws no corner twice, that a later fill is over an earlier,
+  that a character is over a fill of any kind, and that each
+  kind is cut by its clip, and, in `cell_pixels.rs`,
   that the cell in pixels is the cell in points times the scale,
   whole, at scales 1, 1.5 and 2, follows a new scale, and is the
   pixels each way that one cell of a grid is drawn), and its other public
   tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
-  their files, of what is not public: among them two that open a
+  their files, of what is not public: among them the parts each
+  kind of fill is made of (`cell_fill.rs`), and two that open a
   GPU, and are skipped where none opens, as a pixel test is: at
   the foot of `to_quads.rs`, that a list's quads, with clips and
   with none, are one run in the list's order, a fill one quad
@@ -1517,7 +1619,56 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   types are named `Cell`, and where two of them meet each has one
   alias: `flux-cells`' is `Written` and the draw list's is `Drawn`,
   in the views and in the engine, and the library's is
-  `LibraryCell` in `flux-screenbuffer`. A pane
+  `LibraryCell` in `flux-screenbuffer`. The pane draws its
+  program's cursor too, as one more fill of the same grid, in the
+  theme's `cursor`, on the cursor's one cell and added after every
+  row's own, so it is on its cell's pixels, over what is behind
+  that cell and cut by the pane's clip with the rest. It is a
+  place and no cell of a row's: past a line's last character, on
+  a row nothing is written on and on a screen with no row at all
+  it is drawn all the same. `cursor.rs` says what is drawn, with
+  no draw (`DrawnCursor::of`): nothing where the frame has no
+  cursor, where its program hid it, or where it is on no cell of
+  the frame's own size; else, in the pane a key typed now would
+  go to, the shape the program asked for, and the settings' where
+  it asked for none (a block is a `Whole` fill, an underline a
+  `Foot`, a bar a `LeftEdge`); and in any other pane, and in every
+  pane while the window has not the keyboard, a `Border`, whatever
+  shape was asked for: where a cursor is, and that typing does not
+  go there. The old Flux drew the settings' shape whatever a
+  program asked, and no cursor at all in a pane without the
+  focus. That a program's shape wins over the settings', and
+  that a cursor not typed at is a border and not nothing, are
+  both Claude's, not yet read by Matt. How thick each line is,
+  is said there too, in points, from three constants of the
+  views: an underline is 0.12 of the cell's height, the old
+  Flux's, and 2 points at least, which were its two pixels at a
+  scale of 1. In points the line is as thick on every screen; the
+  old Flux's two pixels at least were half as thick where a point
+  is two pixels, which shows only under a font of 16 points or
+  so. A bar, which the old Flux had none of, is as thick as an
+  underline, and a border's side is one point. (Points for the
+  least, the bar's thickness and the border's are Claude's, not
+  yet read by Matt.) The character under a block is drawn in the theme's
+  `cursor_text`, the old Flux's rule, which is the theme's
+  background unless a theme says otherwise: that is a `Look`
+  changed after it is worked out (`Looks::under_a_block`), and
+  `Looks::of` takes nothing more. What is behind that cell is left
+  as it is, and the block is drawn over it. Under an underline, a
+  bar or a border a character keeps its own color. The view is
+  handed who has the keys and works nothing out: `Context` says
+  which pane a key typed now would go to (`typing_in`, none while
+  the sidebar's search has the keys) and whether the window has
+  the keyboard (`window_has_keyboard`), and `MainArea` hands each
+  `PaneView` the one fact, both together (`typed_at`: the
+  sidebar's `has_keys` is another thing, and does not count the
+  window). No cursor blinks: a
+  shape that was asked for as blinking is drawn steady. Not drawn
+  yet, each its own step's: text an input method is putting
+  together, at the cursor; the cursor on a wide character's second
+  cell, which is drawn one cell wide where it is; and the cursor
+  among rows scrolled back to. `Root::caret_area` says nothing for
+  a pane. A pane
   has no inset of its own: its place is already
   inside the padding, so its clip is its whole place, and its last
   column and row are whole. The views are
@@ -1623,14 +1774,23 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   pane's `flux-paneframe` `PaneFrame` by its `PaneId` (`frames`, a
   `&dyn Frames`),
   how the settings say the terminal's text is drawn (`terminal`,
-  a `TerminalStyle`), and the
+  a `TerminalStyle`), which pane a key typed now would go to and
+  whether the window has the keyboard (`typing_in`,
+  `window_has_keyboard`, for a pane's cursor), and the
   `flux-notices` `Notice` showing at the moment of the draw, if
   any. A `TerminalStyle` (`terminal_style.rs`) is one value, with
-  public fields: the `Font` of the terminal's text (`font`) and
+  private fields: the `Font` of the terminal's text (`font`),
   whether bold text takes the bright one of its color
-  (`bold_is_bright`). One thing more the settings come to say of
-  that text (a cursor's shape, its blink) is a field there, and
-  no signature changes. It is the views' own type, as `Context`
+  (`bold_is_bright`), and the cursor's shape where a program asks
+  for none (`cursor`, a `flux-cells` `CursorShape`). It is made
+  by `TerminalStyle::new`, which takes the font and has the rest
+  as the settings have it where their file says nothing (bold as
+  bright, a block), and changed by a method for each thing set
+  (`with_bold_is_bright`, `with_cursor`), as a `Cell` is. So one
+  thing more the settings come to say of
+  that text (a cursor's blink) is a field and a method there, and
+  touches only who sets it. A test of the engine holds `new` to
+  the default settings. It is the views' own type, as `Context`
   is: the views read it, the engine makes it, and nobody else
   names it. `flux-font` has the `Font` it holds, but the renderer
   names that crate too and is told nothing of how a program's
@@ -1646,7 +1806,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   so the one pixel value that leaves the renderer goes round the
   views. The pixel tests are `tests/capture.rs` (among them that a
   cell's background is its color across the whole cell and no
-  pixel past it, and that a red letter is red, at scales 1 and 2).
+  pixel past it, that a red letter is red, and that a pane's
+  block cursor is every pixel of its cell and no pixel more, at
+  scales 1 and 2).
   The tests left at
   the foot of a file are of what is not public: the views built for
   one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
@@ -1813,7 +1975,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   pane whose shell could not be started, or has ended) and
   `scene.rs`
   (the views built for one draw or one hit, and the room the panes
-  lie in). Two more are no kind of input, and are what the others
+  lie in) and `window.rs` (the window gaining the keyboard, or
+  losing it). Two more are no kind of input, and are what the others
   end in: `way_out.rs`, the way out (`quit`), and `refusal.rs`, a
   thing refused (`refuse`, and its half that only shows, `show`).
   They are functions there and no methods of `State`, as they are
@@ -1847,7 +2010,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   ways at start (`terminal_font.rs`): the renderer is told the
   family and the line height when it is made, and the rest is one
   `Font` (the size, `Weight::Bold` for bold, `Slant::Italic` for
-  italic). That font and `[theme] bold_is_bright` are made into
+  italic). That font, `[theme] bold_is_bright` and `[cursor]
+  style` are made into
   one value there, once (`terminal_font::style`, a `flux-views`
   `TerminalStyle`): all the settings say of how the terminal's
   text is drawn. The state is handed it when it is made
@@ -1945,7 +2109,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   an input method made
   goes as its UTF-8, and is never Alt, whatever is held. Text still being composed is not a
   pane's to show yet and sends nothing: its arm there
-  is where the step that draws a pane's cursor will draw it. No
+  is where the step that draws it at a pane's cursor will. No
   state is kept of it, so a method that never says it has ended
   cannot leave a pane deaf; that a key the method took is not
   also a key input is the window's contract (`flux-window`). A
@@ -2194,7 +2358,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   it stands in for. Its shell shows a fixed screen, a ruler along the first
   row with a figure at every tenth column, the rows numbered down
   the left, and in the middle the screen's size (`80 x 24`) over
-  the pane's folder. Under those, where it has the rows: a figure
+  the pane's folder. Its cursor is on the last figure of that
+  size, so a block has a character under it, and a card too small
+  for the line has none. Under those, where it has the rows: a figure
   for each of the sixteen colors, written in that color; sixteen
   blank cells, each on one of the sixteen; `bold`, `italic`,
   `dim` and `inverse`, each word written with its mark; and, of
@@ -2214,7 +2380,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   behind them; and `fakes.rs`' `Desk`, whose
   terminals a test goes on feeding once the state holds them, as
   a shell's thread would, and which notes what each is sent:
-  `shell_news.rs`, `shell_ends.rs` and `typing.rs` use it)
+  `shell_news.rs`, `shell_ends.rs`, `typing.rs` and `cursor.rs`
+  use it)
   and in the `picture` example.
   `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
   A pointer
@@ -2225,6 +2392,28 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   under the pointer, so no row is marked and no tooltip shown;
   the button's release, or the window losing the keyboard, lets go.
   A gap between panes is held the same way by the main area.
+  Whether the window has the keyboard is a field of `State`
+  (`window_has_keyboard`), the one thing the state keeps of the
+  window besides its shape: `FocusGained` and `FocusLost` set it
+  (`router/window.rs`, `gained_keyboard` and `lost_keyboard`),
+  and either is a change to what is drawn only where it is news,
+  so the engine asks for a frame when the window gains the
+  keyboard or loses it and not when it is told the same twice. A
+  window in front need not have the keyboard, so the fact is
+  named for the keyboard. It starts as having it: a window opens
+  with the keyboard, and one that opened without and was never
+  told so draws a cursor as if typed at, which is less wrong
+  than a window with the keyboard that draws none to type at
+  (Claude's, not yet read by Matt). With each draw and each hit
+  the views are handed it, and the pane a key typed now would go
+  to (`keys::typing_in`, the router's `typist` where that is a
+  pane), so a pane's cursor is drawn solid only where typing
+  goes: not in a pane without the focus, not while the sidebar's
+  search has the keys, and nowhere while the window has not the
+  keyboard. The old Flux drew a cursor only in the pane with the
+  focus, and the same whether or not its window had the
+  keyboard. The search field's own caret does not change when the
+  window loses the keyboard: that is not built.
   Each part keeps its own hold, and `held` in `pointer.rs` is the
   one place that asks them all (`Held`: the sidebar's edge, or a
   gap), so a new thing to hold is a new arm the compiler asks for.
@@ -2358,7 +2547,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   through the `Engine` and its stand-in renderer the pixels of
   each scale arrive; and a terminal told new pixels and the same
   cells gives no frame, which is no error and changes nothing
-  drawn, as with a pane that shows why it has no shell. What
+  drawn, as with a pane that shows why it has no shell. A pane's
+  cursor is `cursor.rs`, through a real terminal behind
+  `EngineShell`: text typed and echoed moves the cursor drawn, a
+  move alone is news that draws, a hidden cursor draws none, the
+  shape a program asks for is drawn and the settings' again once
+  it takes it back, the pane in focus is solid and another a
+  border, the search field's keys and the window losing the
+  keyboard make every cursor a border, and through the `Engine`
+  the window is asked for a frame at each. What
   becomes of a pane whose shell ends is `shell_ends.rs`: which
   pane closes, where the focus goes (a split whose shell ended at
   once among them, where it goes on and not back), a tab's only

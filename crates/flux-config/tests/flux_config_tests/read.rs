@@ -2,7 +2,8 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use flux_config::{
-    Config, FileError, Font, FontStyle, FontWeight, Loaded, OptionAsAlt, create_default, read,
+    Config, CursorStyle, FileError, Font, FontStyle, FontWeight, Loaded, OptionAsAlt,
+    create_default, read,
 };
 use flux_math::{Padding, Size};
 use flux_testdir::Scratch;
@@ -168,6 +169,7 @@ fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     assert_eq!(defaults.sidebar.width, 230.0);
     assert_eq!(defaults.theme.name, None);
     assert!(defaults.theme.bold_is_bright);
+    assert_eq!(defaults.cursor.style, CursorStyle::Block);
     assert_eq!(defaults.terminal.option_as_alt, OptionAsAlt::Neither);
     assert_eq!(defaults.keys, []);
 }

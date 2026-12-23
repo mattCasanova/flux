@@ -3,11 +3,14 @@
 #![cfg(test)]
 
 use flux_color::Color;
-use flux_drawlist::{Cell, CellGrid, CellRow, CellText, DrawList, Fill, Icon, Item, Outline, Text};
+use flux_drawlist::{
+    Cell, CellGrid, CellRow, CellText, DrawList, Fill, FillKind, Icon, Item, Outline, Text,
+};
 use flux_font::{Font, Slant, Weight};
 use flux_math::{Point, Rect};
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
 
 fn label(content: &str) -> Text {
     Text {
@@ -200,6 +203,40 @@ fn a_fill_is_a_color_behind_some_columns_of_one_row() {
         ..grid(vec![row(4, "ls")])
     };
     assert_eq!(filled.fills, [selected]);
+}
+
+#[test]
+fn a_new_fill_is_the_whole_of_its_cells() {
+    assert_eq!(Fill::new(4, 10..20, RED).kind, FillKind::Whole);
+}
+
+#[test]
+fn a_fill_of_another_kind_keeps_its_row_its_columns_and_its_color() {
+    for kind in [
+        FillKind::Foot { thickness: 2.0 },
+        FillKind::LeftEdge { thickness: 2.0 },
+        FillKind::Border { thickness: 1.0 },
+    ] {
+        let cursor = Fill::new(4, 10..11, RED).of_kind(kind);
+        assert_eq!(cursor.kind, kind);
+        assert_eq!(
+            (cursor.row, cursor.columns.clone(), cursor.color),
+            (4, 10..11, RED)
+        );
+        assert_ne!(cursor, Fill::new(4, 10..11, RED), "{kind:?}");
+    }
+}
+
+// A cursor is added after its cell's background, and is over it.
+#[test]
+fn a_grid_keeps_its_fills_in_the_order_they_were_added() {
+    let behind = Fill::new(4, 0..80, RED);
+    let cursor = Fill::new(4, 10..11, BLUE).of_kind(FillKind::Foot { thickness: 2.0 });
+    let filled = CellGrid {
+        fills: vec![behind.clone(), cursor.clone()],
+        ..grid(vec![row(4, "ls")])
+    };
+    assert_eq!(filled.fills, [behind, cursor]);
 }
 
 fn clips(list: &DrawList) -> Vec<Option<Rect>> {

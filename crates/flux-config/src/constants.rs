@@ -1,6 +1,6 @@
 use flux_file::Format;
 
-use crate::config::{FontStyle, FontWeight, OptionAsAlt};
+use crate::config::{CursorStyle, FontStyle, FontWeight, OptionAsAlt};
 use crate::setting::settings;
 
 pub(crate) const FILE: &str = "config.toml";
@@ -35,6 +35,7 @@ pub(crate) const VISIBLE: &str = "visible";
 pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
 pub(crate) const BOLD_IS_BRIGHT: &str = "bold_is_bright";
+pub(crate) const CURSOR: &str = "cursor";
 pub(crate) const TERMINAL: &str = "terminal";
 pub(crate) const OPTION_AS_ALT: &str = "option_as_alt";
 pub(crate) const KEYS: &str = "keys";
@@ -86,6 +87,9 @@ settings! {
     SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
     THEME_NAME = [THEME] NAME: Name {};
     THEME_BOLD_IS_BRIGHT = [THEME] BOLD_IS_BRIGHT: OnOrOff { default: true };
+    CURSOR_STYLE = [CURSOR] STYLE: Choice<CursorStyle> {
+        default: ("block", CursorStyle::Block), others: &[("underline", CursorStyle::Underline)]
+    };
     TERMINAL_OPTION_AS_ALT = [TERMINAL] OPTION_AS_ALT: Choice<OptionAsAlt> {
         default: ("none", OptionAsAlt::Neither),
         others: &[
@@ -104,7 +108,7 @@ pub(crate) const LATER: [(&str, &[&str]); 14] = [
     (THEME, &["alt_screen_background"]),
     (SIDEBAR, &["rail", "animate"]),
     ("session", &["restore"]),
-    ("cursor", &["style", "blink"]),
+    (CURSOR, &["blink"]),
     ("ui", &["font_size", "font_family"]),
     ("input", &["color"]),
     ("completion", &["show_hidden"]),

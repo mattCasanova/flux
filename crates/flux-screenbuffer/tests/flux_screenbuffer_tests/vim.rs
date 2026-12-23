@@ -1,4 +1,4 @@
-use flux_cells::{Ansi, Cell};
+use flux_cells::{Ansi, Cell, Cursor};
 use flux_screenbuffer::{Cleared, Happened, Modes, Screen};
 
 use crate::helpers::{happened, replied, screen, text, told};
@@ -58,6 +58,21 @@ fn while_vim_shows_the_screen_holds_the_file_its_tildes_and_its_status_line() {
         assert_eq!(held, "~", "row {row}");
     }
     assert_eq!(rows[23], "\"notes.txt\" 4L, 68B");
+}
+
+// `j`, `j`, `l` and then `G`, which goes to the last line's first
+// column. Vim asks for no shape of its own here.
+#[test]
+fn while_vim_shows_its_cursor_is_shown_at_the_start_of_the_file_s_last_line() {
+    let mut screen = screen(80, 24);
+    let _while_shown = happened(&mut screen, &TAPE[..at_rest()]);
+    assert_eq!(screen.cursor(), Cursor::at(0, 3));
+    let _as_it_leaves = happened(&mut screen, &TAPE[at_rest()..]);
+    assert_eq!(
+        screen.cursor(),
+        Cursor::at(0, 2),
+        "back on the main screen, under the two lines printed there"
+    );
 }
 
 // With no settings of its own vim colors one thing: the tildes on

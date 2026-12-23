@@ -122,7 +122,8 @@ impl View for MainArea {
             // A pane there is no frame for is left empty: `Frames`
             // says whose that is to report.
             if let Some(frame) = context.frames.frame(id) {
-                PaneView { frame }.draw(place, context, list);
+                let typed_at = context.window_has_keyboard && context.typing_in == Some(id);
+                PaneView { frame, typed_at }.draw(place, context, list);
             }
         }
         let gaps = tab.gaps(room);

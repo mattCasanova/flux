@@ -550,7 +550,8 @@ fn a_test_card_shows_some_of_the_cube_and_every_gray_behind_blank_cells() {
         .map(|(column, number)| Fill::new(22, column..column + 1, theme.indexed(number)))
         .collect();
     assert_eq!(wanted.len(), 42);
-    assert_eq!(grid.fills[17..], wanted);
+    assert_eq!(grid.fills[17..59], wanted);
+    assert_eq!(grid.fills.len(), 60, "and the card's cursor, last");
     let written: Vec<&CellRow> = grid.rows.iter().filter(|row| row.row == 22).collect();
     assert_eq!(written.len(), 1);
     assert_eq!(line_of(&written[0].cells), "22", "its number, and blanks");

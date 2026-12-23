@@ -185,10 +185,7 @@ fn every_cell_has_the_weight_and_the_slant_of_the_terminals_font() {
         ..TERMINAL_FONT
     };
     let list = drawn_with(Context {
-        terminal: TerminalStyle {
-            font: bold_italic,
-            bold_is_bright: true,
-        },
+        terminal: TerminalStyle::new(bold_italic),
         ..given.context(None)
     });
     let grids = grids(&list);
@@ -227,10 +224,7 @@ fn grid_with(given: &mut Given, rows: Vec<Vec<Written>>, bold_is_bright: bool) -
     let rows = rows.into_iter().map(Row::new).collect();
     given.frames.insert(pane, PaneFrame::new(size, rows));
     let list = drawn_with(Context {
-        terminal: TerminalStyle {
-            font: TERMINAL_FONT,
-            bold_is_bright,
-        },
+        terminal: TerminalStyle::new(TERMINAL_FONT).with_bold_is_bright(bold_is_bright),
         ..given.context(None)
     });
     let grids = grids(&list);
@@ -425,10 +419,7 @@ fn a_bold_or_an_italic_cell_is_drawn_so_whatever_the_terminals_font_is() {
     let ink = given.theme.foreground;
     let cells_in = |font: Font| {
         let list = drawn_with(Context {
-            terminal: TerminalStyle {
-                font,
-                bold_is_bright: false,
-            },
+            terminal: TerminalStyle::new(font).with_bold_is_bright(false),
             ..given.context(None)
         });
         grids(&list)[0].0.rows[0].cells.clone()

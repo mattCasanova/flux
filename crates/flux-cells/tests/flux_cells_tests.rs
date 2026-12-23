@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::{Ansi, Cell, CellColor, Mark, Row};
+use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
 
 #[test]
 fn a_cell_holds_the_character_it_was_made_with() {
@@ -202,6 +202,41 @@ fn a_trimmed_row_keeps_a_colored_blank_at_its_end_and_the_blanks_before_it() {
         Cell::BLANK.with(Mark::Bold),
     ];
     assert_eq!(Row::trimmed(&swapped).cells(), &swapped[..2]);
+}
+
+#[test]
+fn a_new_cursor_is_at_its_place_shown_and_has_no_shape_asked_for() {
+    let cursor = Cursor::at(7, 3);
+    assert_eq!((cursor.column(), cursor.row()), (7, 3));
+    assert!(cursor.shown());
+    assert_eq!(cursor.asked(), None);
+}
+
+#[test]
+fn a_hidden_cursor_keeps_its_place_and_the_shape_asked_for() {
+    let cursor = Cursor::at(79, 23).asking(CursorShape::Bar).hidden();
+    assert!(!cursor.shown());
+    assert_eq!((cursor.column(), cursor.row()), (79, 23));
+    assert_eq!(cursor.asked(), Some(CursorShape::Bar));
+    assert_ne!(cursor, Cursor::at(79, 23).asking(CursorShape::Bar));
+}
+
+#[test]
+fn a_cursor_keeps_the_last_shape_it_was_asked_for() {
+    for shape in [CursorShape::Block, CursorShape::Underline, CursorShape::Bar] {
+        assert_eq!(Cursor::at(0, 0).asking(shape).asked(), Some(shape));
+    }
+    let twice = Cursor::at(0, 0)
+        .asking(CursorShape::Block)
+        .asking(CursorShape::Underline);
+    assert_eq!(twice.asked(), Some(CursorShape::Underline));
+}
+
+#[test]
+fn two_cursors_are_equal_only_at_one_place() {
+    assert_eq!(Cursor::at(4, 2), Cursor::at(4, 2));
+    assert_ne!(Cursor::at(4, 2), Cursor::at(5, 2));
+    assert_ne!(Cursor::at(4, 2), Cursor::at(4, 3));
 }
 
 // The screen, the blocks and the views all name this crate so that

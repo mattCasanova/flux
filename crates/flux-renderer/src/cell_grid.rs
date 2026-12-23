@@ -5,6 +5,7 @@ use flux_font::{Face, Font};
 use flux_math::num::f32_from_u32;
 use flux_math::{PixelSize, Point, Scale};
 
+use crate::cell_fill::areas;
 use crate::cell_glyphs::Look;
 use crate::clip::Clipped;
 use crate::quad::{PixelRect, Quad, Shape};
@@ -60,29 +61,30 @@ impl Grid {
     }
 }
 
-// Every fill, then every character: a character that reaches past
-// its cell is not painted out by the fill of the next. A cell's
+// Every fill, in the grid's order, then every character: a
+// character that reaches past its cell is not painted out by the
+// fill of the next, and a fill added after another is over it. A cell's
 // glyphs are placed in its cell and never by the font's own advance:
 // the cell is a whole number of pixels and the advance is not, so a
 // row shaped as a line would drift off its columns.
 pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) {
     let scale = to.scale;
-    let cells = Grid::new(
-        grid.origin,
-        to.cells.pixels(to.glyphs, grid.size, scale),
-        scale,
-    );
+    let pixels = to.cells.pixels(to.glyphs, grid.size, scale);
+    let cells = Grid::new(grid.origin, pixels, scale);
     let white = to.atlas.white();
-    out.extend(grid.fills.iter().filter_map(|fill| {
-        Some(Quad {
-            area: cells.span(fill.row, &fill.columns)?,
+    for fill in &grid.fills {
+        let Some(span) = cells.span(fill.row, &fill.columns) else {
+            continue;
+        };
+        out.extend(areas(span, fill.kind, scale).map(|area| Quad {
+            area,
             uv: white,
             color: fill.color,
             own_colors: false,
             shape: Shape::SQUARE,
             clip: PixelRect::EVERYWHERE,
-        })
-    }));
+        }));
+    }
     for row in &grid.rows {
         for cell in &row.cells {
             let font = Font {

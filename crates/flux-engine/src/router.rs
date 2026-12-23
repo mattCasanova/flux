@@ -24,6 +24,7 @@ mod refusal;
 mod scene;
 mod state;
 mod way_out;
+mod window;
 
 pub use self::state::{StateStart, WindowShape};
 
@@ -172,13 +173,13 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             press: Press::Pressed,
         } => pointer::press(state, handed),
         // What was held is let go, and what is under the pointer
-        // is marked again. The window losing the keyboard lets go
-        // too: the button's release may go to another window.
+        // is marked again.
         Input::Button {
             button: Button::Left,
             press: Press::Released,
-        }
-        | Input::FocusLost => pointer::let_go(state),
+        } => pointer::let_go(state),
+        Input::FocusGained => window::gained_keyboard(state),
+        Input::FocusLost => window::lost_keyboard(state),
         // A new scale: the layout is in points and stays, and the
         // renderer draws it again at the new size; the terminal's
         // cell is another number of points, which each pane's
@@ -191,6 +192,6 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             way_out::quit(state);
             false
         }
-        Input::Button { .. } | Input::Wheel(_) | Input::FocusGained | Input::Hidden => false,
+        Input::Button { .. } | Input::Wheel(_) | Input::Hidden => false,
     }
 }

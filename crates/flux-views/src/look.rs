@@ -69,11 +69,23 @@ impl<'a> Looks<'a> {
         }
     }
 
+    // A cell under a block cursor: its character is in the color
+    // the theme keeps for text on the cursor (`cursor_text`, the
+    // background's unless a theme says otherwise), so it shows on
+    // the block. What is behind the cell is left as it is: the
+    // block is drawn over it. The old Flux's rule.
+    pub(crate) fn under_a_block(self, look: Look) -> Look {
+        Look {
+            text: look.text.map(|_| self.theme.ui.cursor_text),
+            ..look
+        }
+    }
+
     // Bold text in the bright one of its color, where the settings
     // ask for it. Not when it is dim as well: bright and dim pull
     // opposite ways, so such text is bold in its plain color, dimmed.
     const fn asked_foreground(self, cell: Written) -> CellColor {
-        if self.style.bold_is_bright && cell.has(Mark::Bold) && !cell.has(Mark::Dim) {
+        if self.style.bold_is_bright() && cell.has(Mark::Bold) && !cell.has(Mark::Dim) {
             brightened(cell.foreground())
         } else {
             cell.foreground()
@@ -96,7 +108,7 @@ impl<'a> Looks<'a> {
     const fn style(self, cell: Written) -> (Weight, Slant) {
         let (bold, italic) = (cell.has(Mark::Bold), cell.has(Mark::Italic));
         if !bold && !italic {
-            return (self.style.font.weight, self.style.font.slant);
+            return (self.style.font().weight, self.style.font().slant);
         }
         let weight = if bold { Weight::Bold } else { Weight::Regular };
         let slant = if italic {
@@ -171,10 +183,7 @@ mod tests {
         let theme = theme();
         Looks {
             theme: &theme,
-            style: TerminalStyle {
-                font,
-                bold_is_bright,
-            },
+            style: TerminalStyle::new(font).with_bold_is_bright(bold_is_bright),
         }
         .of(cell)
     }
@@ -383,6 +392,45 @@ mod tests {
                 style(plain.with(Mark::Bold).with(Mark::Italic)),
                 (Weight::Bold, Slant::Italic)
             );
+        }
+    }
+
+    // Told from every color a cell can have of its own.
+    const ON_THE_CURSOR: Color = Color::from_rgb(1, 2, 3);
+
+    #[test]
+    fn under_a_block_a_character_is_in_the_theme_s_cursor_text_and_the_rest_is_as_it_was() {
+        let mut theme = theme();
+        theme.ui.cursor_text = ON_THE_CURSOR;
+        let looks = Looks {
+            theme: &theme,
+            style: TerminalStyle::new(TERMINAL_FONT),
+        };
+        let letter = Written::new('a');
+        for cell in [
+            letter,
+            letter.with_foreground(RED).with(Mark::Bold),
+            letter.with_background(ORANGE).with(Mark::Italic),
+            letter.with(Mark::Dim),
+            letter.with(Mark::Inverse),
+        ] {
+            let look = looks.of(cell);
+            assert_eq!(
+                looks.under_a_block(look),
+                Look {
+                    text: Some(ON_THE_CURSOR),
+                    ..look
+                },
+                "{cell:?}"
+            );
+        }
+        for nothing_drawn in [
+            Written::BLANK,
+            Written::BLANK.with_background(RED),
+            letter.with(Mark::Hidden),
+        ] {
+            let look = looks.of(nothing_drawn);
+            assert_eq!(looks.under_a_block(look), look, "{nothing_drawn:?}");
         }
     }
 }

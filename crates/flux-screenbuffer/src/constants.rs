@@ -1,4 +1,5 @@
 use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
 use flux_cells::Mark;
 
 // The least the library can hold: it needs two columns for a wide
@@ -71,6 +72,16 @@ pub(crate) const MARKS: [(Flags, Mark); 5] = [
     (Flags::INVERSE, Mark::Inverse),
     (Flags::HIDDEN, Mark::Hidden),
 ];
+
+// The library's cursor until a program asks for a shape. A program
+// can ask for a block, an underline or a beam and for nothing else
+// (`CSI n SP q` and OSC 50, `vte/src/ansi.rs`), so this shape found
+// says that none was asked for, or that the asking was taken back
+// (`CSI 0 SP q`, a full reset).
+pub(crate) const SHAPE_NOT_ASKED: CursorStyle = CursorStyle {
+    shape: CursorShape::HollowBlock,
+    blinking: false,
+};
 
 // The library keeps a tab in the cell it began in, for copying. It
 // draws as nothing.

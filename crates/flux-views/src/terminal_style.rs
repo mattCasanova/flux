@@ -1,9 +1,12 @@
+use flux_cells::CursorShape;
 use flux_font::Font;
 
 // How the terminal's text is drawn, as the settings say it: one
 // value, made once where the settings are read and handed to every
-// draw. One thing more to say of it (a cursor's shape, its blink)
-// is a field here, and no signature changes.
+// draw. It is made by `new` and changed by a method for each thing
+// the settings say, never field by field, so one thing more to say
+// of it (whether a cursor blinks) is a field and a method here,
+// and whoever does not set it changes nothing.
 //
 // It is the views' own type, as `Context` is: the views read it and
 // the engine makes it, and nobody else names it. `flux-font` has
@@ -11,9 +14,54 @@ use flux_font::Font;
 // is told nothing of how a program's colors are answered.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TerminalStyle {
+    font: Font,
+    bold_is_bright: bool,
+    cursor: CursorShape,
+}
+
+impl TerminalStyle {
+    // Text in `font`, and the rest as the settings have it where
+    // their file says nothing: bold text in the bright one of its
+    // color, and a block for a cursor.
+    #[must_use]
+    pub const fn new(font: Font) -> Self {
+        Self {
+            font,
+            bold_is_bright: true,
+            cursor: CursorShape::Block,
+        }
+    }
+
+    #[must_use]
+    pub const fn with_bold_is_bright(self, bold_is_bright: bool) -> Self {
+        Self {
+            bold_is_bright,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub const fn with_cursor(self, cursor: CursorShape) -> Self {
+        Self { cursor, ..self }
+    }
+
     // The settings' size, weight and style: `[font]`.
-    pub font: Font,
+    #[must_use]
+    pub const fn font(self) -> Font {
+        self.font
+    }
+
     // Whether bold text is drawn in the bright one of its color:
     // `[theme] bold_is_bright`.
-    pub bold_is_bright: bool,
+    #[must_use]
+    pub const fn bold_is_bright(self) -> bool {
+        self.bold_is_bright
+    }
+
+    // The cursor's shape where a program asks for none of its own:
+    // `[cursor] style`.
+    #[must_use]
+    pub const fn cursor(self) -> CursorShape {
+        self.cursor
+    }
 }

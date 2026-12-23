@@ -1,0 +1,339 @@
+use flux_color::Color;
+use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Fill, FillKind};
+use flux_math::num::{f32_from_u32, whole_pixels};
+use flux_math::{PixelSize, Point, Rect, Scale};
+use flux_renderer::Frame;
+
+use crate::helpers::{
+    BLACK, BLUE, BLUE_INK, MENLO_SIZE, RED, RED_INK, SCALES, WHITE, capture_at, whole_cell,
+};
+
+const HALF_BLACK: Color = Color::new(0.0, 0.0, 0.0, 0.5);
+
+// Half a pixel past the 55th, at each of `SCALES`: the grid's corner
+// goes to pixel 56.
+const BETWEEN_PIXELS: f32 = 55.5;
+const NEAREST: u32 = 56;
+
+// The cell the fill is on: column 2 of row 1.
+const COLUMN: u16 = 2;
+const ROW: u16 = 1;
+
+// One cell's pixels, as its edges.
+#[derive(Clone, Copy, Debug)]
+struct CellPixels {
+    left: u32,
+    top: u32,
+    right: u32,
+    bottom: u32,
+}
+
+impl CellPixels {
+    const fn holds(self, x: u32, y: u32) -> bool {
+        self.left <= x && x < self.right && self.top <= y && y < self.bottom
+    }
+}
+
+fn cell_pixels(pixels: PixelSize) -> CellPixels {
+    let left = NEAREST + u32::from(COLUMN) * pixels.width;
+    let top = NEAREST + u32::from(ROW) * pixels.height;
+    CellPixels {
+        left,
+        top,
+        right: left + pixels.width,
+        bottom: top + pixels.height,
+    }
+}
+
+fn frame_size(pixels: PixelSize) -> PixelSize {
+    PixelSize {
+        width: NEAREST + 5 * pixels.width,
+        height: NEAREST + 3 * pixels.height,
+    }
+}
+
+fn grid_of(scale: Scale, fills: Vec<Fill>, rows: Vec<CellRow>) -> CellGrid {
+    CellGrid {
+        origin: Point::new(scale.points(BETWEEN_PIXELS), scale.points(BETWEEN_PIXELS)),
+        size: MENLO_SIZE,
+        rows,
+        fills,
+    }
+}
+
+// The frame of one fill of `kind` on the cell, in `color`, with the
+// cell's pixels.
+fn drawn(scale: Scale, kind: FillKind, color: Color) -> Option<(Frame, CellPixels)> {
+    let (_, pixels) = whole_cell(scale)?;
+    let fill = Fill::new(ROW, COLUMN..COLUMN + 1, color).of_kind(kind);
+    let mut list = DrawList::new();
+    list.cell_grid(grid_of(scale, vec![fill], Vec::new()));
+    let frame = capture_at(scale, frame_size(pixels), &list)?;
+    Some((frame, cell_pixels(pixels)))
+}
+
+// Every pixel `colored` says is the fill's is `ink`, whole, and
+// every other pixel of the frame is white: no pixel is part colored,
+// so every edge of the fill is on a pixel's edge.
+fn assert_colors_exactly(
+    frame: &Frame,
+    ink: [u8; 4],
+    colored: impl Fn(u32, u32) -> bool,
+    what: &str,
+) {
+    for y in 0..frame.height() {
+        for x in 0..frame.width() {
+            let wanted = if colored(x, y) { ink } else { WHITE };
+            assert_eq!(frame.pixel(x, y), Some(wanted), "{what}: pixel {x}, {y}");
+        }
+    }
+}
+
+// How thick each line is asked for, in points: a cursor's line as a
+// view asks for it at this size of font, and a hairline.
+const LINE: f32 = 2.0;
+const HAIRLINE: f32 = 1.0;
+const FOOT: FillKind = FillKind::Foot { thickness: LINE };
+const LEFT_EDGE: FillKind = FillKind::LeftEdge { thickness: LINE };
+const BORDER: FillKind = FillKind::Border {
+    thickness: HAIRLINE,
+};
+
+// Points to the nearest pixel, and one at least: 2 points are 2, 3
+// and 4 pixels at scales 1, 1.5 and 2, and 1 point is 1, 2 and 2.
+fn pixels_thick(thickness: f32, scale: Scale) -> u32 {
+    whole_pixels(scale.pixels(thickness).round()).max(1)
+}
+
+#[test]
+fn a_whole_fill_is_every_pixel_of_its_cell_and_no_pixel_more() {
+    for scale in SCALES {
+        let Some((frame, cell)) = drawn(scale, FillKind::Whole, RED_INK) else {
+            return;
+        };
+        assert_colors_exactly(&frame, RED, |x, y| cell.holds(x, y), &format!("{scale:?}"));
+    }
+}
+
+#[test]
+fn a_foot_is_whole_pixels_thick_along_the_last_rows_of_its_cell() {
+    for scale in SCALES {
+        let Some((frame, cell)) = drawn(scale, FOOT, RED_INK) else {
+            return;
+        };
+        let thick = pixels_thick(LINE, scale);
+        assert!(
+            (2..cell.bottom - cell.top).contains(&thick),
+            "{thick} at {scale:?}"
+        );
+        assert_colors_exactly(
+            &frame,
+            RED,
+            |x, y| cell.holds(x, y) && y >= cell.bottom - thick,
+            &format!("{scale:?}, {thick} thick"),
+        );
+    }
+}
+
+#[test]
+fn a_left_edge_is_whole_pixels_thick_down_the_first_columns_of_its_cell() {
+    for scale in SCALES {
+        let Some((frame, cell)) = drawn(scale, LEFT_EDGE, RED_INK) else {
+            return;
+        };
+        let thick = pixels_thick(LINE, scale);
+        assert!(
+            (2..cell.right - cell.left).contains(&thick),
+            "{thick} at {scale:?}"
+        );
+        assert_colors_exactly(
+            &frame,
+            RED,
+            |x, y| cell.holds(x, y) && x < cell.left + thick,
+            &format!("{scale:?}, {thick} thick"),
+        );
+    }
+}
+
+// How thick a line is, is its view's to say and not the renderer's:
+// a line asked for twice as thick is drawn twice as thick, one
+// asked for at a fraction of a pixel is one whole pixel, and one
+// asked for thicker than its cell is the cell and no pixel more.
+#[test]
+fn a_line_is_as_thick_as_it_was_asked_for_one_pixel_at_least_and_its_cell_at_most() {
+    for scale in SCALES {
+        for thickness in [0.1, 1.0, 4.0, 1000.0] {
+            let foot = FillKind::Foot { thickness };
+            let Some((frame, cell)) = drawn(scale, foot, RED_INK) else {
+                return;
+            };
+            let thick = pixels_thick(thickness, scale).min(cell.bottom - cell.top);
+            assert_colors_exactly(
+                &frame,
+                RED,
+                |x, y| cell.holds(x, y) && y >= cell.bottom - thick,
+                &format!("{thickness} points at {scale:?}, {thick} thick"),
+            );
+        }
+    }
+}
+
+fn on_the_border(cell: CellPixels, thick: u32, x: u32, y: u32) -> bool {
+    cell.holds(x, y)
+        && (x < cell.left + thick
+            || x >= cell.right - thick
+            || y < cell.top + thick
+            || y >= cell.bottom - thick)
+}
+
+#[test]
+fn a_border_is_four_sides_inside_its_cell_with_the_middle_left_clear() {
+    for scale in SCALES {
+        let Some((frame, cell)) = drawn(scale, BORDER, RED_INK) else {
+            return;
+        };
+        let thick = pixels_thick(HAIRLINE, scale);
+        assert!(
+            2 * thick < cell.right - cell.left,
+            "a middle to leave clear at {scale:?}"
+        );
+        assert_colors_exactly(
+            &frame,
+            RED,
+            |x, y| on_the_border(cell, thick, x, y),
+            &format!("{scale:?}, {thick} thick"),
+        );
+    }
+}
+
+// Half clear, a pixel two sides both colored would be darker than
+// the rest: every pixel of the border is the one gray, its corners
+// too.
+#[test]
+fn a_border_s_sides_share_no_pixel_at_its_corners() {
+    for scale in SCALES {
+        let Some((frame, cell)) = drawn(scale, BORDER, HALF_BLACK) else {
+            return;
+        };
+        let corner = frame.pixel(cell.left, cell.top).expect("a corner");
+        let side = frame
+            .pixel(cell.left, u32::midpoint(cell.top, cell.bottom))
+            .expect("a side");
+        assert_eq!(corner, side, "{scale:?}");
+        assert_ne!(corner, WHITE);
+        assert_colors_exactly(
+            &frame,
+            side,
+            |x, y| on_the_border(cell, pixels_thick(HAIRLINE, scale), x, y),
+            &format!("{scale:?}"),
+        );
+    }
+}
+
+// A cursor is added after what is behind its row, and is over it:
+// its cell is the cursor's color alone, and the rest of the row
+// the row's.
+#[test]
+fn a_fill_added_after_another_is_drawn_over_it() {
+    for scale in SCALES {
+        let Some((_, pixels)) = whole_cell(scale) else {
+            return;
+        };
+        let fills = vec![
+            Fill::new(ROW, 0..5, BLUE_INK),
+            Fill::new(ROW, COLUMN..COLUMN + 1, RED_INK),
+        ];
+        let mut list = DrawList::new();
+        list.cell_grid(grid_of(scale, fills, Vec::new()));
+        let Some(frame) = capture_at(scale, frame_size(pixels), &list) else {
+            return;
+        };
+        let cell = cell_pixels(pixels);
+        for y in cell.top..cell.bottom {
+            for x in NEAREST..frame.width() {
+                let wanted = if cell.holds(x, y) { RED } else { BLUE };
+                assert_eq!(frame.pixel(x, y), Some(wanted), "{scale:?}: {x}, {y}");
+            }
+        }
+    }
+}
+
+// A block under a letter: the letter is drawn over it, in its own
+// color, and the block shows round it.
+#[test]
+fn a_cell_s_character_is_drawn_over_a_fill_of_any_kind() {
+    for kind in [FillKind::Whole, FOOT, LEFT_EDGE, BORDER] {
+        let scale = Scale(2.0);
+        let Some((_, pixels)) = whole_cell(scale) else {
+            return;
+        };
+        let letter = |fills| {
+            let mut list = DrawList::new();
+            let row = CellRow {
+                row: ROW,
+                cells: vec![Cell::new(COLUMN, 'M', BLACK)],
+            };
+            list.cell_grid(grid_of(scale, fills, vec![row]));
+            capture_at(scale, frame_size(pixels), &list)
+        };
+        let fill = Fill::new(ROW, COLUMN..COLUMN + 1, RED_INK).of_kind(kind);
+        let (Some(alone), Some(over)) = (letter(Vec::new()), letter(vec![fill])) else {
+            return;
+        };
+        let cell = cell_pixels(pixels);
+        let mut black = 0_u32;
+        for y in cell.top..cell.bottom {
+            for x in cell.left..cell.right {
+                if alone.pixel(x, y) == Some([0, 0, 0, 255]) {
+                    black += 1;
+                    assert_eq!(over.pixel(x, y), alone.pixel(x, y), "{kind:?}: {x}, {y}");
+                }
+            }
+        }
+        assert!(black > 8, "the letter's own pixels, {black} of them");
+    }
+}
+
+// A cursor on its pane's last column, the pane cutting that column
+// in half: the fill shows inside the clip and nowhere past it.
+#[test]
+fn a_fill_of_each_kind_is_drawn_only_inside_its_grid_s_clip() {
+    for kind in [FillKind::Whole, FOOT, LEFT_EDGE, BORDER] {
+        let scale = Scale(1.0);
+        let Some((cell_points, pixels)) = whole_cell(scale) else {
+            return;
+        };
+        let fill = Fill::new(0, 0..1, RED_INK).of_kind(kind);
+        let half = pixels.height / 2;
+        let clip = Rect::new(
+            0.0,
+            0.0,
+            cell_points.width,
+            scale.points(f32_from_u32(half)),
+        );
+        let mut list = DrawList::new();
+        list.clip(clip, |list| {
+            list.cell_grid(CellGrid {
+                origin: Point::new(0.0, 0.0),
+                size: MENLO_SIZE,
+                rows: Vec::new(),
+                fills: vec![fill],
+            });
+        });
+        let size = PixelSize {
+            width: 2 * pixels.width,
+            height: 2 * pixels.height,
+        };
+        let Some(frame) = capture_at(scale, size, &list) else {
+            return;
+        };
+        for y in half..size.height {
+            for x in 0..size.width {
+                assert_eq!(frame.pixel(x, y), Some(WHITE), "{kind:?}: {x}, {y}");
+            }
+        }
+        if kind != FOOT {
+            assert_eq!(frame.pixel(0, 0), Some(RED), "{kind:?}: its top left shows");
+        }
+    }
+}

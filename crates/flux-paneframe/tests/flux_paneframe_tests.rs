@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::Row;
+use flux_cells::{Cursor, CursorShape, Row};
 use flux_math::GridSize;
 use flux_paneframe::{Latest, Modes, PaneFrame};
 
@@ -36,6 +36,29 @@ fn two_frames_of_the_same_screen_are_equal_and_a_changed_row_is_not() {
         rows: 24,
     };
     assert_ne!(frame, PaneFrame::new(narrower, vec![Row::from("$ ls")]));
+}
+
+#[test]
+fn a_frame_has_no_cursor_until_it_is_given_one() {
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$ ")]);
+    assert_eq!(frame.cursor(), None);
+    let cursor = Cursor::at(2, 0).asking(CursorShape::Bar);
+    let with = frame.clone().with_cursor(cursor);
+    assert_eq!(with.cursor(), Some(cursor));
+    assert_eq!((with.size(), with.rows()), (frame.size(), frame.rows()));
+}
+
+// A cursor that moved, or was hidden, is a screen that changed.
+#[test]
+fn two_frames_that_differ_in_their_cursor_alone_are_not_equal() {
+    let frame = |cursor| PaneFrame::new(SIZE, vec![Row::from("$ ls")]).with_cursor(cursor);
+    assert_eq!(frame(Cursor::at(4, 0)), frame(Cursor::at(4, 0)));
+    assert_ne!(frame(Cursor::at(4, 0)), frame(Cursor::at(3, 0)));
+    assert_ne!(frame(Cursor::at(4, 0)), frame(Cursor::at(4, 0).hidden()));
+    assert_ne!(
+        frame(Cursor::at(4, 0)),
+        PaneFrame::new(SIZE, vec![Row::from("$ ls")])
+    );
 }
 
 #[test]

@@ -85,15 +85,38 @@ pub struct CellRow {
     pub cells: Vec<Cell>,
 }
 
-// A color behind some cells of one row: a cell's background, and
-// later a selection. It is the grid's and not a rect of the view's,
-// as only the renderer knows which pixels a cell is. Made by `new`,
-// so that a field a later step adds changes no fill already written.
+// Which part of its cells a fill colors. A cursor is the first to
+// need more than the whole of them: a block is the whole, an
+// underline the foot, a bar the left edge, and a cursor where
+// nobody is typing the border. A line says how thick it is, in
+// points as every length of a draw list is: how thick is a look,
+// and so its view's to say. Whoever draws it makes that whole
+// pixels, one at least, and no more of them than its cells have.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FillKind {
+    Whole,
+    // A line along the foot of its cells.
+    Foot { thickness: f32 },
+    // A line down the left edge of the first of them.
+    LeftEdge { thickness: f32 },
+    // The four sides of its cells taken together, just inside them.
+    Border { thickness: f32 },
+}
+
+// A color behind some cells of one row: a cell's background, a
+// cursor, and later a selection. It is the grid's and not a rect of
+// the view's, as only the renderer knows which pixels a cell is.
+// Made by `new`, the whole of its cells, so that a field a later
+// step adds changes no fill already written; one that colors a part
+// of them says so after (`of_kind`). Fills are drawn in the order
+// they are in their grid, so a cursor after a cell's background is
+// over it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fill {
     pub row: u16,
     pub columns: Range<u16>,
     pub color: Color,
+    pub kind: FillKind,
 }
 
 impl Fill {
@@ -103,7 +126,13 @@ impl Fill {
             row,
             columns,
             color,
+            kind: FillKind::Whole,
         }
+    }
+
+    #[must_use]
+    pub const fn of_kind(self, kind: FillKind) -> Self {
+        Self { kind, ..self }
     }
 }
 

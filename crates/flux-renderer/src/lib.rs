@@ -1,6 +1,7 @@
 mod atlas;
 mod capture;
 mod cell;
+mod cell_fill;
 mod cell_glyphs;
 mod cell_grid;
 mod clip;

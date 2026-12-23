@@ -568,10 +568,7 @@ mod tests {
                 theme: built_in(DEFAULT_THEME),
                 sidebar: Config::default().sidebar,
                 padding: Config::default().window.padding,
-                terminal: TerminalStyle {
-                    font: TERMINAL_FONT,
-                    bold_is_bright: true,
-                },
+                terminal: TerminalStyle::new(TERMINAL_FONT),
                 shells: Box::new(TestCards),
             },
             Handed {

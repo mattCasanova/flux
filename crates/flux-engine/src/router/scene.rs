@@ -3,7 +3,7 @@ use flux_font::Measure;
 use flux_math::{Point, Rect};
 use flux_views::{Context, Hit, Root, View as _};
 
-use super::{State, pointer};
+use super::{State, keys, pointer};
 use crate::handed::Handed;
 
 pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
@@ -51,6 +51,8 @@ fn context<'a>(state: &'a State, text: &'a dyn Measure) -> Context<'a> {
         home: state.home.as_deref(),
         frames: &state.contents,
         terminal: state.contents.terminal(),
+        typing_in: keys::typing_in(state),
+        window_has_keyboard: state.window_has_keyboard,
         // Only a draw shows it, and a draw knows the moment.
         notice: None,
     }

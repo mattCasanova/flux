@@ -4,7 +4,7 @@ use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_keys::Keymap;
 use flux_math::{Point, Rect};
-use flux_mux::Mux;
+use flux_mux::{Mux, PaneId};
 use flux_notices::Notice;
 use flux_theme::Theme;
 
@@ -29,6 +29,12 @@ pub struct Context<'a> {
     // text is drawn.
     pub frames: &'a dyn Frames,
     pub terminal: TerminalStyle,
+    // Who a key typed now would go to, where that is a pane: none
+    // while something else has the keys (the sidebar's search). And
+    // whether the window has the keyboard at all. A pane's cursor
+    // is drawn by the two.
+    pub typing_in: Option<PaneId>,
+    pub window_has_keyboard: bool,
     // What Flux has to say at this moment, if anything.
     pub notice: Option<&'a Notice>,
 }
@@ -45,6 +51,7 @@ pub trait View {
 #[cfg(test)]
 pub(crate) mod tests {
     use flux_math::Point;
+    use flux_mux::Tab;
     use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
 
     use super::Context;
@@ -67,10 +74,10 @@ pub(crate) mod tests {
                 tabs: &self.tabs,
                 home: self.home.as_deref(),
                 frames: &self.frames,
-                terminal: TerminalStyle {
-                    font: TERMINAL_FONT,
-                    bold_is_bright: true,
-                },
+                terminal: TerminalStyle::new(TERMINAL_FONT),
+                // The pane in focus, in a window with the keyboard.
+                typing_in: self.tabs.current_tab().map(Tab::focus),
+                window_has_keyboard: true,
                 notice: None,
             }
         }

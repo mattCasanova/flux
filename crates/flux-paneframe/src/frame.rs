@@ -1,4 +1,4 @@
-use flux_cells::Row;
+use flux_cells::{Cursor, Row};
 use flux_math::GridSize;
 
 use crate::modes::Modes;
@@ -7,16 +7,33 @@ use crate::modes::Modes;
 // view is handed this and never the shell. The rows are the screen's
 // that are in view, top to bottom, and the size is the screen's own,
 // which a row may fall short of where a program wrote no further.
+// The cursor is the screen's, where it has one: what shows words of
+// Flux's own in a pane (why no shell could be started) has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneFrame {
     size: GridSize,
     rows: Vec<Row>,
+    cursor: Option<Cursor>,
 }
 
 impl PaneFrame {
+    // With no cursor: a frame of a screen says where its cursor is
+    // after (`with_cursor`).
     #[must_use]
     pub const fn new(size: GridSize, rows: Vec<Row>) -> Self {
-        Self { size, rows }
+        Self {
+            size,
+            rows,
+            cursor: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_cursor(self, cursor: Cursor) -> Self {
+        Self {
+            cursor: Some(cursor),
+            ..self
+        }
     }
 
     #[must_use]
@@ -27,6 +44,11 @@ impl PaneFrame {
     #[must_use]
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> Option<Cursor> {
+        self.cursor
     }
 }
 

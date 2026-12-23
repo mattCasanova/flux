@@ -162,7 +162,7 @@ impl Contents {
     }
 
     pub(crate) fn cell(&self, text: &dyn Measure) -> CellSize {
-        text.cell(self.terminal.font.size)
+        text.cell(self.terminal.font().size)
     }
 
     // Brought back in step with the mux and with the layout, the
@@ -197,7 +197,7 @@ impl Contents {
     ) -> Kept {
         let cell = ScreenCell {
             points: self.cell(text),
-            pixels: pixels.cell_pixels(self.terminal.font.size),
+            pixels: pixels.cell_pixels(self.terminal.font().size),
         };
         let mut kept = Kept::default();
         let mut open = HashSet::new();
@@ -386,10 +386,7 @@ mod tests {
     use crate::test_card::TestCards;
     use crate::typing::Typing;
 
-    const TERMINAL: TerminalStyle = TerminalStyle {
-        font: TERMINAL_FONT,
-        bold_is_bright: true,
-    };
+    const TERMINAL: TerminalStyle = TerminalStyle::new(TERMINAL_FONT);
 
     // 96 columns of 8 points and 35 rows of 16.
     const ROOM: Rect = Rect::new(230.0, 34.0, 770.0, 566.0);

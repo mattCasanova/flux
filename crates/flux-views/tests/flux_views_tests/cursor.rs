@@ -1,0 +1,405 @@
+use flux_cells::{Ansi, Cell as Written, Cursor, CursorShape, Row};
+use flux_color::Color;
+use flux_drawlist::{CellGrid, DrawList, Fill, FillKind, Item};
+use flux_font::CellSize;
+use flux_math::{GridSize, Padding, Rect};
+use flux_mux::{Axis, PaneId, Tab};
+use flux_paneframe::PaneFrame;
+use flux_testscene::{CELL, Given, TERMINAL_FONT, WithCell, given};
+use flux_views::{Context, MainArea, TerminalStyle, View as _};
+
+use crate::helpers::AsContext as _;
+
+// Below the title bar, beside a sidebar 230 points wide.
+const BOUNDS: Rect = Rect::new(230.0, 34.0, 1014.0, 614.0);
+
+const SCREEN: GridSize = GridSize {
+    columns: 80,
+    rows: 24,
+};
+
+const SHAPES: [CursorShape; 3] = [CursorShape::Block, CursorShape::Underline, CursorShape::Bar];
+
+// A cursor's lines in the made-up cell, 16 points tall: 0.12 of
+// that is under the 2 points a line is at least, and a border is a
+// point.
+const FOOT: FillKind = FillKind::Foot { thickness: 2.0 };
+const LEFT_EDGE: FillKind = FillKind::LeftEdge { thickness: 2.0 };
+const BORDER: FillKind = FillKind::Border { thickness: 1.0 };
+
+fn frame(lines: &[&str], cursor: Cursor) -> PaneFrame {
+    PaneFrame::new(SCREEN, lines.iter().map(|line| Row::from(*line)).collect()).with_cursor(cursor)
+}
+
+fn panes(given: &Given) -> Vec<(PaneId, Rect)> {
+    given
+        .tabs
+        .current_tab()
+        .map_or_default(|tab| tab.places(BOUNDS))
+}
+
+// One pane, with the keys, showing `frame`.
+fn showing(frame: PaneFrame) -> Given {
+    let mut given = given();
+    let (pane, _) = panes(&given)[0];
+    given.frames.insert(pane, frame);
+    given
+}
+
+fn drawn_with(context: Context<'_>) -> DrawList {
+    let mut list = DrawList::new();
+    MainArea::new(Padding::NONE).draw(BOUNDS, context, &mut list);
+    list
+}
+
+// Each grid drawn with the rect it shows inside, in the panes'
+// order.
+fn grids(list: &DrawList) -> Vec<(CellGrid, Option<Rect>)> {
+    list.clipped()
+        .filter_map(|(item, clip)| match item {
+            Item::CellGrid(grid) => Some((grid.clone(), clip)),
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        })
+        .collect()
+}
+
+// The fills of the one pane's grid.
+fn fills(given: &Given) -> Vec<Fill> {
+    fills_with(given.context(None))
+}
+
+fn fills_with(context: Context<'_>) -> Vec<Fill> {
+    let grids = grids(&drawn_with(context));
+    assert_eq!(grids.len(), 1, "one pane, one grid");
+    grids[0].0.fills.clone()
+}
+
+fn with_style(given: &Given, cursor: CursorShape) -> Context<'_> {
+    Context {
+        terminal: TerminalStyle::new(TERMINAL_FONT).with_cursor(cursor),
+        ..given.context(None)
+    }
+}
+
+fn block(given: &Given, column: u16, row: u16) -> Fill {
+    Fill::new(row, column..column + 1, given.theme.ui.cursor)
+}
+
+#[test]
+fn a_cursor_is_one_fill_of_the_grid_on_its_own_cell_in_the_theme_s_cursor_color() {
+    let mut given = showing(frame(&["$ ls"], Cursor::at(2, 0)));
+    given.theme.ui.cursor = Color::from_rgb(9, 99, 199);
+    assert_eq!(
+        fills(&given),
+        [Fill::new(0, 2..3, Color::from_rgb(9, 99, 199))]
+    );
+    assert_eq!(fills(&given)[0].kind, FillKind::Whole);
+}
+
+// A row holds only the cells a program wrote: past the last of
+// them there is no cell, and the cursor is drawn all the same.
+#[test]
+fn a_cursor_past_the_last_character_of_its_row_is_drawn() {
+    let given = showing(frame(&["$ ls"], Cursor::at(4, 0)));
+    assert_eq!(fills(&given), [block(&given, 4, 0)]);
+    let far = showing(frame(&["$ ls"], Cursor::at(79, 0)));
+    assert_eq!(fills(&far), [block(&far, 79, 0)]);
+}
+
+#[test]
+fn a_cursor_on_a_row_nothing_is_written_on_is_drawn() {
+    let empty = showing(frame(&["$ ls", ""], Cursor::at(0, 1)));
+    assert_eq!(fills(&empty), [block(&empty, 0, 1)]);
+    let below_the_last_row_held = showing(frame(&["$ ls"], Cursor::at(7, 23)));
+    assert_eq!(
+        fills(&below_the_last_row_held),
+        [block(&below_the_last_row_held, 7, 23)]
+    );
+    let nothing_at_all = showing(frame(&[], Cursor::at(0, 0)));
+    assert_eq!(fills(&nothing_at_all), [block(&nothing_at_all, 0, 0)]);
+}
+
+#[test]
+fn a_cursor_its_program_hid_is_not_drawn_and_its_cell_is_as_any_other() {
+    let given = showing(frame(&["$ ls"], Cursor::at(2, 0).hidden()));
+    assert_eq!(fills(&given), []);
+    let ink = given.theme.foreground;
+    let grids = grids(&drawn_with(given.context(None)));
+    assert!(
+        grids[0].0.rows[0]
+            .cells
+            .iter()
+            .all(|cell| cell.color == ink),
+        "no character is drawn as under a cursor"
+    );
+}
+
+#[test]
+fn a_frame_with_no_cursor_draws_none() {
+    let rows = vec![Row::from("no shell could be started")];
+    let given = showing(PaneFrame::new(SCREEN, rows));
+    assert_eq!(fills(&given), []);
+}
+
+#[test]
+fn a_cursor_past_the_screen_s_own_size_is_not_drawn() {
+    for off in [Cursor::at(80, 0), Cursor::at(0, 24), Cursor::at(999, 999)] {
+        let given = showing(frame(&["$ ls"], off));
+        assert_eq!(fills(&given), [], "{off:?}");
+    }
+}
+
+// `[cursor] style`, where the program asked for nothing.
+#[test]
+fn the_settings_shape_is_drawn_where_the_program_asked_for_none() {
+    let given = showing(frame(&["$ ls"], Cursor::at(4, 0)));
+    for (shape, kind) in [
+        (CursorShape::Block, FillKind::Whole),
+        (CursorShape::Underline, FOOT),
+        (CursorShape::Bar, LEFT_EDGE),
+    ] {
+        assert_eq!(
+            fills_with(with_style(&given, shape)),
+            [block(&given, 4, 0).of_kind(kind)],
+            "{shape:?}"
+        );
+    }
+}
+
+// `CSI n SP q`: vim asks for a bar while text is put in.
+#[test]
+fn the_shape_a_program_asked_for_is_drawn_whatever_the_settings_say() {
+    for settings in SHAPES {
+        for (asked, kind) in [
+            (CursorShape::Block, FillKind::Whole),
+            (CursorShape::Underline, FOOT),
+            (CursorShape::Bar, LEFT_EDGE),
+        ] {
+            let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
+            assert_eq!(
+                fills_with(with_style(&given, settings)),
+                [block(&given, 4, 0).of_kind(kind)],
+                "{asked:?} asked for, {settings:?} in the settings"
+            );
+        }
+    }
+}
+
+// How thick a line is, is the view's to say, in points: 0.12 of the
+// cell's height, the old Flux's underline, and 2 points at least,
+// its two pixels at a scale of 1. A bar is as thick as an
+// underline, and a border a point whatever the cell.
+#[test]
+fn a_cursor_s_line_grows_with_the_cell_and_is_never_under_two_points() {
+    for (tall, line) in [
+        (16.0, 2.0),
+        (17.0, 2.04),
+        (30.0, 3.6),
+        (50.0, 6.0),
+        (4.0, 2.0),
+    ] {
+        let measure = WithCell(CellSize {
+            width: 8.0,
+            height: tall,
+        });
+        let kind_of = |asked: CursorShape, window_has_keyboard: bool| {
+            let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
+            let context = Context {
+                text: &measure,
+                window_has_keyboard,
+                ..given.context(None)
+            };
+            fills_with(context)[0].kind
+        };
+        let thickness = |kind: FillKind| match kind {
+            FillKind::Foot { thickness }
+            | FillKind::LeftEdge { thickness }
+            | FillKind::Border { thickness } => thickness,
+            FillKind::Whole => panic!("a block has no line"),
+        };
+        let underline = kind_of(CursorShape::Underline, true);
+        let bar = kind_of(CursorShape::Bar, true);
+        assert!(matches!(underline, FillKind::Foot { .. }), "{underline:?}");
+        assert!(matches!(bar, FillKind::LeftEdge { .. }), "{bar:?}");
+        assert!(
+            (thickness(underline) - line).abs() < 0.001,
+            "a cell {tall} points tall: {underline:?}"
+        );
+        assert!((thickness(bar) - line).abs() < 0.001, "{bar:?}");
+        assert_eq!(kind_of(CursorShape::Bar, false), BORDER, "{tall}");
+    }
+}
+
+// Two panes side by side: the split gave the one on the right the
+// focus.
+fn two_panes() -> (Given, [PaneId; 2]) {
+    let mut given = given();
+    MainArea::split(Axis::Across, BOUNDS, CELL, &mut given.tabs)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let panes = panes(&given);
+    let (left, right) = (panes[0].0, panes[1].0);
+    given
+        .frames
+        .insert(left, frame(&["left"], Cursor::at(1, 0)));
+    given
+        .frames
+        .insert(right, frame(&["right"], Cursor::at(2, 0)));
+    (given, [left, right])
+}
+
+fn kinds(context: Context<'_>) -> Vec<Vec<FillKind>> {
+    grids(&drawn_with(context))
+        .iter()
+        .map(|(grid, _)| grid.fills.iter().map(|fill| fill.kind).collect())
+        .collect()
+}
+
+#[test]
+fn only_the_pane_typing_goes_to_draws_its_cursor_solid_and_the_other_draws_a_border() {
+    let (given, [left, right]) = two_panes();
+    assert_eq!(given.tabs.current_tab().map(Tab::focus), Some(right));
+    assert_eq!(kinds(given.context(None)), [[BORDER], [FillKind::Whole]]);
+    let typing_in_the_left = Context {
+        typing_in: Some(left),
+        ..given.context(None)
+    };
+    assert_eq!(kinds(typing_in_the_left), [[FillKind::Whole], [BORDER]]);
+}
+
+// The sidebar's search has the keys: a key typed goes to no pane.
+#[test]
+fn while_typing_goes_to_no_pane_every_pane_draws_a_border() {
+    let (given, _) = two_panes();
+    let nobody = Context {
+        typing_in: None,
+        ..given.context(None)
+    };
+    assert_eq!(kinds(nobody), [[BORDER], [BORDER]]);
+}
+
+#[test]
+fn while_the_window_has_not_the_keyboard_every_pane_draws_a_border() {
+    let (given, _) = two_panes();
+    let without = Context {
+        window_has_keyboard: false,
+        ..given.context(None)
+    };
+    assert_eq!(kinds(without), [[BORDER], [BORDER]]);
+}
+
+#[test]
+fn a_border_is_drawn_for_every_shape_asked_for_and_for_every_shape_of_the_settings() {
+    for settings in SHAPES {
+        for asked in SHAPES {
+            let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
+            let without = Context {
+                window_has_keyboard: false,
+                ..with_style(&given, settings)
+            };
+            assert_eq!(fills_with(without), [block(&given, 4, 0).of_kind(BORDER)]);
+        }
+    }
+}
+
+// The colors of row 0's cells, by column.
+fn inks(context: Context<'_>) -> Vec<(u16, Color)> {
+    grids(&drawn_with(context))[0].0.rows[0]
+        .cells
+        .iter()
+        .map(|cell| (cell.column, cell.color))
+        .collect()
+}
+
+// The old Flux's rule: the theme's `cursor_text`, which is its
+// background unless the theme says otherwise.
+#[test]
+fn the_character_under_a_block_is_drawn_in_the_color_that_shows_on_it() {
+    let mut given = showing(frame(&["ls"], Cursor::at(1, 0)));
+    given.theme.ui.cursor_text = Color::from_rgb(1, 2, 3);
+    let ink = given.theme.foreground;
+    assert_eq!(
+        inks(given.context(None)),
+        [(0, ink), (1, Color::from_rgb(1, 2, 3))]
+    );
+}
+
+#[test]
+fn the_character_at_an_underline_a_bar_or_a_border_keeps_its_own_color() {
+    let given = showing(frame(&["ls"], Cursor::at(1, 0)));
+    let ink = given.theme.foreground;
+    for shape in [CursorShape::Underline, CursorShape::Bar] {
+        assert_eq!(
+            inks(with_style(&given, shape)),
+            [(0, ink), (1, ink)],
+            "{shape:?}"
+        );
+    }
+    let without_the_keys = Context {
+        typing_in: None,
+        ..given.context(None)
+    };
+    assert_eq!(inks(without_the_keys), [(0, ink), (1, ink)]);
+}
+
+// A red letter on a blue bar, under the block: the bar is one fill
+// from end to end, the cursor is added after it and so is drawn
+// over it, and the letter is no longer red.
+#[test]
+fn a_block_is_over_what_is_behind_its_cell_and_its_character_is_not_in_the_cell_s_own_color() {
+    let cell = |character: char| {
+        Written::new(character)
+            .with_foreground(Ansi::Red.color())
+            .with_background(Ansi::Blue.color())
+    };
+    let row = Row::new(vec![cell('a'), cell('b'), cell('c')]);
+    let given = showing(PaneFrame::new(SCREEN, vec![row]).with_cursor(Cursor::at(1, 0)));
+    let (red, blue) = (given.theme.indexed(1), given.theme.indexed(4));
+    assert_eq!(
+        fills(&given),
+        [Fill::new(0, 0..3, blue), block(&given, 1, 0)]
+    );
+    assert_eq!(
+        inks(given.context(None)),
+        [(0, red), (1, given.theme.ui.cursor_text), (2, red)]
+    );
+}
+
+#[test]
+fn a_block_on_a_cell_with_no_character_draws_no_character() {
+    let given = showing(frame(&["a b"], Cursor::at(1, 0)));
+    let ink = given.theme.foreground;
+    assert_eq!(inks(given.context(None)), [(0, ink), (2, ink)]);
+    assert_eq!(fills(&given), [block(&given, 1, 0)]);
+}
+
+// The cursor is a fill of the pane's own grid, which shows only
+// inside the pane: on the last column of a pane that cuts that
+// column, it is cut with it.
+#[test]
+fn the_cursor_is_in_its_pane_s_grid_and_so_is_shown_only_inside_the_pane() {
+    let (mut given, [left, _]) = two_panes();
+    given
+        .frames
+        .insert(left, frame(&["left"], Cursor::at(79, 23)));
+    let places = panes(&given);
+    let grids = grids(&drawn_with(given.context(None)));
+    for ((grid, clip), (_, place)) in grids.iter().zip(&places) {
+        assert_eq!(*clip, Some(*place));
+        assert_eq!(
+            grid.fills.len(),
+            1,
+            "its cursor, and nothing of the other's"
+        );
+    }
+    assert_eq!(grids[0].0.fills[0].columns, 79..80);
+    assert!(
+        grids[0].0.origin.x + 80.0 * CELL.width > places[0].1.right(),
+        "column 79 is past the pane's right edge, where the clip cuts it"
+    );
+    let cursors_drawn_as_rects = drawn_with(given.context(None))
+        .items()
+        .iter()
+        .filter(|item| matches!(item, Item::Rect { color, .. } if *color == given.theme.ui.cursor))
+        .count();
+    assert_eq!(cursors_drawn_as_rects, 0, "never a rect of the view's");
+}

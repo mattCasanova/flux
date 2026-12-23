@@ -13,7 +13,8 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::Instant;
 
-use flux_config::{Config, WriteError};
+use flux_cells::CursorShape;
+use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
     EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, ShellStart, StateStart,
     TestCards, WindowShape,
@@ -304,10 +305,12 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
         sidebar: config.sidebar,
         padding: config.window.padding,
         // The default settings' text, as the renderer's face is.
-        terminal: TerminalStyle {
-            font: TERMINAL_FONT,
-            bold_is_bright: config.theme.bold_is_bright,
-        },
+        terminal: TerminalStyle::new(TERMINAL_FONT)
+            .with_bold_is_bright(config.theme.bold_is_bright)
+            .with_cursor(match config.cursor.style {
+                CursorStyle::Block => CursorShape::Block,
+                CursorStyle::Underline => CursorShape::Underline,
+            }),
         shells: Box::new(shells),
     })
 }

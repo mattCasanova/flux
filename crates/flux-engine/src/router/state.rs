@@ -49,6 +49,9 @@ pub struct StateStart {
 #[derive(Debug)]
 pub(super) struct State {
     pub(super) window: WindowShape,
+    // Whether the window has the keyboard, as its last input of the
+    // two says (`FocusGained`, `FocusLost`).
+    pub(super) window_has_keyboard: bool,
     pub(super) pointer: Option<Point>,
     pub(super) modifiers: Modifiers,
     pub(super) keymap: Keymap,
@@ -71,6 +74,12 @@ impl State {
     pub(super) fn new(start: StateStart) -> Self {
         Self {
             window: start.window,
+            // Taken as having it until the window says it has not: a
+            // window opens with the keyboard, and one that opened
+            // without and was never told so shows a cursor as if
+            // typed at, which is less wrong than a window with the
+            // keyboard that shows none to type at.
+            window_has_keyboard: true,
             pointer: None,
             modifiers: Modifiers::default(),
             keymap: start.keymap,

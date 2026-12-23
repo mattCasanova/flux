@@ -94,7 +94,7 @@ impl Engine<Window, Renderer, SystemClock> {
             terminal_font::face(&config.font),
         )?;
         let terminal = terminal_font::style(config);
-        terminal_font::say(terminal.font, &renderer);
+        terminal_font::say(terminal.font(), &renderer);
         // Whatever a thread has to tell the engine wakes the window's
         // loop, and the thread never knows there is a window. A
         // `Wake` is `Clone`: what starts a thread is handed one made

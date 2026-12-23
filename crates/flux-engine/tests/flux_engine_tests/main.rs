@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod composing;
+mod cursor;
 mod drive;
 mod engine;
 mod fakes;

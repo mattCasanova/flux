@@ -1,4 +1,5 @@
 mod constants;
+mod cursor;
 mod fit;
 mod frames;
 mod hit;

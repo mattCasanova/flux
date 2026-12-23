@@ -3,10 +3,11 @@ use std::fmt;
 use alacritty_terminal::Term;
 use alacritty_terminal::term::{Config, Osc52, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
-use flux_cells::Row;
+use flux_cells::{Cursor, Row};
 use flux_math::GridSize;
 
-use crate::constants::HISTORY_ROWS;
+use crate::constants::{HISTORY_ROWS, SHAPE_NOT_ASKED};
+use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::finder::{Finder, Found};
 use crate::happened::Screen;
@@ -28,6 +29,7 @@ pub struct ScreenBuffer {
     answers: Answers,
     size: GridSize,
     unasked: Unasked,
+    no_such_cursor: NoSuchCursor,
 }
 
 impl ScreenBuffer {
@@ -47,6 +49,10 @@ impl ScreenBuffer {
             // panics: it stays off until the step that holds a
             // program to fewer.
             kitty_keyboard: false,
+            // A shape no program can ask for, so that the library's
+            // shape says whether a program asked for one: it gives
+            // its default where none did, and no word of which.
+            default_cursor_style: SHAPE_NOT_ASKED,
             ..Config::default()
         };
         let (listener, answers) = listener();
@@ -57,6 +63,7 @@ impl ScreenBuffer {
             answers,
             size,
             unasked: Unasked::new(),
+            no_such_cursor: NoSuchCursor::new(),
         }
     }
 
@@ -92,6 +99,13 @@ impl ScreenBuffer {
     #[must_use]
     pub fn rows(&self) -> Vec<Row> {
         rows(self.term.grid(), &self.unasked)
+    }
+
+    // The cursor of the screen in front: each screen has its own
+    // place, and the one behind keeps its place until it is back.
+    #[must_use]
+    pub fn cursor(&self) -> Cursor {
+        cursor(&self.term, &self.no_such_cursor)
     }
 
     #[must_use]

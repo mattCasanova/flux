@@ -7,6 +7,7 @@ use flux_paneframe::PaneFrame;
 use crate::constants::{
     LEAST_GRID_COLUMNS, LEAST_GRID_ROWS, LEAST_PANE_COLUMNS, LEAST_PANE_ROWS, PANE_FLOOR_SLACK,
 };
+use crate::cursor::{DrawnCursor, DrawnIn};
 use crate::hit::Hit;
 use crate::look::{Look, Looks};
 use crate::view::{Context, View};
@@ -19,6 +20,9 @@ use crate::view::{Context, View};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PaneView<'a> {
     pub(crate) frame: &'a PaneFrame,
+    // Whether a key typed now goes to this pane, of a window that
+    // has the keyboard: its cursor is drawn by it.
+    pub(crate) typed_at: bool,
 }
 
 // How many cells a pane in `place` holds: the whole pane's, as its
@@ -45,18 +49,42 @@ pub(crate) fn floor(cell: CellSize) -> Size {
 
 impl PaneView<'_> {
     // No cell past the screen's own size, whatever the frame holds.
+    // The cursor is a fill of the grid's, added after every row's
+    // own, so it is on its cell's pixels and over what is behind
+    // that cell; a character under a block is drawn in the color
+    // that shows on it.
     fn grid(self, origin: Point, context: Context<'_>) -> CellGrid {
         let size = self.frame.size();
         let looks = Looks::new(context);
+        let font = context.terminal.font().size;
+        let cursor = DrawnCursor::of(
+            self.frame.cursor(),
+            DrawnIn {
+                screen: size,
+                cell: context.text.cell(font),
+                settings: context.terminal.cursor(),
+                typed_at: self.typed_at,
+            },
+        );
         let mut grid = CellGrid {
             origin,
-            size: context.terminal.font.size,
+            size: font,
             rows: Vec::new(),
             fills: Vec::new(),
         };
         for (row, line) in (0..size.rows).zip(self.frame.rows()) {
             let written = line.cells().iter().take(usize::from(size.columns));
-            let shown: Vec<Look> = written.clone().map(|cell| looks.of(*cell)).collect();
+            let shown: Vec<Look> = (0..)
+                .zip(written.clone())
+                .map(|(column, cell)| {
+                    let look = looks.of(*cell);
+                    if cursor.is_some_and(|cursor| cursor.covers(column, row)) {
+                        looks.under_a_block(look)
+                    } else {
+                        look
+                    }
+                })
+                .collect();
             let cells: Vec<Drawn> = (0..)
                 .zip(written)
                 .zip(&shown)
@@ -67,6 +95,14 @@ impl PaneView<'_> {
             }
             grid.fills.extend(fills(row, &shown));
         }
+        grid.fills.extend(cursor.map(|cursor| {
+            Fill::new(
+                cursor.row,
+                cursor.column..cursor.column + 1,
+                context.theme.ui.cursor,
+            )
+            .of_kind(cursor.kind)
+        }));
         grid
     }
 }

@@ -1,4 +1,5 @@
 use flux_math::Point;
+use flux_mux::Tab;
 use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
 use flux_views::{Context, TerminalStyle};
 
@@ -19,10 +20,11 @@ impl AsContext for Given {
             tabs: &self.tabs,
             home: self.home.as_deref(),
             frames: &self.frames,
-            terminal: TerminalStyle {
-                font: TERMINAL_FONT,
-                bold_is_bright: true,
-            },
+            terminal: TerminalStyle::new(TERMINAL_FONT),
+            // The pane in focus, in a window with the keyboard: what a test
+            // of anything else changes.
+            typing_in: self.tabs.current_tab().map(Tab::focus),
+            window_has_keyboard: true,
             notice: None,
         }
     }

@@ -6,14 +6,14 @@ mod tests {
     use std::ops::Range;
     use std::path::Path;
 
-    use flux_cells::{Ansi, Cell as Written, Row};
+    use flux_cells::{Ansi, Cell as Written, Cursor, Row};
     use flux_drawlist::DrawList;
     use flux_font::{CellSize, Measure as _};
     use flux_input::Modifiers;
     use flux_keys::Keymap;
     use flux_math::num::{usize_from_u32, whole_pixels};
     use flux_math::{GridSize, Padding, PixelSize, Point, Rect, Scale};
-    use flux_mux::{Axis, Mux, PaneId};
+    use flux_mux::{Axis, Mux, PaneId, Tab};
     use flux_notices::Notice;
     use flux_paneframe::PaneFrame;
     use flux_renderer::{Frame, Renderer};
@@ -127,10 +127,9 @@ mod tests {
             tabs: seen.mux,
             home: Some(Path::new(HOME)),
             frames: seen.frames,
-            terminal: TerminalStyle {
-                font: TERMINAL_FONT,
-                bold_is_bright: true,
-            },
+            terminal: TerminalStyle::new(TERMINAL_FONT),
+            typing_in: seen.mux.current_tab().map(Tab::focus),
+            window_has_keyboard: true,
             notice: seen.notice,
         };
         root.draw(bounds, context, &mut list);
@@ -385,6 +384,65 @@ mod tests {
             assert!(
                 inked(&frame, 4 * wide..5 * wide, rows),
                 "the M past the green"
+            );
+        }
+    }
+
+    // One pane with nothing written on it, the sidebar hidden, and
+    // the cursor on column 5 of row 2: the block is that cell's
+    // pixels, each the theme's cursor color, and no other pixel
+    // under the title bar is.
+    #[test]
+    fn a_pane_s_block_cursor_is_every_pixel_of_its_cell_and_no_pixel_more_at_scales_1_and_2() {
+        let twice = PixelSize {
+            width: 800,
+            height: 600,
+        };
+        for (scale, pixels) in [(Scale(1.0), SIZE), (Scale(2.0), twice)] {
+            let mux = Mux::new(None);
+            let below_the_title = Rect::new(0.0, 34.0, 400.0, 266.0);
+            let pane = mux.current_tab().expect("a tab").places(below_the_title)[0].0;
+            let size = GridSize {
+                columns: 40,
+                rows: 10,
+            };
+            let mut frames = HashMap::new();
+            frames.insert(
+                pane,
+                PaneFrame::new(size, Vec::new()).with_cursor(Cursor::at(5, 2)),
+            );
+            let root = Root {
+                sidebar: &HIDDEN,
+                main_area: &MainArea::new(Padding::NONE),
+                window_buttons_width: 78.0,
+            };
+            let seen = Seen {
+                mux: &mux,
+                pointer: None,
+                notice: None,
+                frames: &frames,
+            };
+            let Some((frame, cell)) = capture_at(root, seen, pixels, scale) else {
+                return;
+            };
+            let wide = whole_pixels(scale.pixels(cell.width));
+            let tall = whole_pixels(scale.pixels(cell.height));
+            let top = whole_pixels(scale.pixels(34.0));
+            let is_the_cursor = |pixel| pixel == CURSOR;
+            assert_eq!(
+                count(
+                    &frame,
+                    5 * wide..6 * wide,
+                    top + 2 * tall..top + 3 * tall,
+                    is_the_cursor
+                ),
+                usize_from_u32(wide * tall),
+                "every pixel of the cell at {scale:?}"
+            );
+            assert_eq!(
+                count(&frame, 0..pixels.width, top..pixels.height, is_the_cursor),
+                usize_from_u32(wide * tall),
+                "and no pixel outside it at {scale:?}"
             );
         }
     }

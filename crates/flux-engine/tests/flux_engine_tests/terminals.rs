@@ -145,7 +145,14 @@ fn the_colors_a_program_asked_for_are_the_colors_of_the_cells_and_the_fills_its_
             },
         ]
     );
-    assert_eq!(grids[0].fills, [Fill::new(0, 4..96, blue)]);
+    assert_eq!(
+        grids[0].fills,
+        [
+            Fill::new(0, 4..96, blue),
+            Fill::new(1, 5..6, theme.ui.cursor)
+        ],
+        "the bar, and the cursor after `plain`"
+    );
 }
 
 // `[theme] bold_is_bright`, as the state is handed it.
@@ -155,10 +162,7 @@ fn bold_red_is_drawn_in_bright_red_where_the_settings_say_so_and_in_red_where_th
         let sidebar = flux_config::Config::default().sidebar;
         let shells = Box::new(Fed(b"\x1b[1;31mx"));
         let start = StateStart {
-            terminal: TerminalStyle {
-                font: TERMINAL_FONT,
-                bold_is_bright,
-            },
+            terminal: TerminalStyle::new(TERMINAL_FONT).with_bold_is_bright(bold_is_bright),
             ..start_with(WINDOW, Keymap::defaults(), sidebar, shells)
         };
         let router = Router::new(start, any_moment());

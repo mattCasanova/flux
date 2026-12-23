@@ -123,10 +123,7 @@ pub(crate) fn start_with(
         // None, so the panes' room is all of the main area: the
         // tests of the padding (`padding.rs`) set their own.
         padding: Padding::NONE,
-        terminal: TerminalStyle {
-            font: TERMINAL_FONT,
-            bold_is_bright: true,
-        },
+        terminal: TerminalStyle::new(TERMINAL_FONT),
         shells,
     }
 }

@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::{Ansi, Cell, CellColor, Mark, Row};
+use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
 use flux_math::GridSize;
 use flux_paneframe::{Latest, Modes, PaneFrame};
 use flux_terminal::Terminal;
@@ -21,12 +21,17 @@ const WIDER: GridSize = GridSize {
 
 const NOTHING_ASKED: Modes = Modes { app_cursor: false };
 
-fn frame(rows: [&str; 3]) -> Latest {
+// A screen of `rows` with its cursor at `column` and `row`.
+fn frame(rows: [&str; 3], (column, row): (u16, u16)) -> Latest {
     Latest {
-        frame: Some(PaneFrame::new(SIZE, rows.map(Row::from).to_vec())),
+        frame: Some(of(SIZE, &rows, Cursor::at(column, row))),
         ended: false,
         modes: NOTHING_ASKED,
     }
+}
+
+fn of(size: GridSize, rows: &[&str], cursor: Cursor) -> PaneFrame {
+    PaneFrame::new(size, rows.iter().copied().map(Row::from).collect()).with_cursor(cursor)
 }
 
 const NOTHING_NEW: Latest = Latest {
@@ -38,14 +43,14 @@ const NOTHING_NEW: Latest = Latest {
 #[test]
 fn a_new_terminals_first_take_is_a_frame_of_its_size_with_every_row_empty() {
     let mut terminal = Terminal::new(SIZE);
-    assert_eq!(terminal.latest(), frame(["", "", ""]));
+    assert_eq!(terminal.latest(), frame(["", "", ""], (0, 0)));
 }
 
 #[test]
 fn bytes_fed_are_in_the_next_frame_taken() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"$ ls\r\nsrc"), b"");
-    assert_eq!(terminal.latest(), frame(["$ ls", "src", ""]));
+    assert_eq!(terminal.latest(), frame(["$ ls", "src", ""], (3, 1)));
 }
 
 #[test]
@@ -64,15 +69,44 @@ fn a_frames_cells_have_the_colors_and_the_marks_their_program_asked_for() {
     );
 }
 
+// A cursor that moved is a screen that changed, with no cell of it
+// written: the take after gives a frame, once.
+#[test]
+fn a_move_of_the_cursor_alone_is_a_frame_with_the_cursor_at_its_new_place() {
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.feed(b"$ ls"), b"");
+    assert_eq!(terminal.latest(), frame(["$ ls", "", ""], (4, 0)));
+    assert_eq!(terminal.feed(b"\x1b[2D"), b"");
+    assert_eq!(terminal.latest(), frame(["$ ls", "", ""], (2, 0)));
+    assert_eq!(terminal.latest(), NOTHING_NEW);
+    assert_eq!(terminal.feed(b"\x1b[3;7H"), b"");
+    assert_eq!(terminal.latest(), frame(["$ ls", "", ""], (6, 2)));
+    assert_eq!(terminal.latest(), NOTHING_NEW);
+}
+
+#[test]
+fn a_frame_says_that_its_program_hid_the_cursor_and_the_shape_it_asked_for() {
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.feed(b"ab\x1b[?25l\x1b[6 q"), b"");
+    let hidden_bar = Cursor::at(2, 0).asking(CursorShape::Bar).hidden();
+    assert_eq!(
+        terminal.latest().frame,
+        Some(of(SIZE, &["ab", "", ""], hidden_bar))
+    );
+    assert_eq!(terminal.latest(), NOTHING_NEW);
+    assert_eq!(terminal.feed(b"\x1b[?25h\x1b[0 q"), b"");
+    assert_eq!(terminal.latest(), frame(["ab", "", ""], (2, 0)));
+}
+
 #[test]
 fn a_take_with_nothing_fed_since_the_last_says_nothing_new() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"$ "), b"");
-    assert_eq!(terminal.latest(), frame(["$", "", ""]));
+    assert_eq!(terminal.latest(), frame(["$", "", ""], (2, 0)));
     assert_eq!(terminal.latest(), NOTHING_NEW);
     assert_eq!(terminal.latest(), NOTHING_NEW);
     assert_eq!(terminal.feed(b"ls"), b"");
-    assert_eq!(terminal.latest(), frame(["$ ls", "", ""]));
+    assert_eq!(terminal.latest(), frame(["$ ls", "", ""], (4, 0)));
     assert_eq!(terminal.latest(), NOTHING_NEW);
 }
 
@@ -94,11 +128,10 @@ fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
         rows: 4,
     };
     terminal.resize(larger);
-    let rows = ["one", "two", "", ""].map(Row::from).to_vec();
     assert_eq!(
         terminal.latest(),
         Latest {
-            frame: Some(PaneFrame::new(larger, rows)),
+            frame: Some(of(larger, &["one", "two", "", ""], Cursor::at(3, 1))),
             ..NOTHING_NEW
         }
     );
@@ -112,7 +145,7 @@ fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
 fn the_frame_after_a_shorter_and_then_a_taller_size_holds_the_rows_again() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"$ ls\r\nsrc\r\n$ "), b"");
-    assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"]));
+    assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"], (2, 2)));
     let shorter = GridSize {
         columns: 20,
         rows: 1,
@@ -120,11 +153,11 @@ fn the_frame_after_a_shorter_and_then_a_taller_size_holds_the_rows_again() {
     terminal.resize(shorter);
     assert_eq!(
         terminal.latest().frame,
-        Some(PaneFrame::new(shorter, vec![Row::from("$")])),
+        Some(of(shorter, &["$"], Cursor::at(2, 0))),
         "the cursor's row is kept in view"
     );
     terminal.resize(SIZE);
-    assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"]));
+    assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"], (2, 2)));
 }
 
 // The end is no change to the screen: what was fed before it is
@@ -141,7 +174,7 @@ fn a_shells_end_is_said_at_the_take_after_it_and_at_every_take_after() {
         terminal.latest(),
         Latest {
             ended: true,
-            ..frame(["bye!", "", ""])
+            ..frame(["bye!", "", ""], (4, 0))
         }
     );
     let ended_and_nothing_new = Latest {
@@ -168,7 +201,7 @@ fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
     assert_eq!(
         terminal.latest(),
         Latest {
-            frame: Some(PaneFrame::new(WIDER, [""; 3].map(Row::from).to_vec())),
+            frame: Some(of(WIDER, &[""; 3], Cursor::at(0, 0))),
             ended: true,
             modes: NOTHING_ASKED,
         }
@@ -202,7 +235,7 @@ fn the_size_last_told_told_again_leaves_what_was_fed_to_be_taken_once() {
     let _first = terminal.latest();
     assert_eq!(terminal.feed(b"fed"), b"");
     terminal.resize(SIZE);
-    assert_eq!(terminal.latest(), frame(["fed", "", ""]));
+    assert_eq!(terminal.latest(), frame(["fed", "", ""], (3, 0)));
     terminal.resize(SIZE);
     assert_eq!(terminal.latest(), NOTHING_NEW);
 }
@@ -256,7 +289,7 @@ fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take
         terminal.latest(),
         Latest {
             modes: asked,
-            ..frame(["", "", ""])
+            ..frame(["", "", ""], (0, 0))
         }
     );
     assert_eq!(
@@ -268,7 +301,7 @@ fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take
         "with no frame too"
     );
     assert_eq!(terminal.feed(b"vi\x1b[?1l"), b"");
-    assert_eq!(terminal.latest(), frame(["vi", "", ""]));
+    assert_eq!(terminal.latest(), frame(["vi", "", ""], (2, 0)));
     assert_eq!(terminal.latest(), NOTHING_NEW);
 }
 
@@ -276,7 +309,7 @@ fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take
 fn a_mode_set_and_reset_between_two_takes_is_not_said_at_all() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"\x1b[?1h\x1b[?1l"), b"");
-    assert_eq!(terminal.latest(), frame(["", "", ""]));
+    assert_eq!(terminal.latest(), frame(["", "", ""], (0, 0)));
 }
 
 #[test]
@@ -315,7 +348,7 @@ fn a_thing_of_every_other_kind_gives_back_no_bytes_and_stops_nothing() {
     let mut terminal = Terminal::new(SIZE);
     let bytes = b"a\x1b]133;A\x07\x1b]2;t\x1b\\\x1b[2J\x1b[?2026h\x1b[?1049h\x1b[?1049l\x1b[?2026l\x1b[3J\x1bcb";
     assert_eq!(terminal.feed(bytes), b"");
-    assert_eq!(terminal.latest(), frame(["b", "", ""]));
+    assert_eq!(terminal.latest(), frame(["b", "", ""], (1, 0)));
 }
 
 #[test]
@@ -362,9 +395,9 @@ fn a_terminal_made_or_told_one_by_one_says_the_two_by_one_it_really_is() {
 fn the_frame_is_of_the_screen_in_front() {
     let mut terminal = Terminal::new(SIZE);
     assert_eq!(terminal.feed(b"main\x1b[?1049h\x1b[Halt"), b"");
-    assert_eq!(terminal.latest(), frame(["alt", "", ""]));
+    assert_eq!(terminal.latest(), frame(["alt", "", ""], (3, 0)));
     assert_eq!(terminal.feed(b"\x1b[?1049l"), b"");
-    assert_eq!(terminal.latest(), frame(["main", "", ""]));
+    assert_eq!(terminal.latest(), frame(["main", "", ""], (4, 0)));
 }
 
 #[test]

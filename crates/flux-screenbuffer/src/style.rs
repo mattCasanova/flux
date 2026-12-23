@@ -1,25 +1,24 @@
-use std::sync::Once;
-
 use alacritty_terminal::term::cell::Cell as LibraryCell;
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
 use flux_cells::{Ansi, Cell, CellColor};
 
 use crate::constants::MARKS;
+use crate::said_once::SaidOnce;
 
 // A cell's color that no program can ask for is a bug, of the
 // library's or of this file's, and is said: once a screen, by the
 // first such cell. The rows are read at every frame, so a line for
 // each cell each time would be thousands of lines a frame.
 #[derive(Debug)]
-pub(crate) struct Unasked(Once);
+pub(crate) struct Unasked(SaidOnce);
 
 impl Unasked {
     pub(crate) const fn new() -> Self {
-        Self(Once::new())
+        Self(SaidOnce::new())
     }
 
     fn say(&self, named: NamedColor) {
-        self.0.call_once(|| {
+        self.0.say(|| {
             log::error!(
                 "a cell's color is the library's {named:?}, which no program can ask for: \
                  such cells are in the default color, and this screen says so no more"

@@ -84,8 +84,9 @@ impl Terminal {
     // after its end and at every take after that one, and what its
     // program has asked for at every take.
     pub fn latest(&mut self) -> Latest {
-        let frame = mem::take(&mut self.changed)
-            .then(|| PaneFrame::new(self.screen.size(), self.screen.rows()));
+        let frame = mem::take(&mut self.changed).then(|| {
+            PaneFrame::new(self.screen.size(), self.screen.rows()).with_cursor(self.screen.cursor())
+        });
         Latest {
             frame,
             ended: self.ended,

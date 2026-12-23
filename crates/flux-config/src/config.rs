@@ -3,9 +3,9 @@ use flux_math::{Padding, Size};
 use toml::{Table, Value};
 
 use crate::constants::{
-    FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS, SIDEBAR_VISIBLE,
-    SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
-    WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS,
+    SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME,
+    WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -18,6 +18,7 @@ pub struct Config {
     pub window: Window,
     pub sidebar: Sidebar,
     pub theme: Theme,
+    pub cursor: Cursor,
     pub terminal: Terminal,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
@@ -74,6 +75,21 @@ pub struct Theme {
     pub bold_is_bright: bool,
 }
 
+// `[cursor]`: the cursor of a pane's program, where the program
+// asks for no shape of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    pub style: CursorStyle,
+}
+
+// The old Flux's two: a block over the whole cell, or a line under
+// the character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorStyle {
+    Block,
+    Underline,
+}
+
 // `[terminal]`: what a program in a pane is sent and may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminal {
@@ -122,6 +138,9 @@ impl Config {
             theme: Theme {
                 name: value::read(table, &THEME_NAME, problems),
                 bold_is_bright: value::read(table, &THEME_BOLD_IS_BRIGHT, problems),
+            },
+            cursor: Cursor {
+                style: value::read(table, &CURSOR_STYLE, problems),
             },
             terminal: Terminal {
                 option_as_alt: value::read(table, &TERMINAL_OPTION_AS_ALT, problems),

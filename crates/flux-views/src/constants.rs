@@ -77,6 +77,16 @@ pub(crate) const CARET_PER_TEXT: f32 = 1.25;
 // the thicker one under the part it marks, as a Mac draws them.
 pub(crate) const COMPOSING_LINE: f32 = 1.0;
 pub(crate) const COMPOSING_MARKED_LINE: f32 = 2.0;
+// A pane's cursor. The old Flux's underline: a line along the
+// cell's foot, this share of the cell's height and never under
+// this many points, which were its two pixels at a scale of 1. A
+// bar down the cell's left edge, which the old Flux had none of,
+// is as thick.
+pub(crate) const CURSOR_LINE_PER_CELL: f32 = 0.12;
+pub(crate) const CURSOR_LINE_LEAST: f32 = 2.0;
+// A side of the border drawn where nobody is typing: a hairline, as
+// the lines between panes are.
+pub(crate) const CURSOR_BORDER: f32 = 1.0;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;
 // The old Flux's gap between two rows' highlights.
 pub(crate) const ROW_GAP: f32 = 1.0;

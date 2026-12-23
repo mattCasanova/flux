@@ -1,4 +1,5 @@
-use flux_config::{Config, FontStyle, FontWeight};
+use flux_cells::CursorShape;
+use flux_config::{Config, CursorStyle, FontStyle, FontWeight};
 use flux_font::{Face, Font, Measure, Slant, TerminalFace, Weight};
 use flux_views::TerminalStyle;
 
@@ -14,14 +15,17 @@ pub(crate) fn face(settings: &flux_config::Font) -> TerminalFace<'_> {
 }
 
 // How the terminal's text is drawn, all of it that the settings
-// say: that font, and what `[theme]` says of a program's colors.
+// say: that font, what `[theme]` says of a program's colors, and
+// the cursor's shape where a program asks for none.
 // It is made here, once, and whoever draws or sizes the terminal's
 // text reads it from the one value.
 pub(crate) const fn style(config: &Config) -> TerminalStyle {
-    TerminalStyle {
-        font: font(&config.font),
-        bold_is_bright: config.theme.bold_is_bright,
-    }
+    TerminalStyle::new(font(&config.font))
+        .with_bold_is_bright(config.theme.bold_is_bright)
+        .with_cursor(match config.cursor.style {
+            CursorStyle::Block => CursorShape::Block,
+            CursorStyle::Underline => CursorShape::Underline,
+        })
 }
 
 const fn font(settings: &flux_config::Font) -> Font {
@@ -55,7 +59,8 @@ pub(crate) fn say(font: Font, text: &dyn Measure) {
 
 #[cfg(test)]
 mod tests {
-    use flux_config::{Config, FontStyle, FontWeight};
+    use flux_cells::CursorShape;
+    use flux_config::{Config, Cursor, CursorStyle, FontStyle, FontWeight};
     use flux_font::{Face, Font, Slant, TerminalFace, Weight};
     use flux_testlog::logged;
     use flux_testscene::{HalfItsSize, TERMINAL_FONT};
@@ -89,31 +94,27 @@ mod tests {
 
     // The one value whoever draws the terminal's text is handed.
     #[test]
-    fn the_terminals_style_is_the_settings_font_and_what_theme_says_of_bold() {
+    fn the_terminals_style_is_the_settings_font_what_theme_says_of_bold_and_the_cursors_shape() {
         let defaults = Config::default();
-        assert_eq!(
-            style(&defaults),
-            TerminalStyle {
-                font: TERMINAL_FONT,
-                bold_is_bright: true,
-            }
-        );
+        assert_eq!(style(&defaults), TerminalStyle::new(TERMINAL_FONT));
         let changed = Config {
             font: settings(FontWeight::Bold, FontStyle::Italic),
             theme: flux_config::Theme {
                 name: None,
                 bold_is_bright: false,
             },
+            cursor: Cursor {
+                style: CursorStyle::Underline,
+            },
             ..Config::default()
         };
         assert_eq!(
             style(&changed),
-            TerminalStyle {
-                font: font(&changed.font),
-                bold_is_bright: false,
-            }
+            TerminalStyle::new(font(&changed.font))
+                .with_bold_is_bright(false)
+                .with_cursor(CursorShape::Underline)
         );
-        assert!((style(&changed).font.size - 11.5).abs() < f32::EPSILON);
+        assert!((style(&changed).font().size - 11.5).abs() < f32::EPSILON);
     }
 
     #[test]

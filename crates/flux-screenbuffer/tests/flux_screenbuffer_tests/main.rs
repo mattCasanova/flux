@@ -4,6 +4,7 @@
 
 mod clears;
 mod colors;
+mod cursor;
 mod feed;
 mod helpers;
 mod history;
