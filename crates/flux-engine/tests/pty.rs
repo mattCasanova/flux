@@ -56,6 +56,8 @@ const PROMPT: &str = "flux-engine-pty>";
 const COMMAND: &str = "echo typed-here";
 const PRINTED: &str = "typed-here";
 const SCRIPT: &str = "shell-for-the-test";
+// More lines than any test here prints.
+const LINES_KEPT: usize = 10_000;
 // Far longer than a shell takes to print its prompt: only a prompt
 // that never comes waits this long.
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -120,6 +122,7 @@ fn start(home: &Path, theme: Theme, shells: Box<dyn MakeShell>) -> StateStart {
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
+        scrollback_lines: LINES_KEPT,
         shells,
     }
 }
@@ -429,6 +432,49 @@ fn exit_typed_to_one_of_two_real_shells_closes_its_pane_and_the_other_draws_on()
         drawn.contains(&format!("{PROMPT} {COMMAND}")),
         "the pane left echoed the command: {drawn:#?}"
     );
+    drop(router);
+    until_the_shell_is_gone(&news);
+}
+
+// Two hundred lines, each with its number, as `/bin/sh` counts them.
+const PRINT_200_LINES: &str = "i=1; while [ $i -le 200 ]; do echo row-$i; i=$((i+1)); done";
+
+fn numbered_rows(from: u16, to: u16) -> Vec<String> {
+    (from..=to).map(|number| format!("row-{number}")).collect()
+}
+
+// A real shell prints more lines than its pane has rows, and the
+// window is then made taller: the pane of the 1000 by 600 window
+// holds 35 rows, the last 34 lines and the prompt, and one 160
+// points taller holds ten more. The screen has no rows to fill
+// them with, as Flux lifted them: the pane draws the ten lines
+// before, which had left the screen, above those it showed.
+#[test]
+fn lines_a_real_shell_printed_off_the_screen_are_drawn_once_the_window_is_taller() {
+    let home = Scratch::for_this_test(&[]);
+    let Some((mut router, news)) = with_a_real_shell(home.path()) else {
+        return;
+    };
+    let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+    type_a_line(&mut router, PRINT_200_LINES);
+    let (_printing, at_first) =
+        until_drawn(&mut router, &news, handed(), "the last line", |rows| {
+            rows.iter().any(|row| row == "row-200") && rows.last().is_some_and(|row| row == PROMPT)
+        });
+    let mut full = numbered_rows(167, 200);
+    full.push(PROMPT.to_owned());
+    assert_eq!(at_first, full, "a full screen draws only itself");
+
+    let taller = Size::new(WINDOW.size.width, WINDOW.size.height + 160.0);
+    router.resize(taller, handed());
+    let (_resized, once_taller) =
+        until_drawn(&mut router, &news, handed(), "the lines above", |rows| {
+            rows.first().is_some_and(|row| row == "row-157")
+                && rows.last().is_some_and(|row| row == PROMPT)
+        });
+    let mut with_ten_more = numbered_rows(157, 200);
+    with_ten_more.push(PROMPT.to_owned());
+    assert_eq!(once_taller, with_ten_more);
     drop(router);
     until_the_shell_is_gone(&news);
 }

@@ -7,6 +7,7 @@ use flux_font::{CellPixels, CellSize, Measure};
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
+use flux_terminal::TerminalSetup;
 use flux_theme::Theme;
 use flux_views::{Frames, MainArea, TerminalStyle};
 
@@ -27,6 +28,10 @@ use crate::typing::Typing;
 #[derive(Debug)]
 pub(crate) struct Contents {
     terminal: TerminalStyle,
+    // How many lines each shell keeps of what has left its screen,
+    // as the settings say: put in what each shell's terminal is
+    // made with as it is started.
+    scrollback_lines: usize,
     maker: Box<dyn MakeShell>,
     panes: HashMap<PaneId, PaneContent>,
     // The panes a frame was asked for and there was none, so that
@@ -127,11 +132,12 @@ pub(crate) struct Unfilled {
 //
 // The theme is the state's own, lent: these contents keep no color
 // of it, so there is nothing to bring back in step when a theme is
-// changed. A shell is started with the theme's palette, which is
-// made of the theme lent where a shell is started and not at each
-// keep. A shell that runs is not told a new theme: nothing changes
-// one yet, and the step that does adds that telling, as `tell`
-// tells a size.
+// changed. What a shell's terminal is made with is one value, made
+// where a shell is started and not at each keep: the palette of
+// the theme lent, and the count of lines these contents hold. A
+// shell that runs is not told a new theme: nothing changes one
+// yet, and the step that does adds that telling, as `tell` tells a
+// size.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KeepWith<'a> {
     pub(crate) text: &'a dyn Measure,
@@ -168,9 +174,14 @@ impl ScreenCell {
 }
 
 impl Contents {
-    pub(crate) fn new(terminal: TerminalStyle, maker: Box<dyn MakeShell>) -> Self {
+    pub(crate) fn new(
+        terminal: TerminalStyle,
+        scrollback_lines: usize,
+        maker: Box<dyn MakeShell>,
+    ) -> Self {
         Self {
             terminal,
+            scrollback_lines,
             maker,
             panes: HashMap::new(),
             missed: RefCell::new(HashSet::new()),
@@ -223,13 +234,14 @@ impl Contents {
             // at what the pane would hold in front.
             if panes.iter().any(|pane| !self.panes.contains_key(pane)) {
                 let on_screen = index == tabs.current();
-                let palette = with.theme.palette();
+                let setup = TerminalSetup::new(with.theme.palette())
+                    .with_scrollback_lines(self.scrollback_lines);
                 for (pane, size) in cell.sizes(tab, room) {
                     let start = ShellStart {
                         pane,
                         folder: folder_of(tab, pane),
                         size,
-                        palette: &palette,
+                        setup: &setup,
                     };
                     self.fill(start, on_screen, &mut kept);
                 }
@@ -391,9 +403,10 @@ mod tests {
     use flux_input::{Composed, Modifiers};
     use flux_math::{GridSize, Rect, Size, TerminalSize};
     use flux_mux::{Axis, Mux, PaneId, Tab, TabId};
-    use flux_palette::Palette;
     use flux_paneframe::PaneFrame;
+    use flux_terminal::TerminalSetup;
     use flux_testlog::logged;
+
     use flux_testscene::{CELL_PIXELS, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme, typed};
     use flux_theme::Theme;
     use flux_views::{Frames as _, TerminalStyle};
@@ -405,12 +418,13 @@ mod tests {
     use crate::typing::Typing;
 
     const TERMINAL: TerminalStyle = TerminalStyle::new(TERMINAL_FONT);
+    const LINES_KEPT: usize = 100;
 
     // 96 columns of 8 points and 35 rows of 16.
     const ROOM: Rect = Rect::new(230.0, 34.0, 770.0, 566.0);
 
     fn contents() -> Contents {
-        Contents::new(TERMINAL, Box::new(TestCards))
+        Contents::new(TERMINAL, LINES_KEPT, Box::new(TestCards))
     }
 
     // On the made-up plain screen, in the default theme.
@@ -560,39 +574,52 @@ mod tests {
         }
     }
 
-    // Notes the colors each shell is started with.
+    // Notes what each shell's terminal is to be made with.
     #[derive(Debug)]
-    struct NotesColors(Rc<RefCell<Vec<Palette>>>);
+    struct NotesSetups(Rc<RefCell<Vec<TerminalSetup>>>);
 
-    impl MakeShell for NotesColors {
+    impl MakeShell for NotesSetups {
         fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-            self.0.borrow_mut().push(start.palette.clone());
+            self.0.borrow_mut().push(start.setup.clone());
             TestCards.make(start)
         }
     }
 
     // These contents keep no color of a theme: a theme changed is
     // one assignment where the state holds it, and the next shell
-    // has it with nothing told here.
+    // has it with nothing told here. The count of lines is the
+    // contents' own, and goes with the colors in the one value.
     #[test]
-    fn a_shell_is_started_with_the_colors_of_the_theme_its_keep_was_handed() {
+    fn a_shell_is_started_with_the_colors_of_the_theme_its_keep_was_handed_and_the_count() {
         let started = Rc::new(RefCell::new(Vec::new()));
-        let mut contents = Contents::new(TERMINAL, Box::new(NotesColors(Rc::clone(&started))));
+        let mut contents = Contents::new(
+            TERMINAL,
+            LINES_KEPT,
+            Box::new(NotesSetups(Rc::clone(&started))),
+        );
         let mut mux = Mux::new(None);
         let first = default_theme();
         let mut second = default_theme();
         second.background = Color::from_rgb(0x12, 0x34, 0x56);
         assert_ne!(first.palette(), second.palette());
+        let made_of =
+            |theme: &Theme| TerminalSetup::new(theme.palette()).with_scrollback_lines(LINES_KEPT);
+        assert_ne!(
+            made_of(&first),
+            TerminalSetup::new(first.palette()),
+            "the count is not the one a terminal has where nobody says"
+        );
 
         let _first = keep_in(&mut contents, &mux, ROOM, &first);
         let _same = keep_in(&mut contents, &mux, ROOM, &second);
-        assert_eq!(*started.borrow(), [first.palette()], "one pane, one shell");
+        assert_eq!(started.borrow().len(), 1, "one pane, one shell");
+        assert_eq!(started.borrow()[0], made_of(&first));
 
         let _split = mux
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
             .unwrap_or_else(|error| panic!("{error}"));
         let _kept = keep_in(&mut contents, &mux, ROOM, &second);
-        assert_eq!(*started.borrow(), [first.palette(), second.palette()]);
+        assert_eq!(*started.borrow(), [made_of(&first), made_of(&second)]);
     }
 
     fn place(mux: &Mux) -> Option<(TabId, PaneId)> {
@@ -606,7 +633,7 @@ mod tests {
     #[test]
     fn where_the_person_was_is_where_they_were_when_every_pane_was_last_filled() {
         let mut mux = Mux::new(None);
-        let mut contents = Contents::new(TERMINAL, Box::new(StartsOnly(2)));
+        let mut contents = Contents::new(TERMINAL, LINES_KEPT, Box::new(StartsOnly(2)));
         assert_eq!(contents.was(), None, "nothing is kept yet");
         let _second = mux
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))

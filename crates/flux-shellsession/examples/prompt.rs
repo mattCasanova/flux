@@ -21,6 +21,7 @@ use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, TERM};
+use flux_terminal::TerminalSetup;
 
 const SH: &str = "/bin/sh";
 const PROMPT: &str = "flux$";
@@ -91,7 +92,7 @@ fn show(folder: &Path) -> Result<(), String> {
             grid: SIZE,
             cell_pixels: CELL,
         },
-        PALETTE,
+        TerminalSetup::new(PALETTE),
         move || {
             // The run may end with the shell still writing.
             let _ended = wake.send(());

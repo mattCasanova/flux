@@ -42,12 +42,16 @@ impl Bound {
     }
 
     // The rows past the bound go, oldest first, as they would have
-    // at once had it stood.
-    pub(crate) fn put_back(&mut self, term: &mut Term<Listener>) {
-        if self.out_of_the_way {
-            self.out_of_the_way = false;
-            self.tell(term, HISTORY_ROWS);
+    // at once had it stood. How many went is given back: they are
+    // rows nobody lifted, kept nowhere from here on.
+    pub(crate) fn put_back(&mut self, term: &mut Term<Listener>) -> usize {
+        if !self.out_of_the_way {
+            return 0;
         }
+        let past = self.rows_past(term);
+        self.out_of_the_way = false;
+        self.tell(term, HISTORY_ROWS);
+        past
     }
 
     // How many rows above the screen in front are past the bound:

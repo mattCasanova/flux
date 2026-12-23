@@ -3,5 +3,8 @@
 #![cfg(test)]
 
 mod colors;
+mod generated;
 mod helpers;
+mod library;
+mod scrollback;
 mod terminal;

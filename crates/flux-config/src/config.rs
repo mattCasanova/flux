@@ -4,8 +4,9 @@ use toml::{Table, Value};
 
 use crate::constants::{
     CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS,
-    SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME,
-    WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    SCROLLBACK_LINES, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT,
+    THEME_NAME, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE,
+    WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -20,6 +21,7 @@ pub struct Config {
     pub theme: Theme,
     pub cursor: Cursor,
     pub terminal: Terminal,
+    pub scrollback: Scrollback,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
     pub keys: Vec<(String, String)>,
@@ -107,6 +109,14 @@ pub enum OptionAsAlt {
     Both,
 }
 
+// `[scrollback]`: what is kept of what has left a pane's screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scrollback {
+    // How many lines a pane keeps: past that the oldest go. None
+    // keeps nothing.
+    pub lines: u32,
+}
+
 impl Config {
     // The one place a `Config` is made, and the one list of what is
     // in it: each setting from its row, which says what it is when
@@ -144,6 +154,9 @@ impl Config {
             },
             terminal: Terminal {
                 option_as_alt: value::read(table, &TERMINAL_OPTION_AS_ALT, problems),
+            },
+            scrollback: Scrollback {
+                lines: value::read(table, &SCROLLBACK_LINES, problems),
             },
             keys: keys(table, problems),
         }

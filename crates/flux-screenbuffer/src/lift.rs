@@ -33,6 +33,11 @@ pub(crate) fn past_the_bound(
 }
 
 fn oldest(term: &mut Term<Listener>, bound: &Bound, unasked: &Unasked, count: usize) -> Vec<Row> {
+    // Most lifts find nothing to take, as one follows every feed:
+    // the library is then told nothing.
+    if count == 0 {
+        return Vec::new();
+    }
     let grid = term.grid();
     let first = grid.topmost_line();
     let mut cells = Vec::with_capacity(grid.columns());
@@ -41,6 +46,19 @@ fn oldest(term: &mut Term<Listener>, bound: &Bound, unasked: &Unasked, count: us
         .collect();
     bound.let_go_of_the_oldest(term, count);
     rows
+}
+
+// The newest rows above the main screen, `most` of them at most,
+// oldest first, read and left where they are: what waits there
+// after a lift is the start of the line that goes on onto the
+// screen, and whoever draws the screen with what is above it draws
+// these between the two.
+pub(crate) fn above(grid: &Grid<LibraryCell>, unasked: &Unasked, most: usize) -> Vec<Row> {
+    let mut cells = Vec::with_capacity(grid.columns());
+    (1..=grid.history_size().min(most))
+        .rev()
+        .map(|above| row(&grid[Line(0) - above], unasked, &mut cells))
+        .collect()
 }
 
 // How many of the rows above the main screen a lift takes, counted

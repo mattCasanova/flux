@@ -3,7 +3,7 @@ use flux_engine::{EngineShell, MakeShell, NoShell, Router, ShellStart, StateStar
 use flux_keys::Keymap;
 use flux_math::{GridSize, Size, TerminalSize};
 use flux_paneframe::{Latest, Modes};
-use flux_terminal::Terminal;
+use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
 use flux_views::TerminalStyle;
@@ -45,7 +45,7 @@ struct Fed(&'static [u8]);
 
 impl MakeShell for Fed {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
+        let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
         // No program is there to be answered.
         let _answers = terminal.feed(self.0);
         Ok(Box::new(Threadless(terminal)))
@@ -186,7 +186,7 @@ fn a_shell_with_no_thread_gives_a_frame_once_for_each_change_and_then_says_nothi
         columns: 20,
         rows: 4,
     };
-    let mut terminal = Terminal::new(size, default_theme().palette());
+    let mut terminal = Terminal::new(size, TerminalSetup::new(default_theme().palette()));
     let _answers = terminal.feed(b"$ ");
     let mut shell: Box<dyn EngineShell> = Box::new(Threadless(terminal));
     let first = shell.latest();
@@ -244,6 +244,35 @@ fn what_ls_printed_is_drawn_again_after_the_window_is_made_smaller_and_as_large_
     );
     router.resize(WINDOW.size, any_moment());
     assert_eq!(lines(&router.drawn()), printed);
+}
+
+// A hundred lines in a pane of 35 rows: all but the last 34 have
+// left the screen's top, and are lines Flux keeps. A window 160
+// points taller has a pane of ten rows more, and the screen no
+// rows to fill them with: the pane draws the ten lines before
+// those it showed, above them.
+#[test]
+fn lines_that_left_the_screen_are_drawn_above_it_once_the_window_is_taller() {
+    const LINES: u16 = 100;
+    let written: Vec<u8> = (0..LINES)
+        .flat_map(|number| format!("line {number}\r\n").into_bytes())
+        .collect();
+    let numbered = |from: u16, rows: u16| -> Vec<(u16, String)> {
+        (0..rows)
+            .map(|row| (row, format!("line {}", from + row)))
+            .collect()
+    };
+    let mut router = router_of(Box::new(Fed(written.leak())));
+    assert_eq!(lines(&router.drawn()), numbered(LINES - 34, 34));
+    let taller = Size::new(WINDOW.size.width, WINDOW.size.height + 160.0);
+    router.resize(taller, any_moment());
+    assert_eq!(
+        lines(&router.drawn()),
+        numbered(LINES - 44, 44),
+        "and the cursor's row, with nothing on it, is the pane's last"
+    );
+    router.resize(WINDOW.size, any_moment());
+    assert_eq!(lines(&router.drawn()), numbered(LINES - 34, 34));
 }
 
 #[derive(Debug)]
@@ -306,7 +335,7 @@ struct OneFrameEach;
 
 impl MakeShell for OneFrameEach {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
+        let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(OneFrame(terminal)))
     }

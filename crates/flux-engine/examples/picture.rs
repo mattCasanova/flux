@@ -22,7 +22,7 @@ use flux_engine::{
 use flux_font::TerminalFace;
 use flux_input::{Button, Composing, Input, Press};
 use flux_keys::{Action, Keymap};
-use flux_math::num::whole_pixels;
+use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, Scale, Size, TerminalSize};
 use flux_paneframe::Latest;
 use flux_renderer::Renderer;
@@ -39,6 +39,23 @@ const BUTTONS_WIDTH: f32 = 78.0;
 const DEFAULT_SCENE: &str = "start";
 const VIM_SCENE: &str = "vim";
 const NO_SHELL_SCENE: &str = "no-shell";
+const SCROLLBACK_SCENE: &str = "scrollback";
+// The pane a program prints in, of fewer rows than it prints, and
+// the pane the window is then made tall enough for.
+const SCROLLBACK_SIZE: GridSize = GridSize {
+    columns: 80,
+    rows: 12,
+};
+const SCROLLBACK_TALLER: GridSize = GridSize {
+    columns: 80,
+    rows: 30,
+};
+const SCROLLBACK_LINES: u16 = 30;
+// Lines to tell apart once they have left the screen and are drawn
+// again from what Flux keeps: one in a color, and one longer than
+// the pane is wide.
+const SCROLLBACK_RED_LINE: u16 = 5;
+const SCROLLBACK_LONG_LINE: u16 = 8;
 // What a Mac says once it has no PTY left to open.
 const NO_PTY_LEFT: &str = "no PTY could be opened: Device not configured (os error 6)";
 // A real vim, recorded: what it wrote from its start to its end.
@@ -60,17 +77,30 @@ enum Step {
     Run(Action),
     Give(Input),
     Tell(News),
+    // The window made the size whose one pane holds this.
+    Hold(GridSize),
 }
 
 // What fills each pane of a scene. No scene starts a shell.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Fills {
     TestCards,
     // No shell can be started, for this reason.
     Nothing(&'static str),
     // A terminal with no thread, fed these bytes, in a window whose
     // one pane is this size.
-    Fed(&'static [u8], GridSize),
+    Fed(Vec<u8>, GridSize),
+}
+
+impl Fills {
+    // The size the first pane is to be, where what fills it was
+    // written for one.
+    const fn written_for(&self) -> Option<GridSize> {
+        match self {
+            Self::TestCards | Self::Nothing(_) => None,
+            Self::Fed(_, size) => Some(*size),
+        }
+    }
 }
 
 // A shell with no thread and no lock: the terminal itself behind
@@ -103,11 +133,11 @@ struct Shells {
 impl MakeShell for Shells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         self.made_at.set(Some(start.size.grid));
-        match self.fills {
+        match &self.fills {
             Fills::TestCards => TestCards.make(start),
-            Fills::Nothing(why) => Err(NoShell::new(why)),
+            Fills::Nothing(why) => Err(NoShell::new(*why)),
             Fills::Fed(written, _) => {
-                let mut terminal = Terminal::new(start.size.grid, start.palette.clone());
+                let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
                 Ok(Box::new(Threadless(terminal)))
@@ -174,12 +204,39 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         // No shell can be started: the one pane stays and says why,
         // and a split that then fails is closed, with a notice.
         (NO_SHELL_SCENE, vec![Step::Run(Action::SplitRight)]),
+        // A program printed more lines than its pane has rows, and
+        // the window is then made taller: the lines that had left
+        // the screen are drawn above it, from what Flux keeps.
+        (SCROLLBACK_SCENE, vec![Step::Hold(SCROLLBACK_TALLER)]),
     ]
+}
+
+// What a shell and a program that counts would have written: the
+// command, its lines, and the prompt again.
+fn counted() -> Vec<u8> {
+    let mut written = b"$ ./count\r\n".to_vec();
+    for number in 1..=SCROLLBACK_LINES {
+        let line = match number {
+            SCROLLBACK_RED_LINE => format!("\x1b[31mline {number}, in red\x1b[m"),
+            SCROLLBACK_LONG_LINE => format!(
+                "line {number}, longer than the pane is wide: {}",
+                "it goes on and on, ".repeat(5)
+            ),
+            _ => format!("line {number}"),
+        };
+        written.extend_from_slice(line.as_bytes());
+        written.extend_from_slice(b"\r\n");
+    }
+    written.extend_from_slice(b"$ ");
+    written
 }
 
 fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     if scene == NO_SHELL_SCENE {
         return Ok(Fills::Nothing(NO_PTY_LEFT));
+    }
+    if scene == SCROLLBACK_SCENE {
+        return Ok(Fills::Fed(counted(), SCROLLBACK_SIZE));
     }
     if scene != VIM_SCENE {
         return Ok(Fills::TestCards);
@@ -189,7 +246,7 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
         .rposition(|bytes| bytes == VIM_HIDES_THE_CURSOR)
         .and_then(|end| VIM_TAPE.get(..end))
         .ok_or("the tape has no vim at rest in it")?;
-    Ok(Fills::Fed(at_rest, VIM_SIZE))
+    Ok(Fills::Fed(at_rest.to_vec(), VIM_SIZE))
 }
 
 fn main() -> ExitCode {
@@ -220,6 +277,16 @@ fn main() -> ExitCode {
     }
 }
 
+// What the engine hands with each call: the renderer as both who
+// measures and who says the cell in pixels, and the one moment.
+fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
+    Handed {
+        text: renderer,
+        pixels: renderer,
+        now,
+    }
+}
+
 fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     let steps = steps_of(scene)?;
     let fills = fills_of(scene)?;
@@ -233,30 +300,21 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     // One moment for every step and for the draw, so a notice a step
     // put up is still showing in the picture.
     let now = Instant::now();
-    let size = match fills {
-        Fills::TestCards | Fills::Nothing(_) => config.window.size,
-        Fills::Fed(_, wanted) => {
-            let handed = Handed {
-                text: &renderer,
-                pixels: &renderer,
-                now,
-            };
-            let size = window_holding(wanted, &config, handed)?;
+    let written_for = fills.written_for();
+    let size = match written_for {
+        None => config.window.size,
+        Some(wanted) => {
+            let size = window_holding(wanted, &config, handed(&renderer, now))?;
             renderer.resize(pixels_of(size));
             size
         }
-    };
-    let handed = Handed {
-        text: &renderer,
-        pixels: &renderer,
-        now,
     };
     let shells = Shells {
         fills,
         made_at: Rc::clone(&made_at),
     };
-    let mut router = Router::new(start(&config, size, shells)?, handed);
-    if let Fills::Fed(_, wanted) = fills
+    let mut router = Router::new(start(&config, size, shells)?, handed(&renderer, now));
+    if let Some(wanted) = written_for
         && made_at.get() != Some(wanted)
     {
         return Err(format!(
@@ -267,15 +325,21 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     }
     for step in steps {
         match step {
-            Step::Run(action) => router.run(action, handed),
+            Step::Run(action) => router.run(action, handed(&renderer, now)),
             Step::Give(input) => {
-                let _changed = router.input(input, handed);
+                let _changed = router.input(input, handed(&renderer, now));
             }
             Step::Tell(news) => {
-                let _changed = router.hear(news, handed);
+                let _changed = router.hear(news, handed(&renderer, now));
+            }
+            Step::Hold(wanted) => {
+                let holding = window_holding(wanted, &config, handed(&renderer, now))?;
+                renderer.resize(pixels_of(holding));
+                router.resize(holding, handed(&renderer, now));
             }
         }
     }
+    let handed = handed(&renderer, now);
     let list = router.draw_list(handed);
     let frame = renderer.capture(router.theme().background, &list)?;
     if let Some(folder) = path.parent() {
@@ -311,6 +375,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
                 CursorStyle::Block => CursorShape::Block,
                 CursorStyle::Underline => CursorShape::Underline,
             }),
+        scrollback_lines: usize_from_u32(config.scrollback.lines),
         shells: Box::new(shells),
     })
 }

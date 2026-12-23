@@ -68,6 +68,10 @@ pub(crate) const fn handed(now: Instant) -> Handed<'static> {
     }
 }
 
+// How many lines a pane of these tests keeps of what has left its
+// screen: more than any of them writes.
+pub(crate) const LINES_KEPT: usize = 10_000;
+
 // A Mac's: its three buttons cover the title bar's first 78 points.
 pub(crate) const WINDOW: WindowShape = WindowShape {
     size: Size::new(1000.0, 600.0),
@@ -125,6 +129,7 @@ pub(crate) fn start_with(
         // tests of the padding (`padding.rs`) set their own.
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
+        scrollback_lines: LINES_KEPT,
         shells,
     }
 }

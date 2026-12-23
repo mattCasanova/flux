@@ -2,6 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod above;
 mod clears;
 mod colors;
 mod cursor;

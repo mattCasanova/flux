@@ -2,17 +2,22 @@ use std::mem;
 
 use flux_math::GridSize;
 use flux_palette::Palette;
-use flux_paneframe::{Latest, Modes, PaneFrame};
-use flux_screenbuffer::ScreenBuffer;
+use flux_paneframe::Latest;
 
-use crate::feed::feed;
+use crate::output::Output;
+use crate::setup::TerminalSetup;
 
 // What makes one pane's shell, joined, with no thread and no lock:
-// its screen today, and its marks and its blocks as their steps
-// come. Whoever runs a shell wraps this, and a test holds one bare.
+// its screen and the lines kept of what has left the screen's top
+// today, and its marks and its blocks as their steps come. Whoever
+// runs a shell wraps this, and a test holds one bare.
 #[derive(Debug)]
 pub struct Terminal {
-    screen: ScreenBuffer,
+    // The screen and the lines kept of what has left it. The
+    // terminal cannot reach the screen past this: it feeds, tells a
+    // size and reads, and each change ends with the rows above the
+    // screen kept (`output.rs`).
+    output: Output,
     // The colors a program that asks what a color is is answered
     // with: those its cells are drawn in. It is handed them when it
     // is made, and nothing changes them after: no theme changes
@@ -30,10 +35,10 @@ pub struct Terminal {
 
 impl Terminal {
     #[must_use]
-    pub fn new(size: GridSize, palette: Palette) -> Self {
+    pub fn new(size: GridSize, setup: TerminalSetup) -> Self {
         Self {
-            screen: ScreenBuffer::new(size),
-            palette,
+            output: Output::new(size, setup.scrollback_lines()),
+            palette: setup.into_palette(),
             told: size,
             changed: true,
             ended: false,
@@ -51,7 +56,7 @@ impl Terminal {
             return Vec::new();
         }
         self.changed = true;
-        feed(&mut self.screen, &self.palette, bytes)
+        self.output.feed(&self.palette, bytes)
     }
 
     // The size its screen really has, which is not always the one
@@ -59,7 +64,7 @@ impl Terminal {
     // Whoever tells a PTY its size must tell it this one.
     #[must_use]
     pub const fn size(&self) -> GridSize {
-        self.screen.size()
+        self.output.size()
     }
 
     // The take after a new size always gives a frame, whether or
@@ -76,10 +81,7 @@ impl Terminal {
             return;
         }
         self.told = size;
-        // The rows a new size moves past the screen's bound are
-        // kept as lines from step LF3 on. Until then they go, as
-        // they always did.
-        drop(self.screen.resize(size));
+        self.output.resize(size);
         self.changed = true;
     }
 
@@ -96,23 +98,16 @@ impl Terminal {
     // last gives none. That the shell has ended is said at the take
     // after its end and at every take after that one, and what its
     // program has asked for at every take.
+    //
+    // A frame is made only here, and only where something changed:
+    // a row is kept only inside a feed or a new size, so that is
+    // never a change by itself, and no frame is made for one.
     pub fn latest(&mut self) -> Latest {
-        let frame = mem::take(&mut self.changed).then(|| {
-            PaneFrame::new(self.screen.size(), self.screen.rows()).with_cursor(self.screen.cursor())
-        });
+        let frame = mem::take(&mut self.changed).then(|| self.output.frame());
         Latest {
             frame,
             ended: self.ended,
-            modes: modes(&self.screen),
+            modes: self.output.modes(),
         }
     }
-}
-
-// The screen says what a program asked for in a type of its own, and
-// a pane's frame in another, so that neither crate names the other:
-// one is turned into the other here, every field by name, so one the
-// screen comes to tell stops the build here and is not left unsaid.
-fn modes(screen: &ScreenBuffer) -> Modes {
-    let flux_screenbuffer::Modes { app_cursor } = screen.modes();
-    Modes { app_cursor }
 }

@@ -13,7 +13,7 @@ use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::finder::{Finder, Found};
 use crate::happened::Screen;
-use crate::lift::{lift, past_the_bound};
+use crate::lift::{above, lift, past_the_bound};
 use crate::listener::{Answers, Listener, listener};
 use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
@@ -34,6 +34,7 @@ pub struct ScreenBuffer {
     unasked: Unasked,
     no_such_cursor: NoSuchCursor,
     bound: Bound,
+    lost: usize,
 }
 
 impl ScreenBuffer {
@@ -51,6 +52,7 @@ impl ScreenBuffer {
             unasked: Unasked::new(),
             no_such_cursor: NoSuchCursor::new(),
             bound,
+            lost: 0,
         }
     }
 
@@ -152,6 +154,31 @@ impl ScreenBuffer {
         rows(self.term.grid(), &self.unasked)
     }
 
+    // The newest rows that wait above the main screen, `most` of
+    // them at most, oldest first: read, and not lifted. After a
+    // lift they are the rows of the line that goes on onto the
+    // screen. None while the alternate screen is in front, which
+    // has nothing above it.
+    #[must_use]
+    pub fn above(&self, most: usize) -> Vec<Row> {
+        if self.in_front() == Screen::Alternate {
+            return Vec::new();
+        }
+        above(self.term.grid(), &self.unasked, most)
+    }
+
+    // How many rows have gone past the bound on what waits above
+    // the main screen, since the screen was made, with nobody
+    // having lifted them: each was said to wait first
+    // (`Happened::RowsWait`). They are kept nowhere. For whoever
+    // never lifts that is every row past the bound, as it always
+    // was. For whoever lifts each time it is told it is none, and
+    // one that is not none is a fault of its own to say.
+    #[must_use]
+    pub const fn lost(&self) -> usize {
+        self.lost
+    }
+
     // The cursor of the screen in front: each screen has its own
     // place, and the one behind keeps its place until it is back.
     #[must_use]
@@ -211,9 +238,12 @@ impl ScreenBuffer {
     // front: what a new size moved past the bound behind it waits
     // there until the main screen is back, as it cannot be lifted,
     // or so much as counted, before.
+    //
+    // The rows still past it go then, and are counted (`lost`):
+    // whoever was to lift them was told and did not.
     pub(crate) fn settle(&mut self) {
         if self.in_front() == Screen::Main {
-            self.bound.put_back(&mut self.term);
+            self.lost += self.bound.put_back(&mut self.term);
         }
     }
 

@@ -8,8 +8,8 @@ mod value;
 mod write;
 
 pub use config::{
-    Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, OptionAsAlt, Sidebar, Terminal,
-    Theme, Window,
+    Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, OptionAsAlt, Scrollback, Sidebar,
+    Terminal, Theme, Window,
 };
 pub use constants::USED;
 pub use error::{Problem, Wanted};

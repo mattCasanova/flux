@@ -38,6 +38,8 @@ pub(crate) const BOLD_IS_BRIGHT: &str = "bold_is_bright";
 pub(crate) const CURSOR: &str = "cursor";
 pub(crate) const TERMINAL: &str = "terminal";
 pub(crate) const OPTION_AS_ALT: &str = "option_as_alt";
+pub(crate) const SCROLLBACK: &str = "scrollback";
+pub(crate) const LINES: &str = "lines";
 pub(crate) const KEYS: &str = "keys";
 
 // The old Flux's range for a side of the window: past it a window
@@ -49,6 +51,12 @@ const WINDOW_SIDE_MOST: u32 = 16_000;
 const PADDING_LEAST: f32 = 0.0;
 const PADDING_MOST: f32 = 400.0;
 const PADDING_DEFAULT: f32 = 10.0;
+
+// The old Flux's most for the lines kept of what has left a pane's
+// screen (`SCROLLBACK_MOST`), and its default. None is a choice:
+// nothing is kept.
+const SCROLLBACK_LINES_MOST: u32 = 10_000_000;
+const SCROLLBACK_LINES_DEFAULT: u32 = 10_000;
 
 // The settings Flux uses, a row each: its name here, where it is in
 // the file, its kind, what it may be and what it is when the file
@@ -98,12 +106,15 @@ settings! {
             ("both", OptionAsAlt::Both),
         ]
     };
+    SCROLLBACK_LINES = [SCROLLBACK] LINES: Whole {
+        least: 0, most: SCROLLBACK_LINES_MOST, default: SCROLLBACK_LINES_DEFAULT
+    };
 }
 
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 14] = [
+pub(crate) const LATER: [(&str, &[&str]); 13] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
     (SIDEBAR, &["rail", "animate"]),
@@ -114,7 +125,6 @@ pub(crate) const LATER: [(&str, &[&str]); 14] = [
     ("completion", &["show_hidden"]),
     (TERMINAL, &["osc52_write"]),
     ("shell", &["login"]),
-    ("scrollback", &["lines"]),
     ("blocks", &["enabled"]),
     ("footer", &["show"]),
     ("accessibility", &["enabled"]),

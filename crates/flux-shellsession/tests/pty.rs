@@ -23,6 +23,7 @@ use flux_math::{GridSize, PixelSize, TerminalSize};
 use flux_palette::Palette;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
+use flux_terminal::TerminalSetup;
 use flux_testdir::Scratch;
 use flux_testlog::logged;
 use flux_testpty::{
@@ -282,7 +283,7 @@ fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
         .extend(["ENV", "BASH_ENV", "PROMPT_COMMAND"].map(OsString::from));
     let (wake, wakes) = channel();
     let session = or_skip(
-        ShellSession::start(&launch, size, palette(), move || {
+        ShellSession::start(&launch, size, TerminalSetup::new(palette()), move || {
             // A test that has ended hears no more wakes.
             let _gone = wake.send(());
         }),

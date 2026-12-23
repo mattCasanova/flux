@@ -1,7 +1,8 @@
 use crate::color::CellColor;
 use crate::constants::BLANK;
 use crate::kind::CellKind;
-use crate::marks::{Mark, Marks};
+use crate::marks::Mark;
+use crate::style::Style;
 
 // One character's room on a terminal's screen, with what a program
 // wrote there and how it asked for it to look. The screen makes
@@ -10,9 +11,9 @@ use crate::marks::{Mark, Marks};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
     character: char,
-    foreground: CellColor,
-    background: CellColor,
-    marks: Marks,
+    // Its whole look is one value, so the look a line keeps of it
+    // (`style`, `styled`) can leave no part of it out.
+    style: Style,
     kind: CellKind,
 }
 
@@ -28,34 +29,36 @@ impl Cell {
     pub const fn new(character: char) -> Self {
         Self {
             character,
-            foreground: CellColor::Default,
-            background: CellColor::Default,
-            marks: Marks::NONE,
+            style: Style::PLAIN,
             kind: CellKind::Ordinary,
         }
     }
 
     #[must_use]
     pub const fn with_foreground(self, foreground: CellColor) -> Self {
-        Self { foreground, ..self }
+        self.styled(self.style.with_foreground(foreground))
     }
 
     #[must_use]
     pub const fn with_background(self, background: CellColor) -> Self {
-        Self { background, ..self }
+        self.styled(self.style.with_background(background))
     }
 
     #[must_use]
     pub const fn with(self, mark: Mark) -> Self {
-        Self {
-            marks: self.marks.with(mark),
-            ..self
-        }
+        self.styled(self.style.with(mark))
     }
 
     #[must_use]
     pub const fn of_kind(self, kind: CellKind) -> Self {
         Self { kind, ..self }
+    }
+
+    // The cell with another look, its character and its kind as
+    // they were.
+    #[must_use]
+    pub const fn styled(self, style: Style) -> Self {
+        Self { style, ..self }
     }
 
     #[must_use]
@@ -65,22 +68,27 @@ impl Cell {
 
     #[must_use]
     pub const fn foreground(self) -> CellColor {
-        self.foreground
+        self.style.foreground()
     }
 
     #[must_use]
     pub const fn background(self) -> CellColor {
-        self.background
+        self.style.background()
     }
 
     #[must_use]
     pub const fn has(self, mark: Mark) -> bool {
-        self.marks.has(mark)
+        self.style.has(mark)
     }
 
     #[must_use]
     pub const fn kind(self) -> CellKind {
         self.kind
+    }
+
+    #[must_use]
+    pub const fn style(self) -> Style {
+        self.style
     }
 
     // Nothing to draw: a space on the screen's own background. A
@@ -95,8 +103,8 @@ impl Cell {
     #[must_use]
     pub fn is_blank(self) -> bool {
         self.character == BLANK
-            && matches!(self.background, CellColor::Default)
-            && !self.marks.show_on_a_space()
+            && matches!(self.style.background(), CellColor::Default)
+            && !self.style.marks().show_on_a_space()
     }
 
     // Whether its character is drawn: a space has none to draw, and
@@ -104,6 +112,6 @@ impl Cell {
     // still shows.
     #[must_use]
     pub fn shows_its_character(self) -> bool {
-        self.character != BLANK && !self.marks.hide_the_character()
+        self.character != BLANK && !self.style.marks().hide_the_character()
     }
 }

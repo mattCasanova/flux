@@ -15,6 +15,7 @@ use flux_math::{GridSize, PixelSize, TerminalSize};
 use flux_palette::Palette;
 use flux_shell::Launch;
 use flux_shellsession::{ShellSession, StartError};
+use flux_terminal::TerminalSetup;
 
 const SIZE: TerminalSize = TerminalSize {
     grid: GridSize {
@@ -63,7 +64,8 @@ fn a_shell_whose_folder_is_gone_does_not_start_and_the_error_says_why() {
         unset: Vec::<OsString>::new(),
         folder: Some(gone),
     };
-    let error = ShellSession::start(&launch, SIZE, PALETTE, || {}).expect_err("no such folder");
+    let error = ShellSession::start(&launch, SIZE, TerminalSetup::new(PALETTE), || {})
+        .expect_err("no such folder");
     assert!(matches!(
         &error,
         StartError::NoFolder(folder) if folder == Path::new("/no/such/folder/for/flux")
@@ -87,7 +89,8 @@ fn a_start_that_fails_for_any_other_reason_keeps_the_ptys_error_as_its_cause() {
         unset: Vec::<OsString>::new(),
         folder: None,
     };
-    let error = ShellSession::start(&launch, SIZE, PALETTE, || {}).expect_err("no such program");
+    let error = ShellSession::start(&launch, SIZE, TerminalSetup::new(PALETTE), || {})
+        .expect_err("no such program");
     assert!(matches!(&error, StartError::Pty(_)), "{error:?}");
     assert_eq!(error.to_string(), "the shell did not start");
     assert!(error.source().is_some());

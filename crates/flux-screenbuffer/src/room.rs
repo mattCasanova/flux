@@ -38,6 +38,10 @@ pub(crate) enum Next {
     Show(usize),
     // Show a pusher's byte with the library's bound out of its way.
     ShowUnbounded,
+    // Show this many bytes with the bound out of the way, and put
+    // it back at once: whoever was told that rows wait did not
+    // lift, and the rows this leaves past the bound go, counted.
+    ShowAndLose(usize),
     // Say first that rows wait.
     Ask,
 }
@@ -46,7 +50,9 @@ pub(crate) enum Next {
 // screen, so that no row is pushed past the library's bound before
 // whoever lifts was told. `asked` is that rows were said to wait
 // and none was lifted since: whoever is told does not lift, and
-// the rows go past the bound as they always did.
+// the rows go past the bound as they always did, but with the bound
+// out of the way while they do, so that the screen can say how many
+// went (`ScreenBuffer::lost`).
 //
 // A piece that cannot push more rows than there is room for is
 // shown. Else, with `LINE_ROWS_HELD` rows waiting or more, a lift
@@ -60,8 +66,10 @@ pub(crate) const fn next(piece: Piece, waiting: usize, asked: bool) -> Next {
         Piece::Bytes(bytes) => (bytes, bytes),
         Piece::Pusher(rows) => (1, rows),
     };
-    if most <= room || asked {
+    if most <= room {
         Next::Show(bytes)
+    } else if asked {
+        Next::ShowAndLose(bytes)
     } else if waiting >= LINE_ROWS_HELD {
         Next::Ask
     } else {
@@ -118,14 +126,18 @@ mod tests {
     }
 
     #[test]
-    fn whoever_was_asked_and_did_not_lift_is_shown_the_piece_whole() {
+    fn whoever_was_asked_and_did_not_lift_is_shown_the_piece_whole_and_loses_what_does_not_fit() {
         for waiting in [0, LINE_ROWS_HELD, HISTORY_ROWS, HISTORY_ROWS + 9] {
             assert_eq!(
                 next(Piece::Bytes(70_000), waiting, true),
-                Next::Show(70_000)
+                Next::ShowAndLose(70_000)
             );
-            assert_eq!(next(Piece::Pusher(70_000), waiting, true), Next::Show(1));
+            assert_eq!(
+                next(Piece::Pusher(70_000), waiting, true),
+                Next::ShowAndLose(1)
+            );
         }
+        assert_eq!(next(Piece::Bytes(9), HISTORY_ROWS - 9, true), Next::Show(9));
     }
 
     #[test]

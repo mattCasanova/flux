@@ -1,5 +1,6 @@
+use flux_blocks::Scrollback;
 use flux_palette::Palette;
-use flux_screenbuffer::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
+use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
 
 use crate::answers::Answers;
 use crate::color_question::{self, Answer};
@@ -8,11 +9,18 @@ use crate::color_question::{self, Answer};
 // happens in it, the screen then as it was at that thing's byte.
 // This is the one place that can: whoever holds a terminal is given
 // only what it must do itself, the bytes to write back to the
-// program, in the order they came.
+// program, in the order they came. It is handed the screen and the
+// lines kept by the one that owns both (`Output::feed`), and by
+// nobody else.
 //
 // Every kind of thing is named, so a kind the screen comes to tell
 // stops the build here and is not dropped unseen.
-pub(crate) fn feed(screen: &mut ScreenBuffer, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn feed(
+    screen: &mut ScreenBuffer,
+    scrollback: &mut Scrollback,
+    palette: &Palette,
+    bytes: &[u8],
+) -> Vec<u8> {
     let mut answers = Answers::default();
     let mut feed = screen.feed(bytes);
     while let Some(happened) = feed.step() {
@@ -21,12 +29,12 @@ pub(crate) fn feed(screen: &mut ScreenBuffer, palette: &Palette, bytes: &[u8]) -
                 answers.colors_answered(osc(&payload, ended, palette));
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
-            Happened::Cleared(what) => cleared(what),
-            Happened::Reset => reset(),
+            Happened::Cleared(what) => cleared(what, &mut feed, scrollback),
+            Happened::Reset => reset(scrollback),
             Happened::Switched(to) => switched(to),
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
-            Happened::RowsWait => rows_wait(),
+            Happened::RowsWait => keep_waiting(&mut feed, scrollback),
         }
     }
     answers.into_bytes()
@@ -53,27 +61,55 @@ fn osc_not_whole(why: NotWhole) {
     log::debug!("an OSC is not read, as it did not come whole: {why:?}");
 }
 
-// A clear of the screen ends what a block shows of it, and a clear
-// of the scrollback drops the rows lifted so far (step T2c).
-const fn cleared(_what: Cleared) {}
+// The rows that have left the screen's top are taken out of it and
+// kept as lines. The screen says when they must be (`RowsWait`),
+// and what a feed leaves above the screen is kept after it
+// (`Output::feed`), so the screen holds above it only the start
+// of the line that goes on onto it.
+fn keep_waiting(feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+    scrollback.keep(&feed.lift());
+}
 
-// As both clears at once, with every mode as at the start (T2c).
-const fn reset() {}
+// What a program's clear does to the lines kept, on the main
+// screen. A clear told with the alternate screen in front changes
+// nothing kept: that screen has nothing above it.
+//
+// A clear of the screen puts the floor after every line there is:
+// the pane shows nothing from before the clear, however tall it is
+// made, and what was above it is kept, a scroll away. An erase of
+// the whole screen moved its rows off its top, and those are kept
+// first, under the floor with the rest. The column mode's clear
+// blanked the rows where they were and moved none: there the floor
+// alone keeps the lines above from being drawn over a screen their
+// program has just cleared.
+//
+// An erase of the scrollback empties the lines kept: the screen
+// has already let go of the rows that waited above it.
+fn cleared(what: Cleared, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+    if feed.screen().in_front() == Screen::Alternate {
+        return;
+    }
+    match what {
+        Cleared::Screen => {
+            keep_waiting(feed, scrollback);
+            scrollback.floor_here();
+        }
+        Cleared::Scrollback => scrollback.wipe(),
+    }
+}
 
-// No row is lifted while the alternate screen is in front (T2c).
+// The screen and what waited above it are gone, and the lines kept
+// go with them. Every mode is as at the start, which is the
+// screen's to hold.
+fn reset(scrollback: &mut Scrollback) {
+    scrollback.wipe();
+}
+
+// Nothing is lifted while the alternate screen is in front, which
+// the screen holds itself: a lift there gives no row. Marks and
+// blocks will have more to do here (T2c).
 const fn switched(_to: Screen) {}
 
 // A batch's changes are shown as one, a mark inside it among them
 // (step T2c): the screen never holds a batch's bytes back itself.
 const fn batched(_batch: Batch) {}
-
-// The rows that have left the screen's top are lifted here and kept
-// as lines (step LF3). Until then nothing lifts them: they stay in
-// the screen, which shows them again when it is made larger, and
-// past its bound the oldest goes.
-//
-// LF3's debt: once the terminal lifts each time it is told, a row
-// that goes past the screen's bound with no lift before it is a
-// should-not-happen. It is then to be counted and said in the log
-// with the count, once an episode, and not once a row.
-const fn rows_wait() {}

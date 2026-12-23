@@ -1,13 +1,13 @@
 use flux_color::Color;
 use flux_palette::Palette;
-use flux_terminal::Terminal;
+use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use log::Level;
 
-use crate::helpers::{FOREGROUND, SIZE, palette};
+use crate::helpers::{FOREGROUND, SIZE, palette, setup};
 
 fn terminal() -> Terminal {
-    Terminal::new(SIZE, palette())
+    Terminal::new(SIZE, setup())
 }
 
 // What a terminal with the made-up palette gives back for `bytes`,
@@ -298,7 +298,7 @@ fn a_program_that_set_a_color_itself_is_still_answered_the_palettes() {
 #[test]
 fn a_channel_is_answered_as_its_nearest_byte_said_twice() {
     let palette = Palette::new(FOREGROUND, Color::new(0.5, 0.0, 1.0, 0.25));
-    let mut terminal = Terminal::new(SIZE, palette);
+    let mut terminal = Terminal::new(SIZE, TerminalSetup::new(palette));
     assert_eq!(
         text(terminal.feed(b"\x1b]11;?\x07")),
         "\x1b]11;rgb:8080/0000/ffff\x07"

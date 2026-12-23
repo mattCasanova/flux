@@ -80,12 +80,12 @@ impl MakeShell for ShellSessions {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         let wake = (self.wakes)(start.pane);
         // Each try is a session of its own, so each is handed a
-        // wake and the colors of its own: a second try comes only
-        // where the folder is gone.
+        // wake of its own and its own copy of what its terminal is
+        // made with: a second try comes only where the folder is
+        // gone.
         let session = self.start(start.folder, |launch| {
             let wake = wake.clone();
-            let palette = start.palette.clone();
-            ShellSession::start(launch, start.size, palette, move || wake.wake())
+            ShellSession::start(launch, start.size, start.setup.clone(), move || wake.wake())
         })?;
         Ok(Box::new(session))
     }

@@ -75,7 +75,7 @@ mod tests {
     use flux_color::Color;
     use flux_math::GridSize;
     use flux_palette::Palette;
-    use flux_terminal::Terminal;
+    use flux_terminal::{Terminal, TerminalSetup};
     use flux_testlog::{logged, logged_by};
     use log::Level;
 
@@ -96,7 +96,7 @@ mod tests {
         let wakes = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&wakes);
         let shared = Shared::new(
-            Terminal::new(SIZE, PALETTE),
+            Terminal::new(SIZE, TerminalSetup::new(PALETTE)),
             Box::new(move || {
                 counted.fetch_add(1, Ordering::SeqCst);
             }),

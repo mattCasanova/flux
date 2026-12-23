@@ -38,6 +38,9 @@ pub struct StateStart {
     pub padding: Padding,
     // How the terminal's text is drawn, as the settings say it.
     pub terminal: TerminalStyle,
+    // How many lines a pane keeps of what has left its screen:
+    // `[scrollback] lines`.
+    pub scrollback_lines: usize,
     pub shells: Box<dyn MakeShell>,
 }
 
@@ -92,7 +95,7 @@ impl State {
             notices: Notices::new(),
             menu: MenuLink::new(),
             quitting: false,
-            contents: Contents::new(start.terminal, start.shells),
+            contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
         }
     }
 }

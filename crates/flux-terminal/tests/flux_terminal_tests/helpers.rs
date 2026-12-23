@@ -1,6 +1,9 @@
+use flux_cells::Row;
 use flux_color::Color;
 use flux_math::GridSize;
 use flux_palette::Palette;
+use flux_screenbuffer::ScreenBuffer;
+use flux_terminal::{Terminal, TerminalSetup};
 
 pub(crate) const SIZE: GridSize = GridSize {
     columns: 20,
@@ -27,4 +30,60 @@ pub(crate) fn palette() -> Palette {
     Palette::new(FOREGROUND, BACKGROUND)
         .with_cursor(CURSOR)
         .with_sixteen(sixteen)
+}
+
+// What a terminal of these tests is made with: the made-up palette,
+// and as many lines kept as a terminal keeps where nobody says,
+// which is more than any of them writes. The tests of the bound
+// itself set their own.
+pub(crate) fn setup() -> TerminalSetup {
+    TerminalSetup::new(palette())
+}
+
+// Dice with a seed, so a test that fails fails again.
+#[derive(Debug)]
+pub(crate) struct Dice(u64);
+
+impl Dice {
+    pub(crate) const fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
+    pub(crate) fn roll(&mut self, sides: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).expect("31 bits") % sides
+    }
+}
+
+pub(crate) const fn size(columns: u16, rows: u16) -> GridSize {
+    GridSize { columns, rows }
+}
+
+pub(crate) fn terminal(size: GridSize) -> Terminal {
+    Terminal::new(size, setup())
+}
+
+// The rows of the frame a terminal gives now, and its cursor's
+// column and row. Something is fed first that changes nothing, as a
+// take with nothing new gives no frame.
+pub(crate) fn shown(terminal: &mut Terminal) -> (Vec<Row>, (u16, u16)) {
+    let answered = terminal.feed(b"\x1b[m");
+    assert_eq!(answered, b"");
+    let frame = terminal.latest().frame.expect("a frame after a feed");
+    let cursor = frame.cursor().expect("a terminal's frame has a cursor");
+    (frame.rows().to_vec(), (cursor.column(), cursor.row()))
+}
+
+pub(crate) fn rows<const N: usize>(texts: [&str; N]) -> Vec<Row> {
+    texts.into_iter().map(Row::from).collect()
+}
+
+// A screen fed what a program wrote, with nobody told what happened
+// in it and nothing lifted from it.
+pub(crate) fn write(screen: &mut ScreenBuffer, bytes: &[u8]) {
+    let mut feed = screen.feed(bytes);
+    while feed.step().is_some() {}
 }

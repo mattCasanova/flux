@@ -119,6 +119,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 sidebar: config.sidebar,
                 padding: config.window.padding,
                 terminal,
+                scrollback_lines: terminal_font::scrollback_lines(config),
                 shells: Box::new(shells),
             },
             handed(&renderer, clock.now()),

@@ -52,6 +52,14 @@ impl Cursor {
         }
     }
 
+    // The cursor on another row, all else as it was: a frame that
+    // shows rows above the screen's first has the cursor that many
+    // rows lower than the screen says it.
+    #[must_use]
+    pub const fn on_row(self, row: u16) -> Self {
+        Self { row, ..self }
+    }
+
     #[must_use]
     pub const fn column(self) -> u16 {
         self.column

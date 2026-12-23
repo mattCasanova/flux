@@ -4,11 +4,14 @@ use flux_math::GridSize;
 use crate::modes::Modes;
 
 // What a pane shows of its shell at one moment, as plain values: a
-// view is handed this and never the shell. The rows are the screen's
-// that are in view, top to bottom, and the size is the screen's own,
-// which a row may fall short of where a program wrote no further.
-// The cursor is the screen's, where it has one: what shows words of
-// Flux's own in a pane (why no shell could be started) has none.
+// view is handed this and never the shell. The rows are the pane's
+// rows in view, top to bottom, and not all of them need be the
+// screen's own: where the screen has room, the first are lines kept
+// from above it. The size is the screen's, which a row may fall
+// short of where a program wrote no further. The cursor is where it
+// is drawn, its row counted from the frame's top, where there is
+// one: what shows words of Flux's own in a pane (why no shell could
+// be started) has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneFrame {
     size: GridSize,

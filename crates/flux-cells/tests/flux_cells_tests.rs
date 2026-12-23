@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::{Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row};
+use flux_cells::{Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, Style};
 
 #[test]
 fn a_cell_holds_the_character_it_was_made_with() {
@@ -352,6 +352,37 @@ fn two_cursors_are_equal_only_at_one_place() {
     assert_eq!(Cursor::at(4, 2), Cursor::at(4, 2));
     assert_ne!(Cursor::at(4, 2), Cursor::at(5, 2));
     assert_ne!(Cursor::at(4, 2), Cursor::at(4, 3));
+}
+
+#[test]
+fn a_cursor_on_another_row_is_as_it_was_but_for_its_row() {
+    let cursor = Cursor::at(7, 3).asking(CursorShape::Bar).hidden();
+    let lower = cursor.on_row(12);
+    assert_eq!((lower.column(), lower.row()), (7, 12));
+    assert!(!lower.shown());
+    assert_eq!(lower.asked(), Some(CursorShape::Bar));
+    assert_eq!(lower.on_row(3), cursor);
+}
+
+#[test]
+fn a_cells_style_is_its_colors_and_its_marks_and_nothing_else_of_it() {
+    let red = CellColor::from(Ansi::Red);
+    let cell = Cell::new('a')
+        .with_foreground(red)
+        .with_background(CellColor::Indexed(200))
+        .with(Mark::Bold)
+        .of_kind(CellKind::Wide);
+    let style = cell.style();
+    assert_eq!(style.foreground(), red);
+    assert_eq!(style.background(), CellColor::Indexed(200));
+    assert!(style.has(Mark::Bold));
+    assert!(!style.has(Mark::Italic));
+    assert_eq!(Cell::new('z').style(), Style::default());
+    assert_eq!(Cell::new('a').of_kind(CellKind::Wide).styled(style), cell);
+    assert_eq!(
+        cell.styled(Style::default()),
+        Cell::new('a').of_kind(CellKind::Wide)
+    );
 }
 
 // The screen, the blocks and the views all name this crate so that

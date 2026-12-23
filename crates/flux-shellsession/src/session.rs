@@ -2,11 +2,10 @@ use std::sync::Arc;
 use std::thread;
 
 use flux_math::TerminalSize;
-use flux_palette::Palette;
 use flux_paneframe::Latest;
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
-use flux_terminal::Terminal;
+use flux_terminal::{Terminal, TerminalSetup};
 
 use crate::constants::{MOST_ANSWER_BYTES, MOST_TYPED_BYTES, READER_THREAD};
 use crate::error::{ResizeError, StartError};
@@ -46,13 +45,14 @@ impl ShellSession {
     // told the cells the screen took, and a cell's pixels as they
     // are in `size`.
     //
-    // `palette` is the colors the shell's program is answered with
-    // when it asks what a color is: the terminal's from here on,
-    // as nothing changes them while a shell runs.
+    // `setup` is what the shell's terminal is made with: the colors
+    // its program is answered with when it asks what a color is,
+    // and how many lines it keeps of what has left its screen's
+    // top. Nothing changes either while a shell runs.
     pub fn start<W>(
         launch: &Launch,
         size: TerminalSize,
-        palette: Palette,
+        setup: TerminalSetup,
         wake: W,
     ) -> Result<Self, StartError>
     where
@@ -68,7 +68,7 @@ impl ShellSession {
             unset,
             folder,
         } = launch;
-        let terminal = Terminal::new(size.grid, palette);
+        let terminal = Terminal::new(size.grid, setup);
         let took = terminal.size();
         let mut told = Told::default();
         let Started {

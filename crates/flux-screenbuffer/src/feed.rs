@@ -125,6 +125,10 @@ impl<'a> Feed<'a> {
                 self.screen.unbind();
                 self.show(1);
             }
+            Next::ShowAndLose(bytes) => {
+                self.screen.unbind();
+                self.show(bytes);
+            }
         }
     }
 
@@ -154,6 +158,12 @@ impl<'a> Feed<'a> {
             let answers = self.screen.answers();
             let after = self.screen.in_front();
             tell(&mut self.told, answers, &mut self.found, before, after);
+        }
+        // Whoever was told that rows wait and has not lifted: what
+        // these bytes left past the bound goes now, as it always
+        // did, and the screen counts it.
+        if self.asked {
+            self.screen.settle();
         }
         // Only a byte shown with the bound out of its way leaves
         // rows past it. They are said now, after what that byte is

@@ -19,10 +19,10 @@ flux-keys = { workspace = true }
 flux-math = { workspace = true }
 flux-mux = { workspace = true }
 flux-notices = { workspace = true }
-flux-palette = { workspace = true }
 flux-paneframe = { workspace = true }
 flux-shell = { workspace = true }
 flux-shellsession = { workspace = true }
+flux-terminal = { workspace = true }
 flux-window = { workspace = true }
 flux-renderer = { workspace = true }
 flux-theme = { workspace = true }
@@ -37,7 +37,6 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 flux-pty = { workspace = true }
-flux-terminal = { workspace = true }
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }
 flux-testpty = { workspace = true }

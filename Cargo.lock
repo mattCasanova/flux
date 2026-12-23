@@ -613,6 +613,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "flux-blocks"
+version = "0.7.0"
+dependencies = [
+ "flux-cells",
+ "flux-testlog",
+ "log",
+]
+
+[[package]]
 name = "flux-cells"
 version = "0.7.0"
 
@@ -659,7 +668,6 @@ dependencies = [
  "flux-math",
  "flux-mux",
  "flux-notices",
- "flux-palette",
  "flux-paneframe",
  "flux-paths",
  "flux-pty",
@@ -837,6 +845,7 @@ dependencies = [
 name = "flux-terminal"
 version = "0.7.0"
 dependencies = [
+ "flux-blocks",
  "flux-cells",
  "flux-color",
  "flux-math",

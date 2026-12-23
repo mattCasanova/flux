@@ -205,6 +205,7 @@ mod tests {
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
     use crate::router::{Router, StateStart, WindowShape};
+    use crate::terminal_font;
     use crate::test_card::TestCards;
     use crate::wake::Wake;
 
@@ -569,6 +570,7 @@ mod tests {
                 sidebar: Config::default().sidebar,
                 padding: Config::default().window.padding,
                 terminal: TerminalStyle::new(TERMINAL_FONT),
+                scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 shells: Box::new(TestCards),
             },
             Handed {

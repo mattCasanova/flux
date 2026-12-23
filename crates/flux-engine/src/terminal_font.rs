@@ -1,6 +1,7 @@
 use flux_cells::CursorShape;
 use flux_config::{Config, CursorStyle, FontStyle, FontWeight};
 use flux_font::{Face, Font, Measure, Slant, TerminalFace, Weight};
+use flux_math::num::usize_from_u32;
 use flux_views::TerminalStyle;
 
 // `[font]` goes two ways. The renderer, which loads fonts, is told
@@ -26,6 +27,13 @@ pub(crate) const fn style(config: &Config) -> TerminalStyle {
             CursorStyle::Block => CursorShape::Block,
             CursorStyle::Underline => CursorShape::Underline,
         })
+}
+
+// How many lines `[scrollback]` says a pane keeps, as the count a
+// terminal is made with: the one place the engine turns the
+// settings' number into it.
+pub(crate) const fn scrollback_lines(config: &Config) -> usize {
+    usize_from_u32(config.scrollback.lines)
 }
 
 const fn font(settings: &flux_config::Font) -> Font {
@@ -60,15 +68,16 @@ pub(crate) fn say(font: Font, text: &dyn Measure) {
 #[cfg(test)]
 mod tests {
     use flux_cells::CursorShape;
-    use flux_config::{Config, Cursor, CursorStyle, FontStyle, FontWeight};
+    use flux_config::{Config, Cursor, CursorStyle, FontStyle, FontWeight, Scrollback};
     use flux_font::{Face, Font, Slant, TerminalFace, Weight};
+    use flux_terminal::TerminalSetup;
     use flux_testlog::logged;
-    use flux_testscene::{HalfItsSize, TERMINAL_FONT};
+    use flux_testscene::{HalfItsSize, TERMINAL_FONT, default_theme};
     use log::Level;
 
     use flux_views::TerminalStyle;
 
-    use super::{face, font, say, style};
+    use super::{face, font, say, scrollback_lines, style};
 
     fn settings(weight: FontWeight, style: FontStyle) -> flux_config::Font {
         flux_config::Font {
@@ -115,6 +124,22 @@ mod tests {
                 .with_cursor(CursorShape::Underline)
         );
         assert!((style(&changed).font().size - 11.5).abs() < f32::EPSILON);
+    }
+
+    // Where the settings say nothing, a pane keeps as many lines as
+    // a terminal keeps where nobody says: so a test that makes a
+    // terminal of a palette alone has the default settings'.
+    #[test]
+    fn the_count_of_lines_is_the_settings_and_a_terminals_own_where_they_say_nothing() {
+        assert_eq!(
+            scrollback_lines(&Config::default()),
+            TerminalSetup::new(default_theme().palette()).scrollback_lines()
+        );
+        let changed = Config {
+            scrollback: Scrollback { lines: 250 },
+            ..Config::default()
+        };
+        assert_eq!(scrollback_lines(&changed), 250);
     }
 
     #[test]

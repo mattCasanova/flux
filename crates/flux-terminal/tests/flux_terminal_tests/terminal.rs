@@ -5,7 +5,7 @@ use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
 
-use crate::helpers::{SIZE, palette};
+use crate::helpers::{SIZE, setup};
 
 const WIDER: GridSize = GridSize {
     columns: 30,
@@ -35,20 +35,20 @@ const NOTHING_NEW: Latest = Latest {
 
 #[test]
 fn a_new_terminals_first_take_is_a_frame_of_its_size_with_every_row_empty() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.latest(), frame(["", "", ""], (0, 0)));
 }
 
 #[test]
 fn bytes_fed_are_in_the_next_frame_taken() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"$ ls\r\nsrc"), b"");
     assert_eq!(terminal.latest(), frame(["$ ls", "src", ""], (3, 1)));
 }
 
 #[test]
 fn a_frames_cells_have_the_colors_and_the_marks_their_program_asked_for() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let _first = terminal.latest();
     let _answers = terminal.feed(b"\x1b[1;31;48;5;236mx\x1b[m y");
     let frame = terminal.latest().frame.expect("a frame after a feed");
@@ -66,7 +66,7 @@ fn a_frames_cells_have_the_colors_and_the_marks_their_program_asked_for() {
 // written: the take after gives a frame, once.
 #[test]
 fn a_move_of_the_cursor_alone_is_a_frame_with_the_cursor_at_its_new_place() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"$ ls"), b"");
     assert_eq!(terminal.latest(), frame(["$ ls", "", ""], (4, 0)));
     assert_eq!(terminal.feed(b"\x1b[2D"), b"");
@@ -79,7 +79,7 @@ fn a_move_of_the_cursor_alone_is_a_frame_with_the_cursor_at_its_new_place() {
 
 #[test]
 fn a_frame_says_that_its_program_hid_the_cursor_and_the_shape_it_asked_for() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"ab\x1b[?25l\x1b[6 q"), b"");
     let hidden_bar = Cursor::at(2, 0).asking(CursorShape::Bar).hidden();
     assert_eq!(
@@ -93,7 +93,7 @@ fn a_frame_says_that_its_program_hid_the_cursor_and_the_shape_it_asked_for() {
 
 #[test]
 fn a_take_with_nothing_fed_since_the_last_says_nothing_new() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"$ "), b"");
     assert_eq!(terminal.latest(), frame(["$", "", ""], (2, 0)));
     assert_eq!(terminal.latest(), NOTHING_NEW);
@@ -105,7 +105,7 @@ fn a_take_with_nothing_fed_since_the_last_says_nothing_new() {
 
 #[test]
 fn no_bytes_fed_is_nothing_new() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let _first = terminal.latest();
     assert_eq!(terminal.feed(b""), b"");
     assert_eq!(terminal.latest(), NOTHING_NEW);
@@ -113,7 +113,7 @@ fn no_bytes_fed_is_nothing_new() {
 
 #[test]
 fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"one\r\ntwo"), b"");
     let _first = terminal.latest();
     let larger = GridSize {
@@ -131,12 +131,13 @@ fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
     assert_eq!(terminal.latest(), NOTHING_NEW);
 }
 
-// A row that leaves the top of the screen is kept, so a screen made
-// shorter and then as tall as it was holds it again: the frame of a
-// take is the rows in view, and never a row kept above them.
+// A row that leaves the top of the screen is kept, as a line of
+// Flux's own, so a pane made shorter and then as tall as it was
+// shows it again: the frame draws the lines kept above the screen's
+// own rows (`scrollback.rs`).
 #[test]
 fn the_frame_after_a_shorter_and_then_a_taller_size_holds_the_rows_again() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"$ ls\r\nsrc\r\n$ "), b"");
     assert_eq!(terminal.latest(), frame(["$ ls", "src", "$"], (2, 2)));
     let shorter = GridSize {
@@ -158,7 +159,7 @@ fn the_frame_after_a_shorter_and_then_a_taller_size_holds_the_rows_again() {
 // every one after says the shell has ended.
 #[test]
 fn a_shells_end_is_said_at_the_take_after_it_and_at_every_take_after() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"bye"), b"");
     assert!(!terminal.latest().ended, "not before its end");
     assert_eq!(terminal.feed(b"!"), b"");
@@ -180,7 +181,7 @@ fn a_shells_end_is_said_at_the_take_after_it_and_at_every_take_after() {
 
 #[test]
 fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let _first = terminal.latest();
     terminal.end();
     assert_eq!(
@@ -207,7 +208,7 @@ fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
 // nothing new, and a new size after it is still a frame.
 #[test]
 fn told_the_size_it_was_last_told_a_terminal_has_nothing_new() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let _first = terminal.latest();
     terminal.resize(SIZE);
     assert_eq!(terminal.latest(), NOTHING_NEW, "the size it was made at");
@@ -224,7 +225,7 @@ fn told_the_size_it_was_last_told_a_terminal_has_nothing_new() {
 // the last take is still the one frame of the take after.
 #[test]
 fn the_size_last_told_told_again_leaves_what_was_fed_to_be_taken_once() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let _first = terminal.latest();
     assert_eq!(terminal.feed(b"fed"), b"");
     terminal.resize(SIZE);
@@ -243,7 +244,7 @@ fn a_new_size_the_screen_could_not_take_is_still_a_frame_at_the_take_after() {
         columns: 2,
         rows: 3,
     };
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     terminal.resize(GridSize {
         columns: 1,
         rows: 3,
@@ -275,7 +276,7 @@ fn a_new_size_the_screen_could_not_take_is_still_a_frame_at_the_take_after() {
 #[test]
 fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take_until_reset() {
     let asked = Modes { app_cursor: true };
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.latest().modes, NOTHING_ASKED);
     assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
     assert_eq!(
@@ -300,7 +301,7 @@ fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take
 
 #[test]
 fn a_mode_set_and_reset_between_two_takes_is_not_said_at_all() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"\x1b[?1h\x1b[?1l"), b"");
     assert_eq!(terminal.latest(), frame(["", "", ""], (0, 0)));
 }
@@ -308,7 +309,7 @@ fn a_mode_set_and_reset_between_two_takes_is_not_said_at_all() {
 #[test]
 fn what_was_asked_outlives_the_shells_end_and_a_new_size() {
     let asked = Modes { app_cursor: true };
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
     terminal.end();
     terminal.resize(WIDER);
@@ -320,7 +321,7 @@ fn what_was_asked_outlives_the_shells_end_and_a_new_size() {
 // The cursor's place, that the terminal is well, and a mode's state.
 #[test]
 fn what_the_screen_answers_is_given_back_as_bytes_in_the_order_it_was_asked() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(
         terminal.feed(b"ab\x1b[6n\x1b[5ncd\x1b[?25$p\x1b[6n"),
         b"\x1b[1;3R\x1b[0n\x1b[?25;1$y\x1b[1;5R"
@@ -329,7 +330,7 @@ fn what_the_screen_answers_is_given_back_as_bytes_in_the_order_it_was_asked() {
 
 #[test]
 fn a_question_split_across_two_feeds_is_answered_by_the_feed_that_ends_it() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"\x1b[6"), b"");
     assert_eq!(terminal.feed(b"n"), b"\x1b[1;1R");
 }
@@ -338,7 +339,7 @@ fn a_question_split_across_two_feeds_is_answered_by_the_feed_that_ends_it() {
 // handed to whoever feeds the terminal, who is given only answers.
 #[test]
 fn a_thing_of_every_other_kind_gives_back_no_bytes_and_stops_nothing() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let bytes = b"a\x1b]133;A\x07\x1b]2;t\x1b\\\x1b[2J\x1b[?2026h\x1b[?1049h\x1b[?1049l\x1b[?2026l\x1b[3J\x1bcb";
     assert_eq!(terminal.feed(bytes), b"");
     assert_eq!(terminal.latest(), frame(["b", "", ""], (1, 0)));
@@ -346,7 +347,7 @@ fn a_thing_of_every_other_kind_gives_back_no_bytes_and_stops_nothing() {
 
 #[test]
 fn an_osc_that_did_not_come_whole_is_said_at_debug_by_its_kind_alone() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     let (answers, lines) =
         logged(|| terminal.feed(b"\x1b]SECRET;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16\x07"));
     assert_eq!(answers, b"");
@@ -371,14 +372,14 @@ fn a_terminal_made_or_told_one_by_one_says_the_two_by_one_it_really_is() {
         columns: 2,
         rows: 1,
     };
-    let mut made = Terminal::new(one, palette());
+    let mut made = Terminal::new(one, setup());
     assert_eq!(made.size(), really);
     assert_eq!(
         made.latest().frame.map(|frame| frame.size()),
         Some(really),
         "and so does its frame"
     );
-    let mut told = Terminal::new(SIZE, palette());
+    let mut told = Terminal::new(SIZE, setup());
     assert_eq!(told.size(), SIZE);
     told.resize(one);
     assert_eq!(told.size(), really);
@@ -386,7 +387,7 @@ fn a_terminal_made_or_told_one_by_one_says_the_two_by_one_it_really_is() {
 
 #[test]
 fn the_frame_is_of_the_screen_in_front() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"main\x1b[?1049h\x1b[Halt"), b"");
     assert_eq!(terminal.latest(), frame(["alt", "", ""], (3, 0)));
     assert_eq!(terminal.feed(b"\x1b[?1049l"), b"");
@@ -395,7 +396,7 @@ fn the_frame_is_of_the_screen_in_front() {
 
 #[test]
 fn a_terminal_is_shown_without_anything_a_program_wrote() {
-    let mut terminal = Terminal::new(SIZE, palette());
+    let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"secret"), b"");
     let shown = format!("{terminal:?}");
     assert!(!shown.contains("secret"), "{shown}");

@@ -48,7 +48,7 @@ fn the_old_flux_s_default_file_reads_with_no_problem_and_its_values() {
     );
     assert_eq!(loaded.config.keys, []);
     assert!(!loaded.later.contains(&"version".to_owned()));
-    assert!(loaded.later.contains(&"[scrollback] lines".to_owned()));
+    assert!(!loaded.later.contains(&"[scrollback] lines".to_owned()));
     assert!(loaded.later.contains(&"[accessibility] enabled".to_owned()));
 }
 

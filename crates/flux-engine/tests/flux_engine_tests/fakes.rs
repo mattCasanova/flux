@@ -496,7 +496,7 @@ impl MakeShell for DeskShells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         let terminal = Rc::new(RefCell::new(Terminal::new(
             start.size.grid,
-            start.palette.clone(),
+            start.setup.clone(),
         )));
         self.0
             .terminals

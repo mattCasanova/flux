@@ -446,6 +446,17 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   function. A cell's marks are bits of one byte, private, so a
   cell is 16 bytes, where one character was 4. Underlines, a line
   through, blinking and a link are not a cell's yet.
+  A cell's two colors and its marks are one value besides, a
+  `Style` (`style.rs`), with private fields: `Cell::style` gives
+  it, `styled` gives the cell back in another, and a `Style` says
+  its `foreground`, its `background` and whether it `has` a mark.
+  It is what a stretch of text in one look holds once
+  (`flux-blocks`' `Span`), where a row holds it cell by cell. The
+  default is a plain cell's. It says nothing of a cell's character
+  or its kind. A cell holds its look as that one value, beside its
+  character and its kind, and its color and mark methods hand on
+  to it: so `styled` leaves out no part of a look, one added later
+  among them.
   A cell also says what it is of a wide character (`kind`, a
   `CellKind`, `kind.rs`; `of_kind` gives the cell back as another):
   `Ordinary`, which is what `Cell::new` makes; `Wide`, the first
@@ -499,7 +510,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program asked for, if it asked (`asked`, a `CursorShape`:
   `Block`, `Underline` or `Bar`). It is made
   by `Cursor::at`, shown and with no shape asked for, and changed
-  by `hidden` and `asking`, which give it back. Whether a shape
+  by `hidden` and `asking`, which give it back. `on_row` gives it
+  back on another row, as it was otherwise: a pane that draws
+  rows above its screen's own draws the cursor that many rows
+  down (`flux-terminal`). Whether a shape
   blinks is not said: blinking is not built. It is here, and not
   a type of each crate it passes through as `Modes` is, as a
   `Row` is: the screen makes it, the frame carries it and the
@@ -511,7 +525,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
   `GridSize`) and its rows in view, top first (`flux-cells`' `Row`):
   whoever draws one needs nothing else of the shell, and a test
-  makes one by hand. It also holds the program's cursor
+  makes one by hand. The rows in view are not all the screen's
+  own: where the screen has room, the first of them are lines
+  kept from above it, and the cursor's row is counted from the
+  frame's top (`flux-terminal`, "The frame"). A frame says
+  nothing of which rows are which. It also holds the program's cursor
   (`cursor`, a `flux-cells` `Cursor`, or none): `PaneFrame::new`
   makes a frame with none, as what stands where a shell could not
   be started has no program, and `with_cursor` gives the frame
@@ -756,10 +774,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   nobody lifts, they are kept so that a screen made larger shows
   them again, as a plain terminal does. Where a caller lifts
   (below), they are the rows that wait to be lifted, and the bound
-  is how many can wait. `flux-terminal` does not lift yet, so
-  today they are the first. The bound is what a new size can take
-  back, and not the old Flux's 10,000, its `[scrollback] lines`,
-  a setting not read yet: a screen of 100 rows by 400 columns,
+  is how many can wait. `flux-terminal` lifts, so in a pane they
+  are the second. The bound is what a new size can take
+  back, and has nothing to do with `[scrollback] lines`, which is
+  how many lines the terminal keeps of what it lifted: a screen
+  of 100 rows by 400 columns,
   every row full, is 2,000 rows in a pane 20 columns wide. The
   library makes the rows as they leave and not before, a thousand
   at a time, so a bound under a thousand would save nothing. A
@@ -776,6 +795,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `#[must_use]`: a result dropped is rows in no store. Every row
   given is older than the thing told last and newer than every
   row given before.
+  `above` reads the rows that wait and takes none: the newest of
+  them, as many as asked for at most, oldest first, as a lift
+  would give them. After a lift they are the start of the line
+  that goes on onto the screen, and whoever draws lines above the
+  screen draws these between the two. None with the alternate
+  screen in front.
   What a caller is given, by a lift or by a new size (below), is
   this and no more. The rows come oldest first. Every line given
   is whole but, it may be, the last: its last row then says that
@@ -850,7 +875,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   loses no row, whatever the bytes and however they are split.
   Whoever is told and does not lift is told once a feed, and is
   then shown the rest as it always was: the oldest rows go past
-  the bound, and its screen is the one it always had. The rule
+  the bound, and its screen is the one it always had. They go
+  with the bound out of the way and put back after each piece
+  shown (`Next::ShowAndLose`), so that the screen can count them:
+  `lost` says how many rows have gone past the bound unlifted
+  since the screen was made. For whoever never lifts that is
+  every row past the bound, as it always was. For whoever lifts
+  each time it is told it is none, and the terminal says a count
+  that is not none as an error (`flux-terminal`). The rows a new
+  size gives back are not counted: they were given. The rule
   takes the most a byte could do, so rows are often said to wait
   with room still left.
   A new size moves rows too, with no feed to stop and nobody to
@@ -859,8 +892,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   past it, oldest first, taken out of the screen as a lift takes
   them: it is `#[must_use]`, as those rows are then in no store
   but the caller's. Whoever drops them has the screen it always
-  had, as the library dropped those rows itself, and that is
-  what `flux-terminal` does until LF3. They are whatever went
+  had, as the library dropped those rows itself. `flux-terminal`
+  keeps them. They are whatever went
   past the bound, so the last may be a row of a line whose rest
   still waits above the screen (above, what a caller is given).
   Whoever lifts does so after each new size too, for the whole
@@ -912,7 +945,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   kept, and that one keeps nothing.
   `resize` is the library's own, rows first and then columns,
   with its bound out of the way and the rows past it given back
-  (above). A shorter main screen lets rows go off its top
+  (above). What follows is the screen by itself, as where
+  nobody lifts. In a pane the whole lines above it were lifted:
+  a taller screen has only the rows that wait to take back, then
+  empty rows at its foot, and the terminal's frame draws the
+  lines kept above the screen in their place (`flux-terminal`,
+  "The frame"), so a pane made smaller and as large again still
+  shows what it did. A shorter main screen lets rows go off its top
   only as far as keeps the cursor's row on it: the rows under the
   cursor that no longer fit are cut and are not kept, so with the
   cursor near the top they are gone. A taller one takes back as
@@ -955,7 +994,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   library holds none of it after, and that whoever drops it has
   the rows it always had; and a line cut by a new size in both
   dimensions, whole again in what the new size gave and the
-  lifts after it. `rows_wait.rs` is that no row is lost to
+  lifts after it. `above.rs` is the rows that wait, read and not
+  taken, and the count of rows lost: every row past the bound
+  where nobody lifts, none where a caller lifts when told, and
+  none for what a new size gave. `rows_wait.rs` is that no row is lost to
   whoever lifts when told: a made-up program writes numbered
   lines, scrolls, deletes, erases and repeats, at three sizes,
   fed whole and split by dice with a fixed seed, and what comes
@@ -991,11 +1033,121 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program can ask for, put in a cell by hand: that it is the
   default color and an error in the log, and that a second such
   cell and a second reading of the rows add no line.
+- `flux-blocks`: the lines Flux keeps of what has left a screen's
+  top, pure: rows joined into lines, a line wrapped at a width,
+  and the store of them. It is the design's crate
+  (`shell-design.md`), named for the blocks that join it at T2c;
+  today it holds no block. It names `flux-cells` of Flux's crates
+  and no other, reads no clock and starts no thread. (Everything
+  in it is Claude's, not yet read by Matt, where it is not the
+  design's.)
+  A `Line` (`line.rs`) is one line as a program wrote it, at no
+  width, with private fields: its text (`text`); how the text
+  looks, as spans (`spans`, each a `Span`: how many characters,
+  in one `flux-cells` `Style`, all wide or all not; the design's
+  `Run` is a command's run, which comes with blocks); how many
+  cells it takes on a screen wide enough for all of it (`cells`,
+  a wide character two); and whether it is open (`is_open`), its
+  rest not yet come. A screen's row is sixteen bytes a cell, and
+  a line of plain text is its bytes and one span. A line is made
+  by joining rows, and `Line::from` makes one of plain text for
+  whoever writes one by hand. Its `Debug` is written by hand, as
+  a line is what a program printed: it says how many characters,
+  cells and spans and whether it is open, and none of its text.
+  So a comparison of two lines that fails prints their counts,
+  and a test that needs the text asserts on `text`.
+  `join` (`join.rs`) makes lines of rows that left a screen,
+  oldest first, by what each row says: a row that wraps
+  (`Row::wraps`) is joined with the row after it, and one that
+  does not ends its line. It is handed the open line the rows go
+  on with, if there is one, and the last line it gives is open
+  where the last row wraps. A row need not be as wide as the one
+  before: the pieces of a line may be of two widths, where a
+  screen changed width between two lifts, and no width is told. A
+  wide character is one character of two cells, and its spacer
+  (`CellKind::WideSpacer`) is no character. The spacer at a row's
+  edge (`EdgeSpacer`) is dropped: it is one width's wrap and no
+  part of the line. A blank at the end of a row that wraps is a
+  space in the middle of its line and is kept; the blanks a line
+  ends in were trimmed by the screen. A spacer with no wide
+  character before it, what an overwritten half leaves, is kept
+  as the blank it is, so the cells after it stay in their
+  columns.
+  `wrap` (`wrap.rs`) gives a line as rows at a width, and its
+  rule is the one the terminal's library wraps a screen's own
+  lines by at a new width (`alacritty_terminal` 0.26.0,
+  `grid/resize.rs`), so the lines kept and the lines on screen
+  break at the same places. A row takes cells until it is full.
+  A wide character that would have its first cell in a row's last
+  column leaves a spacer there and starts the next row
+  (`shrink_columns`, lines 289 to 298; `grow_columns`, lines 149
+  to 162), and a spacer another width left is gone (lines 136 to
+  143 and 300 to 312), which a line holds none of. The spacer is
+  a plain cell, as the library's own wrap makes it. Every row but
+  the last is the width's cells and says it wraps; the last is
+  what is left, and one row of no cells for an empty line; an
+  open line's last row says it wraps too. A width under two is
+  taken as two (`LEAST_WIDTH`). `rows_at` says how many rows a
+  line is at a width with none made, counted a span at a time.
+  A `Scrollback` (`scrollback.rs`) is the store: lines oldest
+  first. `keep` takes rows a screen gave up and joins them on,
+  the first onto the last line where that one is open (the
+  screen's `lift` takes rows out of it, and this takes them in).
+  It holds
+  a budget of lines, which it is made with, and past it the
+  oldest go: said at debug, once until there is room again and
+  not once a line. A budget of none keeps nothing: no line, and
+  no open part of a line still being written, so what comes of
+  that line later is joined onto nothing and is not kept either.
+  It has a
+  floor: `floor_here` puts it after the last line, and the lines
+  under it are kept and are in no view, which is what a program's
+  clear of its screen asks. The floor stays under the same line
+  as the oldest go. `wipe` empties the store, floor and all.
+  `in_view` gives the rows of a `View` (a width, how many rows,
+  and how many rows up from the last its foot is): of the lines
+  since the floor, wrapped at that width. Only the lines the view
+  shows are wrapped, so a view at the foot, which is the only
+  one asked for today, costs the same however many lines are
+  kept. Two costs are not bounded, and are the wheel step's to
+  own: a view some way up counts the rows of every line under it,
+  a span at a time and with none wrapped, so it costs more the
+  further up it is; and a line is wrapped whole, so one very long
+  line in view is wrapped in full for its last rows. Nothing asks
+  for a view some way up yet: scrolling is its own step, and it
+  will say how to go under the floor. `Scrollback`'s `Debug` says
+  how many lines and none of them, as a line is what a program
+  printed.
+  What is lost on the way: a cell holds one character, so an
+  accent that combines with a letter and a link are not in a
+  lifted row, and do not reach the lines kept until a cell holds
+  them (the design's, restated).
+  Its public tests are `tests/flux_blocks_tests/`, a file for
+  each subject: `join.rs`, `wrap.rs` (among them that any line
+  wrapped at any width and joined again is the line, with dice of
+  a fixed seed), `scrollback.rs` and `seam.rs`. Three at the foot
+  of `scrollback.rs` count the lines a view wraps, of a hundred
+  thousand kept.
 - `flux-terminal`: one pane's shell with no thread and no lock:
   what whoever runs a shell wraps, and what a test holds bare. A
-  `Terminal` holds a `ScreenBuffer` and a `flux-palette` `Palette`
-  today; marks and blocks join them as their steps come. It is
-  made at a size and with the palette, told a new size
+  `Terminal` holds its `Output` (`output.rs`), which is a
+  `ScreenBuffer` and a `flux-blocks` `Scrollback`, the lines it
+  keeps of what has left its screen (below, "The lines kept"),
+  and a `flux-palette` `Palette`;
+  marks and blocks join them as their steps come. It is
+  made at a size and with a `TerminalSetup` (`setup.rs`), what a
+  terminal is made with, one value with private fields: the
+  palette, and how many lines it keeps. A setup is made by
+  `TerminalSetup::new`, which takes the palette, as there is no
+  terminal without colors, and has the rest as the settings have
+  it where their file says nothing (10,000 lines,
+  `SCROLLBACK_LINES` in `constants.rs`, which a test of the
+  engine holds to the default settings); `with_scrollback_lines`
+  gives it back with another count, as a `TerminalStyle` is
+  changed. So what a terminal comes to be made with later is a
+  field and a method there, and whoever starts a shell hands on
+  the one thing. (The value and its name, a stand-in, are
+  Claude's, not yet read by Matt.) A terminal is told a new size
   (`resize`), says the size its screen really took (`size`, the
   one a PTY is to be told), is fed bytes (`feed`) and gives a
   `flux-paneframe` `Latest` (`latest`). `feed` steps the screen's
@@ -1004,15 +1156,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   list of what happened is handed up, and no type of the screen's
   is in its public face. Its switch names every kind of `Happened`
   with one call each and no catch-all, so a new kind stops the
-  build there. Most of those calls do nothing yet, and each says
-  which step fills it (a mark, a clear, a switch and a batch at
-  T2c; a copy at T6d; a title at T9; rows that wait at LF3, so
-  the terminal lifts nothing yet and its screen keeps its rows as
-  before, and `resize` drops the rows a new size gives back, in
-  one line that names LF3; the arm's comment holds LF3's debt,
-  that a row then lost past the bound with no lift before it is
-  a should-not-happen, to be logged with its count, once an
-  episode); an
+  build there. Some of those calls do nothing yet, and each says
+  which step fills it (a mark, a switch and a batch at
+  T2c; a copy at T6d; a title at T9); rows that wait are kept
+  and a clear moves the floor or wipes (below); an
   OSC that did not come whole is said at debug, by its kind. One
   OSC is read: a question about a color (below). What
   `feed` gives back is only what its caller must do: the bytes the
@@ -1037,6 +1184,138 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the program has asked for (`Latest`'s `modes`): the screen's
   `Modes` turned into `flux-paneframe`'s, every field by name, so
   one the screen gains stops the build there.
+  The lines kept. The terminal lifts the rows that have left its
+  screen's top and keeps them as lines (`Scrollback::keep`), so
+  its screen holds above it only the start of the line that goes
+  on onto it. It lifts in three places: at each `RowsWait`, inside
+  the feed, as the screen asks; at the end of every feed; and
+  after every new size, when it first keeps the rows the new size
+  gave back and then lifts the whole lines it left waiting. So no
+  row goes past the screen's bound unlifted. One that does is a
+  should-not-happen: after each feed and each new size the
+  screen's count is read (`ScreenBuffer::lost`), and
+  rows lost are an error in the log with how many, once an
+  episode and not once a feed (`lost.rs`, `Lost`: said at the
+  first loss, counted while each feed after loses more, and the
+  rest said when one comes that loses none). No bytes fed through
+  a terminal's public face lose a row, so that line is tested at
+  the foot of `lost.rs`, with made-up counts.
+  That order is held by one owner and by no comment: `Output`
+  (`output.rs`) holds the screen, the lines kept and the count of
+  rows lost, in fields private to its file, as the engine's door
+  holds the state. It changes the screen in two ways only, `feed`
+  and `resize`, and each ends with the whole lines above the
+  screen kept and the loss counted (its one private function,
+  `settle`); a new size keeps the rows it gave back first. The
+  rest is reading: the size, the modes and the frame. A
+  `Terminal` holds the one value and cannot reach the screen
+  past it, so it cannot feed and leave rows waiting. The switch
+  of `feed.rs` is handed the screen and the lines by `Output`
+  and by nobody else. (The owner and its name, a stand-in, are
+  Claude's, not yet read by Matt.)
+  How many lines are kept is `[scrollback] lines`, in the setup
+  the terminal is made with: none keeps nothing, not the open
+  part of a line still being written either.
+  A clear, on the main screen (`cleared` in `feed.rs`; each rule
+  here is Claude's, not yet read by Matt, where it is not the old
+  Flux's). A clear of the screen (`Cleared::Screen`) puts the
+  floor after every line there is, so the pane shows nothing
+  from before the clear, however tall it is made. There are two.
+  An erase of the whole screen (`CSI 2 J`) moved its rows off
+  its top: they are kept first, under the floor with the rest,
+  so the erased screen is a scroll away. The old Flux
+  did the same, with its view's floor at the screen's top; it
+  also kept the block of a command like `clear` in view, which
+  waits for blocks. The column mode's clear (`CSI ? 3 h`, `l`)
+  blanked the rows where they were and moved none: there the
+  floor alone keeps the lines above from being drawn over a
+  screen their program has just cleared, which the frame's rule
+  would else do. The old Flux put no floor there. One thing the
+  floor does not hide, and it is let stand: the rows that wait
+  above the screen are no line kept, so the start of a line that
+  went on onto the screen when the column mode cleared it is
+  still drawn above, where there is room (a test pins it). An
+  erase of the scrollback (`CSI 3 J`) wipes
+  the lines kept. The old Flux did not: it held that sequence
+  back from its screen and wiped nothing, and only its own Cmd+K
+  wiped. Here a program that asks for its scrollback to go has
+  it gone, as in a plain terminal, and `clear`, which writes
+  `CSI 3 J`, `CSI H`, `CSI 2 J`, leaves nothing to scroll to but
+  the last screenful, under the floor. A full reset (`ESC c`)
+  wipes too, as the old Flux's did by the library's hand. No
+  clear told with the alternate screen in front changes anything
+  kept, as that screen
+  has nothing above it: it lifts nothing, and what was
+  kept is as it was once the main screen is back.
+  The frame (`frame.rs`; that kept lines are drawn above a screen
+  with room is the design's, `shell-design.md`, and the rule as
+  it is written here, with the two things that follow from it
+  and are let stand, is Claude's, not yet read by Matt). A pane
+  draws a column: the lines kept
+  since the floor, wrapped at the screen's width; then the rows
+  that wait above the screen (`ScreenBuffer::above`), the start
+  of the line that goes on onto it; then the screen, down to the
+  lower of the cursor's row and the last row with anything on
+  it. The screen's empty rows under that are the room. Where the
+  column is taller than the pane, the frame is its last rows;
+  where it is shorter, it starts at the pane's top. The cursor
+  is drawn as many rows down as rows are drawn above the screen
+  (`Cursor::on_row`). So a full screen is the frame, and nothing
+  kept is read. A screen made taller has empty rows at its foot,
+  as the library has no rows above to take back, and the frame
+  shows that many more kept rows above: what was at the pane's
+  foot stays there, as in a plain terminal. A frame is still as
+  many rows as the screen has, with its cursor, and the views
+  know of nothing else. With the alternate screen in front the
+  frame is that screen and no more. A lift costs no frame of its
+  own: one happens only inside a feed or a new size, which are
+  changes already, and a frame is made only when one is taken.
+  A frame with room wraps the kept lines it shows and no others.
+  The rule is two functions of values, with no screen in them
+  (`frame.rs`): `room`, the empty rows under the cursor and under
+  the last row written, counted off by the size's own rows, so
+  it is a `u16` with no conversion; and `frame`, which is handed
+  the size, the screen's rows, the cursor and the rows there are
+  to draw above, and gives the column's foot whatever it is
+  handed: as many of the rows above as there is room for, the
+  newest of them. So there is no count that cannot be and
+  nothing to log, and the tests at the file's foot hand it rows
+  made by hand. `Output::frame` gathers the values: where there
+  is no room it asks for no row above, and else for as many as
+  the room, of the rows that wait first and then of the lines
+  kept.
+  What follows from the rule, and is let stand: a program on the
+  main screen that moves its cursor to the top and erases
+  downward has room under its cursor, and for as long as it
+  leaves it so the pane shows kept lines above. And with a very
+  long line as the newest kept, a frame with room wraps all of
+  that one line to show its last rows.
+  Where the lines kept are not, row for row, what the library
+  would have kept had nobody lifted, each case with a test of
+  its own (`library.rs`). A spacer at the edge of a colored row
+  is in no color once lifted: written, the library leaves it in
+  the look of the moment, and wrapped again by `wrap`, as by the
+  library's own wrap, it is plain. A line written after a taller
+  size is not filled with its background: the library fills a
+  row that comes in at the screen's foot, and after a lift a
+  taller screen has empty rows to write on, so none comes in. A
+  line that fills its row and ends on a blank is one row where
+  the screen had two, the second a row of nothing: the screen
+  trims a row's blanks, and the line has no such row. And the
+  library's own case of a cursor's row joined above the screen's
+  first row (`flux-screenbuffer`, above): the screen is blank,
+  and the joined row is kept with the blanks the library padded
+  it with, what was typed after it a line of its own. And a seam
+  in a very long line, pinned and not mended (Claude's, not yet
+  read by Matt). A line with 1,000 rows or more above the screen
+  is kept in part, open, while it is still being written, and
+  its rest is still the screen's. Each part is wrapped by its
+  own keeper: at a new width the part kept ends on a short row,
+  and the library wraps the rest from its own first column. So
+  until the rest has left the screen the pane shows one short
+  row in the middle of the line, with no character lost or
+  drawn twice. Once the rest has left the screen it is joined
+  on, and the line is one again and wraps whole.
   A program's question about a color is answered here
   (`color_question.rs`, its codes in `constants.rs`), from the OSC
   as the screen tells it. Four are answered: the default
@@ -1114,9 +1393,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   is answered so. (That such a question is answered all the same
   is Claude's, not yet read by Matt.)
   Of Flux's crates it names
-  `flux-screenbuffer`, `flux-paneframe`, `flux-palette`,
+  `flux-screenbuffer`, `flux-blocks`, `flux-cells`,
+  `flux-paneframe`, `flux-palette`,
   `flux-color` and `flux-math` (and
-  `flux-cells` and `flux-testlog` for its tests), and a test keeps
+  `flux-testlog` for its tests), and a test keeps
   it from naming the window, the GPU, the views, the engine, a
   theme or the
   library. Its public tests are `tests/flux_terminal_tests/`, a
@@ -1128,7 +1408,35 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program wrote is sent back in an answer, the order among the
   screen's own
   answers with the bytes split at every place and fed one at a
-  time, and that a question is answered once.
+  time, and that a question is answered once. `scrollback.rs` is
+  the lines kept and the frame: a full screen alone, a taller
+  pane with kept lines above and the cursor as far down, a line
+  wrapped at a narrower width and whole again at the first, the
+  rows that wait drawn above, each clear and the reset (the
+  column mode's with a taller pane after it, and the start of a
+  line it cleared the rest of), the
+  alternate screen, a flood: 64 KiB of numbered lines in one
+  feed, which loses no line while the budget holds them and
+  keeps exactly the budget's last lines past it, and a budget of
+  none, which keeps no line and no part of a line of a thousand
+  rows still being written. `generated.rs`
+  is the proof that the lines kept are the rows a terminal that
+  kept its own would show: with dice of 300 fixed seeds a program
+  writes text, wide characters, tabs, looks and long lines, and
+  between its writes the screen changes width and height; a
+  second screen, fed the same and never lifted from, is at the
+  end made tall enough for all of it, and the terminal's frame
+  is held to it row for row, cursor and all, with the frame
+  before that held to be the column's foot. It leaves out four
+  things, each the library's and each pinned in `library.rs`
+  (above): a wide character in a color, a background set, a
+  line ended on a blank, and a new size that would join the
+  cursor's row above the screen's first. It writes no line of a
+  thousand rows, so the seam is `library.rs`' alone: the short
+  row while the line's rest is on the screen, and the line whole
+  once it has left. The few at the foot of `frame.rs` are the
+  frame's rule on rows made by hand, and those at the foot of
+  `lost.rs` the line that says rows were lost.
 - `flux-shell`: what to start as a pane's shell, pure. `launch`
   turns what is known (`Known`: the shell's program, whether it is
   a login shell, the folder, and what the terminal says it is) into
@@ -1222,11 +1530,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the PTY and feeds the terminal, and a thread that writes to it.
   `start` is handed a `flux-shell` `Launch`, a size (`flux-math`'s
   `TerminalSize`: the cells, and one cell's pixels), a
-  `flux-palette` `Palette` and a wake, a
+  `flux-terminal` `TerminalSetup`, what its terminal is made
+  with, and a wake, a
   plain function: it names neither the window nor the engine. The
-  palette is the colors its program is answered with when it asks
-  what a color is: the terminal is made with it, and nothing
-  changes it after. It
+  setup holds the colors its program is answered with when it asks
+  what a color is and how many lines of scrollback its terminal
+  keeps: the terminal is made with it, and nothing
+  changes either after. It
   takes the `Launch` apart with every field named, so one it gains
   stops the build there. It checks the folder and forks the
   program on its caller's thread, the one that draws: that is let
@@ -1523,6 +1833,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   third word is offered, and why, is Claude's, not yet read by
   Matt.) `[cursor]
   blink` stays in `LATER`: no cursor blinks yet.
+  `[scrollback] lines` is how many lines a pane keeps of what has
+  left its screen's top (`Config::scrollback.lines`): a whole
+  number from none to 10,000,000, the old Flux's most, and 10,000
+  where the file does not set it, the old Flux's default. None
+  keeps nothing. It is a count of lines as a program wrote them,
+  whatever they wrap to (`flux-blocks`).
   `[window]`'s `padding_horizontal` and
   `padding_vertical` are the room kept clear round the panes
   (`Config::window.padding`, a `flux-math` `Padding`): each from
@@ -2399,7 +2715,26 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   whole to the views with each draw (`Context.terminal`). `State`
   has no field for any part of it, so the next setting of the
   kind is a field of the one value and goes the same road with no
-  line changed on it. The engine asks
+  line changed on it. `[scrollback] lines` reaches a terminal in
+  two stretches. The state is handed the count when it is made
+  (`StateStart.scrollback_lines`, a `usize`;
+  `terminal_font::scrollback_lines` is the one place the engine
+  turns the settings' number into it), and `Contents` keeps it
+  beside the style. Where a shell is started, `Contents` makes
+  what its terminal is made with, one value, a `flux-terminal`
+  `TerminalSetup`: the palette of the theme the keep was lent
+  (`Theme::palette`) and that count. From there `ShellStart`, the
+  maker, the session and `Terminal::new` carry the one thing, so
+  what a terminal comes to be made with later is a field of the
+  value and changes no line on that stretch. The colors are not
+  on the first stretch at all: the theme has one home, the
+  state's. (The two stretches, and the one value on the second,
+  are Claude's, not yet read by Matt.) A test at the foot of
+  `terminal_font.rs` holds
+  the default settings' count to the one `TerminalSetup::new`
+  has, so a test that makes a terminal of a palette alone has
+  the default settings'. Nothing changes the count while Flux
+  runs. The engine asks
   the renderer for its cell once at start, so that the log names
   the font and its cell (the renderer's own line has the pixels and
   the family really used). `[window]`'s
@@ -2415,15 +2750,17 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   What fills a pane is kept by the pane's id in `Contents`
   (`contents.rs`), one field of `State`, with private fields: one
   map from a `PaneId` to a `PaneContent`, the terminal's style
-  (a `TerminalStyle`, for its font's cell),
+  (a `TerminalStyle`, for its font's cell), how many lines of
+  scrollback each shell keeps,
   and who makes a shell. It keeps no color: the theme has one
   home, `State`'s `theme`, and a keep is lent it each time. What a
   keep is handed with the tabs and their room is one value with a
   name for each thing (`KeepWith` in `contents.rs`: `text`, who
   measures; `pixels`, who says the cell in pixels; `theme`), made
   in `router/panes.rs` at each keep, so one thing more for a keep
-  is a field there. A shell is started with the theme's palette
-  (`Theme::palette`), which is made of the theme lent where a
+  is a field there. A shell is started with a `TerminalSetup` of
+  the theme's palette (`Theme::palette`) and the count of lines,
+  which is made of the theme lent where a
   tab has a pane to fill, and not at each keep. So a theme
   changed later is one assignment behind the door, and the next
   shell has it. Nothing changes a theme while Flux runs: the step
@@ -2527,9 +2864,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   makes one
   is a second trait, `MakeShell`, boxed and handed to the state
   when it is made (`StateStart`), and it is handed a `ShellStart`:
-  the pane's id, its folder, its size, a `TerminalSize`, and the
-  palette, lent: the colors its program is answered with when it
-  asks what a color is, which go from the keep to the maker, the
+  the pane's id, its folder, its size, a `TerminalSize`, and what
+  its terminal is made with (`setup`, the `TerminalSetup`, lent):
+  the colors its program is answered with when it
+  asks what a color is and how many lines of scrollback it
+  keeps, which go from the keep to the maker, the
   session and its terminal, as its size does. An
   answer itself never passes through the engine: it goes from a
   shell's terminal to its own program. It
@@ -2740,7 +3079,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   shell), the home folder, and who makes a
   pane's wake. It reads no environment. `make` turns a
   `ShellStart` into a `flux-shell` `Launch` and starts a session,
-  which it hands the start's size and a copy of its palette.
+  which it hands the start's size and a copy of its setup.
   What the launch says the terminal is (`TERM`, `COLORTERM`) is no
   choice handed in: the maker names the session's two constants.
   A shell whose folder is gone (the session's `NoFolder`) starts
@@ -2776,7 +3115,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   behind `EngineShell`, a dozen lines kept where they are used and
   not in the library: in the tests (`terminals.rs`, which feed one
   bytes and read the cells drawn, their colors and the fills
-  behind them; and `fakes.rs`' `Desk`, whose
+  behind them, and that a hundred lines in a pane of 35 rows are
+  drawn ten lines further back once the window is ten rows
+  taller, from the lines the terminal keeps; and `fakes.rs`' `Desk`, whose
   terminals a test goes on feeding once the state holds them, as
   a shell's thread would, and which notes what each is sent and
   what each answered its program:
@@ -2784,7 +3125,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `colors.rs`
   use it)
   and in the `picture` example.
-  `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
+  The engine names `flux-terminal` for the one value, the
+  `TerminalSetup`, and for nothing else outside its tests and
+  the example.
   A pointer
   move redraws only when the hit under it that shows the pointer has
   changed, which is when a mark or a tooltip comes or goes. A drag
@@ -2933,7 +3276,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   window's config made of the settings; of `Contents`: a pane asked for or typed
   to that nothing fills, a pane of a tab behind, and where the
   person was, that a shell is started with the colors of the
-  theme its keep was handed, and what a round of closing came to,
+  theme its keep was handed and the contents' count of lines,
+  and what a round of closing came to,
   each line it logs among them;
   of `engine.rs`: a pane's wake; of the real maker:
   the `Launch` it makes of a pane, and the fall back to the home
@@ -2972,7 +3316,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   once among them, where it goes on and not back), a tab's only
   pane and a tab behind, the last pane of all, an end found at
   each of the four takes and said once though its shell says it
-  twice, and one found by the keep after a closing. Five
+  twice, and one found by the keep after a closing. Six
   tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `Router` made with the real maker, whose
@@ -2991,7 +3335,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   what is typed next; and in the fifth the state is handed a
   theme with a background no theme has, and the shell's program
   asks its background (`flux-testpty`'s script, typed as key
-  inputs) and prints the one it read, once. `flux-pty`
+  inputs) and prints the one it read, once; and in the sixth the
+  shell prints 200 numbered lines, typed for as key inputs, and
+  the window is made ten rows taller: the pane draws the ten
+  lines before those it showed, which had left the screen.
+  `flux-pty`
   and `flux-testpty` are `[dev-dependencies]` entries for it: the
   first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app
@@ -3013,7 +3361,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   is at rest, in a window made as large as puts 80 columns and 24
   rows in the pane. vim with no settings of its own colors one
   thing, the tildes past the file's end, in bright blue, and the
-  picture shows them so.
+  picture shows them so. One scene, `scrollback`, fills a pane of
+  80 columns by 12 rows with a terminal fed a prompt, 30 numbered
+  lines (one red, one longer than the pane is wide) and the
+  prompt again, and then makes the window tall enough for 30
+  rows (`Step::Hold`): the lines that had left the screen are
+  drawn above it, from what the terminal keeps.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -3176,7 +3529,7 @@ cargo run -p flux-renderer --example snapshot -- target/pictures/card-15x.png ca
 cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
-                            # composing, vim, no-shell
+                            # composing, vim, no-shell, scrollback
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

@@ -14,3 +14,8 @@ pub(crate) const QUESTION: &[u8] = b"?";
 pub(crate) const OSC: &str = "\x1b]";
 pub(crate) const BELL: &str = "\x07";
 pub(crate) const ST: &str = "\x1b\\";
+
+// How many lines a terminal keeps of what has left its screen's top
+// where nobody says: what the settings have where their file says
+// nothing, which a test of the engine holds this to.
+pub(crate) const SCROLLBACK_LINES: usize = 10_000;
