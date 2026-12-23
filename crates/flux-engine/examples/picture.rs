@@ -1,0 +1,157 @@
+// Draws the app itself with no window and writes it as a PNG, so what
+// Flux looks like can be seen, by a person or an agent, without
+// running it or recording the screen. Nothing of the person's is
+// read: the settings are the defaults, the theme and the keys the
+// built-in ones, and the home folder a made-up one.
+//
+//     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use flux_config::Config;
+use flux_engine::{State, WindowShape};
+use flux_input::Input;
+use flux_keys::{Action, Keymap};
+use flux_math::num::whole_pixels;
+use flux_math::{PixelSize, Scale};
+use flux_renderer::Renderer;
+use flux_testscene::HOME;
+use flux_theme::{DEFAULT_THEME, Themes};
+
+// A Retina screen's, so the picture is as sharp as the window there.
+const SCALE: Scale = Scale(2.0);
+// A Mac's: its three buttons cover the title bar's first 78 points.
+// No window is here to draw them, so that much of the bar is empty.
+const BUTTONS_WIDTH: f32 = 78.0;
+const DEFAULT_SCENE: &str = "start";
+
+enum Step {
+    Run(Action),
+    #[expect(
+        dead_code,
+        reason = "no scene hands in an input yet: the first that types or points will"
+    )]
+    Give(Input),
+}
+
+fn scenes() -> Vec<(&'static str, Vec<Step>)> {
+    vec![
+        (DEFAULT_SCENE, vec![]),
+        (
+            "tabs",
+            vec![
+                Step::Run(Action::NewTab),
+                Step::Run(Action::NewTab),
+                Step::Run(Action::PrevTab),
+            ],
+        ),
+        (
+            "panes",
+            vec![Step::Run(Action::SplitRight), Step::Run(Action::SplitDown)],
+        ),
+        // The third is refused: in the default window the pane in
+        // focus is by then too narrow to halve.
+        (
+            "notice",
+            vec![
+                Step::Run(Action::SplitRight),
+                Step::Run(Action::SplitRight),
+                Step::Run(Action::SplitRight),
+            ],
+        ),
+    ]
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    let Some(path) = args.next().map(PathBuf::from) else {
+        say("usage: cargo run -p flux-engine --example picture -- <file.png> [scene]");
+        return ExitCode::FAILURE;
+    };
+    let scene = args.next().map_or_else(
+        || DEFAULT_SCENE.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    match picture(&path, &scene) {
+        Ok(()) => {
+            say(&format!("wrote {}", path.display()));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            let mut links = vec![error.to_string()];
+            let mut cause = error.source();
+            while let Some(link) = cause {
+                links.push(link.to_string());
+                cause = link.source();
+            }
+            say(&format!("no picture: {}", links.join(": ")));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
+    let steps = steps_of(scene)?;
+    let config = Config::default();
+    let size = config.window.size;
+    let pixels = PixelSize {
+        width: whole_pixels(SCALE.pixels(size.width)),
+        height: whole_pixels(SCALE.pixels(size.height)),
+    };
+    let mut renderer = Renderer::headless(pixels, SCALE)?;
+    let mut state = State::new(
+        WindowShape {
+            size,
+            buttons_width: BUTTONS_WIDTH,
+        },
+        Keymap::defaults(),
+        Some(PathBuf::from(HOME)),
+        Themes::built_in().load(DEFAULT_THEME)?.theme,
+        config.sidebar,
+    );
+    // One moment for every step and for the draw, so a notice a step
+    // put up is still showing in the picture.
+    let now = Instant::now();
+    for step in steps {
+        match step {
+            Step::Run(action) => state.run(action, now),
+            Step::Give(input) => {
+                let _changed = state.input(input, &renderer, now);
+            }
+        }
+    }
+    let list = state.draw_list(&renderer, now);
+    let frame = renderer.capture(state.theme().background, &list)?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    frame.write_png(path)?;
+    Ok(())
+}
+
+fn steps_of(scene: &str) -> Result<Vec<Step>, Box<dyn Error>> {
+    let scenes = scenes();
+    let known: Vec<&str> = scenes.iter().map(|&(name, _)| name).collect();
+    scenes
+        .into_iter()
+        .find(|&(name, _)| name == scene)
+        .map(|(_, steps)| steps)
+        .ok_or_else(|| {
+            format!(
+                "no scene called \"{scene}\" (there are: {})",
+                known.join(", ")
+            )
+            .into()
+        })
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "a command-line tool reports on the terminal it was run from"
+)]
+fn say(message: &str) {
+    eprintln!("{message}");
+}

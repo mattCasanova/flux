@@ -659,6 +659,14 @@ renderer turns points back into pixels as it draws.
   builders are `flux-testscene`'s. `state.rs` has no tests at its
   foot: every test of `State` is public. Those left at the foot of
   `settings.rs` and `menu_link.rs` are of what is not public.
+  The `picture` example (`examples/picture.rs`) draws the app
+  itself to a PNG with no window, for seeing what Flux looks like
+  where it cannot be run: it makes a `State` as `run` does, takes
+  it through a named scene's few steps (`scenes`) by its public
+  face, and draws its list with the headless renderer. It reads no
+  file of the person's and nothing of their environment: the
+  default settings, the built-in default theme, the platform's
+  default keys and a made-up home folder.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -788,6 +796,9 @@ scripts/check.sh --commit   # format, clippy, tests: what every commit runs
 cargo run                   # opens the window
 cargo run -p flux-renderer --example snapshot -- /tmp/flux.png
                             # draws a fixed scene to a PNG, no window
+cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
+                            # draws the app itself to a PNG, no window:
+                            # start (when none is named), tabs, panes, notice
 ```
 
 The pre-commit hook (`.githooks/pre-commit`, turned on with
