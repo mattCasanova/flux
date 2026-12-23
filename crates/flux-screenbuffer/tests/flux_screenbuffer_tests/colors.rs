@@ -1,4 +1,4 @@
-use flux_cells::{Ansi, Cell, CellColor, Mark};
+use flux_cells::{Ansi, Cell, CellColor, CellKind, Mark};
 use flux_screenbuffer::ScreenBuffer;
 
 use crate::helpers::{happened, screen};
@@ -218,8 +218,12 @@ fn both_cells_of_a_wide_character_have_its_background() {
     assert_eq!(
         screen.rows()[0].cells(),
         [
-            Cell::new('\u{6f22}').with_background(BLUE),
-            Cell::BLANK.with_background(BLUE),
+            Cell::new('\u{6f22}')
+                .with_background(BLUE)
+                .of_kind(CellKind::Wide),
+            Cell::BLANK
+                .with_background(BLUE)
+                .of_kind(CellKind::WideSpacer),
         ]
     );
 }

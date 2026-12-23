@@ -42,7 +42,7 @@ pub(crate) fn tell(
                 }
                 told.push_back(Happened::Reset);
             }
-            Found::MayAnswer => {}
+            Found::MayAnswer | Found::MayPush(_) => {}
         }
     }
     if switched {

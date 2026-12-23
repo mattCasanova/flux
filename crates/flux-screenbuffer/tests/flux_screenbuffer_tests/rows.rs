@@ -96,10 +96,12 @@ fn a_wide_character_is_in_its_first_cell_with_a_blank_in_its_second() {
     );
 }
 
+// The row it did not fit in wraps, and so has every cell, the one
+// left empty at its end among them (`wraps.rs`).
 #[test]
 fn a_wide_character_with_one_column_left_starts_the_next_row() {
     let screen = fed(4, 2, "abc\u{6f22}d".as_bytes());
-    assert_eq!(characters(&screen, 0), ['a', 'b', 'c']);
+    assert_eq!(characters(&screen, 0), ['a', 'b', 'c', ' ']);
     assert_eq!(characters(&screen, 1), ['\u{6f22}', ' ', 'd']);
 }
 
@@ -132,14 +134,14 @@ fn a_screen_told_a_new_size_is_that_size_and_has_that_many_rows() {
         columns: 30,
         rows: 6,
     };
-    screen.resize(larger);
+    drop(screen.resize(larger));
     assert_eq!(screen.size(), larger);
     assert_eq!(text(&screen), ["one", "two", "", "", "", ""]);
     let smaller = GridSize {
         columns: 12,
         rows: 2,
     };
-    screen.resize(smaller);
+    drop(screen.resize(smaller));
     assert_eq!(screen.size(), smaller);
     assert_eq!(text(&screen), ["one", "two"]);
 }
@@ -150,10 +152,10 @@ fn a_screen_told_a_new_size_is_that_size_and_has_that_many_rows() {
 fn a_wider_main_screen_joins_a_line_that_was_wrapped() {
     let mut screen = fed(5, 3, b"abcdefg");
     assert_eq!(text(&screen), ["abcde", "fg", ""]);
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 10,
         rows: 3,
-    });
+    }));
     assert_eq!(text(&screen), ["abcdefg", "", ""]);
 }
 
@@ -165,10 +167,10 @@ fn a_wider_main_screen_joins_a_line_that_was_wrapped() {
 #[test]
 fn a_narrower_main_screen_wraps_a_line_again_and_makes_room_for_it_at_the_top() {
     let mut screen = fed(10, 4, b"abcdefghij");
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 4,
         rows: 4,
-    });
+    }));
     assert_eq!(text(&screen), ["ij", "", "", ""]);
 }
 
@@ -176,25 +178,25 @@ fn a_narrower_main_screen_wraps_a_line_again_and_makes_room_for_it_at_the_top() 
 fn a_narrower_alternate_screen_is_cut_and_not_wrapped() {
     let mut screen = screen(10, 4);
     let _switched = happened(&mut screen, b"\x1b[?1049h\x1b[Habcdefghij");
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 4,
         rows: 4,
-    });
+    }));
     assert_eq!(text(&screen), ["abcd", "", "", ""]);
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 10,
         rows: 4,
-    });
+    }));
     assert_eq!(text(&screen), ["abcd", "", "", ""]);
 }
 
 #[test]
 fn a_shorter_screen_keeps_the_cursors_row_and_lets_rows_go_off_the_top() {
     let mut screen = fed(10, 4, b"one\r\ntwo\r\nthree\r\nfour");
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 10,
         rows: 2,
-    });
+    }));
     assert_eq!(text(&screen), ["three", "four"]);
 }
 
@@ -215,10 +217,10 @@ fn a_size_under_the_librarys_least_is_held_at_two_columns_and_one_row() {
     assert_eq!(happened(&mut made_small, "a\u{6f22}b".as_bytes()), []);
     assert_eq!(made_small.rows().len(), 1);
     let mut screen = screen(20, 4);
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 1,
         rows: 0,
-    });
+    }));
     assert_eq!(screen.size(), least);
     assert_eq!(screen.rows().len(), 1);
 }
@@ -238,7 +240,7 @@ fn a_screen_made_or_told_one_by_one_says_the_two_by_one_it_really_is() {
     assert_eq!(made.size(), really);
     assert_eq!(made.rows().len(), 1);
     let mut told = screen(80, 24);
-    told.resize(one);
+    drop(told.resize(one));
     assert_eq!(told.size(), really);
     assert_eq!(happened(&mut told, b"ab"), []);
     assert_eq!(text(&told), ["ab"], "and it holds two columns");

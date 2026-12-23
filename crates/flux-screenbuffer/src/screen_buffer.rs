@@ -1,16 +1,19 @@
 use std::fmt;
 
 use alacritty_terminal::Term;
+use alacritty_terminal::grid::Dimensions as _;
 use alacritty_terminal::term::{Config, Osc52, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 use flux_cells::{Cursor, Row};
 use flux_math::GridSize;
 
-use crate::constants::{HISTORY_ROWS, SHAPE_NOT_ASKED};
+use crate::bound::Bound;
+use crate::constants::SHAPE_NOT_ASKED;
 use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::finder::{Finder, Found};
 use crate::happened::Screen;
+use crate::lift::{lift, past_the_bound};
 use crate::listener::{Answers, Listener, listener};
 use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
@@ -30,56 +33,104 @@ pub struct ScreenBuffer {
     size: GridSize,
     unasked: Unasked,
     no_such_cursor: NoSuchCursor,
+    bound: Bound,
 }
 
 impl ScreenBuffer {
     #[must_use]
     pub fn new(size: GridSize) -> Self {
         let size = held(size);
-        let config = Config {
-            scrolling_history: HISTORY_ROWS,
-            // An OSC is told with nothing read into it, a clipboard
-            // request among them: the library is not to read one
-            // as well.
-            osc52: Osc52::Disabled,
-            // Off, so a program that asks for the Kitty keyboard
-            // protocol is not answered and takes the terminal as
-            // having none. The library keeps each set of flags a
-            // program pushes, and at the 4,096th push of them it
-            // panics: it stays off until the step that holds a
-            // program to fewer.
-            kitty_keyboard: false,
-            // A shape no program can ask for, so that the library's
-            // shape says whether a program asked for one: it gives
-            // its default where none did, and no word of which.
-            default_cursor_style: SHAPE_NOT_ASKED,
-            ..Config::default()
-        };
         let (listener, answers) = listener();
+        let bound = Bound::new(settings());
         Self {
-            term: Term::new(config, &Lines(size), listener),
+            term: Term::new(bound.at_the_start(), &Lines(size), listener),
             processor: Processor::new(),
             finder: Finder::default(),
             answers,
             size,
             unasked: Unasked::new(),
             no_such_cursor: NoSuchCursor::new(),
+            bound,
         }
     }
 
-    // The library's own resize, for now: a narrower or a wider main
-    // screen wraps its lines again, an alternate screen is cut or
-    // padded, and a shorter screen keeps the cursor's row by letting
-    // rows go off the top. The main screen's rows that go off the
-    // top are kept, up to `HISTORY_ROWS`, and a larger screen takes
-    // them back.
-    pub fn resize(&mut self, size: GridSize) {
+    // The library's own resize: a narrower or a wider main screen
+    // wraps its lines again, an alternate screen is cut or padded,
+    // and a shorter screen keeps the cursor's row by letting rows go
+    // off the top. The main screen's rows that go off the top wait
+    // above it, and a larger screen takes them back.
+    //
+    // It gives the rows the new size moved past the library's
+    // bound, oldest first, taken out of the screen as a lift takes
+    // them: the bound is out of the library's way while it works.
+    // They are rows at the width of the moment they went, and where
+    // they end is where the bound fell, so the last may say its
+    // line goes on: the rest of that line waits above the screen,
+    // and comes with a later lift or a later new size. Whoever
+    // drops what this gives has the screen it always had, as the
+    // library dropped those rows itself.
+    //
+    // New rows and new columns are told one after the other, the
+    // rows first, as the library itself does them (`Grid::resize`,
+    // `grid/resize.rs`), and the rows past the bound are taken out
+    // between the two: they are where the wrapping would start
+    // from, so with them still there the lines above the screen
+    // would be cut at other places than they always were.
+    //
+    // Behind the alternate screen the main one is out of reach, so
+    // its rows past the bound can be neither given nor counted:
+    // this gives none, and the bound stays out of the way until the
+    // main screen is back (`settle`), with nothing lost meanwhile.
+    #[must_use = "these rows are in no store but this one: dropped, they are gone as they always were"]
+    pub fn resize(&mut self, size: GridSize) -> Vec<Row> {
         let size = held(size);
         if size == self.size {
-            return;
+            return Vec::new();
+        }
+        // What a byte fed before left past the bound, and nobody
+        // lifted.
+        let mut past = self.past_the_bound();
+        self.unbind();
+        if size.rows != self.size.rows && size.columns != self.size.columns {
+            self.size.rows = size.rows;
+            self.term.resize(Lines(self.size));
+            past.extend(self.past_the_bound());
         }
         self.term.resize(Lines(size));
         self.size = size;
+        past.extend(self.past_the_bound());
+        self.settle();
+        past
+    }
+
+    // The rows that have left the main screen's top, taken out of
+    // the screen and given, oldest first: to lift is to move, and
+    // the screen holds none of them after.
+    //
+    // Every line given is whole but, it may be, the last: its last
+    // row then says that it wraps, and the rest of it comes with a
+    // later lift or a later new size. So whoever joins rows into
+    // lines always holds one line not yet ended. A line is given
+    // open in two cases. In a feed, one of `LINE_ROWS_HELD` rows or
+    // more above the screen is given that many rows at a time,
+    // counted from its first, so bytes split anywhere give the same
+    // rows. And a new size gives whatever it moved past the bound
+    // (`resize`), at the width of that moment, so the pieces of one
+    // line may be of two widths. Short of those, the rows of a line
+    // that goes on onto the screen stay, and the library wraps that
+    // line again, with the screen, at a new width.
+    //
+    // Nothing is lifted while the alternate screen is in front: it
+    // keeps no row, and the main screen's wait until it is back.
+    // Inside a feed this is `Feed::lift`.
+    #[must_use = "to lift is to move: a result dropped is rows in no store"]
+    pub fn lift(&mut self) -> Vec<Row> {
+        if self.in_front() == Screen::Alternate {
+            return Vec::new();
+        }
+        let rows = lift(&mut self.term, &self.bound, &self.unasked);
+        self.settle();
+        rows
     }
 
     pub const fn feed<'a>(&'a mut self, bytes: &'a [u8]) -> Feed<'a> {
@@ -135,6 +186,65 @@ impl ScreenBuffer {
     pub(crate) fn answers(&self) -> Vec<Vec<u8>> {
         self.answers.take()
     }
+
+    // How many rows wait above the main screen. None while the
+    // alternate screen is in front: no byte fed moves a row there.
+    pub(crate) fn waiting(&self) -> Option<usize> {
+        (self.in_front() == Screen::Main).then(|| self.term.grid().history_size())
+    }
+
+    // Whether rows wait that go at the next byte fed, unless they
+    // are lifted first: those a sequence moved past the bound with
+    // it out of the way, or a new size did behind the alternate
+    // screen.
+    pub(crate) fn is_past_its_bound(&self) -> bool {
+        self.in_front() == Screen::Main && self.bound.rows_past(&self.term) > 0
+    }
+
+    // Takes the library's bound on the rows above the main screen
+    // out of its way, for the one call that follows.
+    pub(crate) fn unbind(&mut self) {
+        self.bound.move_out_of_the_way(&mut self.term);
+    }
+
+    // Puts the bound back. Not while the alternate screen is in
+    // front: what a new size moved past the bound behind it waits
+    // there until the main screen is back, as it cannot be lifted,
+    // or so much as counted, before.
+    pub(crate) fn settle(&mut self) {
+        if self.in_front() == Screen::Main {
+            self.bound.put_back(&mut self.term);
+        }
+    }
+
+    fn past_the_bound(&mut self) -> Vec<Row> {
+        if self.in_front() == Screen::Alternate {
+            return Vec::new();
+        }
+        past_the_bound(&mut self.term, &self.bound, &self.unasked)
+    }
+}
+
+// The library's settings for a screen, but for its bound on the
+// rows above the main one, which is `bound.rs`'.
+fn settings() -> Config {
+    Config {
+        // An OSC is told with nothing read into it, a clipboard
+        // request among them: the library is not to read one as
+        // well.
+        osc52: Osc52::Disabled,
+        // Off, so a program that asks for the Kitty keyboard
+        // protocol is not answered and takes the terminal as having
+        // none. The library keeps each set of flags a program
+        // pushes, and at the 4,096th push of them it panics: it
+        // stays off until the step that holds a program to fewer.
+        kitty_keyboard: false,
+        // A shape no program can ask for, so that the library's
+        // shape says whether a program asked for one: it gives its
+        // default where none did, and no word of which.
+        default_cursor_style: SHAPE_NOT_ASKED,
+        ..Config::default()
+    }
 }
 
 // Its size and which screen is in front, and nothing a program
@@ -150,6 +260,8 @@ impl fmt::Debug for ScreenBuffer {
 
 #[cfg(test)]
 mod tests {
+    use std::iter;
+
     use alacritty_terminal::index::{Column, Line};
     use alacritty_terminal::vte::ansi::{Color, NamedColor};
     use flux_cells::{CellColor, Row};
@@ -159,6 +271,7 @@ mod tests {
 
     use super::ScreenBuffer;
     use crate::constants::HISTORY_ROWS;
+    use crate::happened::{Happened, Screen};
 
     const UNASKED: &str = "a cell's color is the library's DimRed, which no program can ask for: \
                            such cells are in the default color, and this screen says so no more";
@@ -236,15 +349,73 @@ mod tests {
         let mut feed = screen.feed(written.as_bytes());
         while feed.step().is_some() {}
         drop(feed);
-        screen.resize(GridSize {
+        drop(screen.resize(GridSize {
             columns: 10,
             rows: u16::try_from(lines).expect("a bound a screen can be taller than"),
-        });
+        }));
         let back = screen
             .rows()
             .iter()
             .filter(|row| !row.cells().is_empty())
             .count();
         assert_eq!(back, HISTORY_ROWS + 1, "those kept, and the screen's own");
+    }
+
+    // One line that fills a screen of 80 columns and 60 rows, which
+    // is 2,400 rows at two columns: the screen, and what the new
+    // size gave.
+    fn full_and_then_two_columns_wide(before: &[u8]) -> (ScreenBuffer, Vec<Row>) {
+        let mut screen = ScreenBuffer::new(GridSize {
+            columns: 80,
+            rows: 60,
+        });
+        told(&mut screen, "x".repeat(80 * 60).as_bytes());
+        told(&mut screen, before);
+        let past = screen.resize(GridSize {
+            columns: 2,
+            rows: 60,
+        });
+        (screen, past)
+    }
+
+    fn told(screen: &mut ScreenBuffer, bytes: &[u8]) -> Vec<Happened> {
+        let mut feed = screen.feed(bytes);
+        iter::from_fn(|| feed.step()).collect()
+    }
+
+    // The bound is out of the library's way for a new size, and back
+    // in its place after: the new size gives every row past it, and
+    // as many are left above the screen as the bound says.
+    #[test]
+    fn a_new_size_gives_the_rows_past_the_bound_and_leaves_as_many_as_the_bound_says() {
+        let (screen, past) = full_and_then_two_columns_wide(b"");
+        assert_eq!(past.len(), 2_400 - 60 - HISTORY_ROWS);
+        assert_eq!(screen.waiting(), Some(HISTORY_ROWS));
+        assert!(!screen.is_past_its_bound());
+    }
+
+    // Behind the alternate screen they cannot be given, so they
+    // stay through what is fed it and through its new sizes, and go
+    // at the first byte fed once the main screen is back and nobody
+    // has lifted.
+    #[test]
+    fn those_left_behind_the_alternate_screen_stay_until_the_main_one_is_back() {
+        let (mut screen, past) = full_and_then_two_columns_wide(b"\x1b[?1049h");
+        assert_eq!(past, []);
+        assert_eq!(screen.waiting(), None);
+        assert!(!screen.is_past_its_bound());
+        assert_eq!(told(&mut screen, b"vim"), []);
+        let shorter = screen.resize(GridSize {
+            columns: 2,
+            rows: 59,
+        });
+        assert_eq!(shorter, []);
+        assert_eq!(
+            told(&mut screen, b"\x1b[?1049l"),
+            [Happened::Switched(Screen::Main), Happened::RowsWait]
+        );
+        assert!(screen.waiting() > Some(HISTORY_ROWS));
+        assert_eq!(told(&mut screen, b"y"), [Happened::RowsWait]);
+        assert_eq!(screen.waiting(), Some(HISTORY_ROWS));
     }
 }

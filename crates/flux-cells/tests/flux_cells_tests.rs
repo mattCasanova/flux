@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
+use flux_cells::{Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row};
 
 #[test]
 fn a_cell_holds_the_character_it_was_made_with() {
@@ -32,6 +32,66 @@ fn a_row_from_text_has_a_cell_for_each_character() {
     let written: String = row.cells().iter().map(|cell| cell.character()).collect();
     assert_eq!(written, "ls -é");
     assert_eq!(row.cells().len(), 5, "a character, not a byte, is a cell");
+}
+
+#[test]
+fn a_row_ends_its_line_unless_it_is_made_as_one_that_wraps() {
+    let cells = vec![Cell::new('l'), Cell::new('s')];
+    assert!(!Row::new(cells.clone()).wraps());
+    assert!(!Row::trimmed(&cells).wraps());
+    assert!(!Row::from("ls").wraps());
+    assert!(!Row::default().wraps());
+    assert!(Row::new(cells).wrapping().wraps());
+}
+
+// A blank at the end of a row that wraps is a space of its line,
+// between what this row holds of it and what the next does.
+#[test]
+fn a_row_that_wraps_keeps_every_cell_and_one_that_is_trimmed_loses_its_blanks() {
+    let cells = vec![Cell::new('a'), Cell::BLANK, Cell::BLANK];
+    assert_eq!(Row::new(cells.clone()).wrapping().cells(), cells);
+    assert_eq!(Row::trimmed(&cells).cells(), [Cell::new('a')]);
+}
+
+#[test]
+fn a_row_that_wraps_is_not_the_row_of_the_same_cells_that_ends_its_line() {
+    let cells = vec![Cell::new('a')];
+    assert_ne!(Row::new(cells.clone()).wrapping(), Row::new(cells));
+}
+
+// The blank after a wide character is half of that character, so a
+// row that ends in one keeps both cells, in whatever color.
+#[test]
+fn a_trimmed_row_keeps_the_spacer_of_the_wide_character_it_ends_in() {
+    let wide = Cell::new('\u{6f22}').of_kind(CellKind::Wide);
+    let spacer = Cell::BLANK.of_kind(CellKind::WideSpacer);
+    assert_eq!(
+        Row::trimmed(&[Cell::new('a'), wide, spacer, Cell::BLANK, Cell::BLANK]).cells(),
+        [Cell::new('a'), wide, spacer]
+    );
+    let red = spacer.with_background(RED);
+    assert_eq!(
+        Row::trimmed(&[wide.with_background(RED), red, Cell::BLANK]).cells(),
+        [wide.with_background(RED), red]
+    );
+    assert_eq!(Row::trimmed(&[wide, spacer]).cells(), [wide, spacer]);
+}
+
+// Only the one that follows what was written: a spacer further on,
+// which no screen makes, is a blank as any other.
+#[test]
+fn a_spacer_that_follows_nothing_written_is_trimmed() {
+    let spacer = Cell::BLANK.of_kind(CellKind::WideSpacer);
+    assert_eq!(Row::trimmed(&[spacer]).cells(), []);
+    assert_eq!(
+        Row::trimmed(&[Cell::new('a'), Cell::BLANK, spacer]).cells(),
+        [Cell::new('a')]
+    );
+    let edge = Cell::BLANK.of_kind(CellKind::EdgeSpacer);
+    assert_eq!(
+        Row::trimmed(&[Cell::new('a'), edge]).cells(),
+        [Cell::new('a')]
+    );
 }
 
 #[test]
@@ -115,6 +175,61 @@ fn a_cell_says_its_marks_by_name() {
         .with(Mark::Hidden);
     let said = format!("{cell:?}");
     assert!(said.contains("[Bold, Dim, Hidden]"), "{said}");
+}
+
+const KINDS: [CellKind; 4] = [
+    CellKind::Ordinary,
+    CellKind::Wide,
+    CellKind::WideSpacer,
+    CellKind::EdgeSpacer,
+];
+
+#[test]
+fn a_new_cell_is_an_ordinary_one() {
+    assert_eq!(Cell::new('a').kind(), CellKind::Ordinary);
+    assert_eq!(Cell::BLANK.kind(), CellKind::Ordinary);
+    assert_eq!(CellKind::default(), CellKind::Ordinary);
+}
+
+#[test]
+fn a_cell_keeps_the_kind_it_is_given_and_all_else_it_had() {
+    let written = Cell::new('\u{6f22}')
+        .with_foreground(RED)
+        .with_background(ORANGE)
+        .with(Mark::Bold);
+    for kind in KINDS {
+        let cell = written.of_kind(kind);
+        assert_eq!(cell.kind(), kind);
+        assert_eq!(cell.character(), '\u{6f22}');
+        assert_eq!(cell.foreground(), RED);
+        assert_eq!(cell.background(), ORANGE);
+        assert!(cell.has(Mark::Bold), "{kind:?}");
+        assert_eq!(cell.of_kind(CellKind::Ordinary), written, "{kind:?}");
+    }
+}
+
+#[test]
+fn two_cells_of_two_kinds_are_not_equal() {
+    for (index, kind) in KINDS.iter().enumerate() {
+        for other in &KINDS[index + 1..] {
+            assert_ne!(Cell::BLANK.of_kind(*kind), Cell::BLANK.of_kind(*other));
+        }
+    }
+}
+
+// A spacer is drawn as the space it holds, so nothing that asks a
+// cell whether it is blank or draws its character sees its kind.
+#[test]
+fn a_spacer_is_as_blank_as_the_space_it_holds() {
+    for kind in [CellKind::WideSpacer, CellKind::EdgeSpacer] {
+        let spacer = Cell::BLANK.of_kind(kind);
+        assert!(spacer.is_blank(), "{kind:?}");
+        assert!(!spacer.shows_its_character(), "{kind:?}");
+        assert!(!spacer.with_background(RED).is_blank(), "{kind:?}");
+    }
+    let wide = Cell::new('\u{6f22}').of_kind(CellKind::Wide);
+    assert!(!wide.is_blank());
+    assert!(wide.shows_its_character());
 }
 
 // A cell is copied for every frame, and later kept for every row a

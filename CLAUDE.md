@@ -445,8 +445,20 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   flags, the test card's names) holds a `Mark` in it and no
   function. A cell's marks are bits of one byte, private, so a
   cell is 16 bytes, where one character was 4. Underlines, a line
-  through, blinking, a link and a wide character's width are not a
-  cell's yet.
+  through, blinking and a link are not a cell's yet.
+  A cell also says what it is of a wide character (`kind`, a
+  `CellKind`, `kind.rs`; `of_kind` gives the cell back as another):
+  `Ordinary`, which is what `Cell::new` makes; `Wide`, the first
+  cell of a character two columns wide, which holds the character;
+  `WideSpacer`, the blank after it, which is that character's
+  second column; and `EdgeSpacer`, the blank a screen leaves in a
+  row's last column where a wide character did not fit and went to
+  the next row. The two spacers are told apart as they go two ways
+  when a line is wrapped at another width: the first goes with its
+  character wherever that goes, and the second is the wrap's own
+  and is at no other width. Neither is a character of its line's
+  text. A cell's kind changes nothing drawn: a spacer is the space
+  it holds, blank or not as any space is.
   `Cell::BLANK` is the space. `is_blank` says a cell draws
   nothing: a space on the default background with no mark a space
   shows. A space with a background of its own is a part of a
@@ -465,8 +477,22 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   from its first column, as many as were written: it may be shorter
   than the screen is wide. `Row::trimmed` makes one of a line's
   cells as far as the last that is not blank, so a bar that runs to
-  the screen's edge is kept whole. `Row::from` makes one of a line
-  of text, a cell a character. A `Cursor` (`cursor.rs`) is where
+  the screen's edge is kept whole. The blank after a wide
+  character is kept with it though it is the row's last cell: it
+  is half of what the program wrote, and a row's cells do not
+  turn on what color that half is in. `Row::from` makes one of a
+  line of text, a cell a character. A row says whether its line
+  goes on in the row after it (`wraps`), as text that met a
+  screen's edge does. Every way of making a row makes one that
+  ends its line, and `wrapping` gives the row back as one that
+  goes on, as `with` gives a cell back: `Row::new(cells).wrapping()`
+  is every cell it was handed, with none trimmed. A blank at the
+  end of such a row is a space in the middle of its line, and
+  trimmed it would be gone from it. So a row that wraps is as
+  many cells as the screen was wide when it wrapped, and whoever
+  joins rows into a line needs no width told beside them. The
+  blanks draw nothing,
+  so nothing drawn turns on it. A `Cursor` (`cursor.rs`) is where
   a program's cursor is and how the program left it, a value with
   private fields: its column and its row on the screen in front,
   whether the program shows it (`shown`), and the shape the
@@ -527,9 +553,16 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `flux-shellsession` hand them on, so whoever starts a shell
   names neither this crate nor the library.
   A `ScreenBuffer` is made at a `GridSize` and told a new one
-  (`resize`); it gives its size, its rows (`rows`: a `flux-cells`
+  (`resize`, which gives back the rows the new size moved past
+  the bound on what is kept, below); it gives its size, its rows
+  (`rows`: a `flux-cells`
   `Row` for each row of the screen in front, top first, each as far
-  as its last cell that is not blank, `Row::trimmed`) and which
+  as its last cell that is not blank, `Row::trimmed`, but for a
+  row whose line goes on in the next, which is whole and says so,
+  `wrapping`. That a wrapped row is handed out untrimmed, and so
+  that a `PaneFrame` now holds such rows of the screen, blanks
+  and all, is Claude's, not yet read by Matt: nothing drawn
+  changes, as a blank draws nothing) and which
   `Screen` is in front (`in_front`: `Main` or `Alternate`). A size under the
   library's least is held at two columns and one row (`size.rs`),
   and `size` says the size the screen really took: whoever tells a
@@ -585,11 +618,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   ahead of it. The things one sequence holds (a clear and a switch
   in one set of modes) are told one after another with the screen
   at that sequence's last byte. Whoever is told can read the screen
-  at a thing and no more today: it cannot stop there, and it cannot
-  change the screen. It is a stepper and not a function called back
-  so that both can be added without a new shape: the step that
-  lifts rows adds the way to stop and the verb that changes the
-  screen. A `Feed` let go before its end still feeds every byte,
+  at a thing, and can lift the rows that have left its top
+  (`Feed::lift`, below), and no more: it cannot stop there, as
+  nothing gives the bytes not yet fed. It is a stepper and not a
+  function called back so that the one who is told is the one who
+  lifts, between two steps, with the screen in its hands. The feed
+  also stops where no thing happened, to say that rows wait
+  (`Happened::RowsWait`, below). A `Feed` let go before its end still feeds every byte,
   and says so as an error in the log: what happened in them was
   told to nobody.
   Two parsers read the same bytes. Flux's own (`finder.rs`, the
@@ -659,8 +694,31 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   told answers from that, so an answer from the screen too would
   be a second one. A question about the size in pixels is not
   answered yet: the screen is not handed a cell's pixels.
+  `RowsWait`: no byte's doing, and the one thing told that is not
+  in the bytes. It says that rows above the main screen go, the
+  oldest first, unless they are lifted now, before the next step
+  (below, the rows kept). It falls where the room runs out, which
+  turns on how the bytes were split, so bytes split anywhere tell
+  the same things in the same order, this one left out. (That it
+  is told as a `Happened`, though no byte made it, is Claude's,
+  not yet read by Matt: the feed's one stepper then says all
+  there is to act on, and the terminal's switch has an arm for
+  it that the compiler asks for.)
   A wide character is in its first cell with a blank in its
-  second, so a cell's place in its row is its column. A mark that
+  second, so a cell's place in its row is its column. Each cell
+  says which it is (`flux-cells`' `CellKind`, from the library's
+  flags: `KINDS` in `constants.rs`): the character's cell, the
+  blank after it, or the blank the library leaves at a row's edge
+  where a wide character did not fit. The library puts that last
+  one in and takes it out as it wraps a line again. The blank
+  after a wide character that ends its line stays with it, on a
+  colored background and on the default one (`Row::trimmed`). A
+  row says whether its line goes
+  on in the next (`rows.rs`, `wraps`): the library says so in the
+  row's last cell, and reads it nowhere else when it wraps the
+  lines again, so what a row says is what the library then does.
+  It wraps only when the next character comes, so a row just
+  filled does not wrap yet. A mark that
   combines with a letter is not in the row yet: a `Cell` holds one
   character.
   A cell has the colors and the marks the library's cell has
@@ -694,9 +752,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   The main screen keeps the rows that leave its top, up to 2,000
   of them (`HISTORY_ROWS`, the library's history). Nothing scrolls
   to them: `rows` gives the screen's own rows and never one kept
-  above it. They are kept so that a screen made larger shows them
-  again, as a plain terminal does; the step that lifts rows will
-  drain these same rows. The bound is what a new size can take
+  above it. What they are turns on who holds the screen. Where
+  nobody lifts, they are kept so that a screen made larger shows
+  them again, as a plain terminal does. Where a caller lifts
+  (below), they are the rows that wait to be lifted, and the bound
+  is how many can wait. `flux-terminal` does not lift yet, so
+  today they are the first. The bound is what a new size can take
   back, and not the old Flux's 10,000, its `[scrollback] lines`,
   a setting not read yet: a screen of 100 rows by 400 columns,
   every row full, is 2,000 rows in a pane 20 columns wide. The
@@ -704,7 +765,129 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   at a time, so a bound under a thousand would save nothing. A
   row is 32 bytes and 24 more for each column: with all 2,000
   kept, 3.9 MB for a pane of 80 columns and 24 MB for one of 500.
-  Past the bound the oldest row goes, with no word.
+  Past the bound the oldest row goes: with no word where nobody
+  lifts, and never before whoever lifts was told.
+  `lift` (`lift.rs`; `ScreenBuffer::lift`, and `Feed::lift` inside
+  a feed) takes the rows above the main screen out of the library
+  and gives them, oldest first, as `flux-cells` `Row`s, with their
+  cells, colors, marks and kinds. To lift is to move: the library
+  holds none of them after, no row is in two stores, and a larger
+  screen shows nothing of what was lifted. So both lifts are
+  `#[must_use]`: a result dropped is rows in no store. Every row
+  given is older than the thing told last and newer than every
+  row given before.
+  What a caller is given, by a lift or by a new size (below), is
+  this and no more. The rows come oldest first. Every line given
+  is whole but, it may be, the last: its last row then says that
+  it wraps, and the rest of that line comes with a later lift or
+  a later new size. So whoever joins rows into lines always holds
+  one line not yet ended. A line is given open in two cases. In a
+  feed, a line with 1,000 rows or more above the screen
+  (`LINE_ROWS_HELD`, half the bound) is given a thousand rows at
+  a time, counted off from its first row, so what is given of it
+  does not turn on when the lift was asked for, and bytes split
+  anywhere give the same rows. And a new size gives whatever it
+  moved past the bound, at the width of that moment and cut where
+  the bound fell: so the pieces of one line may be of two widths,
+  each row as wide as it says. Short of those two, the rows of a
+  line that goes on onto the screen stay, so that the library
+  wraps that line again with the screen at a new width, and a
+  taller screen takes them back. (That a line is ever given open
+  is the design's, `shell-design.md`, restated here; that it is
+  cut at half the bound is Claude's. Neither is read by Matt
+  yet.)
+  Nothing is lifted while the alternate screen is in front: it
+  keeps no row, and the main screen's wait behind it until it is
+  back. `CSI 3 J` and a full reset empty the rows that wait,
+  lifted or not, as a program asked for that: it is told after,
+  as any clear is.
+  The library has no verb that takes its oldest rows. They are
+  read through its grid, a row above the screen being the grid
+  at a line under nought, each read a sum and a turn round a ring.
+  They are taken out by the bound: told a lower one, the history
+  lets go of its oldest rows down to it (`Grid::update_history`,
+  which is how the library itself empties the history), so the
+  bound is told the rows that stay, and then what it was. That is
+  a count changed, and rows freed only once more than a thousand
+  lie unused. The bound has one owner, `bound.rs` (`Bound`):
+  whether it is in its place or out of the library's way, the
+  library's settings it is a part of, and the one way the library
+  is told of it, `Term::set_options`, which reaches the main
+  screen's grid whichever screen is in front, as the grid's own
+  `update_history` does not. The lift, a new size and the feed
+  all ask it, and nothing else tells the library a bound. Out of
+  the way it is `NO_BOUND`, two to the thirtieth rows: more than
+  a machine holds, and a number the library's arithmetic keeps,
+  which makes an `i32` of how many rows are kept. What a lift
+  costs is the copy of each cell: all 2,000 rows at 80 columns
+  take about 13 ms in a build for tests and about 1 ms in an
+  optimized one (the `lift_time` example prints it; no test reads
+  a clock).
+  So that no row goes past the bound before whoever lifts was
+  told, the feed shows the library no more bytes at once than
+  there is room for the rows they could move, and where there is
+  not room it first says that rows wait (`room.rs` is the rule).
+  One byte moves one row off the top at most: a line feed does,
+  and a character that wraps, which wraps once. Four sequences
+  move more rows than they have bytes, and Flux's parser finds
+  them (`Found::MayPush`, with a `Pushes`, the finder's word for
+  what the sequence says; what that comes to in rows on a screen
+  of a size is `room.rs`' to say, `most`): `CSI n S` and `CSI n M`, n rows and no
+  more than the screen has; `CSI 2 J`, the screen's rows; and
+  `CSI n b`, which types the last character again n times, a row
+  for every half a row's columns of them, as wide characters fill
+  a row with half as many. Such a sequence moves its rows at its
+  last byte, which is shown by itself. The rule, with W rows
+  waiting and so room for 2,000 less W: what can move no more
+  rows than there is room for is shown. Else, where W is 1,000
+  or more, rows are said to wait: a lift then takes some. Else a
+  lift may take none, as all that wait may be rows of the one
+  line that goes on, and to ask would be to ask for ever: of
+  plain bytes as many are shown as there is room for, which is
+  over a thousand, and a sequence that may move more rows than
+  that is shown with the bound out of its way, and rows are said
+  to wait straight after it. Whoever lifts each time it is told
+  loses no row, whatever the bytes and however they are split.
+  Whoever is told and does not lift is told once a feed, and is
+  then shown the rest as it always was: the oldest rows go past
+  the bound, and its screen is the one it always had. The rule
+  takes the most a byte could do, so rows are often said to wait
+  with room still left.
+  A new size moves rows too, with no feed to stop and nobody to
+  tell first. So `resize` has the bound out of the library's way
+  while it works, and gives back the rows the new size moved
+  past it, oldest first, taken out of the screen as a lift takes
+  them: it is `#[must_use]`, as those rows are then in no store
+  but the caller's. Whoever drops them has the screen it always
+  had, as the library dropped those rows itself, and that is
+  what `flux-terminal` does until LF3. They are whatever went
+  past the bound, so the last may be a row of a line whose rest
+  still waits above the screen (above, what a caller is given).
+  Whoever lifts does so after each new size too, for the whole
+  lines the new size left waiting. New rows and new columns are
+  told one after the other, the rows first, as the library does
+  them, and the rows past the bound are taken out between the
+  two: so the lines above the screen are wrapped from where they
+  always were. Nothing is set aside in the screen.
+  Behind the alternate screen the main one is out of reach: the
+  library gives the grid in front and no other, so its rows can
+  be neither given, lifted nor counted there. A new size there
+  gives back nothing, and the bound stays out of the way until
+  the main screen is back, when rows are said to wait straight
+  after the switch; whoever does not lift then is told once more
+  by the next feed, and has them from the next new size. One
+  thing follows for whoever never lifts (Claude's, not yet read
+  by Matt): a main screen made narrower and then wider behind
+  the alternate one keeps rows the bound would have cut, as
+  nothing cuts them until it is back in front and a byte is fed.
+  Its own rows are the same.
+  One blank row comes of the library's erase where nobody would
+  look for it: `CSI 2 J` on a screen with nothing on it moves
+  one blank row off the top where no row is kept above it, and
+  none where one is. Whoever lifts is given it, and as lifting
+  empties what is kept, how many such blank rows come of erases
+  of an empty screen turns on when the lifts were. No written
+  row turns on that.
   The library keeps whatever it moves up from the main screen's
   first row, and asks nothing of why. Output goes past the
   screen's foot, or past the foot of a scroll region that starts
@@ -727,8 +910,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   empties nothing, though it is told as `Cleared::Scrollback` all
   the same: the library empties what the screen in front has
   kept, and that one keeps nothing.
-  `resize` is the library's own, until its step, rows first and
-  then columns. A shorter main screen lets rows go off its top
+  `resize` is the library's own, rows first and then columns,
+  with its bound out of the way and the rows past it given back
+  (above). A shorter main screen lets rows go off its top
   only as far as keeps the cursor's row on it: the rows under the
   cursor that no longer fit are cut and are not kept, so with the
   cursor near the top they are gone. A taller one takes back as
@@ -758,20 +942,52 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   for each subject, with `tests/tapes/vim-80x24.bin`: a real vim
   recorded with the system's `script` (`vim.rs` says how), 2,277
   bytes with no path, user or host name in them. `history.rs` is
-  the rows kept: a test for each way a row leaves and each way it
-  comes back or does not. `colors.rs` is a cell's style: each way
+  the rows kept where nobody lifts: a test for each way a row
+  leaves and each way it comes back or does not. `wraps.rs` is
+  which rows say they wrap, at each new width too, what each
+  cell of a wide character is, and that a row ending in one has
+  both its cells in any color. `lift.rs` is the lift: each way a
+  row leaves, lifted once with its cells as written, its kinds
+  and whether it wraps; that a lift takes the oldest rows and
+  leaves the rest, which a taller screen then shows; a wrapped
+  line, whole and not before; a line past the bound, open; the
+  alternate screen; what each new size gives back, that the
+  library holds none of it after, and that whoever drops it has
+  the rows it always had; and a line cut by a new size in both
+  dimensions, whole again in what the new size gave and the
+  lifts after it. `rows_wait.rs` is that no row is lost to
+  whoever lifts when told: a made-up program writes numbered
+  lines, scrolls, deletes, erases and repeats, at three sizes,
+  fed whole and split by dice with a fixed seed, and what comes
+  out is held, row for row and the blank ones too, to what comes
+  out of the same bytes fed one at a time with a lift after
+  each, which turns on no rule of the feed's; a second program
+  writes anything at all (tabs, reverse line feeds, lines
+  inserted, regions, origin mode, the column mode, the alternate
+  screen) and is held to the same; the rule's edge, one row more
+  than there is room for, is come to on purpose; rows come
+  before the same things however the bytes are split; and
+  whoever never lifts has the screen of one who does
+  (`lifting.rs` is what the three share, among it the count that
+  fails a feed which says rows wait for ever, where the test
+  would else never end).
+  `colors.rs` is a cell's style: each way
   a program asks for a color or a mark, each reset, and what an
   erase leaves. `cursor.rs` is the cursor: its place after text,
   after each move, at the right edge after a full row, on each
   screen and after each new size; hidden and shown; each shape
   asked for and each way the asking is taken back. The few at
-  the foot of `feed.rs`,
+  the foot of `feed.rs`, `room.rs` (the rule as a table, its
+  edge a row either side),
   `tell.rs`, `listener.rs`, `cursor.rs` and `screen_buffer.rs` are
   of what is not public: a count no parser gives, an answer at a
   stop that asked for none, the listener's two should-not-happens,
   the cursor's two, and that a second reading of such a cursor
   adds no line,
-  that as many rows are kept as the bound says, and a color no
+  that as many rows are kept as the bound says, after a new size
+  too, that the rows a new size left past it behind the
+  alternate screen stay until the main one is back and then go
+  at the next byte where nobody lifts, and a color no
   program can ask for, put in a cell by hand: that it is the
   default color and an error in the log, and that a second such
   cell and a second reading of the rows add no line.
@@ -790,7 +1006,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   with one call each and no catch-all, so a new kind stops the
   build there. Most of those calls do nothing yet, and each says
   which step fills it (a mark, a clear, a switch and a batch at
-  T2c; a copy at T6d; a title at T9); an
+  T2c; a copy at T6d; a title at T9; rows that wait at LF3, so
+  the terminal lifts nothing yet and its screen keeps its rows as
+  before, and `resize` drops the rows a new size gives back, in
+  one line that names LF3; the arm's comment holds LF3's debt,
+  that a row then lost past the bound with no lift before it is
+  a should-not-happen, to be logged with its count, once an
+  episode); an
   OSC that did not come whole is said at debug, by its kind. One
   OSC is read: a question about a color (below). What
   `feed` gives back is only what its caller must do: the bytes the
@@ -2958,6 +3180,9 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)
+cargo run -p flux-screenbuffer --example lift_time --release
+                            # prints how long a lift of every row a screen
+                            # keeps takes (it reads a clock, so it is no test)
 ```
 
 The pre-commit hook (`.githooks/pre-commit`, turned on with

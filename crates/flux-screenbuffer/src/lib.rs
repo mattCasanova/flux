@@ -1,11 +1,14 @@
+mod bound;
 mod constants;
 mod cursor;
 mod feed;
 mod finder;
 mod happened;
+mod lift;
 mod listener;
 mod modes;
 mod never_holds;
+mod room;
 mod rows;
 mod said_once;
 mod screen_buffer;

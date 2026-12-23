@@ -1,0 +1,95 @@
+use alacritty_terminal::Term;
+use alacritty_terminal::grid::Dimensions as _;
+use alacritty_terminal::term::Config;
+
+use crate::constants::{HISTORY_ROWS, NO_BOUND};
+use crate::listener::Listener;
+
+// The library's bound on the rows it keeps above the main screen,
+// and the one thing that tells the library of it. The bound is
+// `HISTORY_ROWS`, or out of the way (`NO_BOUND`) for a call that may
+// move more rows off the top than there is room for, so that they
+// are there to be lifted and not gone.
+//
+// It is told one way, the library's settings (`Term::set_options`,
+// `term/mod.rs`): that reaches the main screen's grid whichever
+// screen is in front, and the grid's own `update_history` reaches
+// only the one in front. The library takes its settings whole, so
+// the screen's are kept here and told again with each bound. The
+// title the library sends its listener at each telling is left
+// there, as every title is.
+pub(crate) struct Bound {
+    settings: Config,
+    out_of_the_way: bool,
+}
+
+impl Bound {
+    pub(crate) const fn new(settings: Config) -> Self {
+        Self {
+            settings,
+            out_of_the_way: false,
+        }
+    }
+
+    // The settings a screen is made with: the bound in its place.
+    pub(crate) fn at_the_start(&self) -> Config {
+        self.settings_with(HISTORY_ROWS)
+    }
+
+    pub(crate) fn move_out_of_the_way(&mut self, term: &mut Term<Listener>) {
+        self.out_of_the_way = true;
+        self.tell(term, NO_BOUND);
+    }
+
+    // The rows past the bound go, oldest first, as they would have
+    // at once had it stood.
+    pub(crate) fn put_back(&mut self, term: &mut Term<Listener>) {
+        if self.out_of_the_way {
+            self.out_of_the_way = false;
+            self.tell(term, HISTORY_ROWS);
+        }
+    }
+
+    // How many rows above the screen in front are past the bound:
+    // none while it stands. Asked only with the main screen in
+    // front, as the alternate one keeps no row.
+    pub(crate) fn rows_past(&self, term: &Term<Listener>) -> usize {
+        if self.out_of_the_way {
+            term.grid().history_size().saturating_sub(HISTORY_ROWS)
+        } else {
+            0
+        }
+    }
+
+    // Has the library let go of the oldest `count` rows above the
+    // main screen, which is in front. The library has no verb that
+    // takes its oldest rows, and its bound has one: told a lower
+    // bound, the history lets go of its oldest rows down to it
+    // (`Grid::update_history`, `grid/mod.rs`, by `shrink_lines`,
+    // which is how the library itself empties the history). So the
+    // bound is told the rows that stay, and then what it was.
+    pub(crate) fn let_go_of_the_oldest(&self, term: &mut Term<Listener>, count: usize) {
+        let stay = term.grid().history_size().saturating_sub(count);
+        self.tell(term, stay);
+        self.tell(term, self.now());
+    }
+
+    const fn now(&self) -> usize {
+        if self.out_of_the_way {
+            NO_BOUND
+        } else {
+            HISTORY_ROWS
+        }
+    }
+
+    fn tell(&self, term: &mut Term<Listener>, rows: usize) {
+        term.set_options(self.settings_with(rows));
+    }
+
+    fn settings_with(&self, rows: usize) -> Config {
+        Config {
+            scrolling_history: rows,
+            ..self.settings.clone()
+        }
+    }
+}

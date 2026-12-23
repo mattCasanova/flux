@@ -21,7 +21,7 @@ fn feed(screen: &mut ScreenBuffer, bytes: &[u8]) {
 }
 
 fn resized(screen: &mut ScreenBuffer, columns: u16, rows: u16) -> Vec<String> {
-    screen.resize(GridSize { columns, rows });
+    drop(screen.resize(GridSize { columns, rows }));
     text(screen)
 }
 

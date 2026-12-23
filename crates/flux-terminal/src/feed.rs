@@ -26,6 +26,7 @@ pub(crate) fn feed(screen: &mut ScreenBuffer, palette: &Palette, bytes: &[u8]) -
             Happened::Switched(to) => switched(to),
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
+            Happened::RowsWait => rows_wait(),
         }
     }
     answers.into_bytes()
@@ -65,3 +66,14 @@ const fn switched(_to: Screen) {}
 // A batch's changes are shown as one, a mark inside it among them
 // (step T2c): the screen never holds a batch's bytes back itself.
 const fn batched(_batch: Batch) {}
+
+// The rows that have left the screen's top are lifted here and kept
+// as lines (step LF3). Until then nothing lifts them: they stay in
+// the screen, which shows them again when it is made larger, and
+// past its bound the oldest goes.
+//
+// LF3's debt: once the terminal lifts each time it is told, a row
+// that goes past the screen's bound with no lift before it is a
+// should-not-happen. It is then to be counted and said in the log
+// with the count, once an episode, and not once a row.
+const fn rows_wait() {}

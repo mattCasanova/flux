@@ -174,16 +174,16 @@ fn a_shape_asked_for_on_one_screen_holds_on_the_other() {
 fn a_new_size_keeps_the_cursor_on_its_line() {
     let mut screen = fed(10, 3, b"1\r\n2\r\n3\r\n4\r\n$ ");
     assert_eq!(screen.cursor(), Cursor::at(2, 2));
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 10,
         rows: 5,
-    });
+    }));
     assert_eq!(text(&screen), ["1", "2", "3", "4", "$"]);
     assert_eq!(screen.cursor(), Cursor::at(2, 4));
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 10,
         rows: 2,
-    });
+    }));
     assert_eq!(text(&screen), ["4", "$"]);
     assert_eq!(screen.cursor(), Cursor::at(2, 1));
 }
@@ -195,16 +195,16 @@ fn a_new_size_keeps_the_cursor_on_its_line() {
 fn a_narrower_screen_wraps_the_cursor_s_line_and_the_cursor_with_it() {
     let mut screen = fed(10, 3, b"one\r\nabcdefgh");
     assert_eq!(screen.cursor(), Cursor::at(8, 1));
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 5,
         rows: 3,
-    });
+    }));
     assert_eq!(text(&screen), ["abcde", "fgh", ""]);
     assert_eq!(screen.cursor(), Cursor::at(3, 1));
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 10,
         rows: 3,
-    });
+    }));
     assert_eq!(text(&screen), ["one", "abcdefgh", ""]);
     assert_eq!(screen.cursor(), Cursor::at(8, 1));
 }
@@ -213,10 +213,10 @@ fn a_narrower_screen_wraps_the_cursor_s_line_and_the_cursor_with_it() {
 fn a_screen_made_smaller_than_the_cursor_s_place_keeps_it_on_the_screen() {
     let mut screen = fed(20, 6, b"\x1b[6;20H");
     assert_eq!(screen.cursor(), Cursor::at(19, 5));
-    screen.resize(GridSize {
+    drop(screen.resize(GridSize {
         columns: 8,
         rows: 2,
-    });
+    }));
     let cursor = screen.cursor();
     assert!(
         cursor.column() < 8 && cursor.row() < 2,

@@ -1,6 +1,6 @@
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
-use flux_cells::Mark;
+use flux_cells::{CellKind, Mark};
 
 // The least the library can hold: it needs two columns for a wide
 // character, and says of fewer that they "can cause all kind of
@@ -9,19 +9,42 @@ pub(crate) const LEAST_COLUMNS: u16 = 2;
 pub(crate) const LEAST_ROWS: u16 = 1;
 
 // The most rows kept once they have left the top of the main
-// screen. Nothing scrolls to them: they are kept for a screen made
-// taller or wider to show again, as a plain terminal does. A taller
-// screen takes back as many rows as it gained. A wider one takes
-// back what the narrower one wrapped off its top: a screen of 100
-// rows by 400 columns, every row full, is 2,000 rows in a pane cut
-// to 20 columns. The library makes them as rows leave, a thousand
-// at a time (`MAX_CACHE_SIZE`, `grid/storage.rs`), so a bound under
-// a thousand saves nothing. A row is 32 bytes and 24 more for each
-// column: with all of them kept, 3.9 MB for a pane of 80 columns
-// and 24 MB for one of 500. The old Flux kept 10,000 here, its
-// `[scrollback] lines`: that setting is for rows a person can
-// scroll to, and is not read yet.
+// screen, which is the library's bound on its history. Nothing
+// scrolls to them. They wait there to be lifted, and whoever feeds
+// the screen is told before they could be more than this. Where
+// nobody lifts, they are kept for a screen made taller or wider to
+// show again, as a plain terminal does, and past this many the
+// oldest goes. A taller screen takes back as many rows as it
+// gained. A wider one takes back what the narrower one wrapped off
+// its top: a screen of 100 rows by 400 columns, every row full, is
+// 2,000 rows in a pane cut to 20 columns. The library makes them as
+// rows leave, a thousand at a time (`MAX_CACHE_SIZE`,
+// `grid/storage.rs`), so a bound under a thousand saves nothing. A
+// row is 32 bytes and 24 more for each column: with all of them
+// kept, 3.9 MB for a pane of 80 columns and 24 MB for one of 500.
+// The old Flux kept 10,000 here, its `[scrollback] lines`: that
+// setting is for rows a person can scroll to, and is not read yet.
 pub(crate) const HISTORY_ROWS: usize = 2_000;
+
+// The most rows of one line left waiting above the screen while the
+// line goes on onto it. A line is lifted whole, once its last row
+// has left the screen, so that until then the library wraps it
+// again with the screen at a new width. A line of this many rows
+// and more is lifted before it is whole, this many rows at a time,
+// or the library's bound would drop its start with no word. Half
+// the bound: after a lift under half of it is taken up, so more
+// than a thousand rows, which is more than a screen has, can leave
+// the screen before rows wait again.
+pub(crate) const LINE_ROWS_HELD: usize = HISTORY_ROWS / 2;
+
+// The library's bound while it is out of the way, for the one call
+// that may move more rows off the screen's top than there is room
+// for: the rows past `HISTORY_ROWS` are then there to be lifted,
+// and are not gone. More rows than a machine has room for, and a
+// number the library's own arithmetic holds: it makes an `i32` of
+// how many rows are kept (`topmost_line`, `grid/mod.rs`) and adds a
+// screen's rows to the bound (`shrink_columns`, `grid/resize.rs`).
+pub(crate) const NO_BOUND: usize = 1 << 30;
 
 // The longest OSC handed on whole, in bytes. The largest thing Flux
 // reads from one is text for the clipboard, which the old Flux took
@@ -42,6 +65,9 @@ pub const OSC_BETWEEN_PARTS: u8 = b';';
 // The last byte of each control sequence read here, and what marks
 // one as private.
 pub(crate) const ERASE_IN_DISPLAY: char = 'J';
+pub(crate) const SCROLL_UP: char = 'S';
+pub(crate) const DELETE_LINES: char = 'M';
+pub(crate) const REPEAT: char = 'b';
 pub(crate) const SET_MODE: char = 'h';
 pub(crate) const RESET_MODE: char = 'l';
 pub(crate) const PRIVATE: u8 = b'?';
@@ -75,6 +101,15 @@ pub(crate) const MARKS: [(Flags, Mark); 5] = [
     (Flags::DIM, Mark::Dim),
     (Flags::INVERSE, Mark::Inverse),
     (Flags::HIDDEN, Mark::Hidden),
+];
+
+// The library's flag for each thing a cell can be of a wide
+// character, searched from the first row. A cell with none of them
+// is an ordinary one.
+pub(crate) const KINDS: [(Flags, CellKind); 3] = [
+    (Flags::WIDE_CHAR, CellKind::Wide),
+    (Flags::WIDE_CHAR_SPACER, CellKind::WideSpacer),
+    (Flags::LEADING_WIDE_CHAR_SPACER, CellKind::EdgeSpacer),
 ];
 
 // The library's cursor until a program asks for a shape. A program

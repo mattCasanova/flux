@@ -1,9 +1,9 @@
 use alacritty_terminal::vte::{Params, Parser, Perform};
 
 use crate::constants::{
-    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, COLUMNS_MODE, ERASE_IN_DISPLAY, ERASE_SCREEN,
-    ERASE_SCROLLBACK, FULL_RESET, IDENTIFY, OSC_BETWEEN_PARTS, OSC_MOST, OSC_PARTS_KEPT, PRIVATE,
-    RESET_MODE, SET_MODE,
+    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, COLUMNS_MODE, DELETE_LINES, ERASE_IN_DISPLAY,
+    ERASE_SCREEN, ERASE_SCROLLBACK, FULL_RESET, IDENTIFY, OSC_BETWEEN_PARTS, OSC_MOST,
+    OSC_PARTS_KEPT, PRIVATE, REPEAT, RESET_MODE, SCROLL_UP, SET_MODE,
 };
 use crate::happened::{Batch, Cleared, NotWhole, OscEnd};
 
@@ -21,13 +21,33 @@ pub(crate) enum Found {
     // A sequence the library may answer, so its answer is taken at
     // this byte.
     MayAnswer,
+    // A sequence that may move more rows off the main screen's top
+    // than it has bytes, at this byte. It is nothing to tell: the
+    // feed stops here to see that there is room for them.
+    MayPush(Pushes),
+}
+
+// How many rows a sequence may move off the main screen's top by
+// itself, as it is written: the one kind of thing that moves more
+// rows than it has bytes. What that comes to on a screen is
+// `room.rs`' to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pushes {
+    // A scroll up, or a delete of lines, by this many.
+    Rows(u16),
+    // An erase of the whole screen.
+    Screen,
+    // The last character again, this many times, each one typed as
+    // a character is (`csi_dispatch`'s `b`, `vte/src/ansi.rs`).
+    Characters(u16),
 }
 
 // Flux's own parser, which reads the bytes before the library does.
 // The library drops every OSC it has no use for, a shell's marks
 // among them, and says nothing of when it clears, switches screens
-// or is asked to batch. This parser finds each of those and stops
-// at its last byte, so the library can be fed that far and no
+// or is asked to batch, nor of how many rows it is about to move
+// off the screen. This parser finds each of those and stops at its
+// last byte, so the library can be fed that far and no
 // further before anyone is told. It keeps what it has read of a
 // sequence from one call to the next, as the library's does.
 #[derive(Default)]
@@ -97,11 +117,21 @@ impl Perform for Notes {
         }
         match (action, intermediates) {
             (ERASE_IN_DISPLAY, []) => match first(params) {
-                ERASE_SCREEN => self.found.push(Found::Cleared(Cleared::Screen)),
+                ERASE_SCREEN => {
+                    self.found.push(Found::Cleared(Cleared::Screen));
+                    self.found.push(Found::MayPush(Pushes::Screen));
+                }
                 ERASE_SCROLLBACK => self.found.push(Found::Cleared(Cleared::Scrollback)),
                 // An erase of part of the screen is no clear.
                 _ => {}
             },
+            (SCROLL_UP | DELETE_LINES, []) => {
+                self.found.push(Found::MayPush(Pushes::Rows(count(params))));
+            }
+            (REPEAT, []) => {
+                self.found
+                    .push(Found::MayPush(Pushes::Characters(count(params))));
+            }
             (SET_MODE, [PRIVATE]) => self.modes(params, true),
             (RESET_MODE, [PRIVATE]) => self.modes(params, false),
             _ if ANSWERED.contains(&action) => self.found.push(Found::MayAnswer),
@@ -130,6 +160,13 @@ fn first(params: &Params) -> u16 {
         .next()
         .and_then(|param| param.first().copied())
         .unwrap_or_default()
+}
+
+// How many times a sequence is to do what it does: its first
+// number, and once where none is written or nought is (the
+// library's `next_param_or(1)`, `vte/src/ansi.rs`).
+fn count(params: &Params) -> u16 {
+    first(params).max(1)
 }
 
 // An OSC's parts joined by the `;` the parser took out from between

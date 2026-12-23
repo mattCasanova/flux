@@ -1,8 +1,11 @@
 use std::collections::VecDeque;
 use std::fmt;
 
+use flux_cells::Row;
+
 use crate::finder::Found;
 use crate::happened::Happened;
+use crate::room::{Next, Piece, most, next};
 use crate::screen_buffer::ScreenBuffer;
 use crate::tell::tell;
 
@@ -16,19 +19,37 @@ use crate::tell::tell;
 // switch in one set of modes) are told one after another with the
 // screen at that sequence's last byte.
 //
-// Whoever is told can read the screen at a thing and no more: it
-// cannot stop there, as nothing gives the bytes not yet fed and a
-// feed let go feeds them, and it cannot change the screen, which
-// `screen` only lends to read. It is a stepper, and not a function
-// called back, so that both can be added without a new shape: the
-// step that lifts rows off the screen adds the way to stop and the
-// verb that changes the screen.
+// One thing a step gives is no byte's doing: `Happened::RowsWait`,
+// that rows above the screen go unless they are lifted now. It is
+// told between two bytes, with the screen fed as far as the byte
+// before.
+//
+// Whoever is told can read the screen at a thing, and can lift the
+// rows that have left its top (`lift`), and no more: it cannot stop
+// there, as nothing gives the bytes not yet fed and a feed let go
+// feeds them. It is a stepper, and not a function called back, so
+// that the one who is told is the one who lifts, between two steps,
+// with the screen in its hands.
+//
+// The rows that leave the main screen's top wait in the library,
+// which keeps `HISTORY_ROWS` of them and no more. So the feed shows
+// the library no more bytes at once than there is room for the rows
+// they could push, and where there is not room it first says that
+// rows wait: whoever lifts each time it is told loses no row to the
+// bound, whatever the bytes. `room.rs` is the rule.
 #[must_use = "the bytes reach the screen as the feed is stepped"]
 pub struct Feed<'a> {
     screen: &'a mut ScreenBuffer,
+    // Not yet read by Flux's own parser.
     rest: &'a [u8],
+    // Read by it, as far as the last byte of the next thing found,
+    // and not yet shown the library: what was found is told once
+    // the library has the last of these.
+    unshown: &'a [u8],
     found: Vec<Found>,
     told: VecDeque<Happened>,
+    // Rows were said to wait, and none has been lifted since.
+    asked: bool,
 }
 
 impl<'a> Feed<'a> {
@@ -36,8 +57,10 @@ impl<'a> Feed<'a> {
         Self {
             screen,
             rest: bytes,
+            unshown: &[],
             found: Vec::new(),
             told: VecDeque::new(),
+            asked: false,
         }
     }
 
@@ -49,7 +72,7 @@ impl<'a> Feed<'a> {
             if let Some(next) = self.told.pop_front() {
                 return Some(next);
             }
-            if self.rest.is_empty() {
+            if self.unfed() == 0 {
                 return None;
             }
             self.advance();
@@ -61,15 +84,88 @@ impl<'a> Feed<'a> {
         self.screen
     }
 
+    // `ScreenBuffer::lift`, between two steps: what it gives is
+    // said there. Every row given is older than the thing told last
+    // and newer than every row given before.
+    #[must_use = "to lift is to move: a result dropped is rows in no store"]
+    pub fn lift(&mut self) -> Vec<Row> {
+        self.asked = false;
+        self.screen.lift()
+    }
+
+    const fn unfed(&self) -> usize {
+        self.rest.len() + self.unshown.len()
+    }
+
     fn advance(&mut self) {
+        // Rows a new size left past the bound, or a sequence did:
+        // they go at the next byte fed, so they are said first.
+        if self.screen.is_past_its_bound() && !self.asked {
+            self.ask();
+            return;
+        }
+        self.screen.settle();
+        if self.unshown.is_empty() {
+            let read = self.screen.find(self.rest, &mut self.found);
+            (self.unshown, self.rest) = cut(self.rest, read);
+        }
+        let piece = self.piece();
+        // Nothing fed to the alternate screen moves a row off the
+        // main one.
+        let next = self
+            .screen
+            .waiting()
+            .map_or(Next::Show(self.unshown.len()), |waiting| {
+                next(piece, waiting, self.asked)
+            });
+        match next {
+            Next::Ask => self.ask(),
+            Next::Show(bytes) => self.show(bytes),
+            Next::ShowUnbounded => {
+                self.screen.unbind();
+                self.show(1);
+            }
+        }
+    }
+
+    // What is shown next of the bytes read. A sequence that may
+    // push more rows than it has bytes does so at its last byte,
+    // which is the last read: that byte is a piece by itself, and
+    // all before it one.
+    fn piece(&self) -> Piece {
+        let pusher = self.found.iter().find_map(|one| match one {
+            Found::MayPush(pushes) => Some(most(*pushes, self.screen.size())),
+            _ => None,
+        });
+        match (pusher, self.unshown.len()) {
+            (Some(rows), 1) => Piece::Pusher(rows),
+            (Some(_), bytes) => Piece::Bytes(bytes - 1),
+            (None, bytes) => Piece::Bytes(bytes),
+        }
+    }
+
+    fn show(&mut self, bytes: usize) {
+        let (shown, unshown) = self.unshown.split_at(bytes.min(self.unshown.len()));
+        // The screens switch at the last byte read and at no other.
         let before = self.screen.in_front();
-        let read = self.screen.find(self.rest, &mut self.found);
-        let (shown, rest) = cut(self.rest, read);
-        self.rest = rest;
         self.screen.show(shown);
-        let answers = self.screen.answers();
-        let after = self.screen.in_front();
-        tell(&mut self.told, answers, &mut self.found, before, after);
+        self.unshown = unshown;
+        if unshown.is_empty() {
+            let answers = self.screen.answers();
+            let after = self.screen.in_front();
+            tell(&mut self.told, answers, &mut self.found, before, after);
+        }
+        // Only a byte shown with the bound out of its way leaves
+        // rows past it. They are said now, after what that byte is
+        // told as: it may be the last byte there is.
+        if self.screen.is_past_its_bound() {
+            self.ask();
+        }
+    }
+
+    fn ask(&mut self) {
+        self.told.push_back(Happened::RowsWait);
+        self.asked = true;
     }
 }
 
@@ -93,10 +189,10 @@ fn cut(bytes: &[u8], read: usize) -> (&[u8], &[u8]) {
 // is a bug in whoever let go.
 impl Drop for Feed<'_> {
     fn drop(&mut self) {
-        if self.rest.is_empty() && self.told.is_empty() {
+        let unfed = self.unfed();
+        if unfed == 0 && self.told.is_empty() {
             return;
         }
-        let unfed = self.rest.len();
         let mut untold: usize = 0;
         while self.step().is_some() {
             untold += 1;
@@ -111,7 +207,7 @@ impl Drop for Feed<'_> {
 impl fmt::Debug for Feed<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Feed")
-            .field("unfed", &self.rest.len())
+            .field("unfed", &self.unfed())
             .field("untold", &self.told.len())
             .finish_non_exhaustive()
     }

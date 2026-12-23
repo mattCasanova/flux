@@ -76,7 +76,10 @@ impl Terminal {
             return;
         }
         self.told = size;
-        self.screen.resize(size);
+        // The rows a new size moves past the screen's bound are
+        // kept as lines from step LF3 on. Until then they go, as
+        // they always did.
+        drop(self.screen.resize(size));
         self.changed = true;
     }
 

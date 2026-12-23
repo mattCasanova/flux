@@ -30,6 +30,15 @@ pub enum Happened {
     // program asks a color and then what the terminal is, and reads
     // which answer comes back first.
     Replied(Vec<u8>),
+    // Rows that have left the main screen's top wait to be lifted
+    // (`Feed::lift`), and what is fed next may move more off it
+    // than the library has room to keep: lifted now, none is lost.
+    // It is told for no byte of the program's: the screen is as it
+    // was at the last byte fed, and every row that waits is older
+    // than whatever is told next. Whoever does not lift loses the
+    // oldest rows past the library's bound, as a screen nobody
+    // lifts from always has.
+    RowsWait,
 }
 
 // How an OSC was ended. An answer made from its payload ends as the
@@ -79,6 +88,7 @@ impl fmt::Debug for Happened {
             Self::Switched(to) => write!(f, "Switched({to:?})"),
             Self::Batch(batch) => write!(f, "Batch({batch:?})"),
             Self::Replied(bytes) => write!(f, "Replied({} bytes)", bytes.len()),
+            Self::RowsWait => f.write_str("RowsWait"),
         }
     }
 }
