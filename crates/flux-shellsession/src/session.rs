@@ -7,9 +7,9 @@ use flux_pty::{Pty, PtySize, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::Terminal;
 
-use crate::constants::READER_THREAD;
+use crate::constants::{MOST_ANSWER_BYTES, MOST_TYPED_BYTES, READER_THREAD};
 use crate::error::{ResizeError, StartError};
-use crate::outbox::Outbox;
+use crate::outbox::{Most, Outbox};
 use crate::reader::read;
 use crate::shared::Shared;
 
@@ -69,12 +69,16 @@ impl ShellSession {
         })
         .map_err(StartError::from_pty)?;
         let shared = Arc::new(Shared::new(terminal, Box::new(wake)));
-        let outbox = Outbox::start(writer).map_err(StartError::NoThread)?;
+        let most = Most {
+            typed: MOST_TYPED_BYTES,
+            answers: MOST_ANSWER_BYTES,
+        };
+        let outbox = Outbox::start(writer, most).map_err(StartError::NoThread)?;
         thread::Builder::new()
             .name(READER_THREAD.to_owned())
             .spawn({
                 let (shared, outbox) = (Arc::clone(&shared), outbox.clone());
-                move || read(reader, &shared, |answers| outbox.send(answers))
+                move || read(reader, &shared, |answers| outbox.answer(answers))
             })
             .map_err(StartError::NoThread)?;
         log::info!(
@@ -133,9 +137,11 @@ impl ShellSession {
     // What is typed to the shell. It is queued and written by a
     // thread of its own, so this never waits. The queue keeps what
     // is sent in order whoever sends, so this alone asks for no
-    // `&mut`.
+    // `&mut`. While too much of what was typed waits for a program
+    // that is not reading, what is sent is dropped, whole, and that
+    // is a warning in the log.
     pub fn send(&self, bytes: Vec<u8>) {
-        self.outbox.send(bytes);
+        self.outbox.typed(bytes);
     }
 }
 

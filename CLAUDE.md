@@ -641,19 +641,78 @@ renderer turns points back into pixels as it draws.
   contract: a wake is answered by a take, whether or not the pane
   is shown, and whoever takes keeps the frame, as a take while
   hidden has seen what changed. The wake is called on the reader's
-  thread, and by `show` on its caller's own. What the screen
-  answers the program (where the cursor is) goes to the `Outbox`
-  (`outbox.rs`): a queue, and a thread that writes it to the PTY,
-  so the reader never waits on a write; `send` goes through the
-  same queue, in order. It is the least that is right: the engine
-  types through it, and step T3b builds the real writer, with a
-  bound on what waits. At the end of what
+  thread, and by `show` on its caller's own. What is on its way
+  to the program goes to the `Outbox` (`outbox.rs`): a queue, and
+  a thread that writes it to the PTY, so nobody who sends waits on
+  a write. It is of two kinds: what is typed (`typed`, which
+  `send` calls) and what the screen answers the program, where
+  the cursor is (`answer`, which the reader calls). Both go
+  through the one queue, so all of it is written in the order
+  sent, and each send in one piece, as a program sent part of an
+  answer would read the rest as typed. What waits to be written
+  has a bound, and each kind its own (`waiting.rs`, `Waiting`, a
+  count of bytes; `MOST_TYPED_BYTES` and `MOST_ANSWER_BYTES`,
+  1 MiB each), so neither crowds out the other: with one bound
+  for both, a paste still unread would have the answer a program
+  then asks for refused, and the program would wait for it for
+  ever, and a flood of questions would have every key refused. A
+  send is taken, whole, while less than its kind's bound waits,
+  and refused, whole, once the bound or more does. So what waits
+  is never more than the two bounds and one send of each kind,
+  no send is cut, and one larger than its bound (a paste) is
+  taken whenever the program keeps up. Whether there is room and
+  the taking of it are one step of one number, so two senders at
+  once cannot both take the last of it, and whoever sends takes
+  no lock and never waits: not on the queue, which has no bound
+  of its own, and not on a count, which the thread changes after
+  a write and never holds across one. A send is written in as
+  many writes as the PTY takes it in, and what each write took
+  stops waiting then, so a large send counts for less as it goes
+  and what is typed meanwhile is refused only while a bound's
+  worth truly waits. A write that is interrupted is tried again.
+  A send refused is dropped. Nothing tries it again, and `send`
+  tells its caller nothing: telling the person is the step's that
+  pastes (T6a). It is a warning in the log, in its kind's own
+  words (the program is not reading what is typed; the program
+  asks and does not read its answers), once: a refusal is not
+  said again until a send has been taken while less than half
+  the bound waits, which is itself said once, at debug, as sends
+  taken again. Between half and the bound, sends are taken and refused
+  with nothing said, as a program that reads slowly sits at the
+  bound and would else be a warning for each send written. No
+  line says a byte of what was sent, or how many. The thread ends
+  when every sender is gone, or at the first write the PTY
+  refuses or takes none of; what waits then is dropped, and a
+  send after that is refused, which is said once, at debug. The
+  end is marked on every way out of the thread, a panic among
+  them (`MarksTheEnd`, as the reader's `SaysTheEnd`): else what
+  waited would stay counted, and every send after would be
+  refused as too much waiting. A send counted and queued in the
+  moment between a refused write and that mark is dropped with
+  the queue, unsaid. A send of no bytes is not queued. What is
+  accepted, and not solved. A write refused part way through a
+  send has already given the program its first part. Order is
+  kept, so a key typed behind what waits for a program that reads
+  nothing waits its turn, Ctrl+C among them, and once the bound
+  of what is typed is reached it is dropped with the rest. Only
+  the bytes are counted, so many tiny sends cost more than their
+  bytes: a mebibyte of eight-byte answers is on the order of ten
+  megabytes of allocations, by reckoning and not measured, which
+  is bounded and not counted. Every answer from one step of the
+  reader is one send, so those are taken or refused together.
+  And a write waits for as long as the PTY is open and unread: a
+  job that keeps it open after its shell has gone keeps the
+  thread in its write, which is for the step that closes panes.
+  At the end of what
   the program writes the reader says the shell has ended, to the
   terminal and under the lock (`Terminal::end`), so the take that
   says the end has all that was read before it, and wakes, shown
   or not. Dropping the session hangs the shell up and
   joins nothing: the reader reads on to the shell's own end,
-  feeding nothing and waking nobody, and the writer ends with it.
+  feeding nothing and waking nobody, and the writer ends with it:
+  one held in a write, with megabytes waiting behind it, is
+  refused that write once the shell and its jobs have gone (seen
+  on a Mac: an input/output error), and what waited is dropped.
   A shell that ends by itself is reaped when its session is
   dropped, not before. The engine holds one for each pane
   (`flux-engine`'s `shell_sessions.rs`).
@@ -662,7 +721,9 @@ renderer turns points back into pixels as it draws.
   that start `/bin/sh` on a real PTY are `tests/pty.rs`; those at
   the foot of its files are of what is not public: the lock (two
   threads, counted in the holder's steps and not in time), the
-  wakes, the reader's loop on made-up bytes, and the outbox. The
+  wakes, the reader's loop on made-up bytes, what waits, and the
+  outbox (a made-up PTY held in its write and let go by the test,
+  so what is taken and refused is counted and not timed). The
   `prompt` example starts `/bin/sh` in a folder of its own and
   prints its screen as text.
 - `flux-file`: reads and writes Flux's own TOML files, so no other

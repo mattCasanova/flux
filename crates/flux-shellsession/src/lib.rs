@@ -5,6 +5,7 @@ mod outbox;
 mod reader;
 mod session;
 mod shared;
+mod waiting;
 mod wakes;
 
 pub use error::{ResizeError, StartError};

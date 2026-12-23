@@ -24,6 +24,7 @@ use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_testdir::Scratch;
 use flux_testlog::logged;
 use flux_testpty::or_skip;
+use log::Level;
 
 const SH: &str = "/bin/sh";
 const PROMPT: &str = "flux-session-test>";
@@ -50,6 +51,24 @@ const ASK: &str = "stty raw -echo; printf '\\033[6n'; answer=$(dd bs=1 count=6 2
 // Asks 3000 times and reads no answer: some 20,000 bytes of
 // answers, where a PTY holds a thousand or so unread.
 const ASKS: &str = "stty raw -echo; i=0; while [ $i -lt 3000 ]; do printf '\\033[6n'; i=$((i+1)); done; printf 'asked-all\\r\\n'\n";
+
+// Reads nothing, with the terminal raw: a PTY then holds a
+// kilobyte or so of what is sent and takes no more, where one that
+// waits for a line would drop what came past its fill. The job
+// says its own process id as it starts, in a file that is there
+// only once it is whole, and then is `sleep`.
+const DEAF: &str = "stty raw -echo; sh -c 'echo $$ > writing; mv writing deaf; exec sleep 600'";
+// More than a PTY holds unread, so the first of them is never
+// written to its end.
+const SEND_BYTES: usize = 8 * 1024;
+// Four mebibytes in all, four times what may wait.
+const SENDS: usize = 512;
+const TYPED_REFUSED: &str = "a shell's program is not reading what is typed, and too much waits to be written to it: what is typed now is dropped";
+// Reads nothing, with the terminal raw, until the test makes the
+// file `go`. Then it asks where the cursor is and reads all it was
+// sent up to the answer's last letter, an R, which nothing typed
+// to it here is.
+const ASKS_BEHIND: &str = "stty raw -echo; : > deaf; until [ -e go ]; do sleep 0.05; done; printf '\\033[6n'; awk 'BEGIN { RS = \"R\" } { exit }'; : > answered\n";
 
 struct Running {
     session: ShellSession,
@@ -247,7 +266,10 @@ fn started(size: GridSize, files: &[(&str, &str)]) -> Option<Running> {
 }
 
 fn shell() -> Option<Running> {
-    let mut running = started(SIZE, &[("ask", ASK), ("asks", ASKS)])?;
+    let mut running = started(
+        SIZE,
+        &[("ask", ASK), ("asks", ASKS), ("asks-behind", ASKS_BEHIND)],
+    )?;
     running.until_prompt();
     Some(running)
 }
@@ -477,6 +499,82 @@ fn a_dropped_shell_that_floods_and_reads_nothing_still_ends() {
 
     until_gone(&pid);
     until_the_reader_ends(&wakes);
+}
+
+// Megabytes are sent to a job that reads none of them. The sends
+// and the takes are on a thread of their own, so that one that
+// waited on the write fails this test at the deadline and does not
+// hang it. Past what may wait the sends are refused, which is the
+// warning: with no bound there is none. Then the pane is closed
+// with all of that still waiting, its writer held in a write: the
+// drop comes back, as it waits for no thread, and the shell, its
+// job and its reader all end.
+#[test]
+fn megabytes_sent_to_a_job_that_reads_nothing_wait_on_no_write_and_are_refused_past_the_bound() {
+    let Some(mut running) = shell() else { return };
+    let pid = running.pid();
+    running.typed(DEAF);
+    let job = running.until_file("deaf");
+    let Running {
+        mut session,
+        wakes,
+        home: _home,
+        ..
+    } = running;
+
+    let (told, hears) = channel();
+    thread::spawn(move || {
+        let ((), lines) = logged(|| {
+            for _ in 0..SENDS {
+                session.send(vec![b'x'; SEND_BYTES]);
+                let _latest = session.latest();
+            }
+        });
+        // Sent with the session, which the test then drops.
+        told.send((lines, session)).expect("a test that waits");
+    });
+    let (lines, handed_back) = hears
+        .recv_timeout(DEADLINE)
+        .expect("every send and every take came back: neither waits on the write");
+
+    // The one warning, and no word that sends are taken again:
+    // the job reads nothing, so what waits never falls to half.
+    assert_eq!(lines, [(Level::Warn, TYPED_REFUSED.to_owned())]);
+
+    let (dropped, hears_dropped) = channel();
+    thread::spawn(move || {
+        drop(handed_back);
+        dropped.send(()).expect("a test that waits");
+    });
+    hears_dropped
+        .recv_timeout(DEADLINE)
+        .expect("the drop came back: it waits for no write and no thread");
+
+    until_gone(&pid);
+    until_gone(job.trim());
+    until_the_reader_ends(&wakes);
+}
+
+// What is typed fills its bound, unread, and more of it is
+// refused. The program then asks where the cursor is and waits for
+// the answer: it is taken, as answers have a bound of their own,
+// and comes after all that was typed before it. With one bound for
+// both it would be refused, and the program would wait for ever.
+#[test]
+fn a_program_with_a_megabyte_typed_to_it_unread_still_gets_the_answer_it_asks_for() {
+    let Some(running) = shell() else { return };
+    running.typed(". ./asks-behind");
+    running.until_file("deaf");
+
+    let ((), lines) = logged(|| {
+        for _ in 0..SENDS / 2 {
+            running.session.send(vec![b'x'; SEND_BYTES]);
+        }
+    });
+    assert_eq!(lines, [(Level::Warn, TYPED_REFUSED.to_owned())]);
+
+    fs::write(running.home.path().join("go"), "").expect("a file in the made-up home");
+    running.until_file("answered");
 }
 
 // The session's own lines, on the thread that holds it; the
