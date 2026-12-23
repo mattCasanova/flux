@@ -6,6 +6,7 @@ mod clears;
 mod feed;
 mod helpers;
 mod log;
+mod modes;
 mod order;
 mod osc;
 mod replies;

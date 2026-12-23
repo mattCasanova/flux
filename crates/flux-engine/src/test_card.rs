@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use flux_cells::{Cell, Row};
 use flux_math::GridSize;
-use flux_paneframe::{Latest, PaneFrame};
+use flux_paneframe::{Latest, Modes, PaneFrame};
 
 use crate::constants::{CARD_BETWEEN_TENS, CARD_NO_FOLDER, CARD_TENTH};
 use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
@@ -46,8 +46,12 @@ impl EngineShell for TestCard {
         Latest {
             frame: Some(card(self.size, self.folder.as_deref())),
             ended: false,
+            modes: Modes::default(),
         }
     }
+
+    // No program is there to read it.
+    fn send(&mut self, _bytes: Vec<u8>) {}
 }
 
 fn card(size: GridSize, folder: Option<&Path>) -> PaneFrame {

@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flux_math::GridSize;
-use flux_paneframe::Latest;
+use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 
 use crate::fair_lock::{FairLock, Poisoned};
@@ -74,9 +74,12 @@ impl Shared {
                 if !self.poisoned.swap(true, Ordering::SeqCst) {
                     log::error!("a shell is taken as ended: {poisoned}");
                 }
+                // An ended shell is sent no key, so what its
+                // program asked of the keyboard is read by nobody.
                 Latest {
                     frame: None,
                     ended: true,
+                    modes: Modes::default(),
                 }
             }
         }

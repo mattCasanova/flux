@@ -1,103 +1,13 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
-
 use flux_config::Config;
-use flux_engine::{EngineShell, MakeShell, News, NoShell, ShellStart, State};
-use flux_keys::{Action, Keymap};
-use flux_math::{GridSize, Size};
+use flux_keys::Action;
+use flux_math::Size;
 use flux_mux::PaneId;
-use flux_paneframe::Latest;
-use flux_terminal::Terminal;
 use flux_testlog::{at, logged, logged_by};
 use flux_testscene::HalfItsSize;
 use log::Level;
 
-use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, noting, start_with};
+use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, noting, on_a_desk, told};
 use crate::terminals::{line, lines};
-
-// Terminals with no thread and no lock that a test goes on feeding
-// once the state holds them, as a shell's own thread would: what is
-// fed is on the terminal's screen, and the state knows nothing of it
-// until it takes a frame. Each take is noted.
-#[derive(Debug, Default)]
-struct Desk {
-    terminals: RefCell<HashMap<PaneId, Rc<RefCell<Terminal>>>>,
-    takes: RefCell<Vec<PaneId>>,
-}
-
-impl Desk {
-    fn terminal(&self, pane: PaneId) -> Rc<RefCell<Terminal>> {
-        Rc::clone(&self.terminals.borrow()[&pane])
-    }
-
-    fn feed(&self, pane: PaneId, written: &[u8]) {
-        // No program is there to be answered.
-        let _answers = self.terminal(pane).borrow_mut().feed(written);
-    }
-
-    fn end(&self, pane: PaneId) {
-        self.terminal(pane).borrow_mut().end();
-    }
-
-    // The panes a frame was taken of since the last look.
-    fn takes(&self) -> Vec<PaneId> {
-        self.takes.take()
-    }
-}
-
-#[derive(Debug)]
-struct OnTheDesk {
-    pane: PaneId,
-    terminal: Rc<RefCell<Terminal>>,
-    desk: Rc<Desk>,
-}
-
-impl EngineShell for OnTheDesk {
-    fn resize(&mut self, size: GridSize) {
-        self.terminal.borrow_mut().resize(size);
-    }
-
-    fn show(&mut self, _shown: bool) {}
-
-    fn latest(&mut self) -> Latest {
-        self.desk.takes.borrow_mut().push(self.pane);
-        self.terminal.borrow_mut().latest()
-    }
-}
-
-#[derive(Debug)]
-struct DeskShells(Rc<Desk>);
-
-impl MakeShell for DeskShells {
-    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let terminal = Rc::new(RefCell::new(Terminal::new(start.size)));
-        self.0
-            .terminals
-            .borrow_mut()
-            .insert(start.pane, Rc::clone(&terminal));
-        Ok(Box::new(OnTheDesk {
-            pane: start.pane,
-            terminal,
-            desk: Rc::clone(&self.0),
-        }))
-    }
-}
-
-// A state whose one pane's first frame is taken, with nothing on it.
-fn on_a_desk() -> (State, Rc<Desk>) {
-    let desk = Rc::new(Desk::default());
-    let sidebar = Config::default().sidebar;
-    let shells = Box::new(DeskShells(Rc::clone(&desk)));
-    let start = start_with(WINDOW, Keymap::defaults(), sidebar, shells);
-    let state = State::new(start, any_moment());
-    let _the_first = desk.takes();
-    (state, desk)
-}
-
-fn told(state: &mut State, pane: PaneId) -> bool {
-    state.hear(News::Shell(pane), any_moment())
-}
 
 #[test]
 fn news_of_a_pane_takes_what_its_shell_has_and_the_pane_draws_it() {

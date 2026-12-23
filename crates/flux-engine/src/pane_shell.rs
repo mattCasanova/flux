@@ -1,0 +1,142 @@
+use std::mem;
+
+use flux_keys::{Asked, key_bytes};
+use flux_math::GridSize;
+use flux_mux::PaneId;
+use flux_paneframe::{Latest, Modes, PaneFrame};
+
+use crate::constants::KEYBOARD;
+use crate::shell::EngineShell;
+use crate::typing::Typing;
+
+// What only a pane with a shell has, as one value: the shell,
+// whether it has ended, and what its program last asked for. What
+// such a pane comes to have besides (a title, a place scrolled to)
+// is a field here. Its input box will not be: that is a type of its
+// own, with its own state, which this one owns.
+#[derive(Debug)]
+pub(crate) struct PaneShell {
+    pane: PaneId,
+    shell: Box<dyn EngineShell>,
+    ended: bool,
+    // As the last take gave it: a key is turned into bytes by this,
+    // with nothing asked of the shell, which may be busy.
+    modes: Modes,
+}
+
+// A shell owes a frame at its first take and at the take after a
+// new size. One that gives none broke that, and it is said here,
+// where what it is and whose it is are known: whoever keeps the
+// frame keeps the one it had and says nothing.
+impl PaneShell {
+    pub(crate) fn start(pane: PaneId, shell: Box<dyn EngineShell>) -> (Self, Option<PaneFrame>) {
+        let mut started = Self {
+            pane,
+            shell,
+            ended: false,
+            modes: Modes::default(),
+        };
+        let first = started.take();
+        if first.is_none() {
+            log::error!(
+                "the shell made for {pane:?} gave no frame at its first take: the pane is drawn empty"
+            );
+        }
+        (started, first)
+    }
+
+    pub(crate) fn resize(&mut self, size: GridSize) -> Option<PaneFrame> {
+        self.shell.resize(size);
+        let frame = self.take();
+        if frame.is_none() {
+            log::error!(
+                "the shell of {:?}, told it is {size:?}, gave no frame at the take after: the pane keeps the frame it had",
+                self.pane
+            );
+        }
+        frame
+    }
+
+    pub(crate) fn show(&mut self, shown: bool) {
+        self.shell.show(shown);
+    }
+
+    // The one place a `Latest` is taken apart, with every field
+    // named: a field it gains (what happened since the last take)
+    // stops the build here, so nothing that is given once is dropped
+    // unseen. No frame is the shell saying its screen shows what its
+    // last frame did.
+    pub(crate) fn take(&mut self) -> Option<PaneFrame> {
+        let Latest {
+            frame,
+            ended,
+            modes,
+        } = self.shell.latest();
+        if ended && !mem::replace(&mut self.ended, true) {
+            self.shell_ended();
+        }
+        self.modes = modes;
+        frame
+    }
+
+    // Said once, by the pane's id and nothing of what it printed.
+    // The pane keeps its last frame. Closing it on its shell's end
+    // is step T4b, which starts here.
+    fn shell_ended(&self) {
+        log::info!("the shell of {:?} has ended", self.pane);
+    }
+
+    // True when what is drawn changed, which nothing typed to a
+    // shell does by itself today: what the shell echoes comes back
+    // as news of it.
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> bool {
+        match typing {
+            // What a key sends is the encoder's to say, by what the
+            // program asked: nothing above this knows what Enter
+            // sends.
+            Typing::Key { key, held } => {
+                if let Some(bytes) = key_bytes(key, held, KEYBOARD, asked(self.modes)) {
+                    self.send(bytes);
+                }
+                false
+            }
+            Typing::Composed(composed) => {
+                if !composed.text.is_empty() {
+                    self.send(composed.text.as_bytes().to_vec());
+                }
+                false
+            }
+            // Text still being put together is not a pane's to show
+            // yet, and none of it is its shell's: the method sends
+            // what it made as text composed, and the keys it took
+            // are not sent as keys at all. The step that draws a
+            // pane's cursor draws this text at it, from here, and
+            // says then that what is drawn changed.
+            Typing::Composing(_) => false,
+        }
+    }
+
+    // Nothing is said of what is sent, at any level: it is what the
+    // person typed. A shell that has ended reads nothing.
+    fn send(&mut self, bytes: Vec<u8>) {
+        if !self.ended {
+            self.shell.send(bytes);
+        }
+    }
+}
+
+// Every field of `Modes` is named, so one it gains stops the build
+// here.
+const fn asked(modes: Modes) -> Asked {
+    let Modes { app_cursor } = modes;
+    Asked {
+        app_cursor,
+        // The Kitty protocol's three stay off until the screen lets
+        // a program turn them on (step T6c): until then a program
+        // that asks whether Flux speaks it gets no answer, and sends
+        // none of this.
+        tell_apart: false,
+        all_keys: false,
+        with_text: false,
+    }
+}

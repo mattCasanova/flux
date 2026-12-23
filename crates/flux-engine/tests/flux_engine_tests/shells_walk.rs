@@ -9,7 +9,7 @@ use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
 use flux_math::{Point, Rect, Scale, Size};
-use flux_mux::PaneId;
+use flux_mux::{PaneId, Tab};
 use flux_testscene::{CELL, WithCell, named, typed};
 
 use crate::drive::{
@@ -67,6 +67,11 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
 const NEWS_KINDS: usize = 2;
+// A walk types to its shells, keys and text composed: fewer than it
+// presses, as the search field has the keys at times and Cmd is held
+// at others. The three walks send 159, 123 and 135; text composed
+// alone would be 58 at most.
+const LEAST_KEYS_SENT: usize = 100;
 // What the system says once no PTY is left.
 const NO_PTY: &str = "no PTY is left";
 
@@ -139,6 +144,7 @@ struct Walk {
     called: HashSet<&'static str>,
     given: HashSet<&'static str>,
     heard: HashSet<&'static str>,
+    keys_sent: usize,
 }
 
 impl Walk {
@@ -154,6 +160,7 @@ impl Walk {
             called: HashSet::new(),
             given: HashSet::new(),
             heard: HashSet::new(),
+            keys_sent: 0,
         }
     }
 
@@ -167,7 +174,14 @@ impl Walk {
             text: &WithCell(self.cell),
             now: self.now,
         };
+        let focus = self.state.tabs().current_tab().map(Tab::focus);
         let _changed = self.state.input(input, handed);
+        // What is typed goes to the pane that had the focus, of the
+        // tab in front, and to no other.
+        for (pane, _) in self.shells.sent() {
+            assert_eq!(Some(pane), focus, "a key sent to a pane not in focus");
+            self.keys_sent += 1;
+        }
     }
 
     fn run(&mut self, action: Action) {
@@ -448,6 +462,11 @@ impl Walk {
             "after {after}: none is dropped twice"
         );
         self.check_what_shells_know(after);
+        assert_eq!(
+            self.shells.sent(),
+            [],
+            "after {after}: a shell is sent what is typed, and nothing but an input types"
+        );
         let on_screen = places(&self.state, self.window);
         for (pane, place) in &on_screen {
             assert_eq!(
@@ -511,6 +530,11 @@ impl Walk {
         }
         assert_eq!(self.given.len(), INPUT_KINDS, "{:?}", self.given);
         assert_eq!(self.heard.len(), NEWS_KINDS, "{:?}", self.heard);
+        assert!(
+            self.keys_sent > LEAST_KEYS_SENT,
+            "keys reached shells: {}",
+            self.keys_sent
+        );
         assert!(
             self.shells.refused().len() > 20,
             "shells did not start: {}",

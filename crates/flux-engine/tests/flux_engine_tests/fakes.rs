@@ -16,6 +16,7 @@ use flux_input::PointerShape;
 use flux_math::{GridSize, PixelSize, Rect, Scale, Size};
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
+use flux_terminal::Terminal;
 use flux_testscene::{CELL, HalfItsSize};
 
 // Stand-ins for the tests: each does nothing but note what it was
@@ -186,6 +187,7 @@ pub(crate) struct ShellsRecord {
     refused: RefCell<Vec<PaneId>>,
     resized: RefCell<Vec<(PaneId, GridSize)>>,
     shown: RefCell<Vec<(PaneId, bool)>>,
+    sent: RefCell<Vec<(PaneId, Vec<u8>)>>,
     dropped: RefCell<Vec<PaneId>>,
     sizes: RefCell<HashMap<PaneId, GridSize>>,
     hidden: RefCell<HashSet<PaneId>>,
@@ -227,6 +229,12 @@ impl ShellsRecord {
     // then.
     pub(crate) fn shown(&self) -> Vec<(PaneId, bool)> {
         self.shown.take()
+    }
+
+    // What each shell was sent since the last look, in the order
+    // sent: the bytes of one key, or of one text composed, each.
+    pub(crate) fn sent(&self) -> Vec<(PaneId, Vec<u8>)> {
+        self.sent.take()
     }
 
     // What a pane's shell was last told of being on screen. It is
@@ -312,10 +320,100 @@ impl EngineShell for NotedShell {
     fn latest(&mut self) -> Latest {
         self.card.latest()
     }
+
+    fn send(&mut self, bytes: Vec<u8>) {
+        self.record.sent.borrow_mut().push((self.pane, bytes));
+    }
 }
 
 impl Drop for NotedShell {
     fn drop(&mut self) {
         self.record.dropped.borrow_mut().push(self.pane);
+    }
+}
+
+// Terminals with no thread and no lock that a test goes on feeding
+// once the state holds them, as a shell's own thread would: what is
+// fed is on the terminal's screen, and the state knows nothing of it
+// until it takes a frame. Each take is noted.
+#[derive(Debug, Default)]
+pub(crate) struct Desk {
+    terminals: RefCell<HashMap<PaneId, Rc<RefCell<Terminal>>>>,
+    takes: RefCell<Vec<PaneId>>,
+    sent: RefCell<Vec<(PaneId, Vec<u8>)>>,
+}
+
+impl Desk {
+    fn terminal(&self, pane: PaneId) -> Rc<RefCell<Terminal>> {
+        Rc::clone(&self.terminals.borrow()[&pane])
+    }
+
+    pub(crate) fn feed(&self, pane: PaneId, written: &[u8]) {
+        // No program is there to be answered.
+        let _answers = self.terminal(pane).borrow_mut().feed(written);
+    }
+
+    pub(crate) fn end(&self, pane: PaneId) {
+        self.terminal(pane).borrow_mut().end();
+    }
+
+    // The panes a frame was taken of since the last look.
+    pub(crate) fn takes(&self) -> Vec<PaneId> {
+        self.takes.take()
+    }
+
+    // What each terminal's program would have been sent since the
+    // last look, in the order sent.
+    pub(crate) fn sent(&self) -> Vec<(PaneId, Vec<u8>)> {
+        self.sent.take()
+    }
+}
+
+#[derive(Debug)]
+struct OnTheDesk {
+    pane: PaneId,
+    terminal: Rc<RefCell<Terminal>>,
+    desk: Rc<Desk>,
+}
+
+impl EngineShell for OnTheDesk {
+    fn resize(&mut self, size: GridSize) {
+        self.terminal.borrow_mut().resize(size);
+    }
+
+    fn show(&mut self, _shown: bool) {}
+
+    fn latest(&mut self) -> Latest {
+        self.desk.takes.borrow_mut().push(self.pane);
+        self.terminal.borrow_mut().latest()
+    }
+
+    fn send(&mut self, bytes: Vec<u8>) {
+        self.desk.sent.borrow_mut().push((self.pane, bytes));
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct DeskShells(Rc<Desk>);
+
+impl DeskShells {
+    pub(crate) fn new() -> (Self, Rc<Desk>) {
+        let desk = Rc::new(Desk::default());
+        (Self(Rc::clone(&desk)), desk)
+    }
+}
+
+impl MakeShell for DeskShells {
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
+        let terminal = Rc::new(RefCell::new(Terminal::new(start.size)));
+        self.0
+            .terminals
+            .borrow_mut()
+            .insert(start.pane, Rc::clone(&terminal));
+        Ok(Box::new(OnTheDesk {
+            pane: start.pane,
+            terminal,
+            desk: Rc::clone(&self.0),
+        }))
     }
 }

@@ -23,6 +23,9 @@ pub trait EngineShell: fmt::Debug {
     // after a new size. At any other there may be none, which says
     // the screen shows what the last frame given did.
     fn latest(&mut self) -> Latest;
+    // Bytes for its program: what was typed. They are queued, and
+    // this never waits on the program reading them.
+    fn send(&mut self, bytes: Vec<u8>);
 }
 
 // What a new shell needs to start: which pane it is for, the folder

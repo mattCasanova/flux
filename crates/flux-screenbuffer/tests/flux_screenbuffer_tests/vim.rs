@@ -1,4 +1,4 @@
-use flux_screenbuffer::{Cleared, Happened, Screen};
+use flux_screenbuffer::{Cleared, Happened, Modes, Screen};
 
 use crate::helpers::{happened, replied, screen, text, told};
 
@@ -57,6 +57,17 @@ fn while_vim_shows_the_screen_holds_the_file_its_tildes_and_its_status_line() {
         assert_eq!(held, "~", "row {row}");
     }
     assert_eq!(rows[23], "\"notes.txt\" 4L, 68B");
+}
+
+// vim asks for the arrows in their application form for as long as
+// it shows, and takes that back as it leaves.
+#[test]
+fn vim_asks_for_the_cursor_keys_while_it_shows_and_not_once_it_has_quit() {
+    let mut screen = screen(80, 24);
+    let _shown = happened(&mut screen, &TAPE[..at_rest()]);
+    assert_eq!(screen.modes(), Modes { app_cursor: true });
+    let _quit = happened(&mut screen, &TAPE[at_rest()..]);
+    assert_eq!(screen.modes(), Modes { app_cursor: false });
 }
 
 #[test]

@@ -11,6 +11,7 @@ use flux_views::{Frames, MainArea};
 
 use crate::pane_content::PaneContent;
 use crate::shell::{MakeShell, NoShell, ShellStart};
+use crate::typing::Typing;
 
 // What fills each pane, kept by the pane's id, outside the mux. The
 // font the terminal's text is drawn in is here too, as a shell's size
@@ -178,8 +179,7 @@ impl Contents {
     // reason, in the shell's place.
     pub(crate) fn say_in(&mut self, unfilled: &Unfilled) {
         let Unfilled { pane, size, why } = unfilled;
-        self.panes
-            .insert(*pane, PaneContent::saying(*pane, *size, why));
+        self.panes.insert(*pane, PaneContent::saying(*size, why));
     }
 
     // The answer to a pane's wake: what its shell has that is new is
@@ -192,6 +192,24 @@ impl Contents {
             return false;
         };
         content.take() && content.shown()
+    }
+
+    // True when what is drawn changed, which is what fills the
+    // pane's to say. `keep` gives every open pane its content before
+    // anything can be typed, so a pane typed to with none is a way
+    // of changing the tabs that did not end in `keep`. It is said
+    // once a pane, here or where its frame is asked for, and never
+    // with what was typed.
+    pub(crate) fn type_in(&mut self, pane: PaneId, typing: Typing<'_>) -> bool {
+        let Some(content) = self.panes.get_mut(&pane) else {
+            if self.missed.get_mut().insert(pane) {
+                log::error!(
+                    "{pane:?} is typed to and nothing fills it: what is typed goes nowhere, and this is said once"
+                );
+            }
+            return false;
+        };
+        content.type_in(typing)
     }
 }
 
@@ -223,17 +241,19 @@ fn folder_of(tab: &Tab, pane: PaneId) -> Option<&Path> {
 
 #[cfg(test)]
 mod tests {
+    use flux_input::{Composed, Modifiers};
     use flux_math::{GridSize, Rect, Size};
     use flux_mux::{Axis, Mux, PaneId, Tab, TabId};
     use flux_paneframe::PaneFrame;
     use flux_testlog::logged;
-    use flux_testscene::{HalfItsSize, TERMINAL_FONT};
+    use flux_testscene::{HalfItsSize, TERMINAL_FONT, typed};
     use flux_views::Frames as _;
     use log::Level;
 
     use super::Contents;
     use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;
+    use crate::typing::Typing;
 
     // 96 columns of 8 points and 35 rows of 16.
     const ROOM: Rect = Rect::new(230.0, 34.0, 770.0, 566.0);
@@ -278,6 +298,36 @@ mod tests {
                 Level::Error,
                 format!(
                     "{stranger:?} is drawn and nothing fills it: it is drawn empty, and this is said once"
+                )
+            )]
+        );
+    }
+
+    #[test]
+    fn a_pane_typed_to_that_nothing_fills_is_said_once_and_never_with_what_was_typed() {
+        let mut split = Mux::new(None);
+        let stranger = split
+            .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
+            .unwrap_or_else(|error| panic!("{error}"));
+        let mut contents = contents();
+        assert!(contents.keep(&Mux::new(None), ROOM, &HalfItsSize).changed);
+        let key = typed("s");
+        let composed = Composed {
+            text: "secret".to_owned(),
+        };
+        let (changed, lines) = logged(|| {
+            let held = Modifiers::default();
+            let a_key = contents.type_in(stranger, Typing::Key { key: &key, held });
+            let text = contents.type_in(stranger, Typing::Composed(&composed));
+            (a_key, text)
+        });
+        assert_eq!(changed, (false, false));
+        assert_eq!(
+            lines,
+            [(
+                Level::Error,
+                format!(
+                    "{stranger:?} is typed to and nothing fills it: what is typed goes nowhere, and this is said once"
                 )
             )]
         );

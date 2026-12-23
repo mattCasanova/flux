@@ -4,7 +4,7 @@
 
 use flux_cells::Row;
 use flux_math::GridSize;
-use flux_paneframe::{Latest, PaneFrame};
+use flux_paneframe::{Latest, Modes, PaneFrame};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
@@ -14,16 +14,20 @@ const SIZE: GridSize = GridSize {
     rows: 3,
 };
 
+const NOTHING_ASKED: Modes = Modes { app_cursor: false };
+
 fn frame(rows: [&str; 3]) -> Latest {
     Latest {
         frame: Some(PaneFrame::new(SIZE, rows.map(Row::from).to_vec())),
         ended: false,
+        modes: NOTHING_ASKED,
     }
 }
 
 const NOTHING_NEW: Latest = Latest {
     frame: None,
     ended: false,
+    modes: NOTHING_ASKED,
 };
 
 #[test]
@@ -74,7 +78,7 @@ fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
         terminal.latest(),
         Latest {
             frame: Some(PaneFrame::new(larger, rows)),
-            ended: false,
+            ..NOTHING_NEW
         }
     );
     assert_eq!(terminal.latest(), NOTHING_NEW);
@@ -98,8 +102,8 @@ fn a_shells_end_is_said_at_the_take_after_it_and_at_every_take_after() {
         }
     );
     let ended_and_nothing_new = Latest {
-        frame: None,
         ended: true,
+        ..NOTHING_NEW
     };
     assert_eq!(terminal.latest(), ended_and_nothing_new);
     assert_eq!(terminal.latest(), ended_and_nothing_new);
@@ -113,8 +117,8 @@ fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
     assert_eq!(
         terminal.latest(),
         Latest {
-            frame: None,
-            ended: true
+            ended: true,
+            ..NOTHING_NEW
         }
     );
     terminal.resize(SIZE);
@@ -134,6 +138,54 @@ fn the_take_after_being_told_the_size_it_has_is_a_frame_too() {
     let _first = terminal.latest();
     terminal.resize(SIZE);
     assert_eq!(terminal.latest(), frame(["", "", ""]));
+}
+
+// The mode is the screen's to keep, so a take says it whether or not
+// anything was fed since the last: a key typed between two takes is
+// turned into bytes by what the last take said.
+#[test]
+fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take_until_reset() {
+    let asked = Modes { app_cursor: true };
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.latest().modes, NOTHING_ASKED);
+    assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
+    assert_eq!(
+        terminal.latest(),
+        Latest {
+            modes: asked,
+            ..frame(["", "", ""])
+        }
+    );
+    assert_eq!(
+        terminal.latest(),
+        Latest {
+            modes: asked,
+            ..NOTHING_NEW
+        },
+        "with no frame too"
+    );
+    assert_eq!(terminal.feed(b"vi\x1b[?1l"), b"");
+    assert_eq!(terminal.latest(), frame(["vi", "", ""]));
+    assert_eq!(terminal.latest(), NOTHING_NEW);
+}
+
+#[test]
+fn a_mode_set_and_reset_between_two_takes_is_not_said_at_all() {
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.feed(b"\x1b[?1h\x1b[?1l"), b"");
+    assert_eq!(terminal.latest(), frame(["", "", ""]));
+}
+
+#[test]
+fn what_was_asked_outlives_the_shells_end_and_a_new_size() {
+    let asked = Modes { app_cursor: true };
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
+    terminal.end();
+    terminal.resize(SIZE);
+    let latest = terminal.latest();
+    assert!(latest.ended);
+    assert_eq!(latest.modes, asked);
 }
 
 // The cursor's place, that the terminal is well, and a mode's state.

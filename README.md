@@ -11,8 +11,11 @@ the right and Cmd+Shift+Enter below it; Cmd and an arrow, or a
 click, moves the focus to another pane, and the line between two
 panes can be dragged. Each pane runs your shell (`SHELL`, else zsh,
 else sh), started in the pane's folder, and shows what it prints,
-at the pane's size as that changes. Nothing can be typed in it
-yet, and it has no colors and no cursor. A shell that cannot be
+at the pane's size as that changes. What you type goes to the shell
+of the pane in focus, as in a plain terminal: a command runs, and
+vim's arrows work. A key with Cmd is Flux's own and is never sent.
+While the sidebar's search field has the keys, typing goes there.
+A pane has no colors and no cursor yet. A shell that cannot be
 started is said in a notice, and its pane is closed; in the only
 pane there is, the reason is shown in the pane.
 Cmd+W closes a pane, and with a tab's last pane the tab, and with
@@ -41,7 +44,8 @@ when unset).
 - `crates/flux-math`: points, sizes, rects and the screen's scale,
   shared by every crate.
 - `crates/flux-input`: Flux's own key, mouse and window events.
-- `crates/flux-keys`: the actions, and the keys that run them.
+- `crates/flux-keys`: the actions, the keys that run them, and the
+  bytes a key sends the program in a terminal.
 - `crates/flux-mux`: tabs and panes, the model only.
 - `crates/flux-color`: a color, four channels, read as `#rrggbbaa`.
 - `crates/flux-font`: the font a view asks for: a face, a size, a weight.
@@ -50,10 +54,12 @@ when unset).
 - `crates/flux-cells`: what one cell of a terminal's screen holds,
   and a row of them.
 - `crates/flux-paneframe`: what one pane's shell shows at a moment:
-  its rows in view and its size in cells.
+  its rows in view and its size in cells, with what its program
+  asked of the keyboard.
 - `crates/flux-screenbuffer`: the screen a program writes on, fed
-  bytes: its rows, and what happened at each byte (a mark, a clear,
-  a switch to the alternate screen, an answer). It is built on
+  bytes: its rows, the modes a program set, and what happened at
+  each byte (a mark, a clear, a switch to the alternate screen, an
+  answer). It is built on
   `alacritty_terminal`, and is the only crate that names it.
 - `crates/flux-terminal`: one pane's shell with no thread: its
   screen, fed bytes, and the frame a pane draws.

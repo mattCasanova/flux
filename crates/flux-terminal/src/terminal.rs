@@ -1,7 +1,7 @@
 use std::mem;
 
 use flux_math::GridSize;
-use flux_paneframe::{Latest, PaneFrame};
+use flux_paneframe::{Latest, Modes, PaneFrame};
 use flux_screenbuffer::ScreenBuffer;
 
 use crate::feed::feed;
@@ -65,13 +65,24 @@ impl Terminal {
     // The frame is taken, not read: it is given once for each
     // change, and a take with nothing fed and no new size since the
     // last gives none. That the shell has ended is said at the take
-    // after its end and at every take after that one.
+    // after its end and at every take after that one, and what its
+    // program has asked for at every take.
     pub fn latest(&mut self) -> Latest {
         let frame = mem::take(&mut self.changed)
             .then(|| PaneFrame::new(self.screen.size(), self.screen.rows()));
         Latest {
             frame,
             ended: self.ended,
+            modes: modes(&self.screen),
         }
     }
+}
+
+// The screen says what a program asked for in a type of its own, and
+// a pane's frame in another, so that neither crate names the other:
+// one is turned into the other here, every field by name, so one the
+// screen comes to tell stops the build here and is not left unsaid.
+fn modes(screen: &ScreenBuffer) -> Modes {
+    let flux_screenbuffer::Modes { app_cursor } = screen.modes();
+    Modes { app_cursor }
 }

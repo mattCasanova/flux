@@ -11,6 +11,7 @@ use crate::feed::Feed;
 use crate::finder::{Finder, Found};
 use crate::happened::Screen;
 use crate::listener::{Answers, Listener, listener};
+use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
 use crate::rows::rows;
 use crate::size::{Lines, held};
@@ -37,6 +38,13 @@ impl ScreenBuffer {
             // request among them: the library is not to read one
             // as well.
             osc52: Osc52::Disabled,
+            // Off, so a program that asks for the Kitty keyboard
+            // protocol is not answered and takes the terminal as
+            // having none. The library keeps each set of flags a
+            // program pushes, and at the 4,096th push of them it
+            // panics: it stays off until the step that holds a
+            // program to fewer.
+            kitty_keyboard: false,
             ..Config::default()
         };
         let (listener, answers) = listener();
@@ -87,6 +95,13 @@ impl ScreenBuffer {
             Screen::Alternate
         } else {
             Screen::Main
+        }
+    }
+
+    #[must_use]
+    pub fn modes(&self) -> Modes {
+        Modes {
+            app_cursor: self.term.mode().contains(TermMode::APP_CURSOR),
         }
     }
 

@@ -80,6 +80,25 @@ fn the_keys_go_to_the_search_field_only_after_a_press_on_it() {
 }
 
 #[test]
+fn the_sidebar_has_the_keys_from_a_press_on_its_field_until_they_leave_it() {
+    let mut mux = mux_with_tabs(1);
+    let mut sidebar = sidebar();
+    assert!(!sidebar.has_keys());
+    assert!(sidebar.press(SidebarHit::Search, &mut mux));
+    assert!(sidebar.has_keys());
+    assert!(sidebar.key(&typed("a"), NONE));
+    assert!(sidebar.has_keys(), "typing keeps them");
+    assert!(sidebar.key(&named(NamedKey::Escape), NONE));
+    assert!(!sidebar.has_keys());
+    assert!(sidebar.press(SidebarHit::Search, &mut mux));
+    assert!(sidebar.leave_search());
+    assert!(!sidebar.has_keys());
+    assert!(sidebar.press(SidebarHit::Search, &mut mux));
+    sidebar.toggle();
+    assert!(!sidebar.has_keys(), "a sidebar that is hidden has none");
+}
+
+#[test]
 fn a_second_press_on_the_search_field_changes_nothing() {
     let mut mux = mux_with_tabs(1);
     let mut sidebar = searching("ab");

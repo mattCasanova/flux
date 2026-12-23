@@ -17,6 +17,19 @@ pub struct Keymap {
     shown: HashMap<Action, Chord>,
 }
 
+// What a key is to the keymap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyIs {
+    // The press of a chord: its action runs, once.
+    Action(Action),
+    // A chord held down, as the system sends it again, or let go.
+    // It is nobody's: typed, a held Ctrl+Shift+Enter would send a
+    // shell Enter after Enter.
+    RestOfChord,
+    // No chord: whoever has the keys is typed to.
+    Typing,
+}
+
 impl Keymap {
     #[must_use]
     pub fn defaults() -> Self {
@@ -125,6 +138,20 @@ impl Keymap {
         }
     }
 
+    // One answer for a key, so nobody asks whether it runs an action
+    // and must then remember to ask whether it is a chord's all the
+    // same. It is worked out from the modifiers held now: a chord's
+    // key still held after its modifiers are let go repeats as
+    // typing.
+    #[must_use]
+    pub fn key_is(&self, key: &KeyInput, modifiers: Modifiers) -> KeyIs {
+        match self.bound(key, modifiers) {
+            Some(action) if key.press == Press::Pressed && !key.repeat => KeyIs::Action(action),
+            Some(_) => KeyIs::RestOfChord,
+            None => KeyIs::Typing,
+        }
+    }
+
     // The key as typed is tried first. A chord names the key without
     // Shift (ctrl+shift+1), but with Shift held the typed key is its
     // symbol (`!`), so when Shift made a symbol the key underneath gets
@@ -133,11 +160,7 @@ impl Keymap {
     // QWERTY ⌘") from firing the chord of another key. Both must be
     // characters: on Linux, numpad 9 has PageUp underneath, and typing
     // a 9 must not scroll.
-    #[must_use]
-    pub fn action_for(&self, key: &KeyInput, modifiers: Modifiers) -> Option<Action> {
-        if key.press != Press::Pressed || key.repeat {
-            return None;
-        }
+    fn bound(&self, key: &KeyInput, modifiers: Modifiers) -> Option<Action> {
         let lookup = |pressed: &Key| {
             Chord::from_key(pressed, modifiers).and_then(|chord| self.bindings.get(&chord).copied())
         };
@@ -159,7 +182,7 @@ impl Keymap {
 mod tests {
     use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
 
-    use super::Keymap;
+    use super::{KeyIs, Keymap};
     use crate::chord::Chord;
     use crate::constants::{
         Action, LATER_ACTIONS, LINUX_LEADER, LINUX_SIBLING, MAC_LEADER, MAC_SIBLING,
@@ -209,8 +232,8 @@ mod tests {
     fn the_leader_and_b_toggle_the_sidebar_on_both_platforms() {
         for (mac, leader) in [(true, MAC_LEADER), (false, LINUX_LEADER)] {
             assert_eq!(
-                Keymap::defaults_for(mac).action_for(&press("b"), leader),
-                Some(Action::ToggleSidebar)
+                Keymap::defaults_for(mac).key_is(&press("b"), leader),
+                KeyIs::Action(Action::ToggleSidebar)
             );
         }
     }
@@ -224,9 +247,15 @@ mod tests {
             (false, LINUX_LEADER, LINUX_SIBLING),
         ] {
             let keymap = Keymap::defaults_for(mac);
-            assert_eq!(keymap.action_for(&enter, leader), Some(Action::SplitRight));
-            assert_eq!(keymap.action_for(&enter, sibling), Some(Action::SplitDown));
-            assert_eq!(keymap.action_for(&enter, Modifiers::default()), None);
+            assert_eq!(
+                keymap.key_is(&enter, leader),
+                KeyIs::Action(Action::SplitRight)
+            );
+            assert_eq!(
+                keymap.key_is(&enter, sibling),
+                KeyIs::Action(Action::SplitDown)
+            );
+            assert_eq!(keymap.key_is(&enter, Modifiers::default()), KeyIs::Typing);
         }
     }
 
@@ -243,10 +272,10 @@ mod tests {
             let keymap = Keymap::defaults_for(mac);
             for (arrow, action) in arrows {
                 let pressed = key(Key::Named(arrow), Key::Named(arrow));
-                assert_eq!(keymap.action_for(&pressed, leader), Some(action));
+                assert_eq!(keymap.key_is(&pressed, leader), KeyIs::Action(action));
                 assert_eq!(
-                    keymap.action_for(&pressed, Modifiers::default()),
-                    None,
+                    keymap.key_is(&pressed, Modifiers::default()),
+                    KeyIs::Typing,
                     "an arrow alone is the field's or the shell's"
                 );
             }
@@ -257,8 +286,8 @@ mod tests {
     fn the_leader_and_w_close_the_pane_on_both_platforms() {
         for (mac, leader) in [(true, MAC_LEADER), (false, LINUX_LEADER)] {
             assert_eq!(
-                Keymap::defaults_for(mac).action_for(&press("w"), leader),
-                Some(Action::ClosePane)
+                Keymap::defaults_for(mac).key_is(&press("w"), leader),
+                KeyIs::Action(Action::ClosePane)
             );
         }
     }
@@ -282,10 +311,10 @@ mod tests {
             control: true,
             ..NONE
         };
-        assert_eq!(linux.action_for(&press("b"), ctrl), None);
+        assert_eq!(linux.key_is(&press("b"), ctrl), KeyIs::Typing);
         assert_eq!(
-            linux.action_for(&typed("B", "b"), LINUX_LEADER),
-            Some(Action::ToggleSidebar)
+            linux.key_is(&typed("B", "b"), LINUX_LEADER),
+            KeyIs::Action(Action::ToggleSidebar)
         );
     }
 
@@ -293,8 +322,8 @@ mod tests {
     fn with_shift_a_symbol_falls_back_to_the_key_underneath() {
         let keymap = keymap(&[(Action::ClosePane, "ctrl+shift+1")]);
         assert_eq!(
-            keymap.action_for(&typed("!", "1"), LINUX_LEADER),
-            Some(Action::ClosePane)
+            keymap.key_is(&typed("!", "1"), LINUX_LEADER),
+            KeyIs::Action(Action::ClosePane)
         );
     }
 

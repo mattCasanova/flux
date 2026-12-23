@@ -120,6 +120,14 @@ impl Sidebar {
         self.search.blur()
     }
 
+    // Whether typing is the sidebar's own: whoever sends keys their
+    // way asks this and no field of the sidebar's, so a second
+    // field that takes keys changes the sidebar and no router.
+    #[must_use]
+    pub const fn has_keys(&self) -> bool {
+        self.search.focused()
+    }
+
     // A key that is no chord of the keymap's. True when it changed
     // what is shown.
     pub fn key(&mut self, key: &KeyInput, modifiers: Modifiers) -> bool {

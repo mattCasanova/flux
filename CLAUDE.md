@@ -78,7 +78,15 @@ renderer turns points back into pixels as it draws.
   each platform (Cmd on a Mac, Ctrl+Shift on Linux), rebound by the
   settings file's `[keys]` (`with_overrides`). A line there naming
   one of the old Flux's actions that Flux has not yet
-  (`LATER_ACTIONS`) is no mistake: it waits for the action. The views
+  (`LATER_ACTIONS`) is no mistake: it waits for the action. A
+  key is asked of the keymap once (`key_is`), and the answer is
+  one of three (`KeyIs`): the press of a chord, which runs its
+  action; the rest of a chord, held down or let go, which is
+  nobody's; or typing. So whoever types what is no action's
+  cannot type a held chord's repeats, and need not remember to
+  ask. The answer goes by the modifiers held at that moment: a
+  chord's key still held after its modifiers are let go repeats
+  as typing. The views
   use `Action` for buttons, and the window for the menu bar. An
   action is something worth a key, a menu line or a palette line: a
   setting's control, or a press on one tab's row, is not one.
@@ -90,11 +98,44 @@ renderer turns points back into pixels as it draws.
   Every action is in one menu and no more, and a test keeps a new
   one from being left out. Quit is Flux's own action, never the
   system's line, which would end Flux without asking.
+  `key_bytes` (`key_bytes.rs`, the old Flux's, ported with its
+  tests) says what a key sends the program in a terminal: a
+  `flux-input` `KeyInput`, the modifiers held, what the person's
+  side says of the keyboard (`Keyboard`: today whether it is a
+  Mac's) and what the program asked of it (`Asked`) in, the bytes
+  out, or none. It is pure: it knows no window, PTY or screen,
+  and reads no platform. The platform is handed in, so both
+  platforms' bytes are tested on any machine; Option as Alt (T3b)
+  is a field added to `Keyboard`. There are two ways
+  of saying a key. The old one (xterm's) sends a key that types as
+  its text, and a key that does not as an escape sequence with the
+  modifiers as a number in it (`CSI 1 ; 5 C` is Ctrl+Right); the
+  arrows, Home and End are `ESC O A` and not `ESC [ A` while the
+  program asked for that (`Asked`'s `app_cursor`, DECCKM). The
+  newer one, the Kitty keyboard protocol
+  (`CSI code ; modifiers u`), is spoken as far as the old Flux
+  spoke it (`tell_apart`, `all_keys`, `with_text`; no key
+  releases, no alternate layouts), and nothing sets those three
+  yet (`flux-screenbuffer`, below). Three rules are its own. A key
+  with Cmd held sends nothing: Cmd is Flux's own. (The old Flux
+  let Cmd+Backspace through as Backspace; that is not ported.) A
+  key let go sends nothing, and a key held down sends again.
+  Alt is left out for a key that types, on every platform, and
+  the character typed is sent as itself: right for a Mac's
+  Option, and what Alt does on Linux until T3b decides it. Option
+  alone with Left or Right on a Mac's keyboard sends the shell's
+  own "back a word" and "forward a word" (`ESC b`, `ESC f`). A
+  named key with
+  no form of its own (F13, a media key) sends whatever text the
+  system gives with it, as in the old Flux. Each key's bytes are
+  rows of tables in `constants.rs` (`CONTROL_KEYS`, `OLD_FORMS`),
+  searched from the first row.
   Its public tests are `tests/flux_keys_tests/`, a file for each
-  subject. The few left at the foot of `keymap.rs` and `chord.rs`
-  name what is not public: each platform's leading modifiers,
-  `LATER_ACTIONS`, the table of named keys, a keymap's bindings, and
-  a chord's label or signs for a platform asked for.
+  subject. The few left at the foot of `keymap.rs`, `chord.rs` and
+  `key_bytes.rs` name what is not public: each platform's leading
+  modifiers, `LATER_ACTIONS`, the table of named keys, a keymap's
+  bindings, a chord's label or signs for a platform asked for, and
+  that no key has two rows in the tables of what a key sends.
 - `flux-mux`: tabs and panes, the model only, ported from the old
   Flux's (which was 12,000 lines; a piece comes over when its step
   does). A `Mux` holds every `Tab` in the sidebar's order and which
@@ -284,7 +325,15 @@ renderer turns points back into pixels as it draws.
   the frame it belongs to. A title and a bell are fields added
   later. Its frame is an
   `Option`: none says the screen shows what the last frame given
-  did, so a shell with nothing new copies no rows. Of Flux's crates
+  did, so a shell with nothing new copies no rows. It also says
+  what the shell's program has asked for (`modes`, a `Modes`:
+  today `app_cursor`, the arrows in their application form), at
+  every take, with a frame or with none: whoever holds the pane
+  keeps the last and turns a key into bytes by it, on the thread
+  that draws, with nothing asked of the shell. `Modes` is this
+  crate's own type and not the encoder's `Asked`, so this crate
+  names no `flux-keys`, and not the screen's, so the views name
+  no screen. Of Flux's crates
   it names only `flux-cells` and `flux-math`, and a test keeps it
   from naming the window, the GPU, the views or the engine
   (`tests/flux_paneframe_tests.rs`, with its other public tests).
@@ -314,6 +363,20 @@ renderer turns points back into pixels as it draws.
   library's least is held at two columns and one row (`size.rs`),
   and `size` says the size the screen really took: whoever tells a
   PTY its size must tell it that one.
+  `modes` says what a program has asked for that outlasts the
+  bytes that asked (`Modes`, `modes.rs`, the screen's own type):
+  today `app_cursor`, the cursor-key mode (DECCKM, `CSI ? 1 h` and
+  `l`), read from the library's own mode bits. One mode is said
+  for both screens, and a full reset takes it back. The Kitty
+  keyboard protocol is off (the library's `kitty_keyboard`): a
+  program that pushes flags changes nothing, and one that asks
+  (`CSI ? u`) gets no answer, so it takes the terminal as having
+  none. It is not one switch to turn on: the library keeps every
+  set of flags pushed, and at the 4,096th push it panics (seen: a
+  test with the switch on). The step that turns it on (T6c) must
+  hold a program to fewer, as the old Flux did (32, counted for
+  each screen by its own parser, the pushes past that popped), add
+  the three flags to `Modes`, and tell of each answer.
   Bytes come in one way, `feed`, which gives a `Feed` (`feed.rs`):
   a stepper that holds the screen for as long as it lives. Each
   `step` feeds the screen up to and including the last byte of the
@@ -437,7 +500,10 @@ renderer turns points back into pixels as it draws.
   for each change, a feed or a new size, and a take with neither
   since the last gives none. `end` notes that its shell has ended:
   every `latest` from then on says so (`Latest`'s `ended`), and
-  the end alone is no new frame. Of Flux's crates it names
+  the end alone is no new frame. Every `latest` also says what
+  the program has asked for (`Latest`'s `modes`): the screen's
+  `Modes` turned into `flux-paneframe`'s, every field by name, so
+  one the screen gains stops the build there. Of Flux's crates it names
   `flux-screenbuffer`, `flux-paneframe` and `flux-math` (and
   `flux-cells` and `flux-testlog` for its tests), and a test keeps
   it from naming the window, the GPU, the views, the engine or the
@@ -579,8 +645,9 @@ renderer turns points back into pixels as it draws.
   answers the program (where the cursor is) goes to the `Outbox`
   (`outbox.rs`): a queue, and a thread that writes it to the PTY,
   so the reader never waits on a write; `send` goes through the
-  same queue, in order. It is the least that is right until the
-  step that types (T3) builds the real writer. At the end of what
+  same queue, in order. It is the least that is right: the engine
+  types through it, and step T3b builds the real writer, with a
+  bound on what waits. At the end of what
   the program writes the reader says the shell has ended, to the
   terminal and under the lock (`Terminal::end`), so the take that
   says the end has all that was read before it, and wakes, shown
@@ -1110,8 +1177,10 @@ renderer turns points back into pixels as it draws.
   searches for the cut itself. The `Sidebar` (`sidebar.rs`, and
   `sidebar/draw.rs` for its drawing) holds whether it shows, how
   wide it is and its search `TextField`, with private fields, and
-  says what a press on one of its places does (`press`) and what a
-  key does (`key`). The tabs are the mux's: it reads them from the
+  says what a press on one of its places does (`press`), what a
+  key does (`key`) and whether typing is its own (`has_keys`,
+  which whoever sends keys their way asks, and no field of the
+  sidebar's). The tabs are the mux's: it reads them from the
   `Context` at each draw and keeps none, and a press on a row is
   handed the `Mux` to change. Its right edge can be dragged, as in
   the old Flux: a press within 3 points of it takes hold
@@ -1279,13 +1348,17 @@ renderer turns points back into pixels as it draws.
   (`State::quit`), `State::refuse` and its half that only shows,
   `State::warn`. Each kind of input is then
   handed to a file under `state/`, which says where it goes next:
-  `keys.rs` (a key is an action or typing; `typing` hands it to
-  the search field, the one place it goes today, and is where a
-  second place will be chosen by who has the keys, never tried in
-  turn: what a place gives back is whether what is shown changed,
-  not whether it took the key; what an input method sends,
-  `composing` and `composed`, is typing, goes where `typing` does
-  and never to the keymap), `actions.rs` (the switch on
+  `keys.rs` (a key is what the keymap says it is, a match with no
+  catch-all: an action, the rest of a chord, which goes nowhere,
+  as typed it would reach a shell, or typing; `typing` first works
+  out who has the keys, `typist`: the sidebar while it says it has
+  them, else the pane in focus of the tab in front, and
+  nobody once the last tab has closed. It is worked out each time
+  and never kept. What is typed is handed to that one alone, never
+  tried at each in turn: what a place gives back is whether what is
+  shown changed, not whether it took the key. What an input method
+  sends, `composing` and `composed`, is typing, goes where
+  a key that types does and never to the keymap), `actions.rs` (the switch on
   `Action`), `pointer.rs` (a move, a press by what is under the
   pointer, what holds it and what it is drawn as), `news.rs` (the
   switch on `News`, what another thread told), `panes.rs` (what
@@ -1333,9 +1406,17 @@ renderer turns points back into pixels as it draws.
   (`contents.rs`), one field of `State`, with private fields: one
   map from a `PaneId` to a `PaneContent`, the terminal's `Font`,
   and who makes a shell. A `PaneContent` (`pane_content.rs`) is
-  what fills one pane, with private fields: its shell, the size
-  that shell was last told, whether it was last told its pane is
-  on screen, the last frame it gave and whether it has ended. It
+  what fills one pane, with private fields: what it holds
+  (`Fills`), the size that was last told, whether it was last
+  told its pane is on screen, and the last frame it gave: what
+  every pane has. `Fills` (`fills.rs`) is a shell or the reason
+  there is none, and has a method for each thing that turns on
+  which (`tell`, `show`, `take`, `type_in`), so
+  `PaneContent` matches on neither and a new thing to ask is one
+  method there. What only a pane with a shell has is one value,
+  a `PaneShell` (`pane_shell.rs`): the shell, whether it has
+  ended, and what its program last asked for (`Latest`'s `modes`,
+  kept at each take). A `PaneContent`
   is made from a `ShellStart` with its first frame (`start`),
   tells its shell a size only when that is not the size it has and
   then takes the frame again (`tell`), tells it whether its pane
@@ -1344,24 +1425,58 @@ renderer turns points back into pixels as it draws.
   when asked (`take`) and gives its frame (`frame`).
   A shell owes a frame at the first take and at the take after a
   new size. One that gives
-  none is an error in the log: at the start the pane is drawn
+  none is an error in the log, said by `PaneShell` (`start`,
+  `resize`), which knows it is a shell and which pane's:
+  `PaneContent` says nothing. At the start the pane is drawn
   empty, and after a new size it keeps the frame it had.
   So a pane that has content has a frame, there is no second map
   to keep in step with the first, and what a pane comes to have
-  besides (a title, a place scrolled to, its input box) is a field
-  there. A `Latest` is taken apart in one function of that file,
-  `take`, which names every field: one it gains stops the build
-  there, so nothing a shell gives once is dropped unseen. A shell
+  besides (a title, a place scrolled to) is a field
+  of `PaneShell`; its input box will be a type of its own that
+  `PaneShell` owns. A `Latest` is taken apart in one function,
+  `PaneShell::take`, which names every field: one it gains stops
+  the build there, so nothing a shell gives once is dropped
+  unseen. A shell
   that says it has ended is only noted today: its pane keeps its
   last frame, and the end is said once, at info, by the pane's id
   (`shell_ended`, the one place the step that closes such a pane,
-  T4b, changes). A shell is
+  T4b, changes).
+  What is typed to a pane is one message, `Typing` (`typing.rs`):
+  a key with the modifiers held, text an input method made, or
+  text it is still putting together; a paste will be a fourth.
+  `State` hands it to `Contents::type_in` for the pane, and one
+  method a layer (`type_in`) carries it down to what fills the
+  pane. The answer, whether what is drawn changed, comes back up
+  from there: `Contents` says no itself only for a pane nothing
+  fills. `State` knows no key's bytes, not Enter's.
+  `PaneShell::type_in` matches on the message with every kind
+  named. A key asks `flux-keys`' `key_bytes` with the platform's
+  keyboard (`KEYBOARD` in `constants.rs`, the one place the
+  engine names the platform for it) and what the program asked
+  (`asked`, which names every field of `Modes`, and holds the
+  Kitty protocol's three off until T6c), and sends what it gives;
+  a key that gives none sends nothing. Text an input method made
+  goes as its UTF-8. Text still being composed is not a
+  pane's to show yet and sends nothing: its arm there
+  is where the step that draws a pane's cursor will draw it. No
+  state is kept of it, so a method that never says it has ended
+  cannot leave a pane deaf; that a key the method took is not
+  also a key input is the window's contract (`flux-window`). A
+  shell that has ended is sent nothing, and a reason takes no
+  key; neither says anything. Nothing on this path is in the log,
+  at any level, not a count. A key sent changes nothing drawn by
+  itself: the shell's echo comes back as news. A pane typed to
+  that nothing fills is an error in the log, once a pane, without
+  what was typed. A shell is
   met at a trait (`shell.rs`), `EngineShell`: it is told its size
   in cells (`resize`), told whether its pane is on screen (`show`:
   shown from its making, and one not shown need not wake the
-  engine for each change) and asked what it has (`latest`, one
+  engine for each change), asked what it has (`latest`, one
   call that gives one value, `flux-paneframe`'s `Latest`, whose
-  frame is none where nothing is new). Who
+  frame is none where nothing is new) and sent bytes for its
+  program (`send`: queued, and it never waits). What is read of a
+  shell is a field of `Latest`; only what is written to one is a
+  method. Who
   makes one
   is a second trait, `MakeShell`, boxed and handed to the state
   when it is made (`StateStart`), and it is handed a `ShellStart`:
@@ -1428,9 +1543,9 @@ renderer turns points back into pixels as it draws.
   shows the reason where its shell would be (`reason.rs`, a
   `Reason`: the error and each cause a line, laid out again at
   each new size), which is a warning in the log, once. Such a pane
-  has no shell: what fills a pane is a shell or a reason (`Fills`,
-  an enum private to `pane_content.rs`), and it is closed as any
-  pane is. No shell is tried for it again.
+  has no shell: what fills a pane is a shell or a reason (`Fills`),
+  and it is closed as any pane is. No shell is tried for it
+  again.
   `State` calls `keep` from one private function, `keep_panes`,
   which hands on to `state/panes.rs`, at
   the end of every public method that can change the tabs, the
@@ -1445,7 +1560,10 @@ renderer turns points back into pixels as it draws.
   one shell, each pane on screen the size its place holds, and
   each shell the word of whether it is on screen; a
   new method, a new kind of `Input` and a new kind of `News` is
-  added to it. Now and then in the walk no shell can be started,
+  added to it. It checks too that what an input types is sent to
+  the pane that had the focus and to no other, that nothing but
+  an input sends a shell anything, and that keys did reach
+  shells. Now and then in the walk no shell can be started,
   for a while, and a pane opened then must be closed again.
   `Contents` is the views' `Frames`. As `keep` fills every pane
   before anything is drawn, a pane asked for that nothing fills is
@@ -1482,13 +1600,15 @@ renderer turns points back into pixels as it draws.
   row with a figure at every tenth column, the rows numbered down
   the left, and in the middle the screen's size (`80 x 24`) over
   the pane's folder. The tests wrap it in a maker that
-  notes each shell made, told a size, shown or hidden and dropped,
-  and that can be told to start none (`fakes.rs`). A
+  notes each shell made, told a size, shown or hidden, sent bytes
+  and dropped, and that can be told to start none (`fakes.rs`). A
   shell with no thread and no lock is `flux-terminal`'s `Terminal`
   behind `EngineShell`, a dozen lines kept where they are used and
   not in the library: in the tests (`terminals.rs`, which feed one
-  bytes and read the cells drawn; `shell_news.rs`, which go on
-  feeding one the state already holds, as a shell's thread would)
+  bytes and read the cells drawn; and `fakes.rs`' `Desk`, whose
+  terminals a test goes on feeding once the state holds them, as
+  a shell's thread would, and which notes what each is sent:
+  `shell_news.rs` and `typing.rs` use it)
   and in the `picture` example.
   `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
   A pointer
@@ -1552,8 +1672,10 @@ renderer turns points back into pixels as it draws.
   press on anything else goes to its part (`press` in
   `pointer.rs`). A key
   goes to the keymap first: a chord's action runs whatever has the
-  keys, and only a key with no action is typing, which goes to the
-  sidebar's search field while it has them. A press on the field
+  keys, and only a key that is no chord's is typing, which goes to the
+  sidebar's search field while it has them, and else to the shell
+  of the pane in focus, as in a plain terminal, until a pane has
+  an input box. A press on the field
   gives it the keys; Escape, a press anywhere else, or hiding the
   sidebar takes them away, and what was typed stays. Nothing is
   searched yet: that waits for groups. Every way out
@@ -1593,18 +1715,22 @@ renderer turns points back into pixels as it draws.
   `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
   `reason.rs`, `shell_sessions.rs`, `shell_choice.rs` and
   `engine.rs` are
-  of what is not public (of `Contents`: a pane asked for that
-  nothing fills, a pane of a tab behind, and where the person was;
+  of what is not public (of `Contents`: a pane asked for or typed
+  to that nothing fills, a pane of a tab behind, and where the
+  person was;
   of `engine.rs`: a pane's wake; of the real maker:
   the `Launch` it makes of a pane, and the fall back to the home
   folder; of the shell's choice: what it says in the log); three of
   `settings.rs`'s run the real thread that writes
-  the settings file, and wait for it on a channel. One test starts
+  the settings file, and wait for it on a channel. Two tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `State` made with the real maker, whose
   program is a script that sets a made-up home and a fixed prompt
   and becomes `/bin/sh`, is handed each pane's news as it comes,
-  up to a deadline, until the pane draws the prompt. `flux-pty`
+  up to a deadline, until the pane draws the prompt; and in the
+  second a command is then typed as key inputs, and the pane
+  draws the line the shell echoed, what the command printed on a
+  row of its own, and the prompt again. `flux-pty`
   and `flux-testpty` are `[dev-dependencies]` entries for it: the
   first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app

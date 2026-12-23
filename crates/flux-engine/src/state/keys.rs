@@ -1,21 +1,40 @@
 use flux_input::{Composed, Composing, KeyInput};
-use flux_keys::Action;
+use flux_keys::{Action, KeyIs};
+use flux_mux::PaneId;
+use flux_views::Sidebar;
 
 use super::{State, actions};
 use crate::handed::Handed;
+use crate::typing::Typing;
 
 // A chord's action comes first, whatever has the keys: only a key
-// the keymap gives no action is typing.
+// that is no chord's is typing.
 pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
-    match state.keymap.action_for(key, state.modifiers) {
-        Some(action) => {
+    match state.keymap.key_is(key, state.modifiers) {
+        KeyIs::Action(action) => {
             state.menu.key_may_run(action, handed.now) && {
                 actions::run(state, action, handed);
                 true
             }
         }
-        None => typing(state, key),
+        // A chord held down runs once: typed, what the system sends
+        // again for it would reach a shell.
+        KeyIs::RestOfChord => false,
+        KeyIs::Typing => {
+            let held = state.modifiers;
+            typing(state, Typing::Key { key, held })
+        }
     }
+}
+
+// What an input method sends is typing, and goes where a key that
+// types does: it is never a chord, so the keymap is not asked.
+pub(super) fn composing(state: &mut State, composing: &Composing) -> bool {
+    typing(state, Typing::Composing(composing))
+}
+
+pub(super) fn composed(state: &mut State, composed: &Composed) -> bool {
+    typing(state, Typing::Composed(composed))
 }
 
 // The menu's side of one press: the system may send a chord that is
@@ -27,20 +46,43 @@ pub(super) fn pick(state: &mut State, action: Action, handed: Handed<'_>) -> boo
     }
 }
 
-// The search field is the one place typing goes today, and it takes
-// no key without the focus. A second place must be chosen here by
-// who has the keys, never tried in turn: what a place gives back is
-// whether what is shown changed, not whether it took the key.
-fn typing(state: &mut State, key: &KeyInput) -> bool {
-    state.sidebar.key(key, state.modifiers)
+// It is worked out each time and never kept, so it cannot say a pane
+// that has closed or a sidebar that has let the keys go.
+enum Typist {
+    Sidebar,
+    Pane(PaneId),
 }
 
-// What an input method sends is typing, and goes where `typing`
-// does: it is never a chord, so the keymap is not asked.
-pub(super) fn composing(state: &mut State, composing: &Composing) -> bool {
-    state.sidebar.compose(composing)
+// Until a pane has an input box of its own, every key that is no
+// chord of Flux's is its shell's, as in a plain terminal: so the
+// pane in focus has the keys whenever the sidebar has not. Nobody
+// has them once the last tab has closed and Flux is on its way out.
+fn typist(state: &State) -> Option<Typist> {
+    if state.sidebar.has_keys() {
+        return Some(Typist::Sidebar);
+    }
+    state.mux.current_tab().map(|tab| Typist::Pane(tab.focus()))
 }
 
-pub(super) fn composed(state: &mut State, composed: &Composed) -> bool {
-    state.sidebar.composed(&composed.text)
+// Who has the keys is chosen first and what is typed handed to that
+// one alone, never tried at each place in turn: what a place gives
+// back is whether what is shown changed, not whether it took the
+// key. What becomes of it in a pane is not said here: what fills the
+// pane knows.
+fn typing(state: &mut State, typed: Typing<'_>) -> bool {
+    match typist(state) {
+        Some(Typist::Sidebar) => in_the_sidebar(&mut state.sidebar, typed),
+        Some(Typist::Pane(pane)) => state.contents.type_in(pane, typed),
+        None => false,
+    }
+}
+
+// The sidebar is the views' and cannot name the engine's message, so
+// each kind is handed to the method it has for it.
+fn in_the_sidebar(sidebar: &mut Sidebar, typed: Typing<'_>) -> bool {
+    match typed {
+        Typing::Key { key, held } => sidebar.key(key, held),
+        Typing::Composing(composing) => sidebar.compose(composing),
+        Typing::Composed(composed) => sidebar.composed(&composed.text),
+    }
 }

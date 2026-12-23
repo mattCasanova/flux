@@ -1,11 +1,13 @@
 mod constants;
 mod contents;
 mod engine;
+mod fills;
 mod handed;
 mod inbox;
 mod menu_link;
 mod news;
 mod pane_content;
+mod pane_shell;
 mod parts;
 mod reason;
 mod run;
@@ -17,6 +19,7 @@ mod shell_sessions;
 mod state;
 mod terminal_font;
 mod test_card;
+mod typing;
 mod wake;
 
 pub use constants::SAME_PRESS;

@@ -2,7 +2,7 @@ use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{EngineShell, MakeShell, NoShell, ShellStart, State};
 use flux_keys::Keymap;
 use flux_math::{GridSize, Size};
-use flux_paneframe::Latest;
+use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
@@ -12,6 +12,7 @@ use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, start_with};
 const NOTHING_NEW: Latest = Latest {
     frame: None,
     ended: false,
+    modes: Modes { app_cursor: false },
 };
 
 // A shell with no thread and no lock: the terminal itself behind
@@ -30,6 +31,8 @@ impl EngineShell for Threadless {
     fn latest(&mut self) -> Latest {
         self.0.latest()
     }
+
+    fn send(&mut self, _: Vec<u8>) {}
 }
 
 // Makes each pane a terminal already fed these bytes. The engine
@@ -142,6 +145,8 @@ impl EngineShell for NeverAFrame {
     fn latest(&mut self) -> Latest {
         NOTHING_NEW
     }
+
+    fn send(&mut self, _: Vec<u8>) {}
 }
 
 #[derive(Debug)]
@@ -180,6 +185,8 @@ impl EngineShell for OneFrame {
     fn latest(&mut self) -> Latest {
         self.0.latest()
     }
+
+    fn send(&mut self, _: Vec<u8>) {}
 }
 
 #[derive(Debug)]
@@ -197,12 +204,13 @@ impl MakeShell for OneFrameEach {
 #[test]
 fn a_shell_with_no_frame_after_a_new_size_keeps_the_frame_it_had_and_is_an_error_in_the_log() {
     let mut state = state_of(Box::new(OneFrameEach));
+    let pane = every_pane(&state)[0];
     let ((), logged) = logged(|| state.resize(Size::new(1000.0, 354.0), any_moment()));
     assert_eq!(
         at(&logged, Level::Error),
-        [
-            "a shell told it is GridSize { columns: 96, rows: 20 } gave no frame at the take after: the pane keeps the frame it had"
-        ]
+        [format!(
+            "the shell of {pane:?}, told it is GridSize {{ columns: 96, rows: 20 }}, gave no frame at the take after: the pane keeps the frame it had"
+        )]
     );
     assert_eq!(lines(&state.drawn()), [line(0, "kept")]);
 }

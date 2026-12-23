@@ -114,6 +114,10 @@ impl EngineShell for ShellSession {
     fn latest(&mut self) -> Latest {
         Self::latest(self)
     }
+
+    fn send(&mut self, bytes: Vec<u8>) {
+        Self::send(self, bytes);
+    }
 }
 
 #[cfg(test)]

@@ -86,6 +86,9 @@ impl EngineShell for Threadless {
     fn latest(&mut self) -> Latest {
         self.0.latest()
     }
+
+    // No program is there to read it.
+    fn send(&mut self, _: Vec<u8>) {}
 }
 
 // Makes each pane's shell, and notes the size the last was made at.

@@ -2,6 +2,7 @@ use flux_input::{Modifiers, NamedKey};
 
 use crate::action::actions;
 use crate::chord::{Chord, KeySpec, Spelling};
+use crate::key_bytes::Old;
 use crate::menu::{Entry, Menu, Role, SystemItem};
 
 actions! {
@@ -298,3 +299,74 @@ pub(crate) const MAC_SIGNS: Spelling = Spelling {
     alt: "⌥",
     shift: "⇧",
 };
+
+// What a key sends a program. Every sequence begins with an escape:
+// `CSI` (`ESC [`) most, and `SS3` (`ESC O`) the keys with a letter
+// of their own when no modifier is held.
+pub(crate) const ESCAPE: u8 = 0x1b;
+pub(crate) const CSI: &str = "\x1b[";
+pub(crate) const CSI_LEAD: u8 = b'[';
+pub(crate) const SS3_LEAD: u8 = b'O';
+
+// The Kitty protocol's number for the modifiers held, less one. Cmd
+// has none here: it is Flux's own and is never sent.
+pub(crate) const SHIFT_HELD: u8 = 1;
+pub(crate) const ALT_HELD: u8 = 2;
+pub(crate) const CONTROL_HELD: u8 = 4;
+
+// The four keys that are also control characters, each with the
+// byte it sends the old way. Its code the new way is that byte's
+// number.
+pub(crate) const CONTROL_KEYS: [(NamedKey, u8); 4] = [
+    (NamedKey::Enter, b'\r'),
+    (NamedKey::Tab, b'\t'),
+    (NamedKey::Backspace, 0x7f),
+    (NamedKey::Escape, ESCAPE),
+];
+// The one of those four with a modifier the old way has a word for.
+pub(crate) const SHIFT_TAB: &[u8] = b"\x1b[Z";
+pub(crate) const SPACE_TYPED: char = ' ';
+
+// How each key with no character of its own is written the old way
+// (xterm's). Enter, Tab, Space, Backspace, Escape, the modifiers
+// and the locks have no such form.
+pub(crate) const OLD_FORMS: [(NamedKey, Old); 22] = [
+    (NamedKey::ArrowUp, Old::Letter(b'A')),
+    (NamedKey::ArrowDown, Old::Letter(b'B')),
+    (NamedKey::ArrowRight, Old::Letter(b'C')),
+    (NamedKey::ArrowLeft, Old::Letter(b'D')),
+    (NamedKey::Home, Old::Letter(b'H')),
+    (NamedKey::End, Old::Letter(b'F')),
+    (NamedKey::F1, Old::Letter(b'P')),
+    (NamedKey::F2, Old::Letter(b'Q')),
+    (NamedKey::F3, Old::Letter(F3_LETTER)),
+    (NamedKey::F4, Old::Letter(b'S')),
+    (NamedKey::Insert, Old::Tilde(2)),
+    (NamedKey::Delete, Old::Tilde(3)),
+    (NamedKey::PageUp, Old::Tilde(5)),
+    (NamedKey::PageDown, Old::Tilde(6)),
+    (NamedKey::F5, Old::Tilde(15)),
+    (NamedKey::F6, Old::Tilde(17)),
+    (NamedKey::F7, Old::Tilde(18)),
+    (NamedKey::F8, Old::Tilde(19)),
+    (NamedKey::F9, Old::Tilde(20)),
+    (NamedKey::F10, Old::Tilde(21)),
+    (NamedKey::F11, Old::Tilde(23)),
+    (NamedKey::F12, Old::Tilde(24)),
+];
+// The letters that follow the cursor-key mode: the arrows, Home and
+// End. F1 to F4 are `SS3` whatever the mode.
+pub(crate) const CURSOR_KEY_LETTERS: [u8; 6] = *b"ABCDHF";
+// A modified F3 the old way is `CSI 1 ; 5 R`, the shape of the
+// answer to "where is the cursor": the new way gives it a number.
+pub(crate) const F3_LETTER: u8 = b'R';
+pub(crate) const F3_NUMBER: u8 = 13;
+
+// Option with Left or Right, the old way, on a Mac: the shell's own
+// "back a word" and "forward a word", as Terminal.app sends them.
+// Readline and zsh know these out of the box, and do not know
+// `CSI 1 ; 3 D`.
+pub(crate) const MAC_OPTION_ARROWS: [(NamedKey, &[u8]); 2] = [
+    (NamedKey::ArrowLeft, b"\x1bb"),
+    (NamedKey::ArrowRight, b"\x1bf"),
+];

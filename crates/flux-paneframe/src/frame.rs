@@ -1,6 +1,8 @@
 use flux_cells::Row;
 use flux_math::GridSize;
 
+use crate::modes::Modes;
+
 // What a pane shows of its shell at one moment, as plain values: a
 // view is handed this and never the shell. The rows are the screen's
 // that are in view, top to bottom, and the size is the screen's own,
@@ -40,4 +42,8 @@ pub struct Latest {
     // Whether the shell has ended: true at the take after its end
     // and at every take after that one. Its last frame stands.
     pub ended: bool,
+    // What its program has asked for, as it stands at this take:
+    // said at every take, with a frame or with none, as a program
+    // can ask for a thing and draw nothing.
+    pub modes: Modes,
 }

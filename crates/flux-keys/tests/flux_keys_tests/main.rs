@@ -4,5 +4,6 @@
 
 mod action;
 mod chord;
+mod key_bytes;
 mod keymap;
 mod menu;

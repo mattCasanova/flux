@@ -6,7 +6,7 @@ use std::path::Path;
 
 use flux_font::{CellSize, Face, Font, Measure as _, Slant, Weight};
 use flux_input::{Key, Modifiers, NamedKey, Press};
-use flux_keys::{Action, Keymap};
+use flux_keys::{Action, KeyIs, Keymap};
 use flux_testscene::{
     CELL, HOME, HalfItsSize, SIDEBAR_CHORD, WithCell, default_theme, given, given_tabs, named,
     typed,
@@ -96,10 +96,13 @@ fn the_keymap_given_has_the_sidebar_chord_and_no_other() {
     );
     assert_eq!(keymap.chord_for(Action::ToggleSidebar), Some(SIDEBAR_CHORD));
     assert_eq!(
-        keymap.action_for(&typed("b"), SIDEBAR_CHORD.modifiers),
-        Some(Action::ToggleSidebar)
+        keymap.key_is(&typed("b"), SIDEBAR_CHORD.modifiers),
+        KeyIs::Action(Action::ToggleSidebar)
     );
-    assert_eq!(keymap.action_for(&typed("b"), Modifiers::default()), None);
+    assert_eq!(
+        keymap.key_is(&typed("b"), Modifiers::default()),
+        KeyIs::Typing
+    );
 }
 
 #[test]

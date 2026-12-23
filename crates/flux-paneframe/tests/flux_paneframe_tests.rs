@@ -4,7 +4,7 @@
 
 use flux_cells::Row;
 use flux_math::GridSize;
-use flux_paneframe::{Latest, PaneFrame};
+use flux_paneframe::{Latest, Modes, PaneFrame};
 
 const SIZE: GridSize = GridSize {
     columns: 80,
@@ -44,11 +44,13 @@ fn what_a_shell_gives_back_holds_its_frame_or_none_where_nothing_is_new() {
     let latest = Latest {
         frame: Some(frame.clone()),
         ended: false,
+        modes: Modes::default(),
     };
     assert_eq!(latest.frame, Some(frame));
     let nothing_new = Latest {
         frame: None,
         ended: false,
+        modes: Modes::default(),
     };
     assert_ne!(latest, nothing_new);
     assert_eq!(nothing_new.frame, None);
@@ -59,13 +61,32 @@ fn what_a_shell_gives_back_says_whether_the_shell_has_ended() {
     let running = Latest {
         frame: None,
         ended: false,
+        modes: Modes::default(),
     };
     let ended = Latest {
         frame: None,
         ended: true,
+        modes: Modes::default(),
     };
     assert_ne!(running, ended);
     assert!(ended.ended);
+}
+
+#[test]
+fn what_a_shell_gives_back_says_what_its_program_asked_for_with_a_frame_or_with_none() {
+    assert_eq!(Modes::default(), Modes { app_cursor: false });
+    let nothing_asked = Latest {
+        frame: None,
+        ended: false,
+        modes: Modes::default(),
+    };
+    let asked = Latest {
+        modes: Modes { app_cursor: true },
+        ..nothing_asked.clone()
+    };
+    assert_ne!(asked, nothing_asked);
+    assert!(asked.modes.app_cursor);
+    assert_eq!(asked.frame, None);
 }
 
 // The views and the shell's side both name this crate so that

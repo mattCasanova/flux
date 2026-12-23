@@ -1,5 +1,5 @@
 use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
-use flux_keys::{Action, Chord, Keymap, OverrideProblem};
+use flux_keys::{Action, Chord, KeyIs, Keymap, OverrideProblem};
 
 const NONE: Modifiers = Modifiers {
     shift: false,
@@ -89,49 +89,89 @@ fn the_tab_chords_are_the_old_flux_s_on_both_platforms() {
 #[test]
 fn a_capital_letter_matches_its_binding() {
     assert_eq!(
-        Keymap::defaults_for(true).action_for(&press("B"), CMD),
-        Some(Action::ToggleSidebar)
+        Keymap::defaults_for(true).key_is(&press("B"), CMD),
+        KeyIs::Action(Action::ToggleSidebar)
     );
 }
 
 #[test]
 fn a_letter_alone_is_typing_not_a_binding() {
     assert_eq!(
-        Keymap::defaults_for(true).action_for(&press("b"), NONE),
-        None
+        Keymap::defaults_for(true).key_is(&press("b"), NONE),
+        KeyIs::Typing
     );
 }
 
 #[test]
 fn an_extra_modifier_is_another_chord() {
     let keymap = Keymap::defaults_for(true);
-    assert_eq!(keymap.action_for(&press("b"), CMD_SHIFT), None);
+    assert_eq!(keymap.key_is(&press("b"), CMD_SHIFT), KeyIs::Typing);
 }
 
+// Held down, the chord runs once: what the system sends again for
+// it, and its key let go, is the rest of the chord and no typing.
 #[test]
-fn holding_the_keys_down_runs_once() {
-    let repeat = KeyInput {
+fn a_chord_runs_at_its_press_alone_and_held_down_or_let_go_it_is_the_rest_of_the_chord() {
+    let keymap = Keymap::defaults_for(true);
+    let held = KeyInput {
         repeat: true,
         ..press("b")
     };
-    assert_eq!(Keymap::defaults_for(true).action_for(&repeat, CMD), None);
-}
-
-#[test]
-fn letting_go_does_nothing() {
-    let release = KeyInput {
+    let let_go = KeyInput {
         press: Press::Released,
         ..press("b")
     };
-    assert_eq!(Keymap::defaults_for(true).action_for(&release, CMD), None);
+    assert_eq!(
+        keymap.key_is(&press("b"), CMD),
+        KeyIs::Action(Action::ToggleSidebar)
+    );
+    assert_eq!(keymap.key_is(&held, CMD), KeyIs::RestOfChord);
+    assert_eq!(keymap.key_is(&let_go, CMD), KeyIs::RestOfChord);
+}
+
+#[test]
+fn a_key_that_is_no_chords_is_typing_at_its_press_held_down_and_let_go() {
+    let keymap = Keymap::defaults_for(true);
+    for (key, modifiers) in [(press("b"), NONE), (press("k"), CMD)] {
+        let held = KeyInput {
+            repeat: true,
+            ..key.clone()
+        };
+        let let_go = KeyInput {
+            press: Press::Released,
+            ..key.clone()
+        };
+        for at_any_time in [key, held, let_go] {
+            assert_eq!(
+                keymap.key_is(&at_any_time, modifiers),
+                KeyIs::Typing,
+                "{at_any_time:?}"
+            );
+        }
+    }
+}
+
+// The answer goes by the modifiers held at this moment and no
+// other: with Cmd let go and the key still down, what the system
+// sends again is typing.
+#[test]
+fn a_chords_key_held_on_after_its_modifiers_are_let_go_repeats_as_typing() {
+    let held = KeyInput {
+        repeat: true,
+        ..press("b")
+    };
+    assert_eq!(
+        Keymap::defaults_for(true).key_is(&held, NONE),
+        KeyIs::Typing
+    );
 }
 
 #[test]
 fn a_named_key_runs_its_own_binding_not_a_letters() {
     let keymap = keymap(&[(Action::ClosePane, "cmd+enter")]);
     let enter = key(Key::Named(NamedKey::Enter), Key::Named(NamedKey::Enter));
-    assert_eq!(keymap.action_for(&enter, CMD), Some(Action::ClosePane));
-    assert_eq!(keymap.action_for(&press("e"), CMD), None);
+    assert_eq!(keymap.key_is(&enter, CMD), KeyIs::Action(Action::ClosePane));
+    assert_eq!(keymap.key_is(&press("e"), CMD), KeyIs::Typing);
 }
 
 #[test]
@@ -141,8 +181,8 @@ fn the_typed_symbol_comes_before_the_key_underneath() {
         (Action::ClosePane, "cmd+shift+1"),
     ]);
     assert_eq!(
-        keymap.action_for(&typed("!", "1"), CMD_SHIFT),
-        Some(Action::ToggleSidebar)
+        keymap.key_is(&typed("!", "1"), CMD_SHIFT),
+        KeyIs::Action(Action::ToggleSidebar)
     );
 }
 
@@ -150,14 +190,14 @@ fn the_typed_symbol_comes_before_the_key_underneath() {
 fn a_letter_never_falls_back_to_another_key_underneath() {
     // Dvorak - QWERTY ⌘: the key typed as I has C underneath.
     let keymap = keymap(&[(Action::ClosePane, "cmd+shift+c")]);
-    assert_eq!(keymap.action_for(&typed("I", "c"), CMD_SHIFT), None);
+    assert_eq!(keymap.key_is(&typed("I", "c"), CMD_SHIFT), KeyIs::Typing);
 }
 
 #[test]
 fn without_shift_nothing_falls_back() {
     let keymap = keymap(&[(Action::ClosePane, "cmd+alt+c")]);
     let cmd_alt = Modifiers { alt: true, ..CMD };
-    assert_eq!(keymap.action_for(&typed("ç", "c"), cmd_alt), None);
+    assert_eq!(keymap.key_is(&typed("ç", "c"), cmd_alt), KeyIs::Typing);
 }
 
 #[test]
@@ -168,7 +208,7 @@ fn a_numpad_digit_never_runs_the_named_key_underneath() {
     ]);
     let nine = key(Key::Character("9".to_owned()), Key::Named(NamedKey::PageUp));
     for modifiers in [NONE, SHIFT] {
-        assert_eq!(keymap.action_for(&nine, modifiers), None);
+        assert_eq!(keymap.key_is(&nine, modifiers), KeyIs::Typing);
     }
 }
 
@@ -185,8 +225,8 @@ fn two_actions_on_one_chord_leave_it_to_the_first_and_the_log_says_so() {
         ["toggle_sidebar and close_pane are both bound to cmd+b: toggle_sidebar keeps it"]
     );
     assert_eq!(
-        keymap.action_for(&press("b"), CMD),
-        Some(Action::ToggleSidebar)
+        keymap.key_is(&press("b"), CMD),
+        KeyIs::Action(Action::ToggleSidebar)
     );
     assert_eq!(keymap.chord_for(Action::ClosePane), None);
 }
@@ -213,10 +253,10 @@ fn an_override_rebinds_an_action_and_its_old_chord_does_nothing() {
         ..NONE
     };
     assert_eq!(
-        keymap.action_for(&press("s"), alt_control),
-        Some(Action::ToggleSidebar)
+        keymap.key_is(&press("s"), alt_control),
+        KeyIs::Action(Action::ToggleSidebar)
     );
-    assert_eq!(keymap.action_for(&press("b"), CMD), None);
+    assert_eq!(keymap.key_is(&press("b"), CMD), KeyIs::Typing);
     assert_eq!(
         keymap.chord_for(Action::ToggleSidebar),
         Some(chord("ctrl+alt+s"))
@@ -227,7 +267,7 @@ fn an_override_rebinds_an_action_and_its_old_chord_does_nothing() {
 fn an_empty_chord_unbinds_an_action() {
     let (keymap, problems) = overridden(&[("close_pane", "")]);
     assert_eq!(problems, []);
-    assert_eq!(keymap.action_for(&press("w"), CMD), None);
+    assert_eq!(keymap.key_is(&press("w"), CMD), KeyIs::Typing);
     assert_eq!(keymap.chord_for(Action::ClosePane), None);
 }
 
@@ -294,7 +334,10 @@ fn an_action_that_loses_its_default_chord_shows_none() {
         said(&problems),
         ["[keys] close_pane = \"cmd+b\" takes over the chord from toggle_sidebar"]
     );
-    assert_eq!(keymap.action_for(&press("b"), CMD), Some(Action::ClosePane));
+    assert_eq!(
+        keymap.key_is(&press("b"), CMD),
+        KeyIs::Action(Action::ClosePane)
+    );
     assert_eq!(keymap.chord_for(Action::ToggleSidebar), None);
-    assert_eq!(keymap.action_for(&press("w"), CMD), None);
+    assert_eq!(keymap.key_is(&press("w"), CMD), KeyIs::Typing);
 }

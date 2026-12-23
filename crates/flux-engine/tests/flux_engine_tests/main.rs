@@ -23,5 +23,6 @@ mod sidebar_edge;
 mod start;
 mod tabs;
 mod terminals;
+mod typing;
 mod window;
 mod woken;

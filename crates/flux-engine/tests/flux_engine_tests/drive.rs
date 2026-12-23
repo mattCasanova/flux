@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use flux_config::{Config, Sidebar};
 use flux_drawlist::DrawList;
-use flux_engine::{Handed, MakeShell, State, StateStart, TestCards, WindowShape};
+use flux_engine::{Handed, MakeShell, News, State, StateStart, TestCards, WindowShape};
 use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
@@ -12,7 +12,7 @@ use flux_math::{GridSize, Padding, Point, Rect, Size};
 use flux_mux::{PaneId, Tab, TabId};
 use flux_testscene::{HOME, HalfItsSize, TERMINAL_FONT, default_theme};
 
-use crate::fakes::{NotingShells, ShellsRecord};
+use crate::fakes::{Desk, DeskShells, NotingShells, ShellsRecord};
 
 // A test program cannot add methods to `State`, another crate's
 // type, so the ones the tests call on it are a trait of their own.
@@ -331,4 +331,20 @@ pub(crate) fn holds(place: Rect, cell: CellSize) -> GridSize {
         columns: whole.columns.max(1),
         rows: whole.rows.max(1),
     }
+}
+
+// A state whose one pane's first frame is taken, with nothing on it.
+pub(crate) fn on_a_desk() -> (State, Rc<Desk>) {
+    let (shells, desk) = DeskShells::new();
+    let sidebar = Config::default().sidebar;
+    let start = start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells));
+    let state = State::new(start, any_moment());
+    let _the_first = desk.takes();
+    (state, desk)
+}
+
+// News of a pane's shell, as its wake tells it. True when what is
+// drawn changed.
+pub(crate) fn told(state: &mut State, pane: PaneId) -> bool {
+    state.hear(News::Shell(pane), any_moment())
 }
