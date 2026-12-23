@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_config::{Config, Sidebar};
 use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Item};
-use flux_engine::{Handed, State, WindowShape};
+use flux_engine::{Handed, Switchboard, WindowShape};
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::Action;
@@ -49,7 +49,7 @@ fn window(width: f32, height: f32) -> WindowShape {
 
 // What each pane on screen holds, from where it lies: the whole
 // cells of its whole place.
-fn fits(state: &State, window: Size, cell: CellSize) -> Vec<(PaneId, GridSize)> {
+fn fits(state: &Switchboard, window: Size, cell: CellSize) -> Vec<(PaneId, GridSize)> {
     places(state, window)
         .into_iter()
         .map(|(pane, place)| (pane, holds(place, cell)))

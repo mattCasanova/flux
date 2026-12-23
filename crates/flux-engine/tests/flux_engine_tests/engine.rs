@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use flux_config::Config;
-use flux_engine::{Engine, Inbox, Messenger, Parts, SAME_PRESS, Saved, State, Wake, WindowShape};
+use flux_engine::{
+    Engine, Inbox, Messenger, Parts, SAME_PRESS, Saved, Switchboard, Wake, WindowShape,
+};
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Point, Scale, Size};
@@ -56,7 +58,7 @@ impl Running {
     }
 }
 
-fn state() -> State {
+fn state() -> Switchboard {
     flux_with(
         WindowShape {
             size: SIZE,
@@ -72,7 +74,7 @@ pub(crate) fn running() -> Running {
 }
 
 // An engine on `state`, which was made for a window of `SIZE`.
-pub(crate) fn running_on(state: State) -> Running {
+pub(crate) fn running_on(state: Switchboard) -> Running {
     let (window, window_record) = FakeWindow::new(SIZE);
     let (renderer, asked) = FakeRenderer::new();
     let (settings, widths_saved) = FakeSettings::new();

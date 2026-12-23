@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use flux_config::Config;
-use flux_engine::State;
+use flux_engine::Switchboard;
 use flux_input::{Composed, Composing, Input, KeyInput, Modifiers, NamedKey, Press};
 use flux_keys::{Action, Chord, Keymap};
 use flux_mux::{PaneId, Tab};
@@ -21,31 +21,31 @@ const NOTHING_HELD: Modifiers = Modifiers {
     super_key: false,
 };
 
-fn running() -> (State, Rc<ShellsRecord>) {
+fn running() -> (Switchboard, Rc<ShellsRecord>) {
     noting(WINDOW, Config::default().sidebar, &HalfItsSize)
 }
 
-fn in_focus(state: &State) -> PaneId {
+fn in_focus(state: &Switchboard) -> PaneId {
     state
         .tabs()
         .current_tab()
         .map_or_else(|| panic!("no tab is in front"), Tab::focus)
 }
 
-fn key(state: &mut State, key: KeyInput) {
+fn key(state: &mut Switchboard, key: KeyInput) {
     assert!(
         !state.given(Input::Key(key)),
         "a key sent to a shell draws nothing by itself"
     );
 }
 
-fn type_text(state: &mut State, text: &str) {
+fn type_text(state: &mut Switchboard, text: &str) {
     for character in text.chars() {
         key(state, typed(&character.to_string()));
     }
 }
 
-fn let_go_of_every_modifier(state: &mut State) {
+fn let_go_of_every_modifier(state: &mut Switchboard) {
     assert!(!state.given(Input::Modifiers(NOTHING_HELD)));
 }
 
@@ -147,7 +147,7 @@ fn a_chord_held_down_runs_once_and_what_it_repeats_is_sent_to_no_shell() {
     let (shells, record) = NotingShells::new();
     let keymap = Keymap::new(&[(Action::NewTab, chord)]);
     let start = start_with(WINDOW, keymap, Config::default().sidebar, Box::new(shells));
-    let mut state = State::new(start, any_moment());
+    let mut state = Switchboard::new(start, any_moment());
     assert!(press(&mut state, chord));
     key(
         &mut state,
@@ -368,7 +368,7 @@ fn a_pane_that_shows_why_it_has_no_shell_takes_no_key_and_says_nothing() {
     record.fail("no PTY is left");
     let sidebar = Config::default().sidebar;
     let start = start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells));
-    let mut state = State::new(start, any_moment());
+    let mut state = Switchboard::new(start, any_moment());
     assert_eq!(record.alive(), [], "no shell");
     let ((), lines) = logged(|| {
         type_text(&mut state, "ls");

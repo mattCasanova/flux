@@ -16,20 +16,21 @@ use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::saved::Saved;
 use crate::settings;
 use crate::shell_sessions::{ShellSessions, ShellToStart};
-use crate::state::{State, StateStart, WindowShape};
+use crate::switchboard::{StateStart, Switchboard, WindowShape};
 use crate::terminal_font;
 use crate::wake::Wake;
 
-// The state's link to the window and the GPU: it hands inputs on and
-// draws what the state says, and decides nothing itself. It meets
-// both through traits (`parts.rs`), so it runs in a test with neither.
-// It alone reads the clock, and hands the state the moment.
+// The switchboard's link to the window and the GPU: it hands inputs
+// on and draws what the switchboard says, and decides nothing
+// itself. It meets both through traits (`parts.rs`), so it runs in a
+// test with neither. It alone reads the clock, and hands the
+// switchboard the moment.
 #[derive(Debug)]
 pub struct Engine<W, R, C> {
     window: W,
     renderer: R,
     clock: C,
-    state: State,
+    switchboard: Switchboard,
     // What the window was last told, so it is told only of a change.
     pointer_shape: PointerShape,
     // The same of the caret's area: none until there is a caret.
@@ -91,7 +92,7 @@ impl Engine<Window, Renderer, SystemClock> {
             wake_of(&of_the_shells, pane)
         });
         let clock = SystemClock;
-        let state = State::new(
+        let switchboard = Switchboard::new(
             StateStart {
                 window: WindowShape {
                     size: window.size(),
@@ -116,19 +117,24 @@ impl Engine<Window, Renderer, SystemClock> {
             renderer,
             clock,
         };
-        Ok(Self::new(parts, state, saved, inbox))
+        Ok(Self::new(parts, switchboard, saved, inbox))
     }
 }
 
 impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
     // Asks for its first frame: nothing has been drawn yet.
-    pub fn new(parts: Parts<W, R, C>, state: State, saved: Saved, inbox: Inbox) -> Self {
+    pub fn new(
+        parts: Parts<W, R, C>,
+        switchboard: Switchboard,
+        saved: Saved,
+        inbox: Inbox,
+    ) -> Self {
         parts.window.request_redraw();
         Self {
             window: parts.window,
             renderer: parts.renderer,
             clock: parts.clock,
-            state,
+            switchboard,
             pointer_shape: PointerShape::default(),
             caret_area: None,
             saved,
@@ -137,8 +143,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
     }
 
     // What other threads have told since the last look goes to the
-    // state, all as of one moment. With nothing told, nothing is
-    // asked of the state at all: this runs before every sleep.
+    // switchboard, all as of one moment. With nothing told, nothing
+    // is asked of the switchboard at all: this runs before every
+    // sleep.
     fn take_news(&mut self) {
         let news = self.inbox.take();
         if news.is_empty() {
@@ -152,23 +159,23 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
                 text: &self.renderer,
                 now,
             };
-            changed |= self.state.hear(told, handed);
+            changed |= self.switchboard.hear(told, handed);
         }
         self.settle(changed);
     }
 
-    // After the state has taken an input, a pick or news: a frame if what
-    // is drawn changed, the settings file told what is at rest, and
-    // the window told the pointer's shape and the caret's area if
-    // either changed.
+    // After the switchboard has taken an input, a pick or news: a
+    // frame if what is drawn changed, the settings file told what is
+    // at rest, and the window told the pointer's shape and the
+    // caret's area if either changed.
     fn settle(&mut self, changed: bool) {
         if changed {
             self.window.request_redraw();
         }
-        if let Some(width) = self.state.sidebar_width_at_rest() {
+        if let Some(width) = self.switchboard.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);
         }
-        let shape = self.state.pointer_shape(&self.renderer);
+        let shape = self.switchboard.pointer_shape(&self.renderer);
         if shape != self.pointer_shape {
             self.window.set_pointer(shape);
             self.pointer_shape = shape;
@@ -176,7 +183,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         // With no caret the window keeps the last: an input method
         // has nothing to compose into, and a caret that comes back
         // where it was need not be told again.
-        let caret = self.state.caret_area(&self.renderer);
+        let caret = self.switchboard.caret_area(&self.renderer);
         if let Some(area) = caret
             && caret != self.caret_area
         {
@@ -198,7 +205,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
             text: &self.renderer,
             now: self.clock.now(),
         };
-        self.state.resize(self.window.size(), handed);
+        self.switchboard.resize(self.window.size(), handed);
         self.draw();
     }
 
@@ -220,12 +227,12 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
             text: &self.renderer,
             now: self.clock.now(),
         };
-        let changed = self.state.input(input, handed);
+        let changed = self.switchboard.input(input, handed);
         self.settle(changed);
     }
 
-    // As an input is: it ends a resize, and the state is handed the
-    // moment of it.
+    // As an input is: it ends a resize, and the switchboard is handed
+    // the moment of it.
     fn pick(&mut self, action: Action) {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
@@ -233,7 +240,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
             text: &self.renderer,
             now: self.clock.now(),
         };
-        let changed = self.state.pick(action, handed);
+        let changed = self.switchboard.pick(action, handed);
         self.settle(changed);
     }
 
@@ -245,11 +252,12 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     }
 
     fn draw(&mut self) {
-        let list = self.state.draw_list(Handed {
+        let list = self.switchboard.draw_list(Handed {
             text: &self.renderer,
             now: self.clock.now(),
         });
-        self.renderer.draw(self.state.theme().background, &list);
+        self.renderer
+            .draw(self.switchboard.theme().background, &list);
     }
 
     // What the clock alone changed (a notice whose time is up) is
@@ -260,14 +268,14 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         // not sleep on news it has not looked at.
         self.take_news();
         let now = self.clock.now();
-        if self.state.tick(now) {
+        if self.switchboard.tick(now) {
             self.window.request_redraw();
         }
-        self.state.next_wake(now)
+        self.switchboard.next_wake(now)
     }
 
     fn quitting(&self) -> bool {
-        self.state.quitting()
+        self.switchboard.quitting()
     }
 }
 

@@ -1303,14 +1303,15 @@ renderer turns points back into pixels as it draws.
   thing the engine asks of the window or the renderer is a new
   method on the trait, and the stand-in notes it. A third trait
   there is the `Clock`: the engine is the one thing in Flux that
-  reads the time, and it hands the state the moment with each
-  input, each draw and each `before_sleep`, so no model or view
-  asks the time and each is tested with made-up moments (the
-  engine's own rules with a clock the test sets). At
-  `before_sleep` it asks the state what the clock alone changed
-  (`State::tick`: a notice whose time is up), asks for a frame if
-  anything did, and tells the window the next moment something
-  will (`State::next_wake`). A thread other than the one that
+  reads the time, and it hands the switchboard (below) the moment
+  with each input, each draw and each `before_sleep`, so no model
+  or view asks the time and each is tested with made-up moments
+  (the engine's own rules with a clock the test sets). At
+  `before_sleep` it asks the switchboard what the clock alone
+  changed (`Switchboard::tick`: a notice whose time is up), asks
+  for a frame if anything did, and tells the window the next moment
+  something will (`Switchboard::next_wake`). A thread other than the
+  one that
   draws never touches the state. It tells the engine: it puts a
   `News` (`news.rs`, an enum of what can be told) in the engine's
   `Inbox` through a `Messenger` (`inbox.rs`), which puts it in and
@@ -1323,7 +1324,7 @@ renderer turns points back into pixels as it draws.
   the log gets its kind (`News::kind`).
   The engine owns the inbox. At `App::woken`, and before every
   sleep, so that it never sleeps on news it has not looked at, it
-  takes all that was told, hands each to `State::hear` with the
+  takes all that was told, hands each to `Switchboard::hear` with the
   clock's moment, and asks for one frame if what is drawn changed.
   A wake does not end a resize, as an input does: it is not the
   person's doing. Two things are told today: a write to the
@@ -1331,23 +1332,63 @@ renderer turns points back into pixels as it draws.
   the `WriteError` as its cause), and a pane's shell with
   something new (`News::Shell`: the pane's id, and nothing of what
   is new, which is taken from the shell on the thread that draws).
-  It decides nothing: `State` (`state.rs`)
-  holds all of the app's state with no window or GPU, the `flux-mux`
-  `Mux` and the `Theme`
-  among it and what the views need of the window (`WindowShape`: its
-  size and its buttons' width), takes the `Input`s, builds the views, and gives back the
-  `DrawList`. `State` routes and holds no rules: an area with state
-  of its own is a type of its own, with private fields, that `State`
-  owns and hands its hits and keys to (the `flux-views` `Sidebar`).
+  It decides nothing. What does is split in two, the app's data and
+  what routes each input to it, so that the compiler and not a test
+  keeps what fills the panes in step (Matt, 2026-12-23). How that is
+  done, a door between the two, and the names `Switchboard` and
+  `Door`, stand-ins until Matt chooses, are Claude's, not yet read
+  by Matt.
+  `State` (`switchboard/state.rs`) holds all of the app's state
+  with no window or GPU, the `flux-mux` `Mux` and the `Theme` among
+  it and what the views need of the window (`WindowShape`: its size
+  and its buttons' width). It is its fields and how it is made, and
+  no more: it takes no input, routes nothing, and is not public.
+  `Switchboard` (`switchboard.rs`) is what the engine and the tests
+  drive, with no window or GPU either: it takes the `Input`s,
+  builds the views, and gives back the `DrawList`. It routes and
+  holds no rules, and no state: the door is its one field, and
+  stays so, as a field with state of its own beside the door would
+  change with no keep after it, and the compiler would say nothing
+  (a test holds it, below). An area with state of its own is a type
+  of its own, with private fields, that `State` owns, as a field,
+  and the switchboard hands its hits and keys to (the `flux-views`
+  `Sidebar`).
   The old Flux's app was one type across a hundred files,
   each free to reach every field; here the compiler keeps the parts
   apart. A rule lives in the part or the model crate, never in an
-  arm of `State`. `state.rs` is a switchboard and no more: the
-  `State` and its fields, the first switch (`State::input`: what
-  kind of input this is), the clock's two, the way out
-  (`State::quit`), `State::refuse` and its half that only shows,
-  `State::warn`. Each kind of input is then
-  handed to a file under `state/`, which says where it goes next:
+  arm of the switchboard.
+  The door (`switchboard/door.rs`, `Door`) holds the `State` in a
+  field private to its file, and gives four things and no more. Its
+  making, from a `StateStart` and a `Handed`: the panes are kept
+  once before anyone sees the state. A read: `state`, a `&State`. A
+  change: `change` is handed the `Handed` and a closure, hands the
+  closure the `&mut State`, and when the closure is done keeps the
+  panes (`panes::keep`), both always and in that order. The closure
+  says whether what is drawn changed, and `change` gives back one
+  `bool`: that, or that the keep changed what a pane shows. And the
+  clock's way in, `expire_notices`: it is handed a moment and no
+  `Handed`, so it could keep no panes, and all it can do is take
+  down a notice whose time is up, which changes no tab and no
+  layout. Nothing else gives a `&mut State`, and the closure
+  cannot keep the one it is handed, nor give it back. So outside
+  `door.rs` a new public `&mut` method of `Switchboard` that
+  changes the tabs or the layout and does not end with the panes
+  kept does not build: there is no way to write it. Two things the
+  door does not hold. Inside `door.rs` a new `&mut self` method of
+  `Door` beside `expire_notices` would build and skip the keep: a
+  second thing for the clock to do that can change a tab or the
+  layout does not go there, but is handed a `Handed` and goes
+  through `change`. And the cell is not behind the door: it changes
+  in the engine, which tells the renderer a new scale
+  (`set_scale`, in `engine.rs`) and then hands the switchboard the
+  same input, so the keep that follows reads the new cell. The
+  engine's order holds that, and the walk (below).
+  `switchboard.rs` is a switchboard and no more: the `Switchboard`,
+  its public methods, each one call through the door, and the
+  first switch (`switch`, which `Switchboard::input` hands on to:
+  what kind of input this is). Each kind of input is then
+  handed to a file under `switchboard/`, which says where it goes
+  next:
   `keys.rs` (a key is what the keymap says it is, a match with no
   catch-all: an action, the rest of a chord, which goes nowhere,
   as typed it would reach a shell, or typing; `typing` first works
@@ -1365,18 +1406,27 @@ renderer turns points back into pixels as it draws.
   fills the panes kept in step with the mux, and what becomes of a
   pane whose shell could not be started) and `scene.rs`
   (the views built for one draw or one hit, and the room the panes
-  lie in). `panes.rs` is the one file under `state/` that holds a
-  rule and is no switch. The rule is the state's and no part's: it
+  lie in). Two more are no kind of input, and are what the others
+  end in: `way_out.rs`, the way out (`quit`), and `refusal.rs`, a
+  thing refused (`refuse`, and its half that only shows, `show`).
+  They are functions there and no methods of `State`, as they are
+  the event side's and not data: a refusal is a line in the log,
+  and the way out is where Flux will ask first. `panes.rs` is no
+  switch either: it holds a rule, the one rule kept under
+  `switchboard/`. The rule is the state's and no part's: it
   joins the mux, what fills the panes and the notices, and no one
-  of them knows the other two. Those files hold plain functions that are handed the
-  state (`pointer::moved(state, ..)`), not more `impl State`
-  blocks: a file under `state/` can read the state's private
-  fields and nothing outside can, so no field is made wider, and
-  clippy's `multiple_inherent_impl` has no exception. What another
+  of them knows the other two. Those files hold plain functions
+  that are handed the state (`pointer::moved(state, ..)`), not
+  `impl` blocks of either type, so clippy's
+  `multiple_inherent_impl` has no exception. `State`'s fields are
+  `pub(super)`: `switchboard.rs` and the files under `switchboard/`
+  can read them, to change them a file must have been handed the
+  `&mut State` that only the door gives, and nothing outside the
+  switchboard can so much as name `State`. What another
   file calls is `pub(super)`, the rest private, and the public
   methods that belong to one of them (`run`, `pick`, `hear`,
-  `draw_list`, `pointer_shape`, `caret_area`) are one line in
-  `state.rs` that hands on.
+  `draw_list`, `pointer_shape`, `caret_area`) are one call in
+  `switchboard.rs` that hands on.
   Errors are handled at the highest level that can; then comes a
   switch, and each branch hands on to a function or a type in a
   file of its own, and the same again at each further switch, so
@@ -1444,11 +1494,12 @@ renderer turns points back into pixels as it draws.
   What is typed to a pane is one message, `Typing` (`typing.rs`):
   a key with the modifiers held, text an input method made, or
   text it is still putting together; a paste will be a fourth.
-  `State` hands it to `Contents::type_in` for the pane, and one
+  The switchboard (`keys.rs`) hands it to `Contents::type_in` for
+  the pane, and one
   method a layer (`type_in`) carries it down to what fills the
   pane. The answer, whether what is drawn changed, comes back up
   from there: `Contents` says no itself only for a pane nothing
-  fills. `State` knows no key's bytes, not Enter's.
+  fills. The switchboard knows no key's bytes, not Enter's.
   `PaneShell::type_in` matches on the message with every kind
   named. A key asks `flux-keys`' `key_bytes` with the platform's
   keyboard (`KEYBOARD` in `constants.rs`, the one place the
@@ -1509,8 +1560,9 @@ renderer turns points back into pixels as it draws.
   A pane's shell wakes the engine through a wake of its own, made
   where the maker is (`wake_of` in `engine.rs`, so the messenger
   knows no kind of news): it tells `News::Shell` with the
-  pane's id, and so wakes the loop. `State::hear` hands that to
-  `state/news.rs`, and `Contents::take` takes what the pane's
+  pane's id, and so wakes the loop. `Switchboard::hear` hands that
+  to `switchboard/news.rs`, and `Contents::take` takes what the
+  pane's
   shell has, on screen or not, and keeps the frame: a wake is
   always answered by a take, as `flux-shellsession` asks. It says
   what is drawn changed only if there was a frame and the pane is
@@ -1518,10 +1570,11 @@ renderer turns points back into pixels as it draws.
   debug: a closed pane's shell may wake once more as it ends.
   A shell that could not be started is not `keep`'s to act on, as
   the mux is not its to change: `keep` hands back each pane it
-  could not fill, with why (`Kept`, `Unfilled`). `state/panes.rs`
+  could not fill, with why (`Kept`, `Unfilled`).
+  `switchboard/panes.rs`
   closes the pane by its id (`Mux::close_pane_by_id`), says why in
   a warning notice, the error's own words cause by cause, through
-  `State::refuse`, so it is in the log once, and keeps the panes
+  `refusal::refuse`, so it is in the log once, and keeps the panes
   once more, as a closed pane changes the room of the rest. The
   panes are kept twice at most, whatever comes of it, as this is
   the thread that draws and each try starts a process: a pane
@@ -1546,16 +1599,29 @@ renderer turns points back into pixels as it draws.
   has no shell: what fills a pane is a shell or a reason (`Fills`),
   and it is closed as any pane is. No shell is tried for it
   again.
-  `State` calls `keep` from one private function, `keep_panes`,
-  which hands on to `state/panes.rs`, at
-  the end of every public method that can change the tabs, the
-  layout or the cell (`new`, `resize`, `input`, `pick`, `hear`,
-  `run`): all of them but `tick`, which only takes a notice down.
+  `Contents::keep` is called from one function, `keep_once` in
+  `switchboard/panes.rs`, which only that file's `keep` calls, and
+  `keep` is called by the door alone: when the
+  state is made, and at the end of every change. Every public
+  method of `Switchboard` that can change the tabs, the layout or
+  the cell (`resize`, `input`, `pick`, `hear`, `run`) makes its
+  change through the door, having no other way to the state, so
+  each ends with the panes kept, as `new` does: all of them but
+  `tick`, which only takes a notice down, by the clock's way in.
   So a new way to open a pane or to move an edge needs no line for
-  its shell. The compiler does not hold a new public `&mut` method
-  to ending there. A test does: the walk
-  (`tests/flux_engine_tests/shells_walk.rs`) calls every public
-  `&mut` method of `State`, with an input of every kind, in a
+  its shell, and the compiler holds a new public `&mut` method
+  that changes the tabs or the layout to ending there. What it
+  would not stop, three tests that read the source hold
+  (`tests/flux_engine_tests/seam.rs`): that only the door's file
+  makes a `State` (`State::new` is named nowhere else, and a
+  `State` has no `Default` and no `Clone`), that the door's one
+  field is private to its file, and that the switchboard's one
+  field is the door.
+  That the keep then does its job after every kind of call, one
+  handed a new cell among them, is held
+  by the walk (`tests/flux_engine_tests/shells_walk.rs`), which
+  calls every public
+  `&mut` method of `Switchboard`, with an input of every kind, in a
   random order, and checks after each call that every pane has its
   one shell, each pane on screen the size its place holds, and
   each shell the word of whether it is on screen; a
@@ -1569,7 +1635,8 @@ renderer turns points back into pixels as it draws.
   before anything is drawn, a pane asked for that nothing fills is
   a way of changing the tabs that did not end in `keep`: it is an
   error in the log, once a pane, and the pane is drawn empty.
-  `State::resize` is the window's new size, which the engine hands
+  `Switchboard::resize` is the window's new size, which the engine
+  hands
   on before it draws inside a resize, so the frame that goes up
   with the new size shows each shell at its new size.
   The maker Flux runs with is `ShellSessions`
@@ -1615,7 +1682,7 @@ renderer turns points back into pixels as it draws.
   move redraws only when the hit under it that shows the pointer has
   changed, which is when a mark or a tooltip comes or goes. A drag
   is held by the part it began on: while the sidebar holds the
-  pointer, `State` hands it every move and asks nothing what is
+  pointer, the switchboard hands it every move and asks nothing what is
   under the pointer, so no row is marked and no tooltip shown;
   the button's release, or the window losing the keyboard, lets go.
   A gap between panes is held the same way by the main area.
@@ -1625,8 +1692,9 @@ renderer turns points back into pixels as it draws.
   A gap whose
   pane closed is let go by the next move, and that move redraws if
   the pointer came free onto something that shows it.
-  `State::pointer_shape` says what the pointer is drawn as, and the
-  engine tells the window when that changes. `State::caret_area`
+  `Switchboard::pointer_shape` says what the pointer is drawn as,
+  and the engine tells the window when that changes.
+  `Switchboard::caret_area`
   says where the caret of whatever has the keys is drawn, which is
   the views' to say, and the engine tells the window that too when
   it changes (`EngineWindow::set_caret_area`); with no caret the
@@ -1650,19 +1718,22 @@ renderer turns points back into pixels as it draws.
   again, and the
   change holds until Flux closes. No hover is kept: the mark is
   worked out from the pointer and the layout as they are, so it
-  cannot point at a row that has gone. `State` takes
+  cannot point at a row that has gone. The switchboard takes
   the `Measure` with each input and each draw, as the layout a click
   lands on is the one drawn; the engine hands it the renderer. What
   the engine hands with a call is one value, `Handed` (`handed.rs`):
   the measurer and the moment today, so one thing more to hand is a
-  field there and no signature changes. `State::new` and `resize`
+  field there and no signature changes. `Switchboard::new` and
+  `resize`
   are handed one too: either may open a pane whose shell does not
   start, and the notice that says so needs the moment. What only
   measures (`pointer_shape`, `caret_area`) takes the `Measure`
   alone, and the clock's two take the moment alone. Every way
-  to do something ends in `State::run(Action)`: a key (through the
+  to do something ends in `actions::run`, as
+  `Switchboard::run(Action)` does: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
-  another), a button, a line of the menu bar (`State::pick`), and
+  another), a button, a line of the menu bar
+  (`Switchboard::pick`), and
   later the command palette. The system may send one press of a
   chord that is also a menu line's key as the key, as the menu's
   pick, or as both: `MenuLink` (`menu_link.rs`, the old Flux's)
@@ -1680,7 +1751,7 @@ renderer turns points back into pixels as it draws.
   sidebar takes them away, and what was typed stays. Nothing is
   searched yet: that waits for groups. Every way out
   (the Quit action, the window's close button, the last pane
-  closing) goes through `State::quit`, where Flux will ask first
+  closing) goes through `way_out::quit`, where Flux will ask first
   while a program runs. New, close, next and previous tab are the mux's,
   run from here, as split right, split down, close pane and the
   four that move the focus are (an arrow goes by the room the views
@@ -1688,30 +1759,34 @@ renderer turns points back into pixels as it draws.
   focus; a
   new tab refused (`TabsFull`) or a split refused (`NoSplit`) is
   said on screen, a notice in the error's own words, and is a
-  warning in the log (`State::refuse`), as a pane whose shell
+  warning in the log (`refusal::refuse`), as a pane whose shell
   could not be started is; what failed on another
   thread is said on screen the same way and not in the log again
-  (`State::hear`, to `state/news.rs`, which calls the half of
-  `refuse` that only shows, `State::warn`).
+  (`Switchboard::hear`, to `switchboard/news.rs`, which calls the
+  half of `refuse` that only shows, `refusal::show`).
   Flux always has a tab with
   a pane; closing the last pane of the last tab quits. It names
   neither winit nor wgpu. The library makes public `run` and what
-  a test drives with stand-ins: `State`, what it is made from
+  a test drives with stand-ins: `Switchboard`, what it is made from
   (`StateStart`), `WindowShape` and `Handed`, `Engine`
   and its `Parts`, a shell's two traits with `ShellStart`,
   `NoShell` and `TestCards`, the real maker (`ShellSessions`, with
   `ShellToStart`), `Saved`, the `Inbox` with its `Messenger`,
   `Wake`, `News` and `NotSaved`, the four traits (`EngineWindow`,
-  `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State` gives two of its
-  parts to read and not to change: its tabs (`State::tabs`, the
-  `Mux`) and its sidebar (`State::sidebar`). The views are handed
+  `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State`
+  is not public, and nothing outside the switchboard names it.
+  `Switchboard` gives two of the state's
+  parts to read and not to change: its tabs (`Switchboard::tabs`,
+  the `Mux`) and its sidebar (`Switchboard::sidebar`). The views
+  are handed
   both already, as `Context.tabs` and `Root.sidebar`; only tests
-  read them from the state today. Its public tests are
+  read them from the switchboard today. Its public tests are
   `tests/flux_engine_tests/`, a file for each subject, with the
   stand-ins and, in `drive.rs`, what the tests share to drive a
-  `State`; the made-up `Measure`, the default theme and the key
-  builders are `flux-testscene`'s. `state.rs` has no tests at its
-  foot: every test of `State` is public. Those left at the foot of
+  `Switchboard`; the made-up `Measure`, the default theme and the
+  key builders are `flux-testscene`'s. `switchboard.rs` and the
+  files under `switchboard/` have no tests at their feet: every
+  test of `Switchboard` is public. Those left at the foot of
   `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
   `reason.rs`, `shell_sessions.rs`, `shell_choice.rs` and
   `engine.rs` are
@@ -1724,7 +1799,7 @@ renderer turns points back into pixels as it draws.
   `settings.rs`'s run the real thread that writes
   the settings file, and wait for it on a channel. Two tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
-  session's are): a `State` made with the real maker, whose
+  session's are): a `Switchboard` made with the real maker, whose
   program is a script that sets a made-up home and a fixed prompt
   and becomes `/bin/sh`, is handed each pane's news as it comes,
   up to a deadline, until the pane draws the prompt; and in the
@@ -1735,7 +1810,8 @@ renderer turns points back into pixels as it draws.
   first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app
   itself to a PNG with no window, for seeing what Flux looks like
-  where it cannot be run: it makes a `State` as the engine does,
+  where it cannot be run: it makes a `Switchboard` as the engine
+  does,
   but for its shells, takes
   it through a named scene's few steps (`scenes`) by its public
   face, and draws its list with the headless renderer. Its
@@ -1869,7 +1945,8 @@ until he has read it.
   `crates/flux-renderer/tests/capture/` that reads pixels back, or
   a PNG from the snapshot example, which an agent can open and look
   at. Nor fake keys or clicks: they land in whatever app is in front.
-  A test drives `State` instead: it runs an `Action`, or hands in the
+  A test drives `Switchboard` instead: it runs an `Action`, or hands
+  in the
   `Input`s a key or a click makes, and reads the `DrawList` back.
 - One agent, on the main checkout. No worktrees, no parallel agents,
   no review rounds by other agents unless Matt asks for one.

@@ -15,9 +15,10 @@ pub(crate) use draw::tooltip;
 // The sidebar, one object: it holds whether it shows, how wide it is
 // and its search field; it says what a press or a key on it does; and
 // it draws itself (`draw.rs`), a head and then a row a tab. The tabs
-// are the mux's: it reads them at each draw and keeps none. `State`
-// owns one and routes to it; nothing else reaches its fields. The
-// rail's slide will be held here too.
+// are the mux's: it reads them at each draw and keeps none. The
+// engine's `State` owns one, and its switchboard routes to it;
+// nothing else reaches its fields. The rail's slide will be held
+// here too.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sidebar {
     shown: bool,

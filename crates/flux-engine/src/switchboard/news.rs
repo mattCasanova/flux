@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::State;
+use super::{State, refusal};
 use crate::news::News;
 
 // What another thread told the engine. Each kind goes on to the part
@@ -10,7 +10,7 @@ use crate::news::News;
 pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
     match news {
         News::NotSaved(not_saved) => {
-            state.warn(&flux_log::chain(&not_saved), now);
+            refusal::show(state, &flux_log::chain(&not_saved), now);
             true
         }
         News::Shell(pane) => state.contents.take(pane),

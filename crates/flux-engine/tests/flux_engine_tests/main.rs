@@ -14,6 +14,7 @@ mod padding;
 mod panes;
 mod quitting;
 mod saved;
+mod seam;
 mod search;
 mod shell_news;
 mod shells;

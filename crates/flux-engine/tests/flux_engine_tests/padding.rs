@@ -1,6 +1,6 @@
 use flux_config::{Config, Sidebar};
 use flux_drawlist::{CellGrid, DrawList, Item};
-use flux_engine::{State, WindowShape};
+use flux_engine::{Switchboard, WindowShape};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_math::{GridSize, Padding, Point, Rect, Size};
@@ -135,7 +135,7 @@ fn a_press_in_the_padding_gives_no_pane_the_focus_and_one_just_inside_it_does() 
     let (mut state, _shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
     state.act(Action::SplitRight);
     let panes = every_pane(&state);
-    let focus = |of: &State| of.tabs().current_tab().map(Tab::focus);
+    let focus = |of: &Switchboard| of.tabs().current_tab().map(Tab::focus);
     assert_eq!(focus(&state), Some(panes[1]));
     assert!(!click(&mut state, Point::new(235.0, 300.0)));
     assert_eq!(focus(&state), Some(panes[1]), "beside the left pane");

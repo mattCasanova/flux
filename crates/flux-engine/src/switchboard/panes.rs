@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::{State, scene};
+use super::{State, refusal, scene};
 use crate::contents::{Kept, Unfilled};
 use crate::handed::Handed;
 
@@ -12,10 +12,10 @@ use crate::handed::Handed;
 // comes of it, as this runs on the thread that draws and each try
 // starts a process. True when what a pane shows changed.
 //
-// This is the one file under `state/` that holds a rule and is no
-// switch. The rule is the state's and no part's: it joins the mux,
-// what fills the panes and the notices, and no one of them knows the
-// other two.
+// This file is no switch: it holds a rule, the one rule kept beside
+// the switchboard. The rule is the state's and no part's: it joins
+// the mux, what fills the panes and the notices, and no one of them
+// knows the other two.
 pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let first = keep_once(state, handed);
     if first.unfilled.is_empty() {
@@ -59,5 +59,5 @@ fn without_a_shell(state: &mut State, unfilled: &Unfilled, now: Instant) {
     if let Some((tab, focus)) = state.contents.was() {
         state.mux.put_back(tab, focus);
     }
-    state.refuse(&format!("{pane:?} is closed"), &why, now);
+    refusal::refuse(state, &format!("{pane:?} is closed"), &why, now);
 }

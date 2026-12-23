@@ -1,0 +1,84 @@
+use std::path::PathBuf;
+
+use flux_config::Sidebar as SidebarSettings;
+use flux_font::Font;
+use flux_input::Modifiers;
+use flux_keys::Keymap;
+use flux_math::{Padding, Point, Size};
+use flux_mux::Mux;
+use flux_notices::Notices;
+use flux_theme::Theme;
+use flux_views::{MainArea, Sidebar};
+
+use crate::contents::Contents;
+use crate::menu_link::MenuLink;
+use crate::shell::MakeShell;
+
+// What the views need of the window: its size, and how much of its
+// top left the system's own buttons cover.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowShape {
+    pub size: Size,
+    pub buttons_width: f32,
+}
+
+// What a state is made from: the window as it opened, what the
+// settings say, the home folder, and who makes a pane's shell.
+#[derive(Debug)]
+pub struct StateStart {
+    pub window: WindowShape,
+    pub keymap: Keymap,
+    pub home: Option<PathBuf>,
+    pub theme: Theme,
+    pub sidebar: SidebarSettings,
+    // The room kept clear round the panes: `[window]`'s padding.
+    pub padding: Padding,
+    // The terminal's text: the settings' size, weight and style.
+    pub terminal: Font,
+    pub shells: Box<dyn MakeShell>,
+}
+
+// Everything Flux knows, with no window and no GPU, and no more: it
+// takes no input and routes nothing. Its fields are for the files
+// beside it, which are handed it by the switchboard: to read at any
+// time, and to change only through the door (`door.rs`), which keeps
+// the one there is. Nothing outside the switchboard can name it.
+#[derive(Debug)]
+pub(super) struct State {
+    pub(super) window: WindowShape,
+    pub(super) pointer: Option<Point>,
+    pub(super) modifiers: Modifiers,
+    pub(super) keymap: Keymap,
+    pub(super) home: Option<PathBuf>,
+    pub(super) mux: Mux,
+    pub(super) theme: Theme,
+    pub(super) sidebar: Sidebar,
+    pub(super) main_area: MainArea,
+    pub(super) notices: Notices,
+    pub(super) menu: MenuLink,
+    pub(super) quitting: bool,
+    pub(super) contents: Contents,
+}
+
+impl State {
+    // The first pane starts at home, as the old Flux's shell did.
+    // Nothing fills it yet: the door, which makes the state, keeps
+    // the panes before anyone sees it.
+    pub(super) fn new(start: StateStart) -> Self {
+        Self {
+            window: start.window,
+            pointer: None,
+            modifiers: Modifiers::default(),
+            keymap: start.keymap,
+            mux: Mux::new(start.home.clone()),
+            home: start.home,
+            theme: start.theme,
+            sidebar: Sidebar::new(start.sidebar.shown, start.sidebar.width),
+            main_area: MainArea::new(start.padding),
+            notices: Notices::new(),
+            menu: MenuLink::new(),
+            quitting: false,
+            contents: Contents::new(start.terminal, start.shells),
+        }
+    }
+}

@@ -29,8 +29,8 @@ use std::time::{Duration, Instant};
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, ShellSessions, ShellStart, ShellToStart, State,
-    StateStart, Wake, WindowShape,
+    EngineShell, Handed, MakeShell, News, NoShell, ShellSessions, ShellStart, ShellToStart,
+    StateStart, Switchboard, Wake, WindowShape,
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press};
 use flux_keys::Keymap;
@@ -142,7 +142,7 @@ fn rows(list: &DrawList) -> Vec<String> {
 // never came would leave this waiting to its deadline. The news it
 // took, and the rows then drawn.
 fn until_drawn<D>(
-    state: &mut State,
+    state: &mut Switchboard,
     news: &Receiver<PaneId>,
     waited_for: &str,
     done: D,
@@ -170,7 +170,7 @@ where
     }
 }
 
-fn until_the_prompt_is_drawn(state: &mut State, news: &Receiver<PaneId>) -> Vec<PaneId> {
+fn until_the_prompt_is_drawn(state: &mut Switchboard, news: &Receiver<PaneId>) -> Vec<PaneId> {
     let (told, _drawn) = until_drawn(state, news, "the prompt", |drawn| {
         drawn.first().is_some_and(|row| row == PROMPT)
     });
@@ -192,7 +192,7 @@ fn until_the_shell_is_gone(news: &Receiver<PaneId>) {
 
 // A state whose one pane has a real shell, with the news of it, or
 // none where no PTY opens here.
-fn with_a_real_shell(home: &Path) -> Option<(State, Receiver<PaneId>)> {
+fn with_a_real_shell(home: &Path) -> Option<(Switchboard, Receiver<PaneId>)> {
     let program = home.join(SCRIPT);
     fs::write(&program, script(home)).expect("the script is written");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
@@ -215,7 +215,7 @@ fn with_a_real_shell(home: &Path) -> Option<(State, Receiver<PaneId>)> {
         sessions,
         skipped: Rc::clone(&skipped),
     });
-    let state = State::new(start(home, shells), handed());
+    let state = Switchboard::new(start(home, shells), handed());
     (!skipped.get()).then_some((state, news))
 }
 

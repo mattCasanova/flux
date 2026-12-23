@@ -4,16 +4,17 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, scene};
+use super::{State, refusal, scene, way_out};
 use crate::handed::Handed;
 
-// No arm makes or drops a shell: whatever called this brings what
-// fills the panes back in step with the mux after it.
+// No arm makes or drops a shell: the door the state was handed
+// through brings what fills the panes back in step with the mux
+// after it.
 pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
     log::debug!("action: {action:?}");
     match action {
         Action::ToggleSidebar => state.sidebar.toggle(),
-        Action::Quit => state.quit(),
+        Action::Quit => way_out::quit(state),
         Action::NewTab => new_tab(state, handed.now),
         Action::NextTab => cycle_tab(state, Step::Next),
         Action::PrevTab => cycle_tab(state, Step::Previous),
@@ -30,7 +31,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
 
 fn new_tab(state: &mut State, now: Instant) {
     if let Err(full) = state.mux.new_tab() {
-        state.refuse("no new tab", &full, now);
+        refusal::refuse(state, "no new tab", &full, now);
     }
 }
 
@@ -41,7 +42,7 @@ const fn cycle_tab(state: &mut State, step: Step) {
 // The last tab: none is left.
 fn close_tab(state: &mut State) {
     if state.mux.close_tab(state.mux.current()) {
-        state.quit();
+        way_out::quit(state);
     }
 }
 
@@ -49,14 +50,14 @@ fn split(state: &mut State, axis: Axis, handed: Handed<'_>) {
     let room = scene::panes_room(state);
     let cell = state.contents.cell(handed.text);
     if let Err(refused) = MainArea::split(axis, room, cell, &mut state.mux) {
-        state.refuse("no split", &refused, handed.now);
+        refusal::refuse(state, "no split", &refused, handed.now);
     }
 }
 
 // The last pane of the last tab: none is left.
 fn close_pane(state: &mut State) {
     if state.mux.close_pane() {
-        state.quit();
+        way_out::quit(state);
     }
 }
 

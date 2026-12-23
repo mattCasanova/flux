@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::Item;
-use flux_engine::{Handed, News, NotSaved, State, WindowShape};
+use flux_engine::{Handed, News, NotSaved, Switchboard, WindowShape};
 use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
@@ -61,9 +61,11 @@ const NAMED: [NamedKey; 4] = [
     NamedKey::Enter,
 ];
 const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
-// `State`'s public methods that take `&mut self`, `new` aside. One
-// added there is added here and to `Walk`, as nothing but this walk
-// checks that it ends in `keep_panes`.
+// `Switchboard`'s public methods that take `&mut self`, `new` aside.
+// One added there is added here and to `Walk`. The compiler holds
+// that one which changes the tabs or the layout ends by keeping the
+// panes; only this walk checks that the keep then leaves every shell
+// right, whatever the call was.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
 const NEWS_KINDS: usize = 2;
@@ -135,7 +137,7 @@ impl Dice {
 // and does not hold: the window's size, the cell of the screen it is
 // on and the time.
 struct Walk {
-    state: State,
+    state: Switchboard,
     shells: Rc<ShellsRecord>,
     window: Size,
     cell: CellSize,
@@ -164,8 +166,8 @@ impl Walk {
         }
     }
 
-    // Each of these is one of `State`'s public `&mut` methods, and
-    // the only place the walk calls it.
+    // Each of these is one of `Switchboard`'s public `&mut` methods,
+    // and the only place the walk calls it.
 
     fn input(&mut self, input: Input) {
         self.given.insert(kind(&input));
@@ -554,12 +556,18 @@ impl Walk {
     }
 }
 
-// Whatever is done, by whichever of `State`'s public methods and in
-// whatever order: every pane has its one shell, no shell outlives
-// its pane, and each shell on screen has been told what its pane
-// holds as it is drawn. This is what holds every public `&mut`
-// method of `State` to ending in `keep_panes`: one that did not
-// would leave a pane with no shell, or a shell at an old size.
+// Whatever is done, by whichever of `Switchboard`'s public methods
+// and in whatever order: every pane has its one shell, no shell
+// outlives its pane, and each shell on screen has been told what its
+// pane holds as it is drawn. That a method which changes the tabs
+// or the layout ends by keeping the panes is the compiler's to hold:
+// the state is behind a door that hands it out to be changed only
+// with the keep after (`switchboard/door.rs`). What this walk holds
+// is that the keep does its job after every kind of call: a change
+// it missed would leave a pane with no shell, or a shell at an old
+// size. The cell is not behind the door, and a new one is held here
+// alone: a call handed another cell must leave every shell on screen
+// the size its place then holds.
 // Now and then no shell can be started, for a while: a pane opened
 // then is closed again, so the same holds. (The first shell of a
 // walk always starts: the one pane that would stay open without one

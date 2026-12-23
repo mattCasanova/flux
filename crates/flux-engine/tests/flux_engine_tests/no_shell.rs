@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use flux_config::Config;
-use flux_engine::State;
+use flux_engine::Switchboard;
 use flux_keys::{Action, Keymap};
 use flux_math::Size;
 use flux_mux::{Mux, PaneId};
@@ -19,19 +19,19 @@ use crate::terminals::{line, lines};
 const NO_PTY: &str = "no PTY is left";
 const NOT_STARTED: &str = "no shell could be started: no PTY is left";
 
-fn running() -> (State, Rc<ShellsRecord>) {
+fn running() -> (Switchboard, Rc<ShellsRecord>) {
     noting(WINDOW, Config::default().sidebar, &HalfItsSize)
 }
 
-fn with_no_shell_from_the_start() -> (State, Rc<ShellsRecord>) {
+fn with_no_shell_from_the_start() -> (Switchboard, Rc<ShellsRecord>) {
     let (shells, record) = NotingShells::new();
     record.fail(NO_PTY);
     let sidebar = Config::default().sidebar;
     let start = start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells));
-    (State::new(start, any_moment()), record)
+    (Switchboard::new(start, any_moment()), record)
 }
 
-fn tabs(state: &State) -> usize {
+fn tabs(state: &Switchboard) -> usize {
     state.tabs().tabs().len()
 }
 
@@ -84,7 +84,7 @@ fn a_new_tab_whose_shell_cannot_start_leaves_no_tab_and_says_why() {
     assert!(!state.quitting());
 }
 
-fn focus(state: &State) -> Option<PaneId> {
+fn focus(state: &Switchboard) -> Option<PaneId> {
     state.tabs().current_tab().map(flux_mux::Tab::focus)
 }
 

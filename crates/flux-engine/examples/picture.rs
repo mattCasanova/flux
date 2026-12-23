@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use flux_config::{Config, WriteError};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, NotSaved, ShellStart, State, StateStart,
+    EngineShell, Handed, MakeShell, News, NoShell, NotSaved, ShellStart, StateStart, Switchboard,
     TestCards, WindowShape,
 };
 use flux_font::TerminalFace;
@@ -251,7 +251,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         fills,
         made_at: Rc::clone(&made_at),
     };
-    let mut state = State::new(start(&config, size, shells)?, handed);
+    let mut state = Switchboard::new(start(&config, size, shells)?, handed);
     if let Fills::Fed(_, wanted) = fills
         && made_at.get() != Some(wanted)
     {
@@ -318,7 +318,7 @@ fn window_holding(
         made_at: Rc::clone(&made_at),
     };
     let default = config.window.size;
-    let _default_window = State::new(start(config, default, shells)?, handed);
+    let _default_window = Switchboard::new(start(config, default, shells)?, handed);
     let held: GridSize = made_at
         .get()
         .ok_or("no shell was made for the first pane")?;

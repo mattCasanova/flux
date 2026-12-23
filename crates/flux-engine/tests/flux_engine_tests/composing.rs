@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_engine::State;
+use flux_engine::Switchboard;
 use flux_input::{Composed, Composing, Input, KeyInput, Modifiers, NamedKey, Press};
 use flux_keys::Action;
 use flux_math::Rect;
@@ -36,11 +36,11 @@ fn composed(text: &str) -> Input {
     })
 }
 
-fn searched(state: &State) -> &str {
+fn searched(state: &Switchboard) -> &str {
     state.sidebar().search().text()
 }
 
-fn searching() -> State {
+fn searching() -> Switchboard {
     let mut state = flux();
     assert!(click(&mut state, ON_THE_SEARCH), "the caret comes");
     state
@@ -49,7 +49,7 @@ fn searching() -> State {
 // The default theme's caret is the color of its text: the caret is
 // the tall rect in it, and a line under text being composed a thin
 // one.
-fn rects_in_the_carets_color(state: &State) -> Vec<Rect> {
+fn rects_in_the_carets_color(state: &Switchboard) -> Vec<Rect> {
     state
         .drawn()
         .rects()
@@ -58,13 +58,13 @@ fn rects_in_the_carets_color(state: &State) -> Vec<Rect> {
         .collect()
 }
 
-fn has_caret(state: &State) -> bool {
+fn has_caret(state: &Switchboard) -> bool {
     rects_in_the_carets_color(state)
         .iter()
         .any(|rect| rect.size.height > 2.0)
 }
 
-fn is_composing(state: &State) -> bool {
+fn is_composing(state: &Switchboard) -> bool {
     rects_in_the_carets_color(state)
         .iter()
         .any(|rect| rect.size.height <= 2.0)

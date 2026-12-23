@@ -1,5 +1,5 @@
 use flux_drawlist::{CellText, DrawList, Item};
-use flux_engine::{EngineShell, MakeShell, NoShell, ShellStart, State};
+use flux_engine::{EngineShell, MakeShell, NoShell, ShellStart, Switchboard};
 use flux_keys::Keymap;
 use flux_math::{GridSize, Size};
 use flux_paneframe::{Latest, Modes};
@@ -50,10 +50,10 @@ impl MakeShell for Fed {
     }
 }
 
-fn state_of(shells: Box<dyn MakeShell>) -> State {
+fn state_of(shells: Box<dyn MakeShell>) -> Switchboard {
     let sidebar = flux_config::Config::default().sidebar;
     let start = start_with(WINDOW, Keymap::defaults(), sidebar, shells);
-    State::new(start, any_moment())
+    Switchboard::new(start, any_moment())
 }
 
 // Each row drawn in a grid and what it says, with a space where it

@@ -1,4 +1,4 @@
-use flux_engine::State;
+use flux_engine::Switchboard;
 use flux_input::{Input, PointerShape};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
@@ -10,12 +10,12 @@ use crate::drive::{
 };
 
 // Where a test does not ask whether the move drew anything.
-fn point_at(state: &mut State, at: Point) {
+fn point_at(state: &mut Switchboard, at: Point) {
     let _redrawn = state.given(Input::PointerMoved(at));
 }
 
 // With the sidebar's edge held, after a press on it.
-fn holding_the_edge() -> State {
+fn holding_the_edge() -> Switchboard {
     let mut state = flux();
     assert!(
         !click(&mut state, ON_THE_EDGE),
@@ -24,7 +24,7 @@ fn holding_the_edge() -> State {
     state
 }
 
-fn sidebar_width(state: &State) -> Option<f32> {
+fn sidebar_width(state: &Switchboard) -> Option<f32> {
     sidebar_drawn(state).map(|sidebar| sidebar.size.width)
 }
 

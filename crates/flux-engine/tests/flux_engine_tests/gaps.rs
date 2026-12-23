@@ -1,4 +1,4 @@
-use flux_engine::State;
+use flux_engine::Switchboard;
 use flux_input::{Input, PointerShape};
 use flux_keys::Action;
 use flux_math::{Point, Rect, Size};
@@ -11,7 +11,7 @@ use crate::drive::{
 // The gap of a split right is from 608 to 622.
 const IN_THE_GAP: Point = Point::new(612.0, 300.0);
 
-fn holding_the_gap() -> State {
+fn holding_the_gap() -> Switchboard {
     let mut state = flux();
     state.act(Action::SplitRight);
     let _taken = click(&mut state, IN_THE_GAP);
@@ -19,7 +19,7 @@ fn holding_the_gap() -> State {
 }
 
 // True when the move drew something new.
-fn moved_to(state: &mut State, at: Point) -> bool {
+fn moved_to(state: &mut Switchboard, at: Point) -> bool {
     state.given(Input::PointerMoved(at))
 }
 

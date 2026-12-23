@@ -10,8 +10,8 @@ pub struct ActionInfo {
 // The old Flux's one table of actions: a row in `constants.rs` is the
 // only place an action is declared, and the enum, the list of all of
 // them, their names, labels and groups all come from it. A new action
-// is a row there and an arm in `State::run`, which the compiler asks
-// for.
+// is a row there and an arm in the engine's switch on `Action`
+// (`actions::run`), which the compiler asks for.
 macro_rules! actions {
     ($(
         $category:ident: $category_label:literal {

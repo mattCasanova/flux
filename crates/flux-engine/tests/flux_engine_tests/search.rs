@@ -1,4 +1,4 @@
-use flux_engine::State;
+use flux_engine::Switchboard;
 use flux_input::{Input, Modifiers, NamedKey};
 use flux_keys::{Action, Chord, KeySpec};
 use flux_math::{Point, Rect};
@@ -10,17 +10,17 @@ use crate::drive::{
     in_front, press, said, with_tabs,
 };
 
-fn type_key(state: &mut State, text: &str) -> bool {
+fn type_key(state: &mut Switchboard, text: &str) -> bool {
     state.given(Input::Key(typed(text)))
 }
 
-fn press_named(state: &mut State, key: NamedKey) -> bool {
+fn press_named(state: &mut Switchboard, key: NamedKey) -> bool {
     state.given(Input::Key(named(key)))
 }
 
 // The search field's caret, told by its color: nothing else is
 // drawn as a rect in the cursor's.
-fn caret(state: &State) -> Option<Rect> {
+fn caret(state: &Switchboard) -> Option<Rect> {
     state
         .drawn()
         .rects()
@@ -28,11 +28,11 @@ fn caret(state: &State) -> Option<Rect> {
         .map(|(rect, _)| rect)
 }
 
-fn searched(state: &State) -> &str {
+fn searched(state: &Switchboard) -> &str {
     state.sidebar().search().text()
 }
 
-fn searching() -> State {
+fn searching() -> Switchboard {
     let mut state = flux();
     assert!(click(&mut state, ON_THE_SEARCH), "the caret comes");
     state

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::drive::{Drive as _, chord_of, flux, handed, key_of, with_tabs};
 use flux_config::{FileError, WriteError};
-use flux_engine::{News, NotSaved, State};
+use flux_engine::{News, NotSaved, Switchboard};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_notices::SHOWN_FOR;
@@ -11,7 +11,7 @@ use flux_testlog::logged;
 const TOO_SMALL: &str = "the pane in focus is too small to split";
 
 // A split across refused at `at`: the third, in a window this wide.
-fn refused_a_split(at: Instant) -> State {
+fn refused_a_split(at: Instant) -> Switchboard {
     let mut state = flux();
     state.act(Action::SplitRight);
     state.act(Action::SplitRight);
@@ -19,7 +19,7 @@ fn refused_a_split(at: Instant) -> State {
     state
 }
 
-fn said_at(state: &State, at: Instant) -> Vec<String> {
+fn said_at(state: &Switchboard, at: Instant) -> Vec<String> {
     state
         .draw_list(handed(at))
         .texts()
