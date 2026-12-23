@@ -1,6 +1,8 @@
+use std::fmt::{self, Debug, Formatter};
+
 use crate::input::Press;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct KeyInput {
     pub logical: Key,
     // The same key with no modifiers held (`1` for `!`): what a
@@ -14,13 +16,59 @@ pub struct KeyInput {
     pub repeat: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+// What was typed is never printed: a line of the log that holds a
+// key cannot hold a password. Each field is named here, so a new one
+// does not compile until it is said whether it may be printed.
+impl Debug for KeyInput {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            logical,
+            unmodified,
+            text,
+            press,
+            repeat,
+        } = self;
+        f.debug_struct("KeyInput")
+            .field("logical", logical)
+            .field("unmodified", unmodified)
+            .field("text", &text.as_deref().map(Hidden))
+            .field("press", press)
+            .field("repeat", repeat)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Key {
     Character(String),
     Named(NamedKey),
     // Held for the character that follows it (´ then e is é).
     Dead(Option<char>),
     Unidentified,
+}
+
+impl Debug for Key {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Character(typed) => write!(f, "Character({:?})", Hidden(typed)),
+            // The system names Space, but it types a character as a
+            // letter does: printed as one, so a log cannot show where
+            // the words of a passphrase end.
+            Self::Named(NamedKey::Space) => write!(f, "Character({:?})", Hidden(" ")),
+            Self::Named(named) => write!(f, "Named({named:?})"),
+            Self::Dead(_) => f.write_str("Dead(hidden)"),
+            Self::Unidentified => f.write_str("Unidentified"),
+        }
+    }
+}
+
+// Typed text as a log may show it: how long it is, in characters.
+struct Hidden<'typed>(&'typed str);
+
+impl Debug for Hidden<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "hidden, length {}", self.0.chars().count())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

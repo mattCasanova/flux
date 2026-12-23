@@ -41,6 +41,12 @@ renderer turns points back into pixels as it draws.
   drawn as (an arrow, or resize arrows across or up and down: the
   old Flux's shapes, one by one as a step needs it), which the
   engine hands the window.
+  A key's input never prints what was typed, so no line of the log
+  can hold it: `Debug` for `KeyInput` and `Key` is written by hand
+  (`key.rs`) and says only that a key typed and how many characters,
+  with Space as any other character. A key that types nothing a
+  person reads (Enter, an arrow) is printed by name. Its public
+  tests are `tests/flux_input_tests.rs`.
   (The old Flux's `flux-input` was its command-line editor; that
   comes back under another name.)
 - `flux-keys`: what Flux can do and which keys do it, ported from the
@@ -686,7 +692,9 @@ none chooses where they go. Only `main` does, first thing, through
 with warnings and errors also on the terminal, and a crash report
 per crash in `crashes/` beside it. Read both when something went
 wrong. An error is logged whole, cause by cause, with
-`flux_log::chain`. A test that makes Flux crash runs on a copy of the
+`flux_log::chain`. No line of the log holds what a person typed, at
+any level: an input is logged as its `Debug` text, which leaves it
+out (`flux-input`). A test that makes Flux crash runs on a copy of the
 source in the scratchpad, built there: never an edit to this checkout
 or a build into its `target/`, so what Matt runs is never broken.
 

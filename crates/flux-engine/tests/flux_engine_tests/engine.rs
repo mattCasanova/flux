@@ -8,10 +8,11 @@ use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Point, Scale, Size};
 use flux_notices::SHOWN_FOR;
-use flux_testscene::{HalfItsSize, default_theme};
+use flux_testlog::logged;
+use flux_testscene::{HalfItsSize, default_theme, typed};
 use flux_window::App as _;
 
-use crate::drive::{chord_of, flux_with, key_of};
+use crate::drive::{ON_THE_SEARCH, chord_of, flux_with, key_of};
 use crate::fakes::{Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, WindowRecord};
 
 const SIZE: Size = Size::new(1000.0, 600.0);
@@ -346,4 +347,32 @@ fn a_key_and_its_pick_at_one_moment_run_once_and_a_moment_later_twice() {
     running.clock.set(running.clock.get() + SAME_PRESS);
     running.engine.pick(Action::NewTab);
     assert_eq!(rows_drawn(&mut running), 3, "another press");
+}
+
+// At every level: `logged` keeps trace and debug lines too. A key is
+// logged as an input, and the line says only that it typed.
+#[test]
+fn no_line_of_the_log_holds_what_a_key_typed() {
+    const SECRET: &str = "s3cret";
+    let mut running = running();
+    running.engine.input(Input::PointerMoved(ON_THE_SEARCH));
+    running.engine.input(LEFT_PRESS);
+    running.engine.input(LEFT_RELEASE);
+    let ((), lines) = logged(|| running.engine.input(Input::Key(typed(SECRET))));
+    assert!(
+        lines.iter().any(|(_, line)| line.starts_with("input: Key")),
+        "the key is logged"
+    );
+    assert!(
+        !lines.iter().any(|(_, line)| line.contains(SECRET)),
+        "what was typed is in the log"
+    );
+    let ((), of_a) = logged(|| running.engine.input(Input::Key(typed("a"))));
+    for letter in SECRET.chars().map(String::from) {
+        let ((), of_the_letter) = logged(|| running.engine.input(Input::Key(typed(&letter))));
+        assert!(
+            of_the_letter == of_a,
+            "the log says which character was typed"
+        );
+    }
 }

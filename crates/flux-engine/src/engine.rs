@@ -100,8 +100,6 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     }
 
     fn input(&mut self, input: Input) {
-        // Only at debug and below: once a shell runs, what is typed
-        // includes passwords. Remove before the shell step.
         if matches!(input, Input::PointerMoved(_)) {
             log::trace!("input: {input:?}");
         } else {

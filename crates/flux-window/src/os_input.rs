@@ -51,8 +51,11 @@ fn key_from(key: OsKey) -> Key {
         OsKey::Named(named) => Key::Named(named_key(named)),
         OsKey::Character(text) => Key::Character(text.as_str().to_owned()),
         OsKey::Dead(character) => Key::Dead(character),
-        OsKey::Unidentified(native) => {
-            log::debug!("a key Flux has no name for: {native:?}");
+        // Its code is not logged: where the system cannot read the
+        // keyboard's layout, a key that types comes here too, and
+        // its code says which.
+        OsKey::Unidentified(_) => {
+            log::debug!("a key the system has no name for");
             Key::Unidentified
         }
     }
