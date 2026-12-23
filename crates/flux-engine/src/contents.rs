@@ -5,12 +5,12 @@ use std::path::Path;
 
 use flux_font::{CellSize, Font, Measure};
 use flux_math::{GridSize, Rect};
-use flux_mux::{Mux, PaneId, Tab};
+use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
 use flux_views::{Frames, MainArea};
 
 use crate::pane_content::PaneContent;
-use crate::shell::{MakeShell, ShellStart};
+use crate::shell::{MakeShell, NoShell, ShellStart};
 
 // What fills each pane, kept by the pane's id, outside the mux. The
 // font the terminal's text is drawn in is here too, as a shell's size
@@ -28,6 +28,24 @@ pub(crate) struct Contents {
     // each is said once and not at every draw. Asking only reads, so
     // this alone is changed behind a `&self`.
     missed: RefCell<HashSet<PaneId>>,
+    was: Option<(TabId, PaneId)>,
+}
+
+// What one `keep` came to. A pane it could not fill is handed back
+// with why: the mux is not `keep`'s to change, so whoever called
+// closes the pane, or has the reason said in it, and keeps again.
+#[derive(Debug, Default)]
+pub(crate) struct Kept {
+    // Whether what a pane on screen shows changed.
+    pub(crate) changed: bool,
+    pub(crate) unfilled: Vec<Unfilled>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Unfilled {
+    pub(crate) pane: PaneId,
+    pub(crate) size: GridSize,
+    pub(crate) why: NoShell,
 }
 
 impl Contents {
@@ -37,6 +55,7 @@ impl Contents {
             maker,
             panes: HashMap::new(),
             missed: RefCell::new(HashSet::new()),
+            was: None,
         }
     }
 
@@ -49,25 +68,32 @@ impl Contents {
     }
 
     // Brought back in step with the mux and with the layout, the
-    // panes lying in `room`: a pane with nothing yet is given its
-    // content, that of a pane that is gone is dropped, and each pane
-    // of the tab in front whose place holds another number of cells
-    // than its shell was last told is told the new one. A pane that
-    // is not on screen is told when its tab next comes in front.
-    // True when what a pane shows changed.
-    pub(crate) fn keep(&mut self, tabs: &Mux, room: Rect, text: &dyn Measure) -> bool {
+    // panes lying in `room`. First a pane with nothing yet is given
+    // its content, and that of a pane that is gone is dropped. Then,
+    // if every pane has something, each is told whether it is on
+    // screen (its tab is in front) where that has changed, and each
+    // pane of the tab in front whose place holds another number of
+    // cells than its shell was last told is told the new one. A pane
+    // that is not on screen is told its size when its tab next comes
+    // in front.
+    //
+    // Where a pane could not be filled, no shell is told anything:
+    // the pane is about to be closed, and a shell beside it would be
+    // told a size, or one behind it that it is hidden, for a layout
+    // that never comes to be. The keep after it is closed tells them.
+    pub(crate) fn keep(&mut self, tabs: &Mux, room: Rect, text: &dyn Measure) -> Kept {
         let cell = self.cell(text);
+        let mut kept = Kept::default();
         let mut open = HashSet::new();
-        let mut changed = false;
         for (index, tab) in tabs.tabs().iter().enumerate() {
             let panes = tab.pane_ids();
-            let in_front = index == tabs.current();
-            // Only the tab in front is laid out. A tab behind is,
-            // the once, if a pane of it has nothing yet: its shell
-            // starts at what the pane would hold in front.
-            if in_front || panes.iter().any(|pane| !self.panes.contains_key(pane)) {
+            // Only a tab with a pane that has nothing yet is laid
+            // out here. A tab behind is too: its pane's shell starts
+            // at what the pane would hold in front.
+            if panes.iter().any(|pane| !self.panes.contains_key(pane)) {
+                let on_screen = index == tabs.current();
                 for (pane, size) in MainArea::grid_sizes(tab, room, cell) {
-                    changed |= self.fill(tab, pane, size, in_front);
+                    self.fill(tab, (pane, size), on_screen, &mut kept);
                 }
             }
             open.extend(panes);
@@ -80,29 +106,92 @@ impl Contents {
             stays
         });
         self.missed.get_mut().retain(|pane| open.contains(pane));
+        if kept.unfilled.is_empty() {
+            kept.changed |= self.tell(tabs, room, cell);
+            self.was = tabs.current_tab().map(|tab| (tab.id(), tab.focus()));
+        }
+        kept
+    }
+
+    // The tab that was in front and the pane that had the focus
+    // when every pane was last filled: where the person was before
+    // whatever opened a pane that could not be. It is here, and not
+    // the state's, as only this knows when every pane was filled.
+    pub(crate) const fn was(&self) -> Option<(TabId, PaneId)> {
+        self.was
+    }
+
+    // Each pane is told whether it is on screen, and each on screen
+    // its size. True when what a pane on screen shows changed.
+    fn tell(&mut self, tabs: &Mux, room: Rect, cell: CellSize) -> bool {
+        let mut changed = false;
+        for (index, tab) in tabs.tabs().iter().enumerate() {
+            let on_screen = index == tabs.current();
+            for pane in tab.pane_ids() {
+                if let Some(content) = self.panes.get_mut(&pane) {
+                    changed |= content.show(on_screen);
+                }
+            }
+            if !on_screen {
+                continue;
+            }
+            for (pane, size) in MainArea::grid_sizes(tab, room, cell) {
+                if self
+                    .panes
+                    .get_mut(&pane)
+                    .is_some_and(|content| content.tell(size))
+                {
+                    log::debug!("{pane:?} is now {size:?}");
+                    changed = true;
+                }
+            }
+        }
         changed
     }
 
-    fn fill(&mut self, tab: &Tab, pane: PaneId, size: GridSize, on_screen: bool) -> bool {
-        match self.panes.entry(pane) {
-            Entry::Vacant(empty) => {
-                log::debug!("a shell for {pane:?}, of {size:?}");
-                let start = ShellStart {
-                    pane,
-                    folder: folder_of(tab, pane),
-                    size,
-                };
-                empty.insert(PaneContent::start(self.maker.as_mut(), start));
-                true
+    fn fill(
+        &mut self,
+        tab: &Tab,
+        (pane, size): (PaneId, GridSize),
+        on_screen: bool,
+        kept: &mut Kept,
+    ) {
+        let Entry::Vacant(empty) = self.panes.entry(pane) else {
+            return;
+        };
+        log::debug!("a shell for {pane:?}, of {size:?}");
+        let start = ShellStart {
+            pane,
+            folder: folder_of(tab, pane),
+            size,
+        };
+        match PaneContent::start(self.maker.as_mut(), start, on_screen) {
+            Ok(content) => {
+                empty.insert(content);
+                kept.changed |= on_screen;
             }
-            Entry::Occupied(mut content) => {
-                let told = on_screen && content.get_mut().tell(size);
-                if told {
-                    log::debug!("{pane:?} is now {size:?}");
-                }
-                told
-            }
+            Err(why) => kept.unfilled.push(Unfilled { pane, size, why }),
         }
+    }
+
+    // A pane no shell could be started for is filled with the
+    // reason, in the shell's place.
+    pub(crate) fn say_in(&mut self, unfilled: &Unfilled) {
+        let Unfilled { pane, size, why } = unfilled;
+        self.panes
+            .insert(*pane, PaneContent::saying(*pane, *size, why));
+    }
+
+    // The answer to a pane's wake: what its shell has that is new is
+    // taken, and the frame kept, whether or not the pane is on
+    // screen. True when what is drawn changed. A pane that closed
+    // while its wake was on its way has nothing to take.
+    pub(crate) fn take(&mut self, pane: PaneId) -> bool {
+        let Some(content) = self.panes.get_mut(&pane) else {
+            log::debug!("{pane:?} is gone: nothing of it is taken");
+            return false;
+        };
+        content.take() && content.shown()
     }
 }
 
@@ -135,7 +224,7 @@ fn folder_of(tab: &Tab, pane: PaneId) -> Option<&Path> {
 #[cfg(test)]
 mod tests {
     use flux_math::{GridSize, Rect, Size};
-    use flux_mux::{Axis, Mux, PaneId, Tab};
+    use flux_mux::{Axis, Mux, PaneId, Tab, TabId};
     use flux_paneframe::PaneFrame;
     use flux_testlog::logged;
     use flux_testscene::{HalfItsSize, TERMINAL_FONT};
@@ -143,6 +232,7 @@ mod tests {
     use log::Level;
 
     use super::Contents;
+    use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;
 
     // 96 columns of 8 points and 35 rows of 16.
@@ -173,7 +263,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error}"));
         let kept = Mux::new(None);
         let mut contents = contents();
-        assert!(contents.keep(&kept, ROOM, &HalfItsSize));
+        assert!(contents.keep(&kept, ROOM, &HalfItsSize).changed);
         let known = panes(&kept)[0];
         let (found, lines) = logged(|| {
             let first = contents.frame(stranger).is_some();
@@ -200,15 +290,18 @@ mod tests {
         let mut mux = Mux::new(None);
         let _second = mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
         let mut contents = contents();
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize));
+        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
         let panes = panes(&mux);
         assert_eq!(size_shown(&contents, panes[0]), Some((96, 35)), "behind");
         assert_eq!(size_shown(&contents, panes[1]), Some((96, 35)), "in front");
         let smaller = Rect::new(230.0, 34.0, 400.0, 160.0);
-        assert!(contents.keep(&mux, smaller, &HalfItsSize));
+        assert!(contents.keep(&mux, smaller, &HalfItsSize).changed);
         assert_eq!(size_shown(&contents, panes[0]), Some((96, 35)), "untold");
         assert_eq!(size_shown(&contents, panes[1]), Some((50, 10)));
-        assert!(!contents.keep(&mux, smaller, &HalfItsSize), "nothing new");
+        assert!(
+            !contents.keep(&mux, smaller, &HalfItsSize).changed,
+            "nothing new"
+        );
     }
 
     // The first tab gains a pane and goes behind before anything is
@@ -218,19 +311,68 @@ mod tests {
     fn filling_a_pane_of_a_tab_behind_tells_the_tabs_other_panes_nothing() {
         let mut mux = Mux::new(None);
         let mut contents = contents();
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize));
+        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
         let new = mux
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
             .unwrap_or_else(|error| panic!("{error}"));
         let _second = mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize));
+        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
         let panes = panes(&mux);
         assert_eq!(panes[1], new);
         assert_eq!(size_shown(&contents, panes[0]), Some((96, 35)), "untold");
         assert_eq!(size_shown(&contents, panes[1]), Some((47, 35)), "its half");
         assert_eq!(size_shown(&contents, panes[2]), Some((96, 35)));
         mux.select_tab(0);
-        assert!(contents.keep(&mux, ROOM, &HalfItsSize));
+        assert!(contents.keep(&mux, ROOM, &HalfItsSize).changed);
         assert_eq!(size_shown(&contents, panes[0]), Some((47, 35)), "in front");
+    }
+
+    // Starts so many shells and no more.
+    #[derive(Debug)]
+    struct StartsOnly(usize);
+
+    impl MakeShell for StartsOnly {
+        fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
+            let Some(left) = self.0.checked_sub(1) else {
+                return Err(NoShell::new("no more shells"));
+            };
+            self.0 = left;
+            TestCards.make(start)
+        }
+    }
+
+    fn place(mux: &Mux) -> Option<(TabId, PaneId)> {
+        mux.current_tab().map(|tab| (tab.id(), tab.focus()))
+    }
+
+    // Two panes side by side, the first in focus, each with a shell;
+    // then a tab whose shell does not start, and then a third pane
+    // beside the two, with the first closed before anything is kept,
+    // as no action can do.
+    #[test]
+    fn where_the_person_was_is_where_they_were_when_every_pane_was_last_filled() {
+        let mut mux = Mux::new(None);
+        let mut contents = Contents::new(TERMINAL_FONT, Box::new(StartsOnly(2)));
+        assert_eq!(contents.was(), None, "nothing is kept yet");
+        let _second = mux
+            .split(Axis::Across, ROOM, Size::new(0.0, 0.0))
+            .unwrap_or_else(|error| panic!("{error}"));
+        let first = panes(&mux)[0];
+        assert!(mux.focus_pane(first));
+        assert!(contents.keep(&mux, ROOM, &HalfItsSize).unfilled.is_empty());
+        let before = place(&mux);
+        assert_eq!(contents.was(), before);
+
+        let _tab = mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+        let kept = contents.keep(&mux, ROOM, &HalfItsSize);
+        assert_eq!(kept.unfilled.len(), 1, "the new tab's pane");
+        assert_ne!(place(&mux), before, "the mux has moved on");
+        assert_eq!(contents.was(), before, "and this has not");
+
+        assert!(!mux.close_pane_by_id(kept.unfilled[0].pane));
+        assert!(!mux.close_pane_by_id(first));
+        assert!(contents.keep(&mux, ROOM, &HalfItsSize).unfilled.is_empty());
+        assert_eq!(contents.was(), place(&mux), "every pane is filled again");
+        assert_ne!(contents.was(), before);
     }
 }

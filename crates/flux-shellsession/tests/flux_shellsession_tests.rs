@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use flux_math::GridSize;
 use flux_shell::Launch;
-use flux_shellsession::{ShellSession, Shown, StartError};
+use flux_shellsession::{ShellSession, StartError};
 
 const SIZE: GridSize = GridSize {
     columns: 80,
@@ -86,7 +86,6 @@ fn a_start_that_fails_for_any_other_reason_keeps_the_ptys_error_as_its_cause() {
 fn a_session_is_held_by_one_thread_and_may_be_handed_to_another() {
     fn sendable<T: Send>() {}
     sendable::<ShellSession>();
-    sendable::<Shown>();
 }
 
 #[test]

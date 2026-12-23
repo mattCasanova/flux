@@ -9,6 +9,7 @@ mod screen_buffer;
 mod size;
 mod tell;
 
+pub use constants::{COLORTERM, TERM};
 pub use feed::Feed;
 pub use happened::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen};
 pub use screen_buffer::ScreenBuffer;

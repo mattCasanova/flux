@@ -8,7 +8,7 @@ use flux_mux::Tab;
 use flux_testscene::{CELL, HalfItsSize};
 
 use crate::drive::{
-    Drive as _, LEFT_PRESS, WINDOW, click, every_pane, noting_padded, outline_sides,
+    Drive as _, LEFT_PRESS, WINDOW, any_moment, click, every_pane, noting_padded, outline_sides,
 };
 
 // The default settings' padding.
@@ -63,7 +63,7 @@ fn a_shell_is_told_the_whole_cells_of_the_room_inside_the_padding() {
         assert_eq!(shells.made()[0].size, at_start, "{padding:?}");
         let inside = Size::new(770.0 - 2.0 * padding.across, 566.0 - 2.0 * padding.down);
         assert_eq!(at_start, CELL.fit(inside), "{padding:?}: the room's own");
-        state.resize(Size::new(800.0, 500.0), &HalfItsSize);
+        state.resize(Size::new(800.0, 500.0), any_moment());
         assert_eq!(shells.told(), [(pane, resized)], "{padding:?}");
     }
 }

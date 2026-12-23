@@ -14,6 +14,7 @@ pub struct Terminal {
     screen: ScreenBuffer,
     // Whether the screen may show what the last frame taken did not.
     changed: bool,
+    ended: bool,
 }
 
 impl Terminal {
@@ -22,6 +23,7 @@ impl Terminal {
         Self {
             screen: ScreenBuffer::new(size),
             changed: true,
+            ended: false,
         }
     }
 
@@ -52,12 +54,24 @@ impl Terminal {
         self.changed = true;
     }
 
+    // The shell's program has gone, and nothing more will be fed.
+    // It is said here, and not beside the terminal, so that whoever
+    // takes a frame learns of the end with the frame it belongs to.
+    // The screen is left as it is.
+    pub const fn end(&mut self) {
+        self.ended = true;
+    }
+
     // The frame is taken, not read: it is given once for each
     // change, and a take with nothing fed and no new size since the
-    // last gives none.
+    // last gives none. That the shell has ended is said at the take
+    // after its end and at every take after that one.
     pub fn latest(&mut self) -> Latest {
         let frame = mem::take(&mut self.changed)
             .then(|| PaneFrame::new(self.screen.size(), self.screen.rows()));
-        Latest { frame }
+        Latest {
+            frame,
+            ended: self.ended,
+        }
     }
 }

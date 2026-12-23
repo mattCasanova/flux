@@ -17,10 +17,14 @@ const SIZE: GridSize = GridSize {
 fn frame(rows: [&str; 3]) -> Latest {
     Latest {
         frame: Some(PaneFrame::new(SIZE, rows.map(Row::from).to_vec())),
+        ended: false,
     }
 }
 
-const NOTHING_NEW: Latest = Latest { frame: None };
+const NOTHING_NEW: Latest = Latest {
+    frame: None,
+    ended: false,
+};
 
 #[test]
 fn a_new_terminals_first_take_is_a_frame_of_its_size_with_every_row_empty() {
@@ -69,10 +73,58 @@ fn the_take_after_a_new_size_is_a_frame_of_that_size_with_nothing_fed() {
     assert_eq!(
         terminal.latest(),
         Latest {
-            frame: Some(PaneFrame::new(larger, rows))
+            frame: Some(PaneFrame::new(larger, rows)),
+            ended: false,
         }
     );
     assert_eq!(terminal.latest(), NOTHING_NEW);
+}
+
+// The end is no change to the screen: what was fed before it is
+// still the frame of the take after, given once, and that take and
+// every one after says the shell has ended.
+#[test]
+fn a_shells_end_is_said_at_the_take_after_it_and_at_every_take_after() {
+    let mut terminal = Terminal::new(SIZE);
+    assert_eq!(terminal.feed(b"bye"), b"");
+    assert!(!terminal.latest().ended, "not before its end");
+    assert_eq!(terminal.feed(b"!"), b"");
+    terminal.end();
+    assert_eq!(
+        terminal.latest(),
+        Latest {
+            ended: true,
+            ..frame(["bye!", "", ""])
+        }
+    );
+    let ended_and_nothing_new = Latest {
+        frame: None,
+        ended: true,
+    };
+    assert_eq!(terminal.latest(), ended_and_nothing_new);
+    assert_eq!(terminal.latest(), ended_and_nothing_new);
+}
+
+#[test]
+fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
+    let mut terminal = Terminal::new(SIZE);
+    let _first = terminal.latest();
+    terminal.end();
+    assert_eq!(
+        terminal.latest(),
+        Latest {
+            frame: None,
+            ended: true
+        }
+    );
+    terminal.resize(SIZE);
+    assert_eq!(
+        terminal.latest(),
+        Latest {
+            ended: true,
+            ..frame(["", "", ""])
+        }
+    );
 }
 
 // Whoever told the size takes the frame after it, and must get one.

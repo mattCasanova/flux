@@ -5,7 +5,7 @@ use flux_math::GridSize;
 use flux_paneframe::{Latest, PaneFrame};
 
 use crate::constants::{CARD_BETWEEN_TENS, CARD_NO_FOLDER, CARD_TENTH};
-use crate::shell::{EngineShell, MakeShell, ShellStart};
+use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
 
 // A stand-in for a shell: no program runs, and its screen is a card
 // that shows its own size. A ruler runs along the first row with a
@@ -13,19 +13,19 @@ use crate::shell::{EngineShell, MakeShell, ShellStart};
 // its left, and in the middle are the size the shell was last told
 // and the folder it was to start in.
 //
-// It is shipped, and `run` hands the state this maker, only until a
-// real shell can be made: step T2b, the PTY, puts its maker there,
-// and this goes back to being what tests and the `picture` example
-// fill a pane with.
+// Flux itself never makes one: it is what the tests and the
+// `picture` example fill a pane with, where no shell may be started.
+// It is here, public, and not in a crate for tests, as it is the
+// engine's two traits it stands in for.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TestCards;
 
 impl MakeShell for TestCards {
-    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
-        Box::new(TestCard {
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
+        Ok(Box::new(TestCard {
             folder: start.folder.map(Path::to_path_buf),
             size: start.size,
-        })
+        }))
     }
 }
 
@@ -40,9 +40,12 @@ impl EngineShell for TestCard {
         self.size = size;
     }
 
+    fn show(&mut self, _shown: bool) {}
+
     fn latest(&mut self) -> Latest {
         Latest {
             frame: Some(card(self.size, self.folder.as_deref())),
+            ended: false,
         }
     }
 }

@@ -66,6 +66,17 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // checks that it ends in `keep_panes`.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
+const NEWS_KINDS: usize = 2;
+// What the system says once no PTY is left.
+const NO_PTY: &str = "no PTY is left";
+
+// Every kind is named, as an input's is below.
+const fn news_kind(news: &News) -> &'static str {
+    match news {
+        News::NotSaved(_) => "NotSaved",
+        News::Shell(_) => "Shell",
+    }
+}
 
 // Every kind is named, so a new kind of input does not build until
 // it is here, and the walk does not pass until it gives one.
@@ -127,6 +138,7 @@ struct Walk {
     dice: Dice,
     called: HashSet<&'static str>,
     given: HashSet<&'static str>,
+    heard: HashSet<&'static str>,
 }
 
 impl Walk {
@@ -141,6 +153,7 @@ impl Walk {
             dice: Dice(seed),
             called: HashSet::new(),
             given: HashSet::new(),
+            heard: HashSet::new(),
         }
     }
 
@@ -176,6 +189,7 @@ impl Walk {
     }
 
     fn hear(&mut self, news: News) {
+        self.heard.insert(news_kind(&news));
         self.called.insert("hear");
         let handed = Handed {
             text: &WithCell(self.cell),
@@ -187,7 +201,11 @@ impl Walk {
     fn resize(&mut self, size: Size) {
         self.called.insert("resize");
         self.window = size;
-        self.state.resize(size, &WithCell(self.cell));
+        let handed = Handed {
+            text: &WithCell(self.cell),
+            now: self.now,
+        };
+        self.state.resize(size, handed);
     }
 
     fn tick(&mut self) {
@@ -242,6 +260,15 @@ impl Walk {
                 self.tick();
                 "a tick".to_owned()
             }
+            19 => self.shell_news(),
+            20 => {
+                self.shells.fail(NO_PTY);
+                "no shell can be started from now on".to_owned()
+            }
+            21 | 22 => {
+                self.shells.start_again();
+                "a shell can be started again".to_owned()
+            }
             _ => {
                 let held = Modifiers {
                     shift: self.dice.heads(),
@@ -283,6 +310,18 @@ impl Walk {
                 format!("{action:?} by its key")
             }
         }
+    }
+
+    // News of a pane's shell: a pane that is open, in front or
+    // behind, or one that was closed, whose shell's last wake comes
+    // after it, or one whose shell never started.
+    fn shell_news(&mut self) -> String {
+        let mut panes = every_pane(&self.state);
+        panes.extend(self.shells.dropped());
+        panes.extend(self.shells.refused());
+        let pane = self.dice.one_of(&panes);
+        self.hear(News::Shell(pane));
+        format!("news of the shell of {pane:?}")
     }
 
     // A gap between two panes, if the tab in front has one, else the
@@ -408,6 +447,7 @@ impl Walk {
             dropped.len(),
             "after {after}: none is dropped twice"
         );
+        self.check_what_shells_know(after);
         let on_screen = places(&self.state, self.window);
         for (pane, place) in &on_screen {
             assert_eq!(
@@ -441,6 +481,53 @@ impl Walk {
             "after {after}: a grid for each pane on screen, in its place, of its rows"
         );
     }
+
+    // A pane whose shell did not start is closed, and each shell
+    // knows whether its pane is on screen.
+    fn check_what_shells_know(&self, after: &str) {
+        let open = every_pane(&self.state);
+        for refused in self.shells.refused() {
+            assert!(
+                !open.contains(&refused),
+                "after {after}: {refused:?}, whose shell did not start, is closed"
+            );
+        }
+        let on_screen = places(&self.state, self.window);
+        for pane in open {
+            assert_eq!(
+                self.shells.is_shown(pane),
+                on_screen.iter().any(|(shown, _)| *shown == pane),
+                "after {after}: {pane:?}'s shell knows whether it is on screen"
+            );
+        }
+    }
+
+    // What the walk came to, and then every tab closed.
+    fn end(&mut self) {
+        self.input(Input::QuitRequested);
+        self.check("the window's close button");
+        for method in METHODS {
+            assert!(self.called.contains(method), "`{method}` was never called");
+        }
+        assert_eq!(self.given.len(), INPUT_KINDS, "{:?}", self.given);
+        assert_eq!(self.heard.len(), NEWS_KINDS, "{:?}", self.heard);
+        assert!(
+            self.shells.refused().len() > 20,
+            "shells did not start: {}",
+            self.shells.refused().len()
+        );
+        self.shells.start_again();
+        while !every_pane(&self.state).is_empty() {
+            self.run(Action::CloseTab);
+            self.check("a tab closed at the end");
+        }
+        assert_eq!(self.shells.alive(), [], "nothing is left running");
+        assert_eq!(
+            self.shells.dropped().len(),
+            self.shells.made().len(),
+            "every shell made was dropped"
+        );
+    }
 }
 
 // Whatever is done, by whichever of `State`'s public methods and in
@@ -449,6 +536,10 @@ impl Walk {
 // holds as it is drawn. This is what holds every public `&mut`
 // method of `State` to ending in `keep_panes`: one that did not
 // would leave a pane with no shell, or a shell at an old size.
+// Now and then no shell can be started, for a while: a pane opened
+// then is closed again, so the same holds. (The first shell of a
+// walk always starts: the one pane that would stay open without one
+// has its own tests.)
 #[test]
 fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() {
     for action in Action::ALL {
@@ -473,22 +564,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
             "and closed them: {}",
             walk.shells.dropped().len()
         );
-        walk.input(Input::QuitRequested);
-        walk.check("the window's close button");
-        for method in METHODS {
-            assert!(walk.called.contains(method), "`{method}` was never called");
-        }
-        assert_eq!(walk.given.len(), INPUT_KINDS, "{:?}", walk.given);
-        while !every_pane(&walk.state).is_empty() {
-            walk.run(Action::CloseTab);
-            walk.check("a tab closed at the end");
-        }
-        assert_eq!(walk.shells.alive(), [], "nothing is left running");
-        assert_eq!(
-            walk.shells.dropped().len(),
-            walk.shells.made().len(),
-            "every shell made was dropped"
-        );
+        walk.end();
     }
 }
 

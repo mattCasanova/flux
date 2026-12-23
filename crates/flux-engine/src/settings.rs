@@ -569,7 +569,10 @@ mod tests {
                 terminal: TERMINAL_FONT,
                 shells: Box::new(TestCards),
             },
-            &HalfItsSize,
+            Handed {
+                text: &HalfItsSize,
+                now: Instant::now(),
+            },
         )
     }
 

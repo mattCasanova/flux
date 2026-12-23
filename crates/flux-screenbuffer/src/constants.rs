@@ -51,3 +51,11 @@ pub(crate) const ANSWERED: [char; 5] = ['c', 'n', 'p', 't', 'u'];
 // The library keeps a tab in the cell it began in, for copying. It
 // draws as nothing.
 pub(crate) const TAB: char = '\t';
+
+// What a program started on this screen is told the terminal is,
+// as the values of `TERM` and `COLORTERM`: the old Flux's. They are
+// here, beside what answers a program that asks the terminal itself
+// what it is, as both must be true of the one screen: whoever
+// starts a shell hands these two on and writes neither again.
+pub const TERM: &str = "xterm-256color";
+pub const COLORTERM: &str = "truecolor";

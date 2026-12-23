@@ -100,8 +100,7 @@ mod tests {
     }
 
     fn rows(shared: &Shared) -> Vec<String> {
-        let shown = shared.take();
-        let frame = shown.latest.frame.expect("a frame");
+        let frame = shared.take().frame.expect("a frame");
         frame.rows().iter().map(|row| format!("{row:?}")).collect()
     }
 
@@ -138,12 +137,25 @@ mod tests {
         assert!(shared.take().ended, "from then on");
     }
 
+    // The end is said under the lock, so the take that learns of it
+    // has every byte read before it.
+    #[test]
+    fn the_take_that_says_the_end_has_all_that_was_read_before_it() {
+        let (shared, _wakes) = shared();
+        read(OneAtATime(b"last words"), &shared, |_| {});
+        let latest = shared.take();
+        assert!(latest.ended);
+        let fed = format!("{:?}", latest.frame.expect("a frame").rows());
+        let whole = format!("{:?}", [flux_cells::Row::from("last words")]);
+        assert!(fed.starts_with(whole.trim_end_matches(']')), "{fed}");
+    }
+
     #[test]
     fn what_was_read_is_taken_once_and_nothing_new_is_taken_after() {
         let (shared, _wakes) = shared();
         read(&b"one"[..], &shared, |_| {});
-        assert!(shared.take().latest.frame.is_some());
-        assert!(shared.take().latest.frame.is_none());
+        assert!(shared.take().frame.is_some());
+        assert!(shared.take().frame.is_none());
     }
 
     #[test]
@@ -245,9 +257,9 @@ mod tests {
         read(flood, &shared, |_| {});
         assert_eq!(reads.get(), 40, "read to the end");
         assert_eq!(wakes.load(Ordering::SeqCst), 1, "for the reads before");
-        let shown = shared.take();
-        assert!(!shown.ended);
-        let fed = format!("{:?}", shown.latest.frame.expect("a frame").rows());
+        let latest = shared.take();
+        assert!(!latest.ended);
+        let fed = format!("{:?}", latest.frame.expect("a frame").rows());
         assert!(fed.contains("'x'"), "{fed}");
         assert!(!fed.contains("'y'"), "{fed}");
     }

@@ -2,11 +2,11 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use flux_shell::{Known, Launch, LaunchError, launch};
+use flux_shell::{Chosen, Known, Launch, LaunchError, NotNamed, choose, launch};
 
 // Made up, so that a value read from the machine the tests run on
 // would not pass for one.
@@ -246,6 +246,121 @@ fn a_launch_holds_only_what_it_was_handed() {
     );
 }
 
+fn everything_is_there(_: &Path) -> bool {
+    true
+}
+
+fn only_zsh_is_there(program: &Path) -> bool {
+    program == Path::new("/bin/zsh")
+}
+
+fn the_named(program: &str) -> Chosen {
+    Chosen {
+        program: PathBuf::from(program),
+        not_the_named: None,
+    }
+}
+
+fn instead(program: &str, why: NotNamed) -> Chosen {
+    Chosen {
+        program: PathBuf::from(program),
+        not_the_named: Some(why),
+    }
+}
+
+#[test]
+fn the_shell_the_environment_names_by_its_path_is_the_one_chosen() {
+    for path in [
+        "/opt/homebrew/bin/zsh",
+        "/usr/local/bin/bash",
+        "/usr/bin/nu",
+    ] {
+        assert_eq!(
+            choose(Some(OsStr::new(path)), &[], everything_is_there),
+            the_named(path)
+        );
+    }
+}
+
+#[test]
+fn with_no_shell_named_zsh_is_chosen_and_the_choice_says_why() {
+    assert_eq!(
+        choose(None, &[], everything_is_there),
+        instead("/bin/zsh", NotNamed::Unset)
+    );
+    assert_eq!(NotNamed::Unset.to_string(), "SHELL is not set");
+}
+
+#[test]
+fn a_shell_named_that_is_not_there_gives_way_to_zsh_and_the_choice_names_it() {
+    for missing in ["/usr/bin/nu", "/opt/zsh", "/gone/fish"] {
+        assert_eq!(
+            choose(Some(OsStr::new(missing)), &[], only_zsh_is_there),
+            instead("/bin/zsh", NotNamed::NotThere(missing.into()))
+        );
+    }
+    assert_eq!(
+        NotNamed::NotThere("/gone/fish".into()).to_string(),
+        "SHELL is \"/gone/fish\", which is not there"
+    );
+}
+
+// Whatever is on the machine: none of these is the name of a file.
+#[test]
+fn a_path_with_no_last_part_names_no_shell() {
+    for no_file in ["/", "..", "/bin/.."] {
+        let chosen = choose(Some(OsStr::new(no_file)), &[], everything_is_there);
+        assert_eq!(chosen.program, PathBuf::from("/bin/zsh"), "{no_file}");
+        assert!(chosen.not_the_named.is_some(), "{no_file}");
+    }
+}
+
+// The second folder has no name: it stands for wherever Flux was
+// started, and no shell is taken from there.
+#[test]
+fn a_bare_name_is_looked_for_along_the_search_path_in_its_order() {
+    let search = ["/first", "", "/second", "/third"].map(PathBuf::from);
+    let there = |program: &Path| {
+        ["/second/zsh", "/third/zsh", "/third/nu", "/bin/zsh", "zsh"]
+            .iter()
+            .any(|file| program == Path::new(file))
+    };
+    assert_eq!(
+        choose(Some(OsStr::new("zsh")), &search, there),
+        the_named("/second/zsh")
+    );
+    assert_eq!(
+        choose(Some(OsStr::new("nu")), &search, there),
+        the_named("/third/nu")
+    );
+    for (name, along) in [("bash", &search[..]), ("zsh", &[]), ("", &search[..])] {
+        assert_eq!(
+            choose(Some(OsStr::new(name)), along, there),
+            instead("/bin/zsh", NotNamed::NotOnTheSearchPath(name.into())),
+            "{name:?}"
+        );
+    }
+    assert_eq!(
+        NotNamed::NotOnTheSearchPath("bash".into()).to_string(),
+        "SHELL is \"bash\", which is not on the search path"
+    );
+}
+
+// A Linux as installed. `/bin/sh` is not looked for: with neither,
+// nothing can be started, and starting the pane says so.
+#[test]
+fn on_a_machine_with_no_zsh_the_last_resort_is_sh() {
+    let nothing_is_there = |_: &Path| false;
+    assert_eq!(
+        choose(None, &[], nothing_is_there),
+        instead("/bin/sh", NotNamed::Unset)
+    );
+    assert_eq!(
+        choose(Some(OsStr::new("/usr/bin/nu")), &[], nothing_is_there),
+        instead("/bin/sh", NotNamed::NotThere("/usr/bin/nu".into()))
+    );
+}
+
 fn sources() -> Vec<PathBuf> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     fs::read_dir(folder)
@@ -294,4 +409,31 @@ fn the_shell_crate_names_none_of_fluxs_crates_and_nothing_that_opens_a_pty() {
             "flux-shell must not depend on {banned}: it is handed values and gives a value"
         );
     }
+}
+
+// A file's name is bytes, and need not be text: the shell is the
+// file named, byte for byte, and what is said of one that is not
+// there shows the byte that is no text and puts nothing in its place.
+#[test]
+fn a_shell_whose_name_is_not_text_is_chosen_and_named_as_it_is() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let not_text = OsStr::from_bytes(b"/opt/\xffsh");
+    let chosen = choose(Some(not_text), &[], everything_is_there);
+    assert_eq!(chosen.program.as_os_str(), not_text);
+    assert_eq!(chosen.not_the_named, None);
+
+    let bare = OsStr::from_bytes(b"\xffsh");
+    let found = choose(Some(bare), &[PathBuf::from("/opt")], everything_is_there);
+    assert_eq!(
+        found.program.as_os_str(),
+        not_text,
+        "looked for by its bytes"
+    );
+
+    let missing = choose(Some(not_text), &[], only_zsh_is_there);
+    assert_eq!(
+        missing.not_the_named.map(|why| why.to_string()),
+        Some("SHELL is \"/opt/\\xFFsh\", which is not there".to_owned())
+    );
 }

@@ -110,6 +110,44 @@ impl Mux {
         self.close_tab(self.current)
     }
 
+    // A pane of any tab goes, by its id, as the pane in focus does:
+    // its room goes to the other side of its split, the focus, if it
+    // had it, to the pane after it, else the one before, and a tab's
+    // only pane takes its tab with it. An id no tab holds changes
+    // nothing. True when no tab is left.
+    pub fn close_pane_by_id(&mut self, id: PaneId) -> bool {
+        let Some(index) = self.tabs.iter().position(|tab| tab.holds(id)) else {
+            return self.is_empty();
+        };
+        let closed = self.tabs.get_mut(index).is_some_and(|tab| tab.close(id));
+        if closed {
+            return false;
+        }
+        self.close_tab(index)
+    }
+
+    // Whether one pane is all there is: the only pane of the only
+    // tab, whose closing leaves no tab.
+    #[must_use]
+    pub const fn holds_one_pane(&self) -> bool {
+        matches!(self.tabs.as_slice(), [only] if only.pane_count() == 1)
+    }
+
+    // The tab in front and the pane in focus are put back as they
+    // were: `tab` comes in front, and `pane` is given its focus. A
+    // tab that has gone changes nothing, and with the tab there, a
+    // pane that is no longer its leaves that tab's focus where it
+    // is: what closing a pane or a tab came to stands.
+    pub fn put_back(&mut self, tab: TabId, pane: PaneId) {
+        let Some(index) = self.tabs.iter().position(|open| open.id() == tab) else {
+            return;
+        };
+        self.current = index;
+        if let Some(back_in_front) = self.tabs.get_mut(index) {
+            let _moved = back_in_front.focus_on(pane);
+        }
+    }
+
     // In the tab in front, whose panes lie in `room`: the focus goes
     // to the nearest pane that way. True when it moved.
     pub fn focus_toward(&mut self, toward: Toward, room: Rect) -> bool {

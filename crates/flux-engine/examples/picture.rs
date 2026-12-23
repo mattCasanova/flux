@@ -15,10 +15,10 @@ use std::time::Instant;
 
 use flux_config::{Config, WriteError};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NotSaved, ShellStart, State, StateStart, TestCards,
-    WindowShape,
+    EngineShell, Handed, MakeShell, News, NoShell, NotSaved, ShellStart, State, StateStart,
+    TestCards, WindowShape,
 };
-use flux_font::{Measure, TerminalFace};
+use flux_font::TerminalFace;
 use flux_input::{Button, Composing, Input, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
@@ -36,6 +36,9 @@ const SCALE: Scale = Scale(2.0);
 const BUTTONS_WIDTH: f32 = 78.0;
 const DEFAULT_SCENE: &str = "start";
 const VIM_SCENE: &str = "vim";
+const NO_SHELL_SCENE: &str = "no-shell";
+// What a Mac says once it has no PTY left to open.
+const NO_PTY_LEFT: &str = "no PTY could be opened: Device not configured (os error 6)";
 // A real vim, recorded: what it wrote from its start to its end.
 // `flux-screenbuffer`'s tests say how it was made (`vim.rs`).
 const VIM_TAPE: &[u8] = include_bytes!("../../flux-screenbuffer/tests/tapes/vim-80x24.bin");
@@ -57,11 +60,12 @@ enum Step {
     Tell(News),
 }
 
-// What fills each pane of a scene.
+// What fills each pane of a scene. No scene starts a shell.
 #[derive(Clone, Copy, Debug)]
 enum Fills {
-    // As in Flux itself until a shell runs.
     TestCards,
+    // No shell can be started, for this reason.
+    Nothing(&'static str),
     // A terminal with no thread, fed these bytes, in a window whose
     // one pane is this size.
     Fed(&'static [u8], GridSize),
@@ -77,6 +81,8 @@ impl EngineShell for Threadless {
         self.0.resize(size);
     }
 
+    fn show(&mut self, _shown: bool) {}
+
     fn latest(&mut self) -> Latest {
         self.0.latest()
     }
@@ -90,15 +96,16 @@ struct Shells {
 }
 
 impl MakeShell for Shells {
-    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         self.made_at.set(Some(start.size));
         match self.fills {
             Fills::TestCards => TestCards.make(start),
+            Fills::Nothing(why) => Err(NoShell::new(why)),
             Fills::Fed(written, _) => {
                 let mut terminal = Terminal::new(start.size);
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
-                Box::new(Threadless(terminal))
+                Ok(Box::new(Threadless(terminal)))
             }
         }
     }
@@ -159,10 +166,16 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         ),
         // Vim with a file of four lines open, as a real one drew it.
         (VIM_SCENE, vec![]),
+        // No shell can be started: the one pane stays and says why,
+        // and a split that then fails is closed, with a notice.
+        (NO_SHELL_SCENE, vec![Step::Run(Action::SplitRight)]),
     ]
 }
 
 fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
+    if scene == NO_SHELL_SCENE {
+        return Ok(Fills::Nothing(NO_PTY_LEFT));
+    }
     if scene != VIM_SCENE {
         return Ok(Fills::TestCards);
     }
@@ -212,25 +225,30 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     };
     let mut renderer = Renderer::headless(pixels_of(config.window.size), SCALE, terminal)?;
     let made_at = Rc::new(Cell::new(None));
+    // One moment for every step and for the draw, so a notice a step
+    // put up is still showing in the picture.
+    let now = Instant::now();
     let size = match fills {
-        Fills::TestCards => config.window.size,
+        Fills::TestCards | Fills::Nothing(_) => config.window.size,
         Fills::Fed(_, wanted) => {
-            let size = window_holding(wanted, &config, &renderer)?;
+            let handed = Handed {
+                text: &renderer,
+                now,
+            };
+            let size = window_holding(wanted, &config, handed)?;
             renderer.resize(pixels_of(size));
             size
         }
     };
-    // One moment for every step and for the draw, so a notice a step
-    // put up is still showing in the picture.
     let handed = Handed {
         text: &renderer,
-        now: Instant::now(),
+        now,
     };
     let shells = Shells {
         fills,
         made_at: Rc::clone(&made_at),
     };
-    let mut state = State::new(start(&config, size, shells)?, handed.text);
+    let mut state = State::new(start(&config, size, shells)?, handed);
     if let Fills::Fed(_, wanted) = fills
         && made_at.get() != Some(wanted)
     {
@@ -289,7 +307,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
 fn window_holding(
     wanted: GridSize,
     config: &Config,
-    text: &dyn Measure,
+    handed: Handed<'_>,
 ) -> Result<Size, Box<dyn Error>> {
     let made_at = Rc::new(Cell::new(None));
     let shells = Shells {
@@ -297,11 +315,11 @@ fn window_holding(
         made_at: Rc::clone(&made_at),
     };
     let default = config.window.size;
-    let _default_window = State::new(start(config, default, shells)?, text);
+    let _default_window = State::new(start(config, default, shells)?, handed);
     let held: GridSize = made_at
         .get()
         .ok_or("no shell was made for the first pane")?;
-    let cell = text.cell(TERMINAL_FONT.size);
+    let cell = handed.text.cell(TERMINAL_FONT.size);
     let more_columns = f32::from(wanted.columns) - f32::from(held.columns);
     let more_rows = f32::from(wanted.rows) - f32::from(held.rows);
     Ok(Size::new(

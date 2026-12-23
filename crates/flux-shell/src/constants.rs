@@ -47,3 +47,12 @@ pub(crate) const TAKEN_OUT: [&str; 21] = [
     "WINDOWID",
     "VTE_VERSION",
 ];
+
+// The old Flux's: the shell started when `SHELL` names none that can
+// be, and the one started when that is not on this machine either
+// (a Linux with no zsh). Every Unix has the last.
+pub(crate) const FALLBACK_SHELL: &str = "/bin/zsh";
+pub(crate) const LAST_SHELL: &str = "/bin/sh";
+// A `SHELL` with one of these in it is a path, and one with none a
+// name to look for. A byte, as the value need not be text.
+pub(crate) const PATH_SEPARATOR: u8 = b'/';

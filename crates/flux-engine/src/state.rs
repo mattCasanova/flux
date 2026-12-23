@@ -22,6 +22,7 @@ use crate::shell::MakeShell;
 mod actions;
 mod keys;
 mod news;
+mod panes;
 mod pointer;
 mod scene;
 
@@ -75,7 +76,7 @@ pub struct State {
 impl State {
     // The first pane starts at home, as the old Flux's shell did.
     #[must_use]
-    pub fn new(start: StateStart, text: &dyn Measure) -> Self {
+    pub fn new(start: StateStart, handed: Handed<'_>) -> Self {
         let mut state = Self {
             window: start.window,
             pointer: None,
@@ -91,7 +92,7 @@ impl State {
             quitting: false,
             contents: Contents::new(start.terminal, start.shells),
         };
-        let _made = state.keep_panes(text);
+        let _made = state.keep_panes(handed);
         state
     }
 
@@ -107,9 +108,8 @@ impl State {
     // every one of them in a random order and checks each pane's
     // shell after each call, so the new method is added to it.
     // True when what a pane shows changed.
-    fn keep_panes(&mut self, text: &dyn Measure) -> bool {
-        let room = scene::panes_room(self);
-        self.contents.keep(&self.mux, room, text)
+    fn keep_panes(&mut self, handed: Handed<'_>) -> bool {
+        panes::keep(self, handed)
     }
 
     #[must_use]
@@ -127,9 +127,9 @@ impl State {
         &self.sidebar
     }
 
-    pub fn resize(&mut self, size: Size, text: &dyn Measure) {
+    pub fn resize(&mut self, size: Size, handed: Handed<'_>) {
         self.window.size = size;
-        let _told = self.keep_panes(text);
+        let _told = self.keep_panes(handed);
     }
 
     // True when what is drawn has changed.
@@ -171,7 +171,7 @@ impl State {
             }
             Input::Button { .. } | Input::Wheel(_) | Input::FocusGained | Input::Hidden => false,
         };
-        self.keep_panes(text) || changed
+        self.keep_panes(handed) || changed
     }
 
     // A line picked in the menu bar, by the mouse or by its key. It
@@ -179,7 +179,7 @@ impl State {
     #[must_use]
     pub fn pick(&mut self, action: Action, handed: Handed<'_>) -> bool {
         let changed = keys::pick(self, action, handed);
-        self.keep_panes(handed.text) || changed
+        self.keep_panes(handed) || changed
     }
 
     // What a thread other than the one that draws had to tell, at
@@ -188,14 +188,14 @@ impl State {
     #[must_use]
     pub fn hear(&mut self, news: News, handed: Handed<'_>) -> bool {
         let changed = news::hear(self, news, handed.now);
-        self.keep_panes(handed.text) || changed
+        self.keep_panes(handed) || changed
     }
 
     // Every way to do something that has a name ends here: a key, a
     // button, a line of the menu bar, and later the command palette.
     pub fn run(&mut self, action: Action, handed: Handed<'_>) {
         actions::run(self, action, handed);
-        let _filled = self.keep_panes(handed.text);
+        let _filled = self.keep_panes(handed);
     }
 
     #[must_use]

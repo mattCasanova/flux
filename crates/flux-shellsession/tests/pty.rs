@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use flux_math::GridSize;
 use flux_shell::{Known, launch};
-use flux_shellsession::{ShellSession, StartError};
+use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_testdir::Scratch;
 use flux_testlog::logged;
 use flux_testpty::or_skip;
@@ -85,10 +85,10 @@ impl Running {
     }
 
     fn take(&mut self) -> bool {
-        let shown = self.session.latest();
-        self.ended = shown.ended;
-        let new = shown.latest.frame.is_some();
-        if let Some(frame) = shown.latest.frame {
+        let latest = self.session.latest();
+        self.ended = latest.ended;
+        let new = latest.frame.is_some();
+        if let Some(frame) = latest.frame {
             self.rows = frame
                 .rows()
                 .iter()
@@ -214,8 +214,8 @@ fn started(size: GridSize, files: &[(&str, &str)]) -> Option<Running> {
         program: Path::new(SH),
         login: false,
         folder: Some(home.path()),
-        term: "xterm-256color",
-        colorterm: "truecolor",
+        term: TERM,
+        colorterm: COLORTERM,
     })
     .expect("a shell with a name");
     launch.set.extend([
@@ -360,7 +360,7 @@ fn with_the_shell_silent_a_take_comes_back_at_once_again_and_again() {
     let (told, hears) = channel();
     thread::spawn(move || {
         let frames = (0..TAKES)
-            .filter(|_| session.latest().latest.frame.is_some())
+            .filter(|_| session.latest().frame.is_some())
             .count();
         // Sent with the session, which the test then drops: a
         // thread that ended holding it would hang the shell up

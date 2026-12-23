@@ -5,12 +5,11 @@ use flux_keys::Action;
 use flux_math::{Point, Rect, Size};
 use flux_notices::SHOWN_FOR;
 use flux_testlog::{at, logged};
-use flux_testscene::HalfItsSize;
 use log::Level;
 
 use crate::drive::{
-    Drive as _, IN_THE_RIGHT_PANE, chord_of, click, flux, handed, hidden, ids, outline_sides,
-    press, with_tabs,
+    Drive as _, IN_THE_RIGHT_PANE, any_moment, chord_of, click, flux, handed, hidden, ids,
+    outline_sides, press, with_tabs,
 };
 
 // The main area is from 230 to 1000 across and 34 to 600 down.
@@ -81,7 +80,7 @@ fn the_panes_follow_the_sidebar_and_the_window() {
         Some(&Rect::new(499.0, 34.0, 501.0, 1.0)),
         "the main area is the window's whole width"
     );
-    state.resize(Size::new(800.0, 400.0), &HalfItsSize);
+    state.resize(Size::new(800.0, 400.0), any_moment());
     assert_eq!(
         outline_sides(&state).first(),
         Some(&Rect::new(399.0, 34.0, 401.0, 1.0))
@@ -159,7 +158,7 @@ fn the_arrows_go_by_where_the_panes_lie_on_screen() {
 fn which_pane_is_nearest_turns_on_the_shape_of_the_panes_room() {
     for (width, the_lower) in [(800.0, false), (1600.0, true)] {
         let mut state = hidden();
-        state.resize(Size::new(width, 600.0), &HalfItsSize);
+        state.resize(Size::new(width, 600.0), any_moment());
         state.act(Action::SplitRight);
         state.act(Action::SplitDown);
         state.act(Action::SplitRight);
@@ -242,7 +241,7 @@ fn a_split_that_would_leave_panes_too_small_is_refused_and_the_log_says_why() {
 #[test]
 fn whether_a_pane_can_split_goes_by_the_room_it_has_on_screen() {
     let mut state = flux();
-    state.resize(Size::new(500.0, 600.0), &HalfItsSize);
+    state.resize(Size::new(500.0, 600.0), any_moment());
     state.act(Action::SplitRight);
     assert_eq!(outline_sides(&state), [], "270 points: 128 each");
     state.act(Action::ToggleSidebar);

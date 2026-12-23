@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use flux_math::{Point, Rect, Size};
-use flux_mux::{Axis, DividerMove, Mux, NoSplit, Tab, TabsFull};
+use flux_mux::{Axis, DividerMove, Mux, NoSplit, PaneId, Tab, TabsFull};
 
 const HOME: &str = "/Users/someone";
 
@@ -150,4 +150,183 @@ fn closing_a_tab_that_is_not_there_changes_nothing() {
     let before = mux.clone();
     assert!(!mux.close_tab(2));
     assert_eq!(mux, before);
+}
+
+fn panes_of(mux: &Mux, tab: usize) -> Vec<PaneId> {
+    mux.tabs()[tab].pane_ids()
+}
+
+// Three panes side by side, the last in focus.
+#[test]
+fn a_pane_closed_by_its_id_goes_and_the_focus_stays_where_it_was() {
+    let mut mux = mux();
+    split(&mut mux, 2);
+    let panes = panes_of(&mux, 0);
+    assert_eq!(mux.tabs()[0].focus(), panes[2]);
+    assert!(!mux.close_pane_by_id(panes[0]));
+    assert_eq!(panes_of(&mux, 0), [panes[1], panes[2]]);
+    assert_eq!(mux.tabs()[0].focus(), panes[2], "it was not that pane's");
+    let widths: Vec<f32> = mux.tabs()[0]
+        .places(ROOM)
+        .iter()
+        .map(|(_, place)| place.size.width)
+        .collect();
+    assert_eq!(widths.iter().sum::<f32>(), 986.0, "its room is given back");
+}
+
+#[test]
+fn the_pane_in_focus_closed_by_its_id_goes_as_the_pane_in_focus_does() {
+    for focused in 0..3 {
+        let mut by_id = mux();
+        split(&mut by_id, 2);
+        let panes = panes_of(&by_id, 0);
+        assert!(by_id.focus_pane(panes[focused]) || focused == 2);
+        let mut by_focus = by_id.clone();
+        assert!(!by_id.close_pane_by_id(panes[focused]));
+        assert!(!by_focus.close_pane());
+        assert_eq!(by_id, by_focus, "pane {focused}");
+        let heir = if focused == 2 {
+            panes[1]
+        } else {
+            panes[focused + 1]
+        };
+        assert_eq!(by_id.tabs()[0].focus(), heir, "the one after, else before");
+    }
+}
+
+#[test]
+fn a_pane_of_a_tab_behind_is_closed_by_its_id_and_the_tab_in_front_stays() {
+    let mut mux = mux();
+    split(&mut mux, 1);
+    mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+    let behind = panes_of(&mux, 0);
+    let in_front = mux.tabs()[1].clone();
+    assert!(!mux.close_pane_by_id(behind[1]));
+    assert_eq!(panes_of(&mux, 0), [behind[0]]);
+    assert_eq!(mux.tabs()[0].focus(), behind[0]);
+    assert_eq!(mux.current(), 1);
+    assert_eq!(mux.tabs()[1], in_front);
+}
+
+#[test]
+fn a_tabs_only_pane_closed_by_its_id_takes_its_tab_with_it() {
+    let mut mux = with_tabs(3);
+    let ids: Vec<_> = mux.tabs().iter().map(Tab::id).collect();
+    let first = panes_of(&mux, 0)[0];
+    assert!(!mux.close_pane_by_id(first), "a tab behind");
+    let left: Vec<_> = mux.tabs().iter().map(Tab::id).collect();
+    assert_eq!(left, [ids[1], ids[2]]);
+    assert_eq!(
+        mux.current_tab().map(Tab::id),
+        Some(ids[2]),
+        "still in front"
+    );
+
+    let in_front = panes_of(&mux, 1)[0];
+    let mut by_focus = mux.clone();
+    assert!(!mux.close_pane_by_id(in_front), "the tab in front");
+    assert!(!by_focus.close_pane());
+    assert_eq!(mux, by_focus, "as closing the pane in focus");
+    assert_eq!(mux.current_tab().map(Tab::id), Some(ids[1]));
+}
+
+#[test]
+fn the_last_pane_of_the_last_tab_closed_by_its_id_leaves_no_tab() {
+    let mut mux = mux();
+    let only = panes_of(&mux, 0)[0];
+    assert!(mux.close_pane_by_id(only));
+    assert!(mux.is_empty());
+    assert!(mux.close_pane_by_id(only), "still none");
+}
+
+#[test]
+fn closing_by_an_id_no_tab_holds_changes_nothing() {
+    let mut mux = with_tabs(2);
+    split(&mut mux, 1);
+    let gone = panes_of(&mux, 1)[1];
+    assert!(!mux.close_pane_by_id(gone));
+    let before = mux.clone();
+    assert!(!mux.close_pane_by_id(gone), "an id is never used again");
+    assert_eq!(mux, before);
+}
+
+#[test]
+fn one_pane_is_all_there_is_only_with_one_tab_of_one_pane() {
+    let mut mux = mux();
+    assert!(mux.holds_one_pane());
+    split(&mut mux, 1);
+    assert!(!mux.holds_one_pane(), "one tab of two panes");
+    assert!(!mux.close_pane());
+    assert!(mux.holds_one_pane());
+    mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+    assert!(!mux.holds_one_pane(), "two tabs of one pane each");
+    assert!(!mux.close_pane());
+    assert!(mux.holds_one_pane());
+    assert!(mux.close_pane());
+    assert!(!mux.holds_one_pane(), "no pane at all");
+}
+
+// Two tabs: A and B side by side in the first, with A in focus, and
+// a second in front.
+fn two_panes_behind() -> (Mux, Vec<PaneId>) {
+    let mut mux = mux();
+    split(&mut mux, 1);
+    let panes = panes_of(&mux, 0);
+    assert!(mux.focus_pane(panes[0]));
+    mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+    (mux, panes)
+}
+
+#[test]
+fn a_tab_and_its_pane_are_put_back_in_front_and_in_focus() {
+    let (mut mux, panes) = two_panes_behind();
+    let first = mux.tabs()[0].id();
+    mux.put_back(first, panes[1]);
+    assert_eq!(mux.current(), 0, "the tab is in front again");
+    assert_eq!(
+        mux.tabs()[0].focus(),
+        panes[1],
+        "and the pane has its focus"
+    );
+    let as_it_is = mux.clone();
+    mux.put_back(first, panes[1]);
+    assert_eq!(mux, as_it_is, "put back twice is put back once");
+}
+
+#[test]
+fn a_tab_that_has_gone_is_not_put_back_and_nothing_changes() {
+    let (mut mux, panes) = two_panes_behind();
+    let second = mux.tabs()[1].id();
+    assert!(!mux.close_tab(1));
+    let before = mux.clone();
+    mux.put_back(second, panes[1]);
+    assert_eq!(mux, before);
+}
+
+// The tab comes in front, and its focus stays where closing the
+// pane left it.
+#[test]
+fn a_pane_that_has_gone_leaves_its_tabs_focus_where_closing_it_put_it() {
+    let (mut mux, panes) = two_panes_behind();
+    let first = mux.tabs()[0].id();
+    assert!(!mux.close_pane_by_id(panes[0]));
+    assert_eq!(mux.tabs()[0].focus(), panes[1], "the mux's rule");
+    mux.put_back(first, panes[0]);
+    assert_eq!(mux.current(), 0);
+    assert_eq!(mux.tabs()[0].focus(), panes[1]);
+}
+
+#[test]
+fn a_pane_of_another_tab_is_given_no_focus() {
+    let (mut mux, panes) = two_panes_behind();
+    let second = mux.tabs()[1].id();
+    let its_own = mux.tabs()[1].focus();
+    mux.put_back(second, panes[0]);
+    assert_eq!(mux.current(), 1);
+    assert_eq!(mux.tabs()[1].focus(), its_own);
+    assert_eq!(
+        mux.tabs()[0].focus(),
+        panes[0],
+        "nor is the other tab's moved"
+    );
 }

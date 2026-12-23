@@ -13,7 +13,8 @@ use flux_testscene::{CELL, HOME, HalfItsSize, WithCell};
 use flux_window::App as _;
 
 use crate::drive::{
-    Drive as _, LEFT_PRESS, LEFT_RELEASE, ON_THE_EDGE, WINDOW, every_pane, holds, noting, places,
+    Drive as _, LEFT_PRESS, LEFT_RELEASE, ON_THE_EDGE, WINDOW, any_moment, every_pane, holds,
+    noting, places,
 };
 use crate::engine::{SIZE, running_on};
 use crate::fakes::{Asked, Made, cell_at};
@@ -188,13 +189,13 @@ fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
         "the split halved the first pane"
     );
     let larger = Size::new(1200.0, 700.0);
-    state.resize(larger, &HalfItsSize);
+    state.resize(larger, any_moment());
     // 970 by 666: halves of 478, which hold 59 columns, and 41 rows.
     assert_eq!(
         shells.told(),
         [(panes[0], grid(59, 41)), (panes[1], grid(59, 41))]
     );
-    state.resize(larger, &HalfItsSize);
+    state.resize(larger, any_moment());
     assert_eq!(shells.told(), [], "once: the same size again tells nothing");
     assert_eq!(
         fits(&state, larger, CELL),
@@ -207,9 +208,9 @@ fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
 #[test]
 fn a_resize_that_leaves_a_pane_the_same_cells_tells_its_shell_nothing() {
     let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.resize(Size::new(1004.0, 604.0), &HalfItsSize);
+    state.resize(Size::new(1004.0, 604.0), any_moment());
     assert_eq!(shells.told(), []);
-    state.resize(Size::new(1004.0, 612.0), &HalfItsSize);
+    state.resize(Size::new(1004.0, 612.0), any_moment());
     assert_eq!(
         shells.told(),
         [(every_pane(&state)[0], grid(96, 36))],
@@ -311,7 +312,7 @@ fn a_pane_of_a_tab_not_in_front_is_told_nothing_until_its_tab_comes_in_front() {
     state.act(Action::NewTab);
     let panes = every_pane(&state);
     let larger = Size::new(1200.0, 700.0);
-    state.resize(larger, &HalfItsSize);
+    state.resize(larger, any_moment());
     assert_eq!(
         shells.told(),
         [(panes[1], grid(121, 41))],
@@ -334,7 +335,7 @@ fn a_tab_brought_in_front_by_a_press_on_its_row_has_its_shells_told() {
     let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
     state.act(Action::NewTab);
     let panes = every_pane(&state);
-    state.resize(Size::new(1200.0, 700.0), &HalfItsSize);
+    state.resize(Size::new(1200.0, 700.0), any_moment());
     let _in_front = shells.told();
     let _on = state.given(Input::PointerMoved(Point::new(100.0, 80.0)));
     assert!(state.given(LEFT_PRESS));
@@ -389,11 +390,11 @@ fn a_shell_is_never_told_less_than_one_column_and_one_row() {
     let (mut state, shells) = noting(window(232.0, 40.0), shown(), &HalfItsSize);
     let pane = every_pane(&state)[0];
     assert_eq!(shells.made()[0].size, grid(1, 1), "smaller than a cell");
-    state.resize(Size::new(1000.0, 40.0), &HalfItsSize);
+    state.resize(Size::new(1000.0, 40.0), any_moment());
     assert_eq!(shells.told(), [(pane, grid(96, 1))], "no row is one row");
-    state.resize(Size::new(232.0, 600.0), &HalfItsSize);
+    state.resize(Size::new(232.0, 600.0), any_moment());
     assert_eq!(shells.told(), [(pane, grid(1, 35))], "no column is one");
-    state.resize(Size::new(0.0, 0.0), &HalfItsSize);
+    state.resize(Size::new(0.0, 0.0), any_moment());
     assert_eq!(shells.told(), [(pane, grid(1, 1))], "no window at all");
     let list = state.drawn();
     assert_eq!(grids(&list)[0].0.rows.len(), 1, "and its one row is drawn");

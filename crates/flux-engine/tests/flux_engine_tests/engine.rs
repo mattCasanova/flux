@@ -11,10 +11,10 @@ use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Point, Scale, Size};
 use flux_notices::SHOWN_FOR;
 use flux_testlog::logged;
-use flux_testscene::{HalfItsSize, default_theme, typed};
+use flux_testscene::{default_theme, typed};
 use flux_window::App as _;
 
-use crate::drive::{ON_THE_SEARCH, chord_of, flux_with, handed, key_of};
+use crate::drive::{ON_THE_SEARCH, any_moment, chord_of, flux_with, handed, key_of};
 use crate::fakes::{Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, WindowRecord};
 
 pub(crate) const SIZE: Size = Size::new(1000.0, 600.0);
@@ -150,7 +150,7 @@ fn a_resize_fits_the_renderer_and_the_state_and_draws_at_once() {
         height: 1000,
     });
     let mut fitted = state();
-    fitted.resize(smaller, &HalfItsSize);
+    fitted.resize(smaller, any_moment());
     assert_eq!(
         running.asked(),
         [

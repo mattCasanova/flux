@@ -133,6 +133,18 @@ renderer turns points back into pixels as it draws.
   takes the focus. `Mux::close_pane` gives a closed pane's room to
   the other side of its split and the focus to the pane after it,
   else the one before; a tab's only pane takes the tab with it.
+  `Mux::close_pane_by_id` closes any pane, of the tab in front or
+  of one behind, by the same rule (`Tab::close`, which
+  `close_pane` goes through too): the focus moves only if it was
+  that pane's, a tab's only pane takes its tab with it, and an id
+  no tab holds changes nothing. It is for a pane whose shell could
+  not be started, as two more are. `Mux::holds_one_pane` says
+  whether one pane is all there is, the only pane of the only tab.
+  `Mux::put_back` puts the tab in front and the pane in focus back
+  as they were: the tab named comes in front and the pane named is
+  given its focus; a tab that has gone changes nothing, and a pane
+  that is no longer that tab's leaves its focus where closing put
+  it.
   The focus moves by `Mux::focus_toward` (`toward.rs`, the old
   Flux's rule: to the pane whose middle is nearest that way in the
   room given, a step sideways counting double, and of two as near
@@ -266,9 +278,11 @@ renderer turns points back into pixels as it draws.
   `GridSize`) and its rows in view, top first (`flux-cells`' `Row`):
   whoever draws one needs nothing else of the shell, and a test
   makes one by hand. A `Latest` is what a shell gives each time it
-  is asked: the frame, one value, so that what happened since the
-  last asking (a title, a bell, the shell's end) comes with the
-  frame it belongs to as fields added later. Its frame is an
+  is asked, one value: the frame, and whether the shell has ended
+  (`ended`, true at the take after its end and at every take
+  after), so that what happened since the last asking comes with
+  the frame it belongs to. A title and a bell are fields added
+  later. Its frame is an
   `Option`: none says the screen shows what the last frame given
   did, so a shell with nothing new copies no rows. Of Flux's crates
   it names only `flux-cells` and `flux-math`, and a test keeps it
@@ -285,6 +299,13 @@ renderer turns points back into pixels as it draws.
   the library's `tty` nor its event loop. Of Flux's crates it names
   only `flux-cells` and `flux-math`. There is no trait over it: it
   is a value, and a test feeds a real one.
+  `TERM` and `COLORTERM` (`constants.rs`) are what a program on
+  this screen is to be told the terminal is, `xterm-256color` and
+  `truecolor`, the old Flux's. They are written once, here, beside
+  what answers a program that asks what the terminal is, so the
+  two cannot come to disagree. `flux-terminal` and
+  `flux-shellsession` hand them on, so whoever starts a shell
+  names neither this crate nor the library.
   A `ScreenBuffer` is made at a `GridSize` and told a new one
   (`resize`); it gives its size, its rows (`rows`: a `flux-cells`
   `Row` for each row of the screen in front, top first, each as far
@@ -414,7 +435,9 @@ renderer turns points back into pixels as it draws.
   screen answers the program, in the order they came, to be
   written to it. The frame is taken, not read: it is given once
   for each change, a feed or a new size, and a take with neither
-  since the last gives none. Of Flux's crates it names
+  since the last gives none. `end` notes that its shell has ended:
+  every `latest` from then on says so (`Latest`'s `ended`), and
+  the end alone is no new frame. Of Flux's crates it names
   `flux-screenbuffer`, `flux-paneframe` and `flux-math` (and
   `flux-cells` and `flux-testlog` for its tests), and a test keeps
   it from naming the window, the GPU, the views, the engine or the
@@ -429,7 +452,8 @@ renderer turns points back into pixels as it draws.
   started under its own name with a dash before it (`-zsh`), which
   is how every shell is told, so no argument is passed. `TERM` and
   `COLORTERM` are set to what it is handed (the old Flux's
-  `xterm-256color` and `truecolor` are the caller's to hand in).
+  `xterm-256color` and `truecolor` are the caller's to hand in:
+  `flux-screenbuffer`'s `TERM` and `COLORTERM`).
   The old Flux also wrote `LANG` over the person's: that is not
   ported, and the locale is handed on as it is. Taken out is what
   the terminal or multiplexer Flux itself was started from says of
@@ -449,9 +473,22 @@ renderer turns points back into pixels as it draws.
   `OLDPWD`, `CDPATH`, `SHLVL`, the locale, `SSH_AUTH_SOCK` and
   `GIT_*`. It reads no environment and no file,
   starts no thread and names none of Flux's crates, and a test
-  keeps it so. Which shell to start (`$SHELL`, the settings) and
-  the shell's script and marks are not here yet: `launch` is the
-  one function they will go through. Its public tests are
+  keeps it so. `choose` (`choose.rs`) says which program the shell
+  is, the old Flux's rule (its `shell_for`): the one `SHELL`
+  names, if it is a file; a name with no folder is looked for
+  along the search path, a folder with no name passed over; else
+  `/bin/zsh` if it is there, else `/bin/sh`. It is handed
+  `SHELL`'s value, the search path's folders and who says whether
+  a file is there, so it reads nothing itself. The value is an
+  `OsStr`, as it is a file's name and need not be text: nothing
+  is put in the place of a byte that is none. A `Chosen` is the
+  program and, where it is not the one named, why (`NotNamed`:
+  `SHELL` not set, not there, or not on the search path, with the
+  value as it was, shown as `{:?}` shows it), for the
+  caller to warn of once. Not ported yet: the old Flux's kinds of
+  shell (which ones it knew how to hook) and what the settings'
+  `[shell]` says. The shell's script and marks are not here
+  either: `launch` is the one function they will go through. Its public tests are
   `tests/flux_shell_tests.rs`.
 - `flux-pty`: a PTY with a program on it. The only crate that names
   `pty-process` or `rustix`, and neither's types are in its public
@@ -505,9 +542,9 @@ renderer turns points back into pixels as it draws.
   falls back to another folder need not name `flux-pty`; the rest
   stays behind `Pty`.
   Whoever holds a session is drawing, so nothing it calls waits on
-  the shell: `latest` takes the lock for one take and gives a
-  `Shown` (the terminal's `Latest`, and whether the shell has
-  ended, both under one hold); `resize` tells the screen, then
+  the shell: `latest` takes the lock for one take and gives the
+  terminal's `Latest`, the frame and whether the shell has ended
+  under one hold; `resize` tells the screen, then
   tells the PTY the size the screen really took, with the cell's
   pixels 0 until they are known; `show` says whether its pane is
   on screen; `send` queues bytes typed to the shell. One holder is
@@ -524,7 +561,8 @@ renderer turns points back into pixels as it draws.
   round, stops at the turn. Whoever draws waits for one step at
   most. No guard leaves the crate (`shared.rs` takes the lock,
   does one thing and lets go), and a lock whose holder panicked is
-  handed to nobody again: such a session is taken as ended.
+  handed to nobody again: such a session is taken as ended, and
+  every `latest` of it says so with no frame.
   `wakes.rs` says when the wake is called: after a step, once,
   and not again until a frame is taken (the take clears it before
   it takes, so a read that lands meanwhile wakes again, sometimes
@@ -543,13 +581,15 @@ renderer turns points back into pixels as it draws.
   so the reader never waits on a write; `send` goes through the
   same queue, in order. It is the least that is right until the
   step that types (T3) builds the real writer. At the end of what
-  the program writes the reader says the shell has ended and
-  wakes, shown or not. Dropping the session hangs the shell up and
+  the program writes the reader says the shell has ended, to the
+  terminal and under the lock (`Terminal::end`), so the take that
+  says the end has all that was read before it, and wakes, shown
+  or not. Dropping the session hangs the shell up and
   joins nothing: the reader reads on to the shell's own end,
   feeding nothing and waking nobody, and the writer ends with it.
   A shell that ends by itself is reaped when its session is
-  dropped, not before. The engine does not hold one yet (step
-  T2b2), and `Shown`'s `ended` moves into `Latest` when it does.
+  dropped, not before. The engine holds one for each pane
+  (`flux-engine`'s `shell_sessions.rs`).
   Its tests that need no PTY are `tests/flux_shellsession_tests.rs`
   (what it may name, no clock, no guard in its public face); those
   that start `/bin/sh` on a real PTY are `tests/pty.rs`; those at
@@ -710,7 +750,7 @@ renderer turns points back into pixels as it draws.
   Claude Code's sandbox). That one error skips the test, or fails
   it where `FLUX_REQUIRE_PTY=1`; any other is handed back for the
   test to judge. It names neither the PTY's crate nor the
-  session's, so both use it. Such a test starts `/bin/sh` and
+  session's, so both use it, and the engine. Such a test starts `/bin/sh` and
   never the person's shell, with a made-up home in a
   `flux-testdir` folder, a fixed prompt and no history file, and
   waits for a state it names up to a deadline: none sleeps and
@@ -1163,9 +1203,21 @@ renderer turns points back into pixels as it draws.
   and reads the
   settings (`settings.rs`) before the window opens, as its title and
   size are settings (at the first start there is no file, and the
-  default one is made there), then gives `flux_window::run` a window config
+  default one is made there). It says once which shell every pane
+  starts (`shell_choice.rs`): `SHELL` and the search path are read
+  there and nowhere else, `flux-shell`'s `choose` picks, and a
+  shell that stands in for the one named is a warning. Whether it
+  is a login shell is the old Flux's rule where its settings say
+  nothing: one on a Mac, as a Mac's terminals start one, and not
+  on Linux (`LOGIN_SHELL` in `constants.rs`; the settings'
+  `[shell] login` is not read yet). The home folder is read
+  there too: `run` and what it calls are all that read the
+  environment. Then it gives
+  `flux_window::run` a window config
   and `Engine::start`, which is handed the window, its `Waker` and
-  the settings folder; the engine
+  what `run` read (`Settled`: the settings, the keymap, the
+  settings folder, the home folder and the shell to start); the
+  engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It meets both through traits
   (`parts.rs`: `EngineWindow`, `EngineRenderer`, what it asks of
@@ -1205,9 +1257,12 @@ renderer turns points back into pixels as it draws.
   takes all that was told, hands each to `State::hear` with the
   clock's moment, and asks for one frame if what is drawn changed.
   A wake does not end a resize, as an input does: it is not the
-  person's doing. One thing is told today: a write to the settings
-  file that was not made (`NotSaved`: the changes, and the
-  `WriteError` as its cause). It decides nothing: `State` (`state.rs`)
+  person's doing. Two things are told today: a write to the
+  settings file that was not made (`NotSaved`: the changes, and
+  the `WriteError` as its cause), and a pane's shell with
+  something new (`News::Shell`: the pane's id, and nothing of what
+  is new, which is taken from the shell on the thread that draws).
+  It decides nothing: `State` (`state.rs`)
   holds all of the app's state with no window or GPU, the `flux-mux`
   `Mux` and the `Theme`
   among it and what the views need of the window (`WindowShape`: its
@@ -1233,9 +1288,14 @@ renderer turns points back into pixels as it draws.
   and never to the keymap), `actions.rs` (the switch on
   `Action`), `pointer.rs` (a move, a press by what is under the
   pointer, what holds it and what it is drawn as), `news.rs` (the
-  switch on `News`, what another thread told) and `scene.rs`
+  switch on `News`, what another thread told), `panes.rs` (what
+  fills the panes kept in step with the mux, and what becomes of a
+  pane whose shell could not be started) and `scene.rs`
   (the views built for one draw or one hit, and the room the panes
-  lie in). Those files hold plain functions that are handed the
+  lie in). `panes.rs` is the one file under `state/` that holds a
+  rule and is no switch. The rule is the state's and no part's: it
+  joins the mux, what fills the panes and the notices, and no one
+  of them knows the other two. Those files hold plain functions that are handed the
   state (`pointer::moved(state, ..)`), not more `impl State`
   blocks: a file under `state/` can read the state's private
   fields and nothing outside can, so no field is made wider, and
@@ -1274,11 +1334,16 @@ renderer turns points back into pixels as it draws.
   map from a `PaneId` to a `PaneContent`, the terminal's `Font`,
   and who makes a shell. A `PaneContent` (`pane_content.rs`) is
   what fills one pane, with private fields: its shell, the size
-  that shell was last told and the last frame it gave. It is made
-  from a `ShellStart` with its first frame (`start`), tells its
-  shell a size only when that is not the size it has and then
-  takes the frame again (`tell`), and gives its frame (`frame`).
-  A shell owes a frame at each of those two takes. One that gives
+  that shell was last told, whether it was last told its pane is
+  on screen, the last frame it gave and whether it has ended. It
+  is made from a `ShellStart` with its first frame (`start`),
+  tells its shell a size only when that is not the size it has and
+  then takes the frame again (`tell`), tells it whether its pane
+  is on screen only when that has changed, taking what it has at
+  once when the pane is shown again (`show`), takes what is new
+  when asked (`take`) and gives its frame (`frame`).
+  A shell owes a frame at the first take and at the take after a
+  new size. One that gives
   none is an error in the log: at the start the pane is drawn
   empty, and after a new size it keeps the frame it had.
   So a pane that has content has a frame, there is no second map
@@ -1286,29 +1351,88 @@ renderer turns points back into pixels as it draws.
   besides (a title, a place scrolled to, its input box) is a field
   there. A `Latest` is taken apart in one function of that file,
   `take`, which names every field: one it gains stops the build
-  there, so nothing a shell gives once is dropped unseen. A shell is
+  there, so nothing a shell gives once is dropped unseen. A shell
+  that says it has ended is only noted today: its pane keeps its
+  last frame, and the end is said once, at info, by the pane's id
+  (`shell_ended`, the one place the step that closes such a pane,
+  T4b, changes). A shell is
   met at a trait (`shell.rs`), `EngineShell`: it is told its size
-  in cells (`resize`) and asked what it shows (`latest`, one call
-  that gives one value, `flux-paneframe`'s `Latest`, whose frame is
-  none where nothing is new; nothing takes one between a shell's
-  start and a new size until a shell can wake the engine). Who
+  in cells (`resize`), told whether its pane is on screen (`show`:
+  shown from its making, and one not shown need not wake the
+  engine for each change) and asked what it has (`latest`, one
+  call that gives one value, `flux-paneframe`'s `Latest`, whose
+  frame is none where nothing is new). Who
   makes one
   is a second trait, `MakeShell`, boxed and handed to the state
   when it is made (`StateStart`), and it is handed a `ShellStart`:
-  the pane's id, its folder and its size. No place that opens or
+  the pane's id, its folder and its size. It gives the shell or a
+  `NoShell`, the engine's own error, which says only that no shell
+  could be started and keeps whatever failed as its cause: the
+  engine says the causes on screen and knows none of the ways a
+  start can fail. No place that opens or
   closes a pane (the start, a new tab, a split, a closed tab, a
   closed pane) makes or drops a shell. `Contents::keep` does both,
-  from what the mux then holds, and sizes them: it fills each pane
-  that has nothing, drops what filled a pane that is gone, and
-  tells each pane of the tab in front what its place now holds
+  from what the mux then holds, and sizes them. First it fills
+  each pane that has nothing and drops what filled a pane that is
+  gone. Then, if every pane has something, it tells each pane
+  whether it is on screen, which is whether its tab is in front,
+  and each pane of the tab in front what its place now holds
   (`MainArea::grid_sizes`). A shell is told only on a
-  change, and a tab behind is told when it next comes in front.
-  Only the tab in front is laid out: of a tab behind `keep` asks
+  change, and a tab behind is told its size when it next comes in
+  front. Where a pane could not be filled, no shell is told
+  anything in that `keep`: the pane is about to be closed, and a
+  program beside it would be told half its room and then the whole
+  again, by a signal each, for a split that never came to be. The
+  `keep` after tells them.
+  Only the tab in front is laid out to be sized: of a tab behind
+  `keep` asks
   its panes' ids (`Tab::pane_ids`), and lays it out only if one of
   them has nothing yet, to start that pane's shell at the size it
   would have in front (no action opens a pane behind today; a
-  saved layout will).
-  `State` calls `keep` from one private function, `keep_panes`, at
+  saved layout will); such a shell is told at once that it is not
+  shown.
+  A pane's shell wakes the engine through a wake of its own, made
+  where the maker is (`wake_of` in `engine.rs`, so the messenger
+  knows no kind of news): it tells `News::Shell` with the
+  pane's id, and so wakes the loop. `State::hear` hands that to
+  `state/news.rs`, and `Contents::take` takes what the pane's
+  shell has, on screen or not, and keeps the frame: a wake is
+  always answered by a take, as `flux-shellsession` asks. It says
+  what is drawn changed only if there was a frame and the pane is
+  on screen. News of a pane that is gone is nothing, said at
+  debug: a closed pane's shell may wake once more as it ends.
+  A shell that could not be started is not `keep`'s to act on, as
+  the mux is not its to change: `keep` hands back each pane it
+  could not fill, with why (`Kept`, `Unfilled`). `state/panes.rs`
+  closes the pane by its id (`Mux::close_pane_by_id`), says why in
+  a warning notice, the error's own words cause by cause, through
+  `State::refuse`, so it is in the log once, and keeps the panes
+  once more, as a closed pane changes the room of the rest. The
+  panes are kept twice at most, whatever comes of it, as this is
+  the thread that draws and each try starts a process: a pane
+  still with nothing after the second is an error in the log, by
+  its id, and is left, drawn empty.
+  A start that failed leaves the person where they were, as a
+  split or a tab refused does: the tab that was in front and the
+  pane that had the focus are put back (`Mux::put_back`). Closed
+  the mux's way alone, a split's pane would hand the focus to the
+  pane after it, and a new tab's would leave the last tab in
+  front. Where they were is kept by `Contents` (`was`): the tab in
+  front and its pane in focus at the last `keep` that left every
+  pane filled, which is before whatever opened the pane. It is
+  there, and no field of `State`, as only `Contents` knows when
+  every pane was filled. A tab or a pane gone meanwhile is not put
+  back, and the mux's own rule stands.
+  One pane is not closed: the only pane there is
+  (`Mux::holds_one_pane`), which would take Flux with it, unsaid. It stays, and
+  shows the reason where its shell would be (`reason.rs`, a
+  `Reason`: the error and each cause a line, laid out again at
+  each new size), which is a warning in the log, once. Such a pane
+  has no shell: what fills a pane is a shell or a reason (`Fills`,
+  an enum private to `pane_content.rs`), and it is closed as any
+  pane is. No shell is tried for it again.
+  `State` calls `keep` from one private function, `keep_panes`,
+  which hands on to `state/panes.rs`, at
   the end of every public method that can change the tabs, the
   layout or the cell (`new`, `resize`, `input`, `pick`, `hear`,
   `run`): all of them but `tick`, which only takes a notice down.
@@ -1318,8 +1442,11 @@ renderer turns points back into pixels as it draws.
   (`tests/flux_engine_tests/shells_walk.rs`) calls every public
   `&mut` method of `State`, with an input of every kind, in a
   random order, and checks after each call that every pane has its
-  one shell and each pane on screen the size its place holds; a
-  new method, and a new kind of `Input`, is added to it.
+  one shell, each pane on screen the size its place holds, and
+  each shell the word of whether it is on screen; a
+  new method, a new kind of `Input` and a new kind of `News` is
+  added to it. Now and then in the walk no shell can be started,
+  for a while, and a pane opened then must be closed again.
   `Contents` is the views' `Frames`. As `keep` fills every pane
   before anything is drawn, a pane asked for that nothing fills is
   a way of changing the tabs that did not end in `keep`: it is an
@@ -1327,17 +1454,42 @@ renderer turns points back into pixels as it draws.
   `State::resize` is the window's new size, which the engine hands
   on before it draws inside a resize, so the frame that goes up
   with the new size shows each shell at its new size.
-  No real shell runs in the engine yet. `TestCards`
-  (`test_card.rs`) is the maker `run` hands the state until step
-  T2b2 puts `flux-shellsession`'s there: its shell shows a fixed screen, a ruler along the first
+  The maker Flux runs with is `ShellSessions`
+  (`shell_sessions.rs`): each pane's shell is a
+  `flux-shellsession` `ShellSession`, which is the engine's
+  `EngineShell` as it is (the `impl` is in that file; a new size
+  the shell could not be told is an error in the log, whole, and
+  the pane goes on drawing). It is made in `Engine::start`, where
+  the `Messenger` is, and handed what it needs then: the shell to
+  start (`ShellToStart`: the program and whether it is a login
+  shell), the home folder, and who makes a
+  pane's wake. It reads no environment. `make` turns a
+  `ShellStart` into a `flux-shell` `Launch` and starts a session.
+  What the launch says the terminal is (`TERM`, `COLORTERM`) is no
+  choice handed in: the maker names the session's two constants.
+  A shell whose folder is gone (the session's `NoFolder`) starts
+  in the home folder, the old Flux's rule, with a warning in the
+  log; the old Flux also said so in a notice, which is not ported.
+  The pane is still called by the folder that is gone. Any other
+  failure, or the home folder gone too, is a `NoShell`. The fall
+  back is tested with a function in the session's place that
+  opens no PTY.
+  `TestCards` (`test_card.rs`) is a maker Flux itself never uses:
+  it is what the tests and the `picture` example fill a pane with,
+  where no shell may be started, and it is public in the engine,
+  and not in a crate for tests, as it is the engine's two traits
+  it stands in for. Its shell shows a fixed screen, a ruler along the first
   row with a figure at every tenth column, the rows numbered down
   the left, and in the middle the screen's size (`80 x 24`) over
-  the pane's folder. The tests use it too, wrapped by a maker that
-  notes each shell made, told a size and dropped (`fakes.rs`). A
+  the pane's folder. The tests wrap it in a maker that
+  notes each shell made, told a size, shown or hidden and dropped,
+  and that can be told to start none (`fakes.rs`). A
   shell with no thread and no lock is `flux-terminal`'s `Terminal`
   behind `EngineShell`, a dozen lines kept where they are used and
   not in the library: in the tests (`terminals.rs`, which feed one
-  bytes and read the cells drawn) and in the `picture` example.
+  bytes and read the cells drawn; `shell_news.rs`, which go on
+  feeding one the state already holds, as a shell's thread would)
+  and in the `picture` example.
   `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
   A pointer
   move redraws only when the hit under it that shows the pointer has
@@ -1383,8 +1535,10 @@ renderer turns points back into pixels as it draws.
   lands on is the one drawn; the engine hands it the renderer. What
   the engine hands with a call is one value, `Handed` (`handed.rs`):
   the measurer and the moment today, so one thing more to hand is a
-  field there and no signature changes. What only measures
-  (`resize`, `pointer_shape`, `caret_area`) takes the `Measure`
+  field there and no signature changes. `State::new` and `resize`
+  are handed one too: either may open a pane whose shell does not
+  start, and the notice that says so needs the moment. What only
+  measures (`pointer_shape`, `caret_area`) takes the `Measure`
   alone, and the clock's two take the moment alone. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
@@ -1412,7 +1566,8 @@ renderer turns points back into pixels as it draws.
   focus; a
   new tab refused (`TabsFull`) or a split refused (`NoSplit`) is
   said on screen, a notice in the error's own words, and is a
-  warning in the log (`State::refuse`); what failed on another
+  warning in the log (`State::refuse`), as a pane whose shell
+  could not be started is; what failed on another
   thread is said on screen the same way and not in the log again
   (`State::hear`, to `state/news.rs`, which calls the half of
   `refuse` that only shows, `State::warn`).
@@ -1421,8 +1576,9 @@ renderer turns points back into pixels as it draws.
   neither winit nor wgpu. The library makes public `run` and what
   a test drives with stand-ins: `State`, what it is made from
   (`StateStart`), `WindowShape` and `Handed`, `Engine`
-  and its `Parts`, a shell's two traits with `ShellStart` and
-  `TestCards`, `Saved`, the `Inbox` with its `Messenger`,
+  and its `Parts`, a shell's two traits with `ShellStart`,
+  `NoShell` and `TestCards`, the real maker (`ShellSessions`, with
+  `ShellToStart`), `Saved`, the `Inbox` with its `Messenger`,
   `Wake`, `News` and `NotSaved`, the four traits (`EngineWindow`,
   `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State` gives two of its
   parts to read and not to change: its tabs (`State::tabs`, the
@@ -1434,14 +1590,27 @@ renderer turns points back into pixels as it draws.
   `State`; the made-up `Measure`, the default theme and the key
   builders are `flux-testscene`'s. `state.rs` has no tests at its
   foot: every test of `State` is public. Those left at the foot of
-  `settings.rs`, `menu_link.rs`, `inbox.rs` and `contents.rs` are
+  `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
+  `reason.rs`, `shell_sessions.rs`, `shell_choice.rs` and
+  `engine.rs` are
   of what is not public (of `Contents`: a pane asked for that
-  nothing fills, and a pane of a tab behind); three of
+  nothing fills, a pane of a tab behind, and where the person was;
+  of `engine.rs`: a pane's wake; of the real maker:
+  the `Launch` it makes of a pane, and the fall back to the home
+  folder; of the shell's choice: what it says in the log); three of
   `settings.rs`'s run the real thread that writes
-  the settings file, and wait for it on a channel.
+  the settings file, and wait for it on a channel. One test starts
+  a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
+  session's are): a `State` made with the real maker, whose
+  program is a script that sets a made-up home and a fixed prompt
+  and becomes `/bin/sh`, is handed each pane's news as it comes,
+  up to a deadline, until the pane draws the prompt. `flux-pty`
+  and `flux-testpty` are `[dev-dependencies]` entries for it: the
+  first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app
   itself to a PNG with no window, for seeing what Flux looks like
-  where it cannot be run: it makes a `State` as `run` does, takes
+  where it cannot be run: it makes a `State` as the engine does,
+  but for its shells, takes
   it through a named scene's few steps (`scenes`) by its public
   face, and draws its list with the headless renderer. Its
   `composing` scene hands in the inputs an input method would send,
@@ -1449,7 +1618,9 @@ renderer turns points back into pixels as it draws.
   file of the person's and nothing of their environment: the
   default settings, the built-in default theme, the platform's
   default keys, a made-up home folder, and in every pane the test
-  card's fixed screen. One scene, `vim`, fills its pane with a
+  card's fixed screen. It starts no shell. One scene, `no-shell`,
+  is handed a maker that starts none: its one pane shows why, and
+  a split is closed again with a notice. One scene, `vim`, fills its pane with a
   terminal fed `flux-screenbuffer`'s recorded vim, up to where vim
   is at rest, in a window made as large as puts 80 columns and 24
   rows in the pane.
@@ -1602,7 +1773,7 @@ cargo run -p flux-renderer --example snapshot -- target/pictures/card-15x.png ca
 cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
-                            # composing, vim
+                            # composing, vim, no-shell
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

@@ -46,6 +46,13 @@ pub(crate) fn any_moment() -> Handed<'static> {
     handed(Instant::now())
 }
 
+pub(crate) fn at_any_moment(text: &dyn Measure) -> Handed<'_> {
+    Handed {
+        text,
+        now: Instant::now(),
+    }
+}
+
 // What the engine hands the state at `now`, with the made-up measure.
 pub(crate) const fn handed(now: Instant) -> Handed<'static> {
     Handed {
@@ -83,7 +90,7 @@ pub(crate) fn with_sidebar(sidebar: Sidebar) -> State {
 // Every `State` a test drives is made here, so what `State::new` is
 // handed is written once: a test says only what it changes.
 pub(crate) fn flux_with(window: WindowShape, keymap: Keymap, sidebar: Sidebar) -> State {
-    State::new(start(window, keymap, sidebar), &HalfItsSize)
+    State::new(start(window, keymap, sidebar), any_moment())
 }
 
 // A test card in every pane, as in Flux itself until a shell runs.
@@ -120,7 +127,7 @@ pub(crate) fn noting(
 ) -> (State, Rc<ShellsRecord>) {
     let (shells, record) = NotingShells::new();
     let start = start_with(window, Keymap::defaults(), sidebar, Box::new(shells));
-    (State::new(start, text), record)
+    (State::new(start, at_any_moment(text)), record)
 }
 
 // The same, with `padding` kept clear round the panes.
@@ -135,7 +142,7 @@ pub(crate) fn noting_padded(
         padding,
         ..start_with(window, Keymap::defaults(), sidebar, Box::new(shells))
     };
-    (State::new(start, text), record)
+    (State::new(start, at_any_moment(text)), record)
 }
 
 // Cmd+B on a Mac, Ctrl+Shift+B on Linux: the chord the keymap shows.

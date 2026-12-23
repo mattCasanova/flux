@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::thread;
 
 use flux_math::GridSize;
+use flux_paneframe::Latest;
 use flux_pty::{Pty, PtySize, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::Terminal;
@@ -10,7 +11,7 @@ use crate::constants::READER_THREAD;
 use crate::error::{ResizeError, StartError};
 use crate::outbox::Outbox;
 use crate::reader::read;
-use crate::shared::{Shared, Shown};
+use crate::shared::Shared;
 
 // One running shell: a terminal behind a lock, a thread that reads
 // the shell's PTY and feeds it, and a thread that writes to the PTY.
@@ -106,16 +107,16 @@ impl ShellSession {
         self.pty.resize(told(took)).map_err(ResizeError::Pty)
     }
 
-    // What is new since the last take, and whether the shell has
-    // ended. It is the answer to a wake, and whoever takes keeps the
-    // frame, shown or not: a take while the pane is hidden has seen
-    // what changed, and showing the pane again brings no other.
+    // What is new since the last take, whether the shell has ended
+    // among it. It is the answer to a wake, and whoever takes keeps
+    // the frame, shown or not: a take while the pane is hidden has
+    // seen what changed, and showing the pane again brings no other.
     #[must_use = "what is new is given once"]
     #[expect(
         clippy::needless_pass_by_ref_mut,
         reason = "one holder is meant: a frame is given once, to whoever holds the session"
     )]
-    pub fn latest(&mut self) -> Shown {
+    pub fn latest(&mut self) -> Latest {
         self.shared.take()
     }
 

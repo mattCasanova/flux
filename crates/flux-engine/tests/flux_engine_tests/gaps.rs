@@ -2,11 +2,10 @@ use flux_engine::State;
 use flux_input::{Input, PointerShape};
 use flux_keys::Action;
 use flux_math::{Point, Rect, Size};
-use flux_testscene::HalfItsSize;
 
 use crate::drive::{
     Drive as _, IN_THE_RIGHT_PANE, LEFT_PRESS, LEFT_RELEASE, ON_THE_BUTTON, ON_THE_FIRST_ROW,
-    ON_THE_SEARCH, WASH, click, flux, hovered, outline_sides, said, washes, with_tabs,
+    ON_THE_SEARCH, WASH, any_moment, click, flux, hovered, outline_sides, said, washes, with_tabs,
 };
 
 // The gap of a split right is from 608 to 622.
@@ -59,7 +58,7 @@ fn a_dragged_gap_stays_where_it_was_put_while_panes_split_and_the_window_grows()
     let _let_go = state.given(LEFT_RELEASE);
     state.act(Action::SplitDown);
     assert_eq!(outline_sides(&state)[0].origin.x, 714.0);
-    state.resize(Size::new(2000.0, 600.0), &HalfItsSize);
+    state.resize(Size::new(2000.0, 600.0), any_moment());
     let left = outline_sides(&state)[0].origin.x;
     assert!(left > 1300.0, "the same share of a wider room: {left}");
 }

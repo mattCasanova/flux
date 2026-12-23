@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use flux_math::GridSize;
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
-use flux_shellsession::ShellSession;
+use flux_shellsession::{COLORTERM, ShellSession, TERM};
 
 const SH: &str = "/bin/sh";
 const PROMPT: &str = "flux$";
@@ -58,8 +58,8 @@ fn show(folder: &Path) -> Result<(), String> {
         program: Path::new(SH),
         login: false,
         folder: Some(folder),
-        term: "xterm-256color",
-        colorterm: "truecolor",
+        term: TERM,
+        colorterm: COLORTERM,
     })
     .map_err(|error| error.to_string())?;
     launch.set.extend([
@@ -84,8 +84,8 @@ fn show(folder: &Path) -> Result<(), String> {
     let mut frame = None;
     let mut step = Step::Started;
     loop {
-        let shown = session.latest();
-        frame = shown.latest.frame.or(frame);
+        let latest = session.latest();
+        frame = latest.frame.or(frame);
         let rows = frame.as_ref().map_or_default(text);
         let at_the_prompt = rows.iter().rfind(|row| !row.is_empty()) == Some(&PROMPT.to_owned());
         step = match step {
@@ -99,7 +99,7 @@ fn show(folder: &Path) -> Result<(), String> {
                 session.send(EXIT.as_bytes().to_vec());
                 Step::Leaving
             }
-            Step::Leaving if shown.ended => return Ok(()),
+            Step::Leaving if latest.ended => return Ok(()),
             Step::Started | Step::Typed | Step::Leaving => step,
         };
         match wakes.recv_timeout(DEADLINE.saturating_sub(start.elapsed())) {

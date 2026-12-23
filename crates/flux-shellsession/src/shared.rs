@@ -8,17 +8,6 @@ use flux_terminal::Terminal;
 use crate::fair_lock::{FairLock, Poisoned};
 use crate::wakes::Wakes;
 
-// What one take of a shell session gives: what its terminal has
-// that is new, and whether the shell has ended. Both are read under
-// one hold of the lock.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Shown {
-    pub latest: Latest,
-    // True from the take after the shell's end, and at every take
-    // after that one.
-    pub ended: bool,
-}
-
 // What the reader's thread and the thread that draws both hold of
 // one shell. The lock is in here and no guard leaves this file:
 // each way in takes it, does one thing and lets it go.
@@ -26,7 +15,6 @@ pub(crate) struct Shared {
     terminal: FairLock<Terminal>,
     wakes: Wakes,
     wake: Box<dyn Fn() + Send + Sync>,
-    ended: AtomicBool,
     // The session was dropped: nobody will take another frame, so
     // the reader feeds none.
     stopped: AtomicBool,
@@ -40,7 +28,6 @@ impl Shared {
             terminal: FairLock::new(terminal),
             wakes: Wakes::new(),
             wake,
-            ended: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             poisoned: AtomicBool::new(false),
         }
@@ -55,8 +42,14 @@ impl Shared {
         Ok(answers)
     }
 
+    // Said under the lock, so that it comes with a frame: whoever
+    // takes learns of the end with all that was fed before it. With
+    // the lock poisoned there is nobody to tell, and every take
+    // says the shell has ended as it is.
     pub(crate) fn end(&self) {
-        self.ended.store(true, Ordering::SeqCst);
+        if let Ok(mut terminal) = self.terminal.lock() {
+            terminal.end();
+        }
         self.wake_if(self.wakes.happened());
     }
 
@@ -73,19 +66,16 @@ impl Shared {
     // screen half-fed, so that screen is not shown, and the shell is
     // said to have ended from here on. It is an error in the log
     // once.
-    pub(crate) fn take(&self) -> Shown {
+    pub(crate) fn take(&self) -> Latest {
         self.wakes.taken();
         match self.terminal.lock() {
-            Ok(mut terminal) => Shown {
-                latest: terminal.latest(),
-                ended: self.ended.load(Ordering::SeqCst),
-            },
+            Ok(mut terminal) => terminal.latest(),
             Err(poisoned) => {
                 if !self.poisoned.swap(true, Ordering::SeqCst) {
                     log::error!("a shell is taken as ended: {poisoned}");
                 }
-                Shown {
-                    latest: Latest { frame: None },
+                Latest {
+                    frame: None,
                     ended: true,
                 }
             }
@@ -115,7 +105,6 @@ impl fmt::Debug for Shared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Shared")
             .field("wakes", &self.wakes)
-            .field("ended", &self.ended)
             .field("stopped", &self.stopped)
             .finish_non_exhaustive()
     }

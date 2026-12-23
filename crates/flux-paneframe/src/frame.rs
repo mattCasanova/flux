@@ -37,4 +37,7 @@ impl PaneFrame {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Latest {
     pub frame: Option<PaneFrame>,
+    // Whether the shell has ended: true at the take after its end
+    // and at every take after that one. Its last frame stands.
+    pub ended: bool,
 }

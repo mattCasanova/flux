@@ -1,9 +1,9 @@
 use flux_color::Color;
 use flux_input::Input;
 use flux_math::{Rect, Scale, Size};
-use flux_testscene::{HalfItsSize, default_theme};
+use flux_testscene::default_theme;
 
-use crate::drive::{Drive as _, flux, sidebar_drawn};
+use crate::drive::{Drive as _, any_moment, flux, sidebar_drawn};
 
 #[test]
 fn a_new_scale_redraws_and_the_layout_in_points_stays() {
@@ -26,7 +26,7 @@ fn the_window_coming_on_screen_redraws_it() {
 fn a_resize_lays_out_again() {
     let theme = default_theme();
     let mut state = flux();
-    state.resize(Size::new(500.0, 300.0), &HalfItsSize);
+    state.resize(Size::new(500.0, 300.0), any_moment());
     assert_eq!(
         sidebar_drawn(&state),
         Some(Rect::new(0.0, 34.0, 230.0, 266.0))

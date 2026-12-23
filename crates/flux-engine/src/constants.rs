@@ -22,6 +22,17 @@ pub(crate) const LOG: LogConfig = LogConfig {
 // these two names.
 const LOG_WARNINGS_ONLY: [&str; 2] = ["alacritty_terminal", "vte"];
 
+// Where the environment names the person's shell, and the folders a
+// shell named with no folder is looked for in.
+pub(crate) const SHELL_VARIABLE: &str = "SHELL";
+pub(crate) const SEARCH_PATH_VARIABLE: &str = "PATH";
+// The old Flux's, where its settings say nothing: a shell is started
+// as the system's own terminals start one. On a Mac that is a login
+// shell, as its login files are where the search path is set up; on
+// Linux the session logged in already, and it is not. The setting
+// that says otherwise (`[shell] login`) is not read yet.
+pub(crate) const LOGIN_SHELL: bool = cfg!(target_os = "macos");
+
 // The old Flux's: how close together a key and a menu pick of one
 // action count as one press sent twice. Far shorter than a held
 // key's repeat.

@@ -1,3 +1,4 @@
+use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
@@ -11,6 +12,11 @@ use flux_paneframe::Latest;
 pub trait EngineShell: fmt::Debug {
     // How many columns and rows it has from now on.
     fn resize(&mut self, size: GridSize);
+    // Whether its pane is on screen. A shell is shown from its
+    // making until it is told otherwise. One that is not need not
+    // wake the engine for each change to its screen: the engine
+    // takes what is new when the pane is shown again.
+    fn show(&mut self, shown: bool);
     // What is new of it since the last take. It is taken, not
     // read: what happened since then is to come with the frame,
     // once. There is a frame at the first take and at the take
@@ -31,5 +37,21 @@ pub struct ShellStart<'a> {
 // Who makes the shell for a new pane. The state is handed one when
 // it is made, so a test hands it one that makes stand-ins.
 pub trait MakeShell: fmt::Debug {
-    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell>;
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell>;
+}
+
+// A shell that could not be made. Why is its cause, in the words of
+// whatever failed: the engine says them on screen and knows none of
+// the ways a start can fail.
+#[derive(Debug, thiserror::Error)]
+#[error("no shell could be started")]
+pub struct NoShell(#[source] Box<dyn Error + Send + Sync>);
+
+impl NoShell {
+    pub fn new<E>(cause: E) -> Self
+    where
+        E: Into<Box<dyn Error + Send + Sync>>,
+    {
+        Self(cause.into())
+    }
 }

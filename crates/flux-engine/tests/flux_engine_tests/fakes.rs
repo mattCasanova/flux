@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
@@ -7,7 +8,8 @@ use std::time::Instant;
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    Clock, EngineRenderer, EngineShell, EngineWindow, MakeShell, Settings, ShellStart, TestCards,
+    Clock, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Settings, ShellStart,
+    TestCards,
 };
 use flux_font::{CellSize, Font, Measure};
 use flux_input::PointerShape;
@@ -176,13 +178,18 @@ pub(crate) struct Made {
     pub(crate) size: GridSize,
 }
 
-// What the shells of a `NotingShells` were asked, in the order asked.
+// What the shells of a `NotingShells` were asked, in the order asked,
+// and whether a shell asked for now can be started at all.
 #[derive(Debug, Default)]
 pub(crate) struct ShellsRecord {
     made: RefCell<Vec<Made>>,
+    refused: RefCell<Vec<PaneId>>,
     resized: RefCell<Vec<(PaneId, GridSize)>>,
+    shown: RefCell<Vec<(PaneId, bool)>>,
     dropped: RefCell<Vec<PaneId>>,
     sizes: RefCell<HashMap<PaneId, GridSize>>,
+    hidden: RefCell<HashSet<PaneId>>,
+    failing: Cell<Option<&'static str>>,
 }
 
 impl ShellsRecord {
@@ -194,10 +201,38 @@ impl ShellsRecord {
         self.dropped.borrow().clone()
     }
 
+    // From now on no shell starts, for the reason given, until
+    // `start_again`: what the system says when no PTY is left.
+    pub(crate) fn fail(&self, why: &'static str) {
+        self.failing.set(Some(why));
+    }
+
+    pub(crate) fn start_again(&self) {
+        self.failing.set(None);
+    }
+
+    // The panes a shell was asked for and could not be started.
+    pub(crate) fn refused(&self) -> Vec<PaneId> {
+        self.refused.borrow().clone()
+    }
+
     // Each new size a shell was told since the last look. The size a
     // shell is made with is not among them: that is in `made`.
     pub(crate) fn told(&self) -> Vec<(PaneId, GridSize)> {
         self.resized.take()
+    }
+
+    // Each shell told whether its pane is on screen, since the last
+    // look. A shell is shown from its making, and is told nothing
+    // then.
+    pub(crate) fn shown(&self) -> Vec<(PaneId, bool)> {
+        self.shown.take()
+    }
+
+    // What a pane's shell was last told of being on screen. It is
+    // shown from its making.
+    pub(crate) fn is_shown(&self, pane: PaneId) -> bool {
+        !self.hidden.borrow().contains(&pane)
     }
 
     // The size a pane's shell has: the last it was told, at its
@@ -218,8 +253,8 @@ impl ShellsRecord {
     }
 }
 
-// Makes the shells Flux itself has until a real one runs, test
-// cards, each inside a shell that notes what it is asked.
+// Makes test cards, each inside a shell that notes what it is asked.
+// Told to fail, it starts none and says why.
 #[derive(Debug)]
 pub(crate) struct NotingShells(Rc<ShellsRecord>);
 
@@ -231,18 +266,22 @@ impl NotingShells {
 }
 
 impl MakeShell for NotingShells {
-    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
+        if let Some(why) = self.0.failing.get() {
+            self.0.refused.borrow_mut().push(start.pane);
+            return Err(NoShell::new(io::Error::other(why)));
+        }
         self.0.made.borrow_mut().push(Made {
             pane: start.pane,
             folder: start.folder.map(PathBuf::from),
             size: start.size,
         });
         self.0.sizes.borrow_mut().insert(start.pane, start.size);
-        Box::new(NotedShell {
+        Ok(Box::new(NotedShell {
             pane: start.pane,
-            card: TestCards.make(start),
+            card: TestCards.make(start)?,
             record: Rc::clone(&self.0),
-        })
+        }))
     }
 }
 
@@ -258,6 +297,16 @@ impl EngineShell for NotedShell {
         self.record.resized.borrow_mut().push((self.pane, size));
         self.record.sizes.borrow_mut().insert(self.pane, size);
         self.card.resize(size);
+    }
+
+    fn show(&mut self, shown: bool) {
+        self.record.shown.borrow_mut().push((self.pane, shown));
+        if shown {
+            self.record.hidden.borrow_mut().remove(&self.pane);
+        } else {
+            self.record.hidden.borrow_mut().insert(self.pane);
+        }
+        self.card.show(shown);
     }
 
     fn latest(&mut self) -> Latest {

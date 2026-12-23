@@ -43,11 +43,29 @@ fn what_a_shell_gives_back_holds_its_frame_or_none_where_nothing_is_new() {
     let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
     let latest = Latest {
         frame: Some(frame.clone()),
+        ended: false,
     };
     assert_eq!(latest.frame, Some(frame));
-    let nothing_new = Latest { frame: None };
+    let nothing_new = Latest {
+        frame: None,
+        ended: false,
+    };
     assert_ne!(latest, nothing_new);
     assert_eq!(nothing_new.frame, None);
+}
+
+#[test]
+fn what_a_shell_gives_back_says_whether_the_shell_has_ended() {
+    let running = Latest {
+        frame: None,
+        ended: false,
+    };
+    let ended = Latest {
+        frame: None,
+        ended: true,
+    };
+    assert_ne!(running, ended);
+    assert!(ended.ended);
 }
 
 // The views and the shell's side both name this crate so that

@@ -1,14 +1,18 @@
 use flux_drawlist::{CellText, DrawList, Item};
-use flux_engine::{EngineShell, MakeShell, ShellStart, State};
+use flux_engine::{EngineShell, MakeShell, NoShell, ShellStart, State};
 use flux_keys::Keymap;
 use flux_math::{GridSize, Size};
 use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
-use flux_testscene::HalfItsSize;
 use log::Level;
 
-use crate::drive::{Drive as _, WINDOW, every_pane, start_with};
+use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, start_with};
+
+const NOTHING_NEW: Latest = Latest {
+    frame: None,
+    ended: false,
+};
 
 // A shell with no thread and no lock: the terminal itself behind
 // what the engine asks of a shell, so a test feeds it bytes and
@@ -20,6 +24,8 @@ impl EngineShell for Threadless {
     fn resize(&mut self, size: GridSize) {
         self.0.resize(size);
     }
+
+    fn show(&mut self, _shown: bool) {}
 
     fn latest(&mut self) -> Latest {
         self.0.latest()
@@ -33,23 +39,23 @@ impl EngineShell for Threadless {
 struct Fed(&'static [u8]);
 
 impl MakeShell for Fed {
-    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         let mut terminal = Terminal::new(start.size);
         // No program is there to be answered.
         let _answers = terminal.feed(self.0);
-        Box::new(Threadless(terminal))
+        Ok(Box::new(Threadless(terminal)))
     }
 }
 
 fn state_of(shells: Box<dyn MakeShell>) -> State {
     let sidebar = flux_config::Config::default().sidebar;
     let start = start_with(WINDOW, Keymap::defaults(), sidebar, shells);
-    State::new(start, &HalfItsSize)
+    State::new(start, any_moment())
 }
 
 // Each row drawn in a grid and what it says, with a space where it
 // has no cell.
-fn lines(list: &DrawList) -> Vec<(u16, String)> {
+pub(crate) fn lines(list: &DrawList) -> Vec<(u16, String)> {
     let mut lines = Vec::new();
     for (item, _) in list.clipped() {
         let Item::CellGrid(grid) = item else {
@@ -72,7 +78,7 @@ fn lines(list: &DrawList) -> Vec<(u16, String)> {
     lines
 }
 
-fn line(row: u16, says: &str) -> (u16, String) {
+pub(crate) fn line(row: u16, says: &str) -> (u16, String) {
     (row, says.to_owned())
 }
 
@@ -103,15 +109,15 @@ fn a_shell_with_no_thread_gives_a_frame_once_for_each_change_and_then_says_nothi
     let mut shell: Box<dyn EngineShell> = Box::new(Threadless(terminal));
     let first = shell.latest();
     assert_eq!(first.frame.map(|frame| frame.size()), Some(size));
-    assert_eq!(shell.latest(), Latest { frame: None });
-    assert_eq!(shell.latest(), Latest { frame: None });
+    assert_eq!(shell.latest(), NOTHING_NEW);
+    assert_eq!(shell.latest(), NOTHING_NEW);
     let taller = GridSize {
         columns: 20,
         rows: 6,
     };
     shell.resize(taller);
     assert_eq!(shell.latest().frame.map(|frame| frame.size()), Some(taller));
-    assert_eq!(shell.latest(), Latest { frame: None });
+    assert_eq!(shell.latest(), NOTHING_NEW);
 }
 
 // The main area of the default window holds 35 rows of 16 points,
@@ -121,7 +127,7 @@ fn a_shell_with_no_thread_gives_a_frame_once_for_each_change_and_then_says_nothi
 fn a_shell_with_no_thread_is_told_the_windows_new_size_and_the_frame_it_then_gives_is_drawn() {
     let mut state = state_of(Box::new(Fed(b"top\x1b[30;1Hlow")));
     assert_eq!(lines(&state.drawn()), [line(0, "top"), line(29, "low")]);
-    state.resize(Size::new(1000.0, 354.0), &HalfItsSize);
+    state.resize(Size::new(1000.0, 354.0), any_moment());
     assert_eq!(lines(&state.drawn()), [line(19, "low")]);
 }
 
@@ -131,8 +137,10 @@ struct NeverAFrame;
 impl EngineShell for NeverAFrame {
     fn resize(&mut self, _: GridSize) {}
 
+    fn show(&mut self, _: bool) {}
+
     fn latest(&mut self) -> Latest {
-        Latest { frame: None }
+        NOTHING_NEW
     }
 }
 
@@ -140,8 +148,8 @@ impl EngineShell for NeverAFrame {
 struct NoFrames;
 
 impl MakeShell for NoFrames {
-    fn make(&mut self, _: ShellStart<'_>) -> Box<dyn EngineShell> {
-        Box::new(NeverAFrame)
+    fn make(&mut self, _: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
+        Ok(Box::new(NeverAFrame))
     }
 }
 
@@ -167,6 +175,8 @@ struct OneFrame(Terminal);
 impl EngineShell for OneFrame {
     fn resize(&mut self, _: GridSize) {}
 
+    fn show(&mut self, _: bool) {}
+
     fn latest(&mut self) -> Latest {
         self.0.latest()
     }
@@ -176,10 +186,10 @@ impl EngineShell for OneFrame {
 struct OneFrameEach;
 
 impl MakeShell for OneFrameEach {
-    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+    fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         let mut terminal = Terminal::new(start.size);
         let _answers = terminal.feed(b"kept");
-        Box::new(OneFrame(terminal))
+        Ok(Box::new(OneFrame(terminal)))
     }
 }
 
@@ -187,7 +197,7 @@ impl MakeShell for OneFrameEach {
 #[test]
 fn a_shell_with_no_frame_after_a_new_size_keeps_the_frame_it_had_and_is_an_error_in_the_log() {
     let mut state = state_of(Box::new(OneFrameEach));
-    let ((), logged) = logged(|| state.resize(Size::new(1000.0, 354.0), &HalfItsSize));
+    let ((), logged) = logged(|| state.resize(Size::new(1000.0, 354.0), any_moment()));
     assert_eq!(
         at(&logged, Level::Error),
         [

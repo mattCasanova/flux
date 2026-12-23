@@ -70,6 +70,7 @@ flux-screenbuffer = { path = "crates/flux-screenbuffer" }
 flux-terminal = { path = "crates/flux-terminal" }
 flux-pty = { path = "crates/flux-pty" }
 flux-shell = { path = "crates/flux-shell" }
+flux-shellsession = { path = "crates/flux-shellsession" }
 flux-testpty = { path = "crates/flux-testpty" }
 
 # An overflow in a release build stops Flux with a report, as it does in

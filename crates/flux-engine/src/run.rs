@@ -4,8 +4,8 @@ use std::process::ExitCode;
 use flux_window::{MenuConfig, WindowConfig};
 
 use crate::constants::{APP_NAME, FOLDER, LOG, VERSION};
-use crate::engine::Engine;
-use crate::settings;
+use crate::engine::{Engine, Settled};
+use crate::{settings, shell_choice};
 
 pub fn run() -> ExitCode {
     let state = match flux_paths::state(FOLDER) {
@@ -27,6 +27,12 @@ pub fn run() -> ExitCode {
     let config = settings::read_config(folder.as_deref());
     // Made once: the menu bar shows the keys the state runs.
     let keymap = settings::keymap(&config.keys);
+    // Chosen once: every pane starts the same shell.
+    let shell = shell_choice::from_environment();
+    let home = std::env::home_dir();
+    if home.is_none() {
+        log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
+    }
     let window = WindowConfig {
         title: config.window.title.clone(),
         size: config.window.size,
@@ -37,7 +43,14 @@ pub fn run() -> ExitCode {
         },
     };
     match flux_window::run(window, move |window, waker| {
-        Engine::start(window, waker, &config, keymap, folder.as_deref().ok())
+        let settled = Settled {
+            config: &config,
+            keymap,
+            folder: folder.as_deref().ok(),
+            home,
+            shell,
+        };
+        Engine::start(window, waker, settled)
     }) {
         Ok(()) => {
             log::info!("{APP_NAME} closed");

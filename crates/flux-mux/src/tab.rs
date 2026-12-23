@@ -172,17 +172,29 @@ impl Tab {
         true
     }
 
+    pub(crate) fn holds(&self, id: PaneId) -> bool {
+        self.tree.holds(id)
+    }
+
     // The pane in focus goes, and the focus with it to the pane after
     // it, else the one before. False when it is the tab's only pane,
     // which stays: the tab closes then.
     pub(crate) fn close_focused(&mut self) -> bool {
-        let leaving = self.focus();
+        self.close(self.focus())
+    }
+
+    // The same of any pane of the tab's. The focus moves only when
+    // it was that pane's. False for a pane that is not the tab's.
+    pub(crate) fn close(&mut self, leaving: PaneId) -> bool {
         let Some(heir) = neighbor(&self.tree.ids(), leaving) else {
             return false;
         };
+        let had_the_focus = self.focus() == leaving;
         self.tree.remove(leaving);
         self.panes.retain(|pane| pane.id() != leaving);
-        self.focus = heir;
+        if had_the_focus {
+            self.focus = heir;
+        }
         true
     }
 }

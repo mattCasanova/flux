@@ -1,21 +1,23 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Rect};
+use flux_mux::PaneId;
 use flux_renderer::Renderer;
 use flux_window::{App, StartError, Waker, Window};
 
 use crate::handed::Handed;
-use crate::inbox::Inbox;
+use crate::inbox::{Inbox, Messenger};
+use crate::news::News;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::saved::Saved;
 use crate::settings;
+use crate::shell_sessions::{ShellSessions, ShellToStart};
 use crate::state::{State, StateStart, WindowShape};
 use crate::terminal_font;
-use crate::test_card::TestCards;
 use crate::wake::Wake;
 
 // The state's link to the window and the GPU: it hands inputs on and
@@ -36,15 +38,40 @@ pub struct Engine<W, R, C> {
     inbox: Inbox,
 }
 
+// What `run` read before the window opened, for the engine to start
+// on: `run` alone reads the environment. `folder` is the settings
+// folder, if anything names one, and `home` the person's.
+#[derive(Debug)]
+pub(crate) struct Settled<'a> {
+    pub(crate) config: &'a Config,
+    pub(crate) keymap: Keymap,
+    pub(crate) folder: Option<&'a Path>,
+    pub(crate) home: Option<PathBuf>,
+    pub(crate) shell: ShellToStart,
+}
+
+// The wake a pane's shell is handed: it tells the engine which pane
+// has something new, and so wakes the loop. The shell's side calls a
+// plain function and names neither the engine nor its news, and the
+// messenger knows no kind of news.
+fn wake_of(messenger: &Messenger, pane: PaneId) -> Wake {
+    let messenger = messenger.clone();
+    Wake::new(move || messenger.tell(News::Shell(pane)))
+}
+
 impl Engine<Window, Renderer, SystemClock> {
-    // `folder` is the settings folder, if anything names one.
     pub(crate) fn start(
         window: Window,
         waker: Waker,
-        config: &Config,
-        keymap: Keymap,
-        folder: Option<&Path>,
+        settled: Settled<'_>,
     ) -> Result<Self, StartError> {
+        let Settled {
+            config,
+            keymap,
+            folder,
+            home,
+            shell,
+        } = settled;
         let renderer = Renderer::new(
             window.clone(),
             window.pixel_size(),
@@ -53,10 +80,17 @@ impl Engine<Window, Renderer, SystemClock> {
         )?;
         let terminal = terminal_font::font(&config.font);
         terminal_font::say(terminal, &renderer);
-        let home = std::env::home_dir();
-        if home.is_none() {
-            log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
-        }
+        // Whatever a thread has to tell the engine wakes the window's
+        // loop, and the thread never knows there is a window. A
+        // `Wake` is `Clone`: what starts a thread is handed one made
+        // here. Each pane's shell is handed its own, which says
+        // which pane it is.
+        let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
+        let of_the_shells = messenger.clone();
+        let shells = ShellSessions::new(shell, home.clone(), move |pane| {
+            wake_of(&of_the_shells, pane)
+        });
+        let clock = SystemClock;
         let state = State::new(
             StateStart {
                 window: WindowShape {
@@ -69,22 +103,18 @@ impl Engine<Window, Renderer, SystemClock> {
                 sidebar: config.sidebar,
                 padding: config.window.padding,
                 terminal,
-                // No real shell can be made yet: step T2b, the PTY,
-                // puts its maker here.
-                shells: Box::new(TestCards),
+                shells: Box::new(shells),
             },
-            &renderer,
+            Handed {
+                text: &renderer,
+                now: clock.now(),
+            },
         );
-        // Whatever a thread has to tell the engine wakes the window's
-        // loop, and the thread never knows there is a window. A
-        // `Wake` is `Clone`: what starts a thread later is handed
-        // one made here.
-        let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
         let saved = Saved::new(settings::file_to_save_in(folder, messenger), config);
         let parts = Parts {
             window,
             renderer,
-            clock: SystemClock,
+            clock,
         };
         Ok(Self::new(parts, state, saved, inbox))
     }
@@ -164,7 +194,11 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // window's size.
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size);
-        self.state.resize(self.window.size(), &self.renderer);
+        let handed = Handed {
+            text: &self.renderer,
+            now: self.clock.now(),
+        };
+        self.state.resize(self.window.size(), handed);
         self.draw();
     }
 
@@ -234,5 +268,60 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
 
     fn quitting(&self) -> bool {
         self.state.quitting()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use flux_mux::{Mux, PaneId, Tab};
+
+    use super::wake_of;
+    use crate::inbox::Inbox;
+    use crate::news::News;
+    use crate::wake::Wake;
+
+    // Two panes of one mux, as only a mux makes a pane's id.
+    fn two_panes() -> (PaneId, PaneId) {
+        let mut mux = Mux::new(None);
+        let first = mux.current_tab().map(Tab::focus);
+        mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+        let second = mux.current_tab().map(Tab::focus);
+        first
+            .zip(second)
+            .unwrap_or_else(|| panic!("a mux with no tab in front"))
+    }
+
+    #[test]
+    fn a_shells_wake_puts_news_of_its_own_pane_in_the_inbox_and_wakes_the_loop() {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&wakes);
+        let (inbox, messenger) = Inbox::new(Wake::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }));
+        let (first, second) = two_panes();
+        let of_the_first = wake_of(&messenger, first);
+        let of_the_second = wake_of(&messenger, second);
+        assert!(inbox.take().is_empty(), "a wake made is no wake sent");
+
+        of_the_second.wake();
+        of_the_first.wake();
+        of_the_second.wake();
+        let panes: Vec<Option<PaneId>> = inbox
+            .take()
+            .iter()
+            .map(|news| match news {
+                News::Shell(pane) => Some(*pane),
+                News::NotSaved(_) => None,
+            })
+            .collect();
+        assert_eq!(panes, [Some(second), Some(first), Some(second)]);
+        assert_eq!(
+            wakes.load(Ordering::SeqCst),
+            3,
+            "the loop is woken for each"
+        );
     }
 }

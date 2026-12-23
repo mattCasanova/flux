@@ -1,4 +1,5 @@
 use flux_config::{WriteError, Written};
+use flux_mux::PaneId;
 
 // What a thread other than the one that draws has to tell the
 // engine. It never touches the state: it puts one of these in the
@@ -8,12 +9,18 @@ use flux_config::{WriteError, Written};
 #[derive(Debug)]
 pub enum News {
     NotSaved(NotSaved),
+    // A pane's shell has something new to take: its screen changed,
+    // or it ended. Which pane, and nothing of what is new: that is
+    // taken from the shell itself, on the thread that draws. A shell
+    // sends no second one until the first is answered by a take.
+    Shell(PaneId),
 }
 
 impl News {
     pub(crate) const fn kind(&self) -> &'static str {
         match self {
             Self::NotSaved(_) => "a setting not saved",
+            Self::Shell(_) => "a shell with something new",
         }
     }
 }

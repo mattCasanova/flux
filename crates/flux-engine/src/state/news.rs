@@ -13,5 +13,6 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             state.warn(&flux_log::chain(&not_saved), now);
             true
         }
+        News::Shell(pane) => state.contents.take(pane),
     }
 }
