@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Instant;
 
 use flux_config::Config;
@@ -5,13 +6,14 @@ use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keymap};
 use flux_math::PixelSize;
 use flux_renderer::Renderer;
-use flux_theme::Themes;
-use flux_window::{App, StartError, Window};
+use flux_window::{App, StartError, Waker, Window};
 
-use crate::parts::{Clock, EngineRenderer, EngineWindow, SystemClock};
+use crate::inbox::Inbox;
+use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::saved::Saved;
 use crate::settings;
 use crate::state::{State, WindowShape};
+use crate::wake::Wake;
 
 // The state's link to the window and the GPU: it hands inputs on and
 // draws what the state says, and decides nothing itself. It meets
@@ -26,15 +28,17 @@ pub struct Engine<W, R, C> {
     // What the window was last told, so it is told only of a change.
     pointer_shape: PointerShape,
     saved: Saved,
+    inbox: Inbox,
 }
 
 impl Engine<Window, Renderer, SystemClock> {
+    // `folder` is the settings folder, if anything names one.
     pub(crate) fn start(
         window: Window,
+        waker: Waker,
         config: &Config,
         keymap: Keymap,
-        themes: &Themes,
-        saved: Saved,
+        folder: Option<&Path>,
     ) -> Result<Self, StartError> {
         let renderer = Renderer::new(window.clone(), window.pixel_size(), window.scale())?;
         let home = std::env::home_dir();
@@ -48,28 +52,57 @@ impl Engine<Window, Renderer, SystemClock> {
             },
             keymap,
             home,
-            settings::theme(themes, config.theme.as_deref())?,
+            settings::theme(&settings::themes(folder), config.theme.as_deref())?,
             config.sidebar,
         );
-        Ok(Self::new(window, renderer, SystemClock, state, saved))
+        // Whatever a thread has to tell the engine wakes the window's
+        // loop, and the thread never knows there is a window. A
+        // `Wake` is `Clone`: what starts a thread later is handed
+        // one made here.
+        let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
+        let saved = Saved::new(settings::file_to_save_in(folder, messenger), config);
+        let parts = Parts {
+            window,
+            renderer,
+            clock: SystemClock,
+        };
+        Ok(Self::new(parts, state, saved, inbox))
     }
 }
 
 impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
     // Asks for its first frame: nothing has been drawn yet.
-    pub fn new(window: W, renderer: R, clock: C, state: State, saved: Saved) -> Self {
-        window.request_redraw();
+    pub fn new(parts: Parts<W, R, C>, state: State, saved: Saved, inbox: Inbox) -> Self {
+        parts.window.request_redraw();
         Self {
-            window,
-            renderer,
-            clock,
+            window: parts.window,
+            renderer: parts.renderer,
+            clock: parts.clock,
             state,
             pointer_shape: PointerShape::default(),
             saved,
+            inbox,
         }
     }
 
-    // After the state has taken an input or a pick: a frame if what
+    // What other threads have told since the last look goes to the
+    // state, all as of one moment. With nothing told, nothing is
+    // asked of the state at all: this runs before every sleep.
+    fn take_news(&mut self) {
+        let news = self.inbox.take();
+        if news.is_empty() {
+            return;
+        }
+        let now = self.clock.now();
+        let mut changed = false;
+        for told in news {
+            log::debug!("told of {}", told.kind());
+            changed |= self.state.hear(told, now);
+        }
+        self.settle(changed);
+    }
+
+    // After the state has taken an input, a pick or news: a frame if what
     // is drawn changed, the settings file told what is at rest, and
     // the window told the pointer's shape if that changed.
     fn settle(&mut self, changed: bool) {
@@ -126,6 +159,13 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         self.settle(changed);
     }
 
+    // Unlike an input, it does not end a resize: a wake is no doing
+    // of the person's, and comes while the window is dragged to a
+    // new size as at any other time.
+    fn woken(&mut self) {
+        self.take_news();
+    }
+
     fn draw(&mut self) {
         let list = self.state.draw_list(&self.renderer, self.clock.now());
         self.renderer.draw(self.state.theme().background, &list);
@@ -135,6 +175,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // drawn, and the window is told the next moment it will change
     // something.
     fn before_sleep(&mut self) -> Option<Instant> {
+        // Its own rule, whatever became of the wake: the engine does
+        // not sleep on news it has not looked at.
+        self.take_news();
         let now = self.clock.now();
         if self.state.tick(now) {
             self.window.request_redraw();

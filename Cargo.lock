@@ -627,6 +627,7 @@ dependencies = [
  "flux-views",
  "flux-window",
  "log",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

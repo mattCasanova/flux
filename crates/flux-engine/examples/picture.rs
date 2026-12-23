@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use flux_config::Config;
-use flux_engine::{State, WindowShape};
+use flux_config::{Config, WriteError};
+use flux_engine::{News, NotSaved, State, WindowShape};
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
@@ -35,6 +35,7 @@ enum Step {
         reason = "no scene hands in an input yet: the first that types or points will"
     )]
     Give(Input),
+    Tell(News),
 }
 
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
@@ -61,6 +62,15 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 Step::Run(Action::SplitRight),
                 Step::Run(Action::SplitRight),
             ],
+        ),
+        // What the thread that writes the settings file tells when
+        // the file is one it may not change.
+        (
+            "save-failed",
+            vec![Step::Tell(News::NotSaved(NotSaved {
+                changes: "[sidebar] width = 300".to_owned(),
+                cause: WriteError::ReadOnly,
+            }))],
         ),
     ]
 }
@@ -120,6 +130,9 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
             Step::Run(action) => state.run(action, now),
             Step::Give(input) => {
                 let _changed = state.input(input, &renderer, now);
+            }
+            Step::Tell(news) => {
+                let _changed = state.hear(news, now);
             }
         }
     }

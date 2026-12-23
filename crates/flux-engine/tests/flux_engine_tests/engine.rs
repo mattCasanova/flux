@@ -1,9 +1,11 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use flux_config::Config;
-use flux_engine::{Engine, SAME_PRESS, Saved, State, WindowShape};
+use flux_engine::{Engine, Inbox, Messenger, Parts, SAME_PRESS, Saved, State, Wake, WindowShape};
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Point, Scale, Size};
@@ -29,19 +31,28 @@ const LEFT_RELEASE: Input = Input::Button {
 };
 
 // An engine on stand-ins, and what each of them was asked.
-struct Running {
-    engine: Engine<FakeWindow, FakeRenderer, FakeClock>,
-    window: Rc<WindowRecord>,
+pub(crate) struct Running {
+    pub(crate) engine: Engine<FakeWindow, FakeRenderer, FakeClock>,
+    pub(crate) window: Rc<WindowRecord>,
     // The moment the engine's clock says, which stays until set.
-    clock: Rc<Cell<Instant>>,
+    pub(crate) clock: Rc<Cell<Instant>>,
     renderer: Rc<RefCell<Vec<Asked>>>,
     widths_saved: Rc<RefCell<Vec<f32>>>,
+    // What another thread would tell the engine through, and how
+    // often it asked for the loop to be woken. Nothing here wakes
+    // the engine: a test calls `woken` as the loop would.
+    pub(crate) messenger: Messenger,
+    wakes: Arc<AtomicUsize>,
 }
 
 impl Running {
     // What the renderer was asked since the last look.
-    fn asked(&self) -> Vec<Asked> {
+    pub(crate) fn asked(&self) -> Vec<Asked> {
         self.renderer.take()
+    }
+
+    pub(crate) fn wakes_asked(&self) -> usize {
+        self.wakes.load(Ordering::SeqCst)
     }
 }
 
@@ -56,18 +67,30 @@ fn state() -> State {
     )
 }
 
-fn running() -> Running {
+pub(crate) fn running() -> Running {
     let (window, window_record) = FakeWindow::new(SIZE);
     let (renderer, asked) = FakeRenderer::new();
     let (settings, widths_saved) = FakeSettings::new();
     let saved = Saved::new(Some(Box::new(settings)), &Config::default());
     let (clock, moment) = FakeClock::new();
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&wakes);
+    let (inbox, messenger) = Inbox::new(Wake::new(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    }));
+    let parts = Parts {
+        window,
+        renderer,
+        clock,
+    };
     Running {
-        engine: Engine::new(window, renderer, clock, state(), saved),
+        engine: Engine::new(parts, state(), saved, inbox),
         window: window_record,
         clock: moment,
         renderer: asked,
         widths_saved,
+        messenger,
+        wakes,
     }
 }
 

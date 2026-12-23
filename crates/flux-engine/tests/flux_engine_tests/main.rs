@@ -17,3 +17,4 @@ mod sidebar_edge;
 mod start;
 mod tabs;
 mod window;
+mod woken;

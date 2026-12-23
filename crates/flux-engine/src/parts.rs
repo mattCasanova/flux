@@ -25,6 +25,14 @@ pub trait EngineRenderer: Measure {
     fn draw(&mut self, background: Color, list: &DrawList);
 }
 
+// What an engine is built on, each a stand-in in a test.
+#[derive(Debug)]
+pub struct Parts<W, R, C> {
+    pub window: W,
+    pub renderer: R,
+    pub clock: C,
+}
+
 // The one thing in Flux that reads the time. Everything else is
 // handed a moment, as a view is handed its bounds, so each rule that
 // turns on the time is tested with made-up moments, and the engine's

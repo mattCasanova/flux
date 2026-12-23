@@ -331,6 +331,17 @@ renderer turns points back into pixels as it draws.
   about to sleep it asks the app when to wake it (`before_sleep`,
   the old Flux's way) and sleeps until then, or until the system
   sends an event; with nothing on a clock it sleeps until an event.
+  Another thread wakes the loop through a `Waker` (`waker.rs`),
+  which `run` hands the app's `start` beside the window: it is
+  `Clone`, `Send` and `Sync`, and has one method, `wake`. Wakes
+  are merged: however many are sent before the loop takes one, the
+  loop is woken once and calls `App::woken` once, which says only
+  that there is something to look at. The loop notes that none is
+  waiting before it calls the app, not after, so a wake sent while
+  the app is at work wakes it again; a wake that comes with no
+  app to hand it to is taken all the same. A wake sent after the
+  loop has closed is said once, at debug. What is sent to the loop is
+  one private type (`Sent` in `shell.rs`): a pick, or a wake.
   It ends the loop only when
   the app says it is `quitting`: the close button is an input,
   `QuitRequested`, that the app may answer by asking first. The GPU reaches the window
@@ -362,8 +373,10 @@ renderer turns points back into pixels as it draws.
   open, so its public tests are three, of `RunError`
   (`tests/flux_window_tests.rs`). The rest stay at the foot of
   their files, of what is not public: what `os_input.rs` makes of
-  winit's events, the menu's keys and its error (`menu/mac.rs`), and
-  how long the loop sleeps (`shell.rs`).
+  winit's events, the menu's keys and its error (`menu/mac.rs`),
+  how long the loop sleeps (`shell.rs`), and how wakes are merged
+  (`waker.rs`, with a counter where winit's proxy would be, which
+  only a running loop gives).
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
@@ -532,11 +545,14 @@ renderer turns points back into pixels as it draws.
   settings (`settings.rs`) before the window opens, as its title and
   size are settings (at the first start there is no file, and the
   default one is made there), then gives `flux_window::run` a window config
-  and `Engine::start`; the engine
+  and `Engine::start`, which is handed the window, its `Waker` and
+  the settings folder; the engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It meets both through traits
   (`parts.rs`: `EngineWindow`, `EngineRenderer`, what it asks of
-  each and no more), which `Window` and `Renderer` implement, so its
+  each and no more), which `Window` and `Renderer` implement, and
+  is built on the three of `Parts` (a window, a renderer, a
+  clock), so its
   own rules are tested with stand-ins
   (`tests/flux_engine_tests/fakes.rs`)
   that note what they were asked: a frame is asked for only when
@@ -553,7 +569,25 @@ renderer turns points back into pixels as it draws.
   `before_sleep` it asks the state what the clock alone changed
   (`State::tick`: a notice whose time is up), asks for a frame if
   anything did, and tells the window the next moment something
-  will (`State::next_wake`). It decides nothing: `State` (`state.rs`)
+  will (`State::next_wake`). A thread other than the one that
+  draws never touches the state. It tells the engine: it puts a
+  `News` (`news.rs`, an enum of what can be told) in the engine's
+  `Inbox` through a `Messenger` (`inbox.rs`), which puts it in and
+  then calls a `Wake` (`wake.rs`): the engine's own wake, a plain
+  function that can be cloned, made at start from the window's
+  `Waker` and in a test from a counter, so the thread names no
+  window. The engine keeps none: whatever starts a thread later is
+  handed a clone where `Engine::start` makes it. A `News` is never
+  printed whole, as news will come to hold what the person typed:
+  the log gets its kind (`News::kind`).
+  The engine owns the inbox. At `App::woken`, and before every
+  sleep, so that it never sleeps on news it has not looked at, it
+  takes all that was told, hands each to `State::hear` with the
+  clock's moment, and asks for one frame if what is drawn changed.
+  A wake does not end a resize, as an input does: it is not the
+  person's doing. One thing is told today: a write to the settings
+  file that was not made (`NotSaved`: the changes, and the
+  `WriteError` as its cause). It decides nothing: `State` (`state.rs`)
   holds all of the app's state with no window or GPU, the `flux-mux`
   `Mux` and the `Theme`
   among it and what the views need of the window (`WindowShape`: its
@@ -567,7 +601,8 @@ renderer turns points back into pixels as it draws.
   arm of `State`. `state.rs` is a switchboard and no more: the
   `State` and its fields, the first switch (`State::input`: what
   kind of input this is), the clock's two, the way out
-  (`State::quit`) and `State::refuse`. Each kind of input is then
+  (`State::quit`), `State::refuse` and its half that only shows,
+  `State::warn`. Each kind of input is then
   handed to a file under `state/`, which says where it goes next:
   `keys.rs` (a key is an action or typing; `typing` hands it to
   the search field, the one place it goes today, and is where a
@@ -575,7 +610,8 @@ renderer turns points back into pixels as it draws.
   turn: what a place gives back is whether what is shown changed,
   not whether it took the key), `actions.rs` (the switch on
   `Action`), `pointer.rs` (a move, a press by what is under the
-  pointer, what holds it and what it is drawn as) and `scene.rs`
+  pointer, what holds it and what it is drawn as), `news.rs` (the
+  switch on `News`, what another thread told) and `scene.rs`
   (the views built for one draw or one hit, and the room the panes
   lie in). Those files hold plain functions that are handed the
   state (`pointer::moved(state, ..)`), not more `impl State`
@@ -583,8 +619,9 @@ renderer turns points back into pixels as it draws.
   fields and nothing outside can, so no field is made wider, and
   clippy's `multiple_inherent_impl` has no exception. What another
   file calls is `pub(super)`, the rest private, and the public
-  methods that belong to one of them (`run`, `pick`, `draw_list`,
-  `pointer_shape`) are one line in `state.rs` that hands on.
+  methods that belong to one of them (`run`, `pick`, `hear`,
+  `draw_list`, `pointer_shape`) are one line in `state.rs` that
+  hands on.
   Errors are handled at the highest level that can; then comes a
   switch, and each branch hands on to a function or a type in a
   file of its own, and the same again at each further switch, so
@@ -617,7 +654,12 @@ renderer turns points back into pixels as it draws.
   trait (`Settings`, which `flux-config`'s `SettingsFile`
   implements), so its rule is tested with a stand-in. What became
   of a write is said in the log from the writing thread
-  (`settings.rs`); one that fails is not tried again, and the
+  (`settings.rs`), and one that was not made, a file that is not
+  there among them, is also told to the engine, which says it on
+  screen: a warning notice, `[sidebar] width = 300 is not saved`
+  and each cause after it. It is in the log once, the writing
+  thread's line at the level that thread judged. It is not tried
+  again, and the
   change holds until Flux closes. No hover is kept: the mark is
   worked out from the pointer and the layout as they are, so it
   cannot point at a row that has gone. `State` takes
@@ -649,12 +691,17 @@ renderer turns points back into pixels as it draws.
   focus; a
   new tab refused (`TabsFull`) or a split refused (`NoSplit`) is
   said on screen, a notice in the error's own words, and is a
-  warning in the log (`State::refuse`). Flux always has a tab with
+  warning in the log (`State::refuse`); what failed on another
+  thread is said on screen the same way and not in the log again
+  (`State::hear`, to `state/news.rs`, which calls the half of
+  `refuse` that only shows, `State::warn`).
+  Flux always has a tab with
   a pane; closing the last pane of the last tab quits. It names
   neither winit nor wgpu. The library makes public `run` and what
-  a test drives with stand-ins: `State` and `WindowShape`, `Engine`,
-  `Saved`, the four traits (`EngineWindow`, `EngineRenderer`,
-  `Clock`, `Settings`) and `SAME_PRESS`. `State` gives two of its
+  a test drives with stand-ins: `State` and `WindowShape`, `Engine`
+  and its `Parts`, `Saved`, the `Inbox` with its `Messenger`,
+  `Wake`, `News` and `NotSaved`, the four traits (`EngineWindow`,
+  `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State` gives two of its
   parts to read and not to change: its tabs (`State::tabs`, the
   `Mux`) and its sidebar (`State::sidebar`). The views are handed
   both already, as `Context.tabs` and `Root.sidebar`; only tests
@@ -664,7 +711,9 @@ renderer turns points back into pixels as it draws.
   `State`; the made-up `Measure`, the default theme and the key
   builders are `flux-testscene`'s. `state.rs` has no tests at its
   foot: every test of `State` is public. Those left at the foot of
-  `settings.rs` and `menu_link.rs` are of what is not public.
+  `settings.rs`, `menu_link.rs` and `inbox.rs` are of what is not
+  public; three of `settings.rs`'s run the real thread that writes
+  the settings file, and wait for it on a channel.
   The `picture` example (`examples/picture.rs`) draws the app
   itself to a PNG with no window, for seeing what Flux looks like
   where it cannot be run: it makes a `State` as `run` does, takes

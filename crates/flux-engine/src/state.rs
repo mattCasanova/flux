@@ -14,9 +14,11 @@ use flux_theme::Theme;
 use flux_views::{MainArea, Sidebar};
 
 use crate::menu_link::MenuLink;
+use crate::news::News;
 
 mod actions;
 mod keys;
+mod news;
 mod pointer;
 mod scene;
 
@@ -140,6 +142,14 @@ impl State {
         keys::pick(self, action, now)
     }
 
+    // What a thread other than the one that draws had to tell, at
+    // the moment the engine took it. True when what is drawn has
+    // changed.
+    #[must_use]
+    pub fn hear(&mut self, news: News, now: Instant) -> bool {
+        news::hear(self, news, now)
+    }
+
     // Every way to do something that has a name ends here: a key, a
     // button, a line of the menu bar, and later the command palette.
     pub fn run(&mut self, action: Action, now: Instant) {
@@ -183,6 +193,11 @@ impl State {
     // was not done.
     fn refuse(&mut self, what: &str, why: &dyn fmt::Display, now: Instant) {
         log::warn!("{what}: {why}");
+        self.warn(why, now);
+    }
+
+    // On screen and no more: for what is in the log already.
+    fn warn(&mut self, why: &dyn fmt::Display, now: Instant) {
         self.notices.say(Notice::warning(why.to_string()), now);
     }
 

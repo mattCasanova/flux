@@ -5,6 +5,8 @@ use flux_keys::Keymap;
 use flux_paths::NoFolder;
 use flux_theme::{DEFAULT_THEME, Theme, ThemeError, Themes};
 
+use crate::inbox::Messenger;
+use crate::news::{News, NotSaved};
 use crate::saved::Settings;
 
 // What the person set, read once at start. No setting stops Flux: one
@@ -80,13 +82,16 @@ fn made_meanwhile(file: &Path) -> Config {
 // The settings file, to save in. None, said in the log, where there
 // is none to save in: what the person changes in the window then
 // holds until Flux closes.
-pub(crate) fn file_to_save_in(folder: Option<&Path>) -> Option<Box<dyn Settings>> {
+pub(crate) fn file_to_save_in(
+    folder: Option<&Path>,
+    messenger: Messenger,
+) -> Option<Box<dyn Settings>> {
     let Some(folder) = folder else {
         log::info!("no settings folder: nothing changed in the window is saved");
         return None;
     };
-    match SettingsFile::open(flux_config::file_in(folder), |written| {
-        say_written(&written);
+    match SettingsFile::open(flux_config::file_in(folder), move |written| {
+        report(written, &messenger);
     }) {
         Ok(settings) => Some(Box::new(settings)),
         Err(error) => {
@@ -98,9 +103,13 @@ pub(crate) fn file_to_save_in(folder: Option<&Path>) -> Option<Box<dyn Settings>
     }
 }
 
-// On the thread that writes the file.
-fn say_written(written: &Written) {
+// On the thread that writes the file. The log has every write; the
+// engine is told only of one that was not made, to say so on screen.
+fn report(written: Written, messenger: &Messenger) {
     say_saved(&written.changes_listed(), &written.file, &written.result);
+    if let Some(not_saved) = NotSaved::of(written) {
+        messenger.tell(News::NotSaved(not_saved));
+    }
 }
 
 // Flux makes no settings file of its own accord, so one that is not
@@ -178,16 +187,23 @@ pub(crate) fn keymap(keys: &[(String, String)]) -> Keymap {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::mpsc::channel;
+    use std::time::{Duration, Instant};
 
-    use flux_config::{Config, FileError, WriteError};
+    use flux_config::{Config, FileError, SettingsFile, WriteError};
     use flux_keys::{Action, Chord, Keymap};
     use flux_paths::NoFolder;
     use flux_testdir::Scratch;
     use flux_testlog::{at, logged};
+    use flux_testscene::HalfItsSize;
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use log::Level;
 
-    use super::{file_to_save_in, keymap, read_config, say_saved, theme};
+    use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
+    use crate::inbox::{Inbox, Messenger};
+    use crate::news::News;
+    use crate::state::{State, WindowShape};
+    use crate::wake::Wake;
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
 
@@ -419,6 +435,8 @@ mod tests {
     }
 
     const WIDTH: &str = "[sidebar] width = 300";
+    // Only a build that never wakes waits this long, and then fails.
+    const NEVER_WOKEN: Duration = Duration::from_secs(30);
 
     fn said_of(result: &Result<(), WriteError>) -> Vec<(Level, String)> {
         let ((), said) = logged(|| say_saved(WIDTH, Path::new("/etc/flux/config.toml"), result));
@@ -457,9 +475,13 @@ mod tests {
         );
     }
 
+    fn nobody() -> Messenger {
+        Inbox::new(Wake::new(|| {})).1
+    }
+
     #[test]
     fn with_no_settings_folder_there_is_no_file_to_save_in_and_the_log_says_so() {
-        let (settings, said) = logged(|| file_to_save_in(None));
+        let (settings, said) = logged(|| file_to_save_in(None, nobody()));
         assert!(settings.is_none());
         assert_eq!(
             at(&said, Level::Info),
@@ -470,10 +492,122 @@ mod tests {
     #[test]
     fn a_settings_folder_gives_a_file_to_save_in_whether_or_not_the_file_is_there() {
         let scratch = Scratch::new("settings-to-save-in");
-        assert!(file_to_save_in(Some(scratch.path())).is_some());
+        assert!(file_to_save_in(Some(scratch.path()), nobody()).is_some());
         assert!(
             !scratch.path().join("config.toml").exists(),
             "reading at start makes the file; this does not"
+        );
+    }
+
+    // The real thread that writes the file, and the real file. The
+    // test's wake sends on a channel, so it waits for the writing
+    // thread as the loop does, and for no fixed time.
+    #[test]
+    fn a_write_the_writing_thread_could_not_make_is_told_to_the_engine_which_is_woken() {
+        let scratch = Scratch::new("settings-vanished");
+        let (woke, wakes) = channel();
+        let (inbox, messenger) = Inbox::new(Wake::new(move || {
+            let _still_waiting = woke.send(());
+        }));
+        let settings = file_to_save_in(Some(scratch.path()), messenger)
+            .unwrap_or_else(|| panic!("no file to save in"));
+        settings.save_sidebar_width(300.0);
+        wakes
+            .recv_timeout(NEVER_WOKEN)
+            .unwrap_or_else(|error| panic!("the engine was not woken: {error}"));
+        let told = inbox.take();
+        let [News::NotSaved(not_saved)] = told.as_slice() else {
+            panic!("{told:?}");
+        };
+        assert_eq!(
+            flux_log::chain(not_saved),
+            "[sidebar] width = 300 is not saved: there is no file to change"
+        );
+        drop(settings);
+        assert!(wakes.try_recv().is_err(), "woken once");
+    }
+
+    // A dropped file to save in has written all it was asked, and
+    // told of each write: by then a wake would have come.
+    #[test]
+    fn a_write_that_was_made_tells_the_engine_nothing_and_does_not_wake_it() {
+        let scratch = Scratch::with_files("settings-kept", &[("config.toml", "[sidebar]\n")]);
+        let (woke, wakes) = channel();
+        let (inbox, messenger) = Inbox::new(Wake::new(move || {
+            let _still_waiting = woke.send(());
+        }));
+        let settings = file_to_save_in(Some(scratch.path()), messenger)
+            .unwrap_or_else(|| panic!("no file to save in"));
+        settings.save_sidebar_width(300.0);
+        drop(settings);
+        let written = std::fs::read_to_string(scratch.path().join("config.toml"))
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(written, "[sidebar]\nwidth = 300\n");
+        assert!(inbox.take().is_empty());
+        assert!(wakes.try_recv().is_err(), "never woken");
+    }
+
+    // One failure, one judgement of it in the log: the report's,
+    // here run on the test's thread so that its line is caught. The
+    // write it reports is a real one, of a file that may not be
+    // changed, handed over by the real writing thread.
+    #[cfg(unix)]
+    #[test]
+    fn a_setting_that_could_not_be_saved_is_in_the_log_once_and_on_screen() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let scratch = Scratch::with_files("settings-read-only", &[("config.toml", "[sidebar]\n")]);
+        let file = scratch.path().join("config.toml");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444))
+            .unwrap_or_else(|error| panic!("{error}"));
+        let (hand_over, handed_over) = channel();
+        let settings = SettingsFile::open(file.clone(), move |written| {
+            let _still_waiting = hand_over.send(written);
+        })
+        .unwrap_or_else(|error| panic!("{error}"));
+        settings.save_sidebar_width(300.0);
+        let written = handed_over
+            .recv_timeout(NEVER_WOKEN)
+            .unwrap_or_else(|error| panic!("nothing was written: {error}"));
+
+        let (inbox, messenger) = Inbox::new(Wake::new(|| {}));
+        let mut state = State::new(
+            WindowShape {
+                size: Config::default().window.size,
+                buttons_width: 0.0,
+            },
+            Keymap::defaults(),
+            None,
+            built_in(DEFAULT_THEME),
+            Config::default().sidebar,
+        );
+        let now = Instant::now();
+        let ((), lines) = logged(|| {
+            report(written, &messenger);
+            for news in inbox.take() {
+                assert!(state.hear(news, now), "the notice is new");
+            }
+        });
+        assert_eq!(
+            lines,
+            [(
+                Level::Error,
+                format!(
+                    "[sidebar] width = 300 is not saved in {}: the file is read-only. \
+                     It holds until Flux closes",
+                    file.display()
+                )
+            )]
+        );
+        let on_screen: Vec<String> = state
+            .draw_list(&HalfItsSize, now)
+            .texts()
+            .map(|text| text.content.clone())
+            .collect();
+        assert!(
+            on_screen
+                .contains(&"[sidebar] width = 300 is not saved: the file is read-only".to_owned()),
+            "{on_screen:?}"
         );
     }
 }

@@ -1,9 +1,11 @@
 use std::time::{Duration, Instant};
 
-use flux_engine::State;
+use flux_config::{FileError, WriteError};
+use flux_engine::{News, NotSaved, State};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_notices::SHOWN_FOR;
+use flux_testlog::logged;
 use flux_testscene::HalfItsSize;
 
 use crate::drive::{Drive as _, chord_of, flux, key_of, with_tabs};
@@ -103,4 +105,27 @@ fn with_nothing_said_the_clock_changes_nothing_and_there_is_nothing_to_wake_for(
     assert_eq!(state.next_wake(now), None);
     state.act(Action::SplitDown);
     assert_eq!(state.next_wake(now), None, "a split that was made");
+}
+
+// Told by the thread that writes the settings file, and said as an
+// action refused is: the error's own words, cause by cause. That
+// thread said it in the log, so the state does not say it there again.
+#[test]
+fn a_setting_not_saved_is_said_on_screen_as_a_warning_and_not_in_the_log_again() {
+    let mut state = flux();
+    let t0 = Instant::now();
+    let not_saved = News::NotSaved(NotSaved {
+        changes: "[sidebar] width = 300".to_owned(),
+        cause: WriteError::Unread(FileError::NotAFile),
+    });
+    let (changed, lines) = logged(|| state.hear(not_saved, t0));
+    assert!(changed, "the notice is new");
+    let words = "[sidebar] width = 300 is not saved: \
+                 the file as it stands cannot be used: not a plain file";
+    assert!(said_at(&state, t0).contains(&words.to_owned()));
+    let pill = state.theme().ui.notice_bg;
+    let list = state.draw_list(&HalfItsSize, t0);
+    assert_eq!(list.rects().filter(|&(_, color)| color == pill).count(), 1);
+    assert_eq!(state.next_wake(t0), Some(t0 + SHOWN_FOR));
+    assert_eq!(lines, [], "at any level");
 }

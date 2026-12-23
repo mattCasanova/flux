@@ -2,6 +2,7 @@ mod constants;
 mod menu;
 mod os_input;
 mod shell;
+mod waker;
 mod window;
 
 use std::error::Error;
@@ -10,6 +11,7 @@ use std::time::Instant;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Size};
+pub use waker::Waker;
 pub use window::Window;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +39,11 @@ pub trait App {
     // A line of the menu bar was picked, by the mouse or by its key.
     fn pick(&mut self, action: Action);
 
+    // Another thread woke the loop through the `Waker`. It says only
+    // that there is something to look at, never what or how much:
+    // the wakes sent since the last call are this one call.
+    fn woken(&mut self);
+
     fn draw(&mut self);
 
     // Asked each time the loop is about to sleep, the old Flux's way:
@@ -63,10 +70,12 @@ pub enum RunError {
 }
 
 // Call from `main`: macOS sends window events to the main thread only.
+// `start` is handed the window, and the `Waker` for whatever threads
+// the app starts.
 pub fn run<A, S>(config: WindowConfig, start: S) -> Result<(), RunError>
 where
     A: App,
-    S: FnOnce(Window) -> Result<A, StartError>,
+    S: FnOnce(Window, Waker) -> Result<A, StartError>,
 {
     shell::run(config, start)
 }

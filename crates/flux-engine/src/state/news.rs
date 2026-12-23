@@ -1,0 +1,17 @@
+use std::time::Instant;
+
+use super::State;
+use crate::news::News;
+
+// What another thread told the engine. Each kind goes on to the part
+// it is about. What failed out there is said on screen as an action
+// refused is, and not in the log again: whoever saw it fail said it
+// there, at the level it judged.
+pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
+    match news {
+        News::NotSaved(not_saved) => {
+            state.warn(&flux_log::chain(&not_saved), now);
+            true
+        }
+    }
+}

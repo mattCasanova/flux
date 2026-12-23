@@ -28,6 +28,7 @@ flux-log = { workspace = true }
 flux-paths = { workspace = true }
 flux-views = { workspace = true }
 log = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 flux-testdir = { workspace = true }

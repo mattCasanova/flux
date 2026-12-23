@@ -12,22 +12,31 @@ use flux_keys::Action;
 use flux_math::Scale;
 
 use crate::menu::{self, MenuBar};
-use crate::{App, RunError, StartError, Window, WindowConfig, os_input, window};
+use crate::{App, RunError, StartError, Waker, Window, WindowConfig, os_input, window};
 
 pub(crate) fn run<A, S>(config: WindowConfig, start: S) -> Result<(), RunError>
 where
     A: App,
-    S: FnOnce(Window) -> Result<A, StartError>,
+    S: FnOnce(Window, Waker) -> Result<A, StartError>,
 {
-    let mut builder = EventLoop::<Action>::with_user_event();
+    let mut builder = EventLoop::<Sent>::with_user_event();
     without_winits_menu(&mut builder);
     let event_loop = builder
         .build()
         .map_err(|error| RunError::EventLoop(error.to_string()))?;
     event_loop.set_control_flow(sleep_until(None));
+    let sends = event_loop.create_proxy();
+    let wakes = sends.clone();
     let mut shell = Shell {
         config,
-        picks: event_loop.create_proxy(),
+        sends,
+        // As a pick: a thread that outlives the loop has nobody to
+        // wake.
+        waker: Waker::new(move || {
+            if wakes.send_event(Sent::Wake).is_err() {
+                log::debug!("a wake came after the loop closed");
+            }
+        }),
         start: Some(start),
         running: None,
         failure: None,
@@ -41,20 +50,29 @@ where
 // winit's stand-in menu would only be replaced by Flux's own, and its
 // Quit ends the app without asking.
 #[cfg(target_os = "macos")]
-fn without_winits_menu(builder: &mut EventLoopBuilder<Action>) {
+fn without_winits_menu(builder: &mut EventLoopBuilder<Sent>) {
     use winit::platform::macos::EventLoopBuilderExtMacOS as _;
     builder.with_default_menu(false);
 }
 
 #[cfg(not(target_os = "macos"))]
-const fn without_winits_menu(_builder: &mut EventLoopBuilder<Action>) {}
+const fn without_winits_menu(_builder: &mut EventLoopBuilder<Sent>) {}
+
+// What reaches the loop from outside its own calls, each sent to it
+// so that it wakes and hands it on (`user_event`): a line picked in
+// the menu bar, and a wake from another thread.
+#[derive(Clone, Copy, Debug)]
+enum Sent {
+    Pick(Action),
+    Wake,
+}
 
 struct Shell<A, S> {
     config: WindowConfig,
-    // A line picked in the menu bar comes while the loop is not in
-    // one of its own calls, so it is sent to the loop, which wakes
-    // and hands it on (`user_event`).
-    picks: EventLoopProxy<Action>,
+    sends: EventLoopProxy<Sent>,
+    // Kept here and not with the app: a wake that comes with no app
+    // to hand it to is still taken.
+    waker: Waker,
     start: Option<S>,
     running: Option<Running<A>>,
     // winit's callbacks cannot return an error, so a failure waits here
@@ -72,17 +90,18 @@ struct Running<A> {
 fn open<A, S>(
     event_loop: &ActiveEventLoop,
     config: &WindowConfig,
-    picks: EventLoopProxy<Action>,
+    picks: EventLoopProxy<Sent>,
+    waker: Waker,
     start: S,
 ) -> Result<Running<A>, RunError>
 where
-    S: FnOnce(Window) -> Result<A, StartError>,
+    S: FnOnce(Window, Waker) -> Result<A, StartError>,
 {
     // First, as in the old Flux: a window with no menu bar has no
     // Quit line.
     let menu = menu::install(&config.menu, move |action| {
         // The loop is gone only when Flux is: nobody is left to act.
-        if picks.send_event(action).is_err() {
+        if picks.send_event(Sent::Pick(action)).is_err() {
             log::debug!("a pick of {action:?} came after the loop closed");
         }
     });
@@ -95,7 +114,7 @@ where
         .create_window(attributes)
         .map_err(|error| RunError::Window(error.to_string()))?;
     let scale = window::scale(window.scale_factor());
-    let app = start(Window::new(window)).map_err(RunError::Start)?;
+    let app = start(Window::new(window), waker).map_err(RunError::Start)?;
     Ok(Running {
         app,
         scale,
@@ -120,10 +139,10 @@ const fn under_the_title_bar(attributes: WindowAttributes) -> WindowAttributes {
     attributes
 }
 
-impl<A, S> ApplicationHandler<Action> for Shell<A, S>
+impl<A, S> ApplicationHandler<Sent> for Shell<A, S>
 where
     A: App,
-    S: FnOnce(Window) -> Result<A, StartError>,
+    S: FnOnce(Window, Waker) -> Result<A, StartError>,
 {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         // winit makes a window only once its loop is running, so the
@@ -132,7 +151,8 @@ where
             log::debug!("resumed with the window already open");
             return;
         };
-        match open(event_loop, &self.config, self.picks.clone(), start) {
+        let (picks, waker) = (self.sends.clone(), self.waker.clone());
+        match open(event_loop, &self.config, picks, waker, start) {
             Ok(running) => self.running = Some(running),
             Err(error) => {
                 self.failure = Some(error);
@@ -163,12 +183,18 @@ where
         }
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Action) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Sent) {
         let Some(running) = &mut self.running else {
-            log::warn!("a pick of {event:?} came with no window open");
+            log::warn!("{event:?} came with no window open");
+            if matches!(event, Sent::Wake) {
+                self.waker.taken();
+            }
             return;
         };
-        running.app.pick(event);
+        match event {
+            Sent::Pick(action) => running.app.pick(action),
+            Sent::Wake => self.waker.hand_to(&mut running.app),
+        }
         if running.app.quitting() {
             event_loop.exit();
         }

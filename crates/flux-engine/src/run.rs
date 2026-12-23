@@ -5,7 +5,6 @@ use flux_window::{MenuConfig, WindowConfig};
 
 use crate::constants::{APP_NAME, FOLDER, LOG, VERSION};
 use crate::engine::Engine;
-use crate::saved::Saved;
 use crate::settings;
 
 pub fn run() -> ExitCode {
@@ -26,8 +25,6 @@ pub fn run() -> ExitCode {
     // Before the window opens: its title and size are settings.
     let folder = flux_paths::config(FOLDER);
     let config = settings::read_config(folder.as_deref());
-    let themes = settings::themes(folder.as_deref().ok());
-    let saved = Saved::new(settings::file_to_save_in(folder.as_deref().ok()), &config);
     // Made once: the menu bar shows the keys the state runs.
     let keymap = settings::keymap(&config.keys);
     let window = WindowConfig {
@@ -39,8 +36,8 @@ pub fn run() -> ExitCode {
             keymap: keymap.clone(),
         },
     };
-    match flux_window::run(window, move |window| {
-        Engine::start(window, &config, keymap, &themes, saved)
+    match flux_window::run(window, move |window, waker| {
+        Engine::start(window, waker, &config, keymap, folder.as_deref().ok())
     }) {
         Ok(()) => {
             log::info!("{APP_NAME} closed");
