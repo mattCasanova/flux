@@ -18,6 +18,7 @@ mod quitting;
 mod saved;
 mod seam;
 mod search;
+mod shell_ends;
 mod shell_news;
 mod shells;
 mod shells_walk;

@@ -226,6 +226,9 @@ pub(crate) struct ShellsRecord {
     sizes: RefCell<HashMap<PaneId, TerminalSize>>,
     hidden: RefCell<HashSet<PaneId>>,
     failing: Cell<Option<&'static str>>,
+    ended: RefCell<HashSet<PaneId>>,
+    said_ended: RefCell<HashSet<PaneId>>,
+    ending_at_once: Cell<bool>,
 }
 
 impl ShellsRecord {
@@ -245,6 +248,34 @@ impl ShellsRecord {
 
     pub(crate) fn start_again(&self) {
         self.failing.set(None);
+    }
+
+    // A pane's shell ends, as its program leaving does: it says so
+    // at every take from now on, and tells nobody. The news of it,
+    // which a real shell's wake brings, is the test's to hand in.
+    pub(crate) fn end(&self, pane: PaneId) {
+        self.ended.borrow_mut().insert(pane);
+    }
+
+    // Whether each shell made from now on has ended before its
+    // first take, as a shell does whose start-up file says `exit`.
+    pub(crate) fn end_at_once(&self, at_once: bool) {
+        self.ending_at_once.set(at_once);
+    }
+
+    pub(crate) fn has_ended(&self, pane: PaneId) -> bool {
+        self.ended.borrow().contains(&pane)
+    }
+
+    // Whether a pane's shell has said, at a take, that it has ended:
+    // from then on whoever took knows.
+    pub(crate) fn said_ended(&self, pane: PaneId) -> bool {
+        self.said_ended.borrow().contains(&pane)
+    }
+
+    // How many shells have said so.
+    pub(crate) fn ends_said(&self) -> usize {
+        self.said_ended.borrow().len()
     }
 
     // The panes a shell was asked for and could not be started.
@@ -320,6 +351,9 @@ impl MakeShell for NotingShells {
             size: start.size,
         });
         self.0.sizes.borrow_mut().insert(start.pane, start.size);
+        if self.0.ending_at_once.get() {
+            self.0.end(start.pane);
+        }
         Ok(Box::new(NotedShell {
             pane: start.pane,
             card: TestCards.make(start)?,
@@ -353,7 +387,14 @@ impl EngineShell for NotedShell {
     }
 
     fn latest(&mut self) -> Latest {
-        self.card.latest()
+        let ended = self.record.ended.borrow().contains(&self.pane);
+        if ended {
+            self.record.said_ended.borrow_mut().insert(self.pane);
+        }
+        Latest {
+            ended,
+            ..self.card.latest()
+        }
     }
 
     fn send(&mut self, bytes: Vec<u8>) {

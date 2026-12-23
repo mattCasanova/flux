@@ -47,6 +47,15 @@ impl Fills {
         }
     }
 
+    // Whether the pane's shell has ended, for whoever closes such a
+    // pane. A reason has no shell to end: its pane stays.
+    pub(crate) const fn ended(&self) -> bool {
+        match self {
+            Self::Shell(shell) => shell.ended(),
+            Self::Reason(_) => false,
+        }
+    }
+
     // A reason takes nothing typed and says nothing: there is no
     // program to type to, and what it shows stays as it is.
     pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> bool {

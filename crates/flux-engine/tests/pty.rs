@@ -4,8 +4,9 @@
 
 // The tests of the join: the engine's own maker starts a real shell
 // on a real PTY, the shell's wake says which pane has something,
-// that pane draws the shell's prompt, and what is typed in the
-// window reaches the shell. Where no PTY opens they are skipped
+// that pane draws the shell's prompt, what is typed in the window
+// reaches the shell, and a shell that is told to leave takes its
+// pane with it. Where no PTY opens they are skipped
 // (`flux-testpty`).
 //
 // The shell is `/bin/sh` and never the person's own. The maker is
@@ -33,9 +34,9 @@ use flux_engine::{
     StateStart, Wake, WindowShape,
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press};
-use flux_keys::Keymap;
+use flux_keys::{Action, Keymap};
 use flux_math::{Padding, PixelSize, Scale, Size};
-use flux_mux::PaneId;
+use flux_mux::{PaneId, Tab};
 use flux_shellsession::StartError;
 use flux_testdir::Scratch;
 use flux_testlog::logged_by;
@@ -118,12 +119,14 @@ fn start(home: &Path, shells: Box<dyn MakeShell>) -> StateStart {
     }
 }
 
-fn rows(list: &DrawList) -> Vec<String> {
-    let mut rows = Vec::new();
+// What each pane on screen draws, a line a row, in the panes' order.
+fn grids(list: &DrawList) -> Vec<Vec<String>> {
+    let mut grids = Vec::new();
     for (item, _) in list.clipped() {
         let Item::CellGrid(grid) = item else {
             continue;
         };
+        let mut rows = Vec::new();
         for row in &grid.rows {
             let mut line = String::new();
             for cell in &row.cells {
@@ -137,16 +140,53 @@ fn rows(list: &DrawList) -> Vec<String> {
             }
             rows.push(line);
         }
+        grids.push(rows);
     }
-    rows
+    grids
+}
+
+fn rows(list: &DrawList) -> Vec<String> {
+    grids(list).into_iter().flatten().collect()
 }
 
 // Each wake is news of its pane, handed to the router as the engine
-// hands it, until the pane draws what is waited for. A wake that
-// never came would leave this waiting to its deadline. The news it
-// took, and the rows then drawn. `handed` is what the engine hands
-// with each call, the same screen at each: news heard with another
-// screen's cell would tell the shell that cell.
+// hands it, until the router is as waited for. A wake that never
+// came would leave this waiting to its deadline. The news it took.
+// `handed` is what the engine hands with each call, the same screen
+// at each: news heard with another screen's cell would tell the
+// shell that cell.
+fn until<D>(
+    router: &mut Router,
+    news: &Receiver<PaneId>,
+    handed: Handed<'_>,
+    waited_for: &str,
+    done: D,
+) -> Vec<PaneId>
+where
+    D: Fn(&Router) -> bool,
+{
+    let began = Instant::now();
+    let mut told = Vec::new();
+    loop {
+        if done(router) {
+            return told;
+        }
+        let left = DEADLINE.saturating_sub(began.elapsed());
+        match news.recv_timeout(left) {
+            Ok(pane) => {
+                told.push(pane);
+                let _changed = router.hear(News::Shell(pane), handed);
+            }
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                let drawn = grids(&router.draw_list(handed));
+                panic!("{waited_for} never came; news of {told:?}; drawn: {drawn:#?}")
+            }
+        }
+    }
+}
+
+// Until the panes draw what is waited for. The news it took, and
+// the rows then drawn.
 fn until_drawn<D>(
     router: &mut Router,
     news: &Receiver<PaneId>,
@@ -157,24 +197,10 @@ fn until_drawn<D>(
 where
     D: Fn(&[String]) -> bool,
 {
-    let began = Instant::now();
-    let mut told = Vec::new();
-    loop {
-        let drawn = rows(&router.draw_list(handed));
-        if done(&drawn) {
-            return (told, drawn);
-        }
-        let left = DEADLINE.saturating_sub(began.elapsed());
-        match news.recv_timeout(left) {
-            Ok(pane) => {
-                told.push(pane);
-                let _changed = router.hear(News::Shell(pane), handed);
-            }
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-                panic!("{waited_for} was never drawn; news of {told:?}; drawn: {drawn:#?}")
-            }
-        }
-    }
+    let told = until(router, news, handed, waited_for, |router| {
+        done(&rows(&router.draw_list(handed)))
+    });
+    (told, rows(&router.draw_list(handed)))
 }
 
 fn until_the_prompt_is_drawn(
@@ -240,7 +266,7 @@ fn a_pane_draws_the_prompt_of_the_real_shell_the_engine_started_for_it() {
     let home = Scratch::for_this_test(&[]);
     let (ran, lines) = logged_by(|| {
         let (mut router, news) = with_a_real_shell(home.path())?;
-        let pane = router.tabs().current_tab().map(flux_mux::Tab::focus);
+        let pane = router.tabs().current_tab().map(Tab::focus);
         let told = until_the_prompt_is_drawn(&mut router, &news, handed());
         drop(router);
         until_the_shell_is_gone(&news);
@@ -323,6 +349,74 @@ fn a_command_typed_in_the_window_is_run_by_the_real_shell_and_what_it_prints_is_
         assert!(!line.text.contains(PRINTED), "{line:?}");
         assert!(!line.text.contains("echo"), "{line:?}");
     }
+}
+
+fn panes(router: &Router) -> Vec<PaneId> {
+    router
+        .tabs()
+        .tabs()
+        .iter()
+        .flat_map(Tab::pane_ids)
+        .collect()
+}
+
+fn type_a_line(router: &mut Router, line: &str) {
+    for input in keys_for(line) {
+        assert!(!router.input(input, handed()), "a key sent draws nothing");
+    }
+    assert!(!router.input(Input::Key(named(NamedKey::Enter)), handed()));
+}
+
+// Two real shells side by side, the second in focus. `exit` is typed
+// as keys and goes to it: the shell leaves, its PTY ends, its wake
+// brings news of its pane, and the take that answers closes the
+// pane. The first shell is told all of the room again, takes the
+// focus, and runs what is typed next.
+#[test]
+fn exit_typed_to_one_of_two_real_shells_closes_its_pane_and_the_other_draws_on() {
+    let home = Scratch::for_this_test(&[]);
+    let Some((mut router, news)) = with_a_real_shell(home.path()) else {
+        return;
+    };
+    let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+    router.run(Action::SplitRight, handed());
+    let open = panes(&router);
+    assert_eq!(open.len(), 2, "a second shell started");
+    assert_eq!(router.tabs().current_tab().map(Tab::focus), Some(open[1]));
+    let its_prompt = "the second shell's prompt";
+    let _both_at_the_prompt = until(&mut router, &news, handed(), its_prompt, |router| {
+        let grids = grids(&router.draw_list(handed()));
+        grids.len() == 2 && grids[1].last().is_some_and(|row| row == PROMPT)
+    });
+
+    type_a_line(&mut router, "exit");
+    let told = until(
+        &mut router,
+        &news,
+        handed(),
+        "the pane's closing",
+        |router| panes(router).len() == 1,
+    );
+    assert_eq!(
+        panes(&router),
+        [open[0]],
+        "the shell that was told to leave"
+    );
+    assert_eq!(told.last(), Some(&open[1]), "at news of that shell");
+    assert_eq!(router.tabs().current_tab().map(Tab::focus), Some(open[0]));
+    assert!(!router.quitting());
+
+    type_a_line(&mut router, COMMAND);
+    let what_it_prints = "what the command prints";
+    let (_news, drawn) = until_drawn(&mut router, &news, handed(), what_it_prints, |drawn| {
+        drawn.iter().any(|row| row == PRINTED) && drawn.last().is_some_and(|row| row == PROMPT)
+    });
+    assert!(
+        drawn.contains(&format!("{PROMPT} {COMMAND}")),
+        "the pane left echoed the command: {drawn:#?}"
+    );
+    drop(router);
+    until_the_shell_is_gone(&news);
 }
 
 const ASK_THE_WINDOW_SIZE: &str = "ask";

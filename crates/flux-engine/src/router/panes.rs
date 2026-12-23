@@ -1,36 +1,66 @@
 use std::time::Instant;
 
-use super::{State, refusal, scene};
-use crate::contents::{Kept, Unfilled};
+use flux_mux::PaneId;
+
+use super::{State, refusal, scene, way_out};
+use crate::contents::{Kept, Round, Unfilled};
 use crate::handed::Handed;
 
 // What fills the panes is brought back in step with the mux and the
-// layout, and where a pane's shell could not be started the mux is
-// brought back in step with that. The panes are kept, each pane that
-// could not be filled is acted on, and they are kept once more, as a
-// closed pane changes the room of the rest: twice at most, whatever
-// comes of it, as this runs on the thread that draws and each try
-// starts a process. True when what a pane shows changed.
+// layout, and where a pane's shell has ended, or could not be
+// started, the mux is brought back in step with that. True when what
+// a pane shows changed.
+//
+// The panes are kept, and most often that is all. Where the keep
+// hands panes back, each is acted on and the panes are kept again,
+// as a closed pane changes the room of the rest: a round. A pane
+// with no shell is acted on in the first round and in no other, as
+// each keep starts a process for it, on the thread that draws. A
+// round may be followed by another: a pane told its new size, or
+// shown again as its tab comes in front, is asked what it has, and
+// may say then that its shell has ended too. `Round::More` is given
+// only where every pane closed is gone, and no keep opens a pane,
+// so there are never more rounds than there were panes.
 //
 // This file is no switch: it holds a rule, the one rule kept beside
 // the router. The rule is the state's and no part's: it joins
-// the mux, what fills the panes and the notices, and no one of them
-// knows the other two.
+// the mux, what fills the panes, the notices and the way out, and
+// no one of them knows the others.
 pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let first = keep_once(state, handed);
-    if first.unfilled.is_empty() {
+    if first.unfilled.is_empty() && first.ended.is_empty() {
         return first.changed;
     }
+    let mut round = first_round(state, handed, &first);
+    while let Round::More(ended) = round {
+        round = closed_and_kept(state, handed, &ended);
+    }
+    true
+}
+
+// The panes whose shells ended go first. A pane with no shell stays
+// to say why only if it is the only pane there is, and it is to be
+// asked that once the others are gone: closed while a pane beside
+// it was about to go, it would leave Flux to close with that one,
+// unsaid. (No action opens two panes at once today; a saved layout
+// will.)
+fn first_round(state: &mut State, handed: Handed<'_>, first: &Kept) -> Round {
+    close(state, &first.ended);
     for pane in &first.unfilled {
         without_a_shell(state, pane, handed.now);
     }
-    for still in keep_once(state, handed).unfilled {
-        log::error!(
-            "{:?} has no shell and was not closed for it: it is drawn empty",
-            still.pane
-        );
+    keep_once(state, handed).after_closing(&first.ended)
+}
+
+fn closed_and_kept(state: &mut State, handed: Handed<'_>, ended: &[PaneId]) -> Round {
+    close(state, ended);
+    keep_once(state, handed).after_closing(ended)
+}
+
+fn close(state: &mut State, ended: &[PaneId]) {
+    for pane in ended {
+        with_its_shell_ended(state, *pane);
     }
-    true
 }
 
 fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
@@ -62,4 +92,24 @@ fn without_a_shell(state: &mut State, unfilled: &Unfilled, now: Instant) {
         state.mux.put_back(tab, focus);
     }
     refusal::refuse(state, &format!("{pane:?} is closed"), &why, now);
+}
+
+// A pane whose shell has ended is closed as the old Flux closed it,
+// by the mux's own rule: its room goes to the other side of its
+// split, the focus moves only if it was that pane's, and a tab's
+// only pane takes its tab with it, a tab behind as one in front.
+// Nothing is said on screen: whoever typed `exit` needs no telling,
+// and the log has the end, by the pane's id. The last pane of the
+// last tab takes Flux with it, by the way out that closing it by
+// hand takes.
+//
+// A new pane whose shell had ended by its first take is closed the
+// same way, and the person is not put back where they were, as
+// they are for a pane with no shell. A shell that ends before its
+// first take and one that ends a moment after it are one race, and
+// what becomes of the focus must not turn on who won it.
+fn with_its_shell_ended(state: &mut State, pane: PaneId) {
+    if state.mux.close_pane_by_id(pane) {
+        way_out::quit(state);
+    }
 }

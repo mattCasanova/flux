@@ -1671,7 +1671,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   pointer, what holds it and what it is drawn as), `news.rs` (the
   switch on `News`, what another thread told), `panes.rs` (what
   fills the panes kept in step with the mux, and what becomes of a
-  pane whose shell could not be started) and `scene.rs`
+  pane whose shell could not be started, or has ended) and
+  `scene.rs`
   (the views built for one draw or one hit, and the room the panes
   lie in). Two more are no kind of input, and are what the others
   end in: `way_out.rs`, the way out (`quit`), and `refusal.rs`, a
@@ -1681,8 +1682,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   and the way out is where Flux will ask first. `panes.rs` is no
   switch either: it holds a rule, the one rule kept under
   `router/`. The rule is the state's and no part's: it
-  joins the mux, what fills the panes and the notices, and no one
-  of them knows the other two. Those files hold plain functions
+  joins the mux, what fills the panes, the notices and the way
+  out, and no one of them knows the others. Those files hold plain
+  functions
   that are handed the state (`pointer::moved(state, ..)`), not
   `impl` blocks of either type, so clippy's
   `multiple_inherent_impl` has no exception. `State`'s fields are
@@ -1730,7 +1732,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   told its pane is on screen, and the last frame it gave: what
   every pane has. `Fills` (`fills.rs`) is a shell or the reason
   there is none, and has a method for each thing that turns on
-  which (`tell`, `show`, `take`, `type_in`), so
+  which (`tell`, `show`, `take`, `type_in`, `ended`), so
   `PaneContent` matches on neither and a new thing to ask is one
   method there. What only a pane with a shell has is one value,
   a `PaneShell` (`pane_shell.rs`): the shell, whether it has
@@ -1765,10 +1767,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `PaneShell::take`, which names every field: one it gains stops
   the build there, so nothing a shell gives once is dropped
   unseen. A shell
-  that says it has ended is only noted today: its pane keeps its
-  last frame, and the end is said once, at info, by the pane's id
-  (`shell_ended`, the one place the step that closes such a pane,
-  T4b, changes).
+  that says it has ended is noted there, and the end is said once,
+  at info, by the pane's id (`shell_ended`). Nothing is closed
+  there, as a take may come at any moment: `PaneShell` says
+  `ended` to whoever asks, and the pane is closed where the panes
+  are kept (below).
   What is typed to a pane is one message, `Typing` (`typing.rs`):
   a key with the modifiers held and the keyboard it was typed on,
   text an input method made, or
@@ -1797,8 +1800,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   state is kept of it, so a method that never says it has ended
   cannot leave a pane deaf; that a key the method took is not
   also a key input is the window's contract (`flux-window`). A
-  shell that has ended is sent nothing, and a reason takes no
-  key; neither says anything. Nothing on this path is in the log,
+  reason takes no key, and says nothing. A shell that has ended is
+  not held back from: its pane is closed in the change that
+  learns of the end, so nothing is typed to it after, and what a
+  session is sent once its writing has ended it drops by itself.
+  Nothing on this path is in the log,
   at any level, not a count. A key sent changes nothing drawn by
   itself: the shell's echo comes back as news. A pane typed to
   that nothing fills is an error in the log, once a pane, without
@@ -1844,11 +1850,22 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   of other pixels alone is none, and asks for no frame to be
   drawn (the new scale's own input does that). A tab
   behind is told its size when it next comes in
-  front. Where a pane could not be filled, no shell is told
+  front. Where a pane could not be filled, or a pane's shell is
+  known by then to have ended, no shell is told
   anything in that `keep`: the pane is about to be closed, and a
   program beside it would be told half its room and then the whole
   again, by a signal each, for a split that never came to be. The
-  `keep` after tells them.
+  `keep` after tells them. Last, `keep` hands back each pane
+  whose shell has ended (`Kept`'s `ended`, in the mux's order). It
+  asks that of what fills each pane, after the telling, and notes
+  it nowhere else, so an end is handed back wherever it was
+  found: at news of the shell before the `keep`, or in it, at a
+  new shell's first take, at the take after a new size, or at the
+  take of a pane shown again. Whoever is handed either list owes
+  for each pane what takes it off the list, and then a keep
+  again: a pane that could not be filled is closed, or has the
+  reason said in it; a pane whose shell has ended is closed.
+  Until then no shell is told anything.
   Only the tab in front is laid out to be sized: of a tab behind
   `keep` asks
   its panes' ids (`Tab::pane_ids`), and lays it out only if one of
@@ -1874,21 +1891,22 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   closes the pane by its id (`Mux::close_pane_by_id`), says why in
   a warning notice, the error's own words cause by cause, through
   `refusal::refuse`, so it is in the log once, and keeps the panes
-  once more, as a closed pane changes the room of the rest. The
-  panes are kept twice at most, whatever comes of it, as this is
-  the thread that draws and each try starts a process: a pane
-  still with nothing after the second is an error in the log, by
-  its id, and is left, drawn empty.
+  once more, as a closed pane changes the room of the rest. A
+  pane that could not be filled is acted on after the first keep
+  and at no other, as this is
+  the thread that draws and each try starts a process.
   A start that failed leaves the person where they were, as a
   split or a tab refused does: the tab that was in front and the
   pane that had the focus are put back (`Mux::put_back`). Closed
   the mux's way alone, a split's pane would hand the focus to the
   pane after it, and a new tab's would leave the last tab in
   front. Where they were is kept by `Contents` (`was`): the tab in
-  front and its pane in focus at the last `keep` that left every
-  pane filled, which is before whatever opened the pane. It is
+  front and its pane in focus at the last `keep` that told the
+  shells (every pane was filled then, and no shell was known to
+  have ended, though one may have said so in that telling), which
+  is before whatever opened the pane. It is
   there, and no field of `State`, as only `Contents` knows when
-  every pane was filled. A tab or a pane gone meanwhile is not put
+  that was. A tab or a pane gone meanwhile is not put
   back, and the mux's own rule stands.
   One pane is not closed: the only pane there is
   (`Mux::holds_one_pane`), which would take Flux with it, unsaid. It stays, and
@@ -1897,7 +1915,52 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   each new size), which is a warning in the log, once. Such a pane
   has no shell: what fills a pane is a shell or a reason (`Fills`),
   and it is closed as any pane is. No shell is tried for it
-  again.
+  again, and it has none to end.
+  A pane whose shell has ended is closed by the same rule in
+  `router/panes.rs`, as the old Flux closed it: by its id, the
+  mux's way alone (its room goes to the other side of its split,
+  the focus moves only if it was that pane's, and a tab's only
+  pane takes its tab with it, a tab behind as one in front), with
+  nothing said on screen, as whoever typed `exit` needs no
+  telling. The last pane of the last tab takes Flux with it,
+  through `way_out::quit`: a first shell that ended before anyone
+  looked quits from the start, as in the old Flux. A new pane
+  whose shell had ended by its first take is closed the same way,
+  and the person is not put back where they were, as they are for
+  a pane with no shell: an end before the first take and one a
+  moment after it are one race, and where the focus goes does not
+  turn on who won it.
+  The rule reads as rounds (`keep` in `router/panes.rs`). The
+  panes are kept, and most often that is all. Where that keep
+  hands panes back, the first round closes those whose shells
+  ended, then acts on those with no shell, and keeps again. The
+  ended go first, so that a pane with no shell is asked whether it
+  is the only pane once the others are gone, and stays to say why
+  if it is (no action opens two panes at once today; a saved
+  layout will, and no test of `Router` can open two). The keep
+  that ends a round may hand back another pane: one told its new
+  size, or shown again as its tab comes in front, is asked what
+  it has, and may say then that its shell has ended too, with the
+  news of it still on its way. What a round came to is a `Round`,
+  which `Kept::after_closing` says of the keep and the panes that
+  were closed before it, a pure decision (`contents.rs`):
+  `Settled`, nothing is handed back; `More`, with the panes to
+  close in the next round, only where every pane that was closed
+  is gone; or `Stuck`, and no round follows. It is stuck where a
+  pane that was closed is handed back again, or a pane is handed
+  back with nothing in it, which a later keep would start a
+  process for once more. Each is an error in the log, and so are
+  the panes whose shells ended that stay open with it, until the
+  next change's first keep hands them back. Neither can come of
+  the mux as it is, so both are tested with made-up values, at
+  the foot of `contents.rs`. As `More` is given only where the
+  closed are gone and no keep opens a pane, there are never more
+  rounds than there were panes: a change is one keep, two where a
+  shell ended or did not start, and one more for each time the
+  keep after a closing found another end. Nothing learned
+  outside a change closes a pane: the take at news of a shell
+  only notes the end, inside the change, and the keep that ends
+  every change acts on it.
   `Contents::keep` is called from one function, `keep_once` in
   `router/panes.rs`, which only that file's `keep` calls, and
   `keep` is called by the door alone: when the
@@ -1932,14 +1995,21 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the cell's pixels of the screen of the moment (its scale inputs
   move it among four made-up screens, two of them the same cell
   in points and other pixels, so some tellings are of new pixels
-  alone, which it counts), and
+  alone, which it counts; and as the dice make that move from 4
+  times to 19 in a walk, by the seed, it is also moved between
+  those two every hundred steps, whatever the dice), and
   each shell the word of whether it is on screen; a
   new method, a new kind of `Input` and a new kind of `News` is
   added to it. It checks too that what an input types is sent to
   the pane that had the focus and to no other, that nothing but
   an input sends a shell anything, and that keys did reach
-  shells. Now and then in the walk no shell can be started,
-  for a while, and a pane opened then must be closed again.
+  shells, and text an input method made, each counted by the kind
+  of input that sent it. Now and then in the walk no shell can be started,
+  for a while, and a pane opened then must be closed again. And
+  now and then a shell ends by itself, with news of it at once or
+  with that news still on its way: after each call no pane is
+  open whose shell has said it ended, and the walk counts the
+  ends found each way, at news and by another take.
   `Contents` is the views' `Frames`. As `keep` fills every pane
   before anything is drawn, a pane asked for that nothing fills is
   a way of changing the tabs that did not end in `keep`: it is an
@@ -1977,14 +2047,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the left, and in the middle the screen's size (`80 x 24`) over
   the pane's folder. The tests wrap it in a maker that
   notes each shell made, told a size, shown or hidden, sent bytes
-  and dropped, and that can be told to start none (`fakes.rs`). A
+  and dropped, that can be told to start none, and whose shells a
+  test ends, then or before their first take (`fakes.rs`). A
   shell with no thread and no lock is `flux-terminal`'s `Terminal`
   behind `EngineShell`, a dozen lines kept where they are used and
   not in the library: in the tests (`terminals.rs`, which feed one
   bytes and read the cells drawn; and `fakes.rs`' `Desk`, whose
   terminals a test goes on feeding once the state holds them, as
   a shell's thread would, and which notes what each is sent:
-  `shell_news.rs` and `typing.rs` use it)
+  `shell_news.rs`, `shell_ends.rs` and `typing.rs` use it)
   and in the `picture` example.
   `flux-terminal` is a `[dev-dependencies]` entry of the engine's.
   A pointer
@@ -2066,7 +2137,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   sidebar takes them away, and what was typed stays. Nothing is
   searched yet: that waits for groups. Every way out
   (the Quit action, the window's close button, the last pane
-  closing) goes through `way_out::quit`, where Flux will ask first
+  closing, by hand or as its shell ends) goes through
+  `way_out::quit`, where Flux will ask first
   while a program runs. New, close, next and previous tab are the mux's,
   run from here, as split right, split down, close pane and the
   four that move the focus are (an arrow goes by the room the views
@@ -2080,7 +2152,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`Router::hear`, to `router/news.rs`, which calls the
   half of `refuse` that only shows, `refusal::show`).
   Flux always has a tab with
-  a pane; closing the last pane of the last tab quits. It names
+  a pane; closing the last pane of the last tab quits, and so
+  does its shell ending. It names
   neither winit nor wgpu. The library makes public `run` and what
   a test drives with stand-ins: `Router`, what it is made from
   (`StateStart`), `WindowShape` and `Handed`, `Engine`
@@ -2110,7 +2183,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   each platform and each choice of the settings; of `run.rs`: the
   window's config made of the settings; of `Contents`: a pane asked for or typed
   to that nothing fills, a pane of a tab behind, and where the
-  person was;
+  person was, and what a round of closing came to, each line it
+  logs among them;
   of `engine.rs`: a pane's wake; of the real maker:
   the `Launch` it makes of a pane, and the fall back to the home
   folder; of the shell's choice: what it says in the log); three of
@@ -2125,7 +2199,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   through the `Engine` and its stand-in renderer the pixels of
   each scale arrive; and a terminal told new pixels and the same
   cells gives no frame, which is no error and changes nothing
-  drawn, as with a pane that shows why it has no shell. Three
+  drawn, as with a pane that shows why it has no shell. What
+  becomes of a pane whose shell ends is `shell_ends.rs`: which
+  pane closes, where the focus goes (a split whose shell ended at
+  once among them, where it goes on and not back), a tab's only
+  pane and a tab behind, the last pane of all, an end found at
+  each of the four takes and said once though its shell says it
+  twice, and one found by the keep after a closing. Four
   tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `Router` made with the real maker, whose
@@ -2138,7 +2218,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   shell's program asks the system its screen's size
   (`flux-testpty`'s script, typed as key inputs), and reads the
   cells of the pane with the pixels the router was handed, and
-  after a new scale with the same cells, the new pixels. `flux-pty`
+  after a new scale with the same cells, the new pixels; and in
+  the fourth, of two panes each with a real shell, `exit` typed
+  as key inputs closes the pane in focus, and the other draws
+  what is typed next. `flux-pty`
   and `flux-testpty` are `[dev-dependencies]` entries for it: the
   first only to tell "no PTY opens here" from any other failure.
   The `picture` example (`examples/picture.rs`) draws the app

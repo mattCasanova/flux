@@ -86,10 +86,16 @@ impl PaneShell {
     }
 
     // Said once, by the pane's id and nothing of what it printed.
-    // The pane keeps its last frame. Closing it on its shell's end
-    // is step T4b, which starts here.
+    // Nothing is closed here: a take may come at any moment, and
+    // the mux is changed only where the panes are kept, which asks
+    // `ended` of every pane.
     fn shell_ended(&self) {
         log::info!("the shell of {:?} has ended", self.pane);
+    }
+
+    // As the last take said. A shell that has ended stays so.
+    pub(crate) const fn ended(&self) -> bool {
+        self.ended
     }
 
     // True when what is drawn changed, which nothing typed to a
@@ -127,11 +133,12 @@ impl PaneShell {
     }
 
     // Nothing is said of what is sent, at any level: it is what the
-    // person typed. A shell that has ended reads nothing.
+    // person typed. A shell that has ended is not held back from
+    // here: its pane is closed in the change that learns of the
+    // end, so nothing is typed to it after, and what a session is
+    // sent once its writing has ended it drops by itself.
     fn send(&mut self, bytes: Vec<u8>) {
-        if !self.ended {
-            self.shell.send(bytes);
-        }
+        self.shell.send(bytes);
     }
 }
 

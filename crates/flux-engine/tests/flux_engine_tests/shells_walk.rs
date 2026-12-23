@@ -31,10 +31,23 @@ const PLAIN: Screen = Screen {
     cell: CELL,
     pixels: CELL_PIXELS,
 };
+// The plain screen's twin: a Retina screen where the cell is the
+// made-up one's points. Moved between the two, a pane holds the same
+// cells, and only their pixels are new.
+const TWIN: Screen = Screen {
+    cell: CELL,
+    pixels: PixelSize {
+        width: 16,
+        height: 32,
+    },
+};
+// A walk is moved to the plain screen and on to its twin this often,
+// whatever the dice. By the dice alone it is one move in sixteen of
+// those to a new screen, and how often a walk made it turned on its
+// seed: from 4 times to 19 in 2,500 steps.
+const TO_THE_TWIN_EVERY: usize = 100;
 // The made-up plain screen, a Retina screen's Menlo, one at scale
-// 1.5, and a Retina screen where the cell is the made-up one's
-// points: moved between the first and the last, a pane holds the
-// same cells, and only their pixels are new.
+// 1.5, and the plain screen's twin.
 const SCREENS: [Screen; 4] = [
     PLAIN,
     Screen {
@@ -57,13 +70,7 @@ const SCREENS: [Screen; 4] = [
             height: 25,
         },
     },
-    Screen {
-        cell: CELL,
-        pixels: PixelSize {
-            width: 16,
-            height: 32,
-        },
-    },
+    TWIN,
 ];
 // Every action but Quit, which ends a walk: those that open and
 // close panes more often than the rest.
@@ -103,11 +110,19 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
 const NEWS_KINDS: usize = 2;
-// A walk types to its shells, keys and text composed: fewer than it
+// A walk types to its shells, keys and text an input method made,
+// each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
-// at others. The three walks send 159, 123 and 135; text composed
-// alone would be 58 at most.
-const LEAST_KEYS_SENT: usize = 100;
+// at others. The three walks send 92, 69 and 75 keys, and 50, 43 and
+// 64 texts.
+const LEAST_KEYS_SENT: usize = 50;
+const LEAST_TEXTS_SENT: usize = 30;
+// A walk's shells end by themselves, and their ends are found both
+// ways there are: at news of the shell, and with that news still on
+// its way, by a take that follows a new size or a tab coming in
+// front. The three walks find 40, 31 and 41 the first way and 33, 45
+// and 30 the second.
+const LEAST_ENDS_FOUND_EACH_WAY: usize = 20;
 // What the system says once no PTY is left.
 const NO_PTY: &str = "no PTY is left";
 
@@ -181,9 +196,12 @@ struct Walk {
     given: HashSet<&'static str>,
     heard: HashSet<&'static str>,
     keys_sent: usize,
+    texts_sent: usize,
     // How often the window came to a screen where the cell is the
     // same points and other pixels.
     only_new_pixels: usize,
+    // How many shells first said they had ended at news of them.
+    ends_found_at_news: usize,
 }
 
 impl Walk {
@@ -200,7 +218,9 @@ impl Walk {
             given: HashSet::new(),
             heard: HashSet::new(),
             keys_sent: 0,
+            texts_sent: 0,
             only_new_pixels: 0,
+            ends_found_at_news: 0,
         }
     }
 
@@ -216,12 +236,17 @@ impl Walk {
             now: self.now,
         };
         let focus = self.router.tabs().current_tab().map(Tab::focus);
+        let composed = matches!(input, Input::Composed(_));
         let _changed = self.router.input(input, handed);
         // What is typed goes to the pane that had the focus, of the
         // tab in front, and to no other.
         for (pane, _) in self.shells.sent() {
             assert_eq!(Some(pane), focus, "a key sent to a pane not in focus");
-            self.keys_sent += 1;
+            if composed {
+                self.texts_sent += 1;
+            } else {
+                self.keys_sent += 1;
+            }
         }
     }
 
@@ -253,7 +278,14 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
+        let asked = match news {
+            News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
+            News::Shell(_) | News::NotSaved(_) => None,
+        };
         let _changed = self.router.hear(news, handed);
+        if asked.is_some_and(|pane| self.shells.said_ended(pane)) {
+            self.ends_found_at_news += 1;
+        }
     }
 
     fn resize(&mut self, size: Size) {
@@ -270,6 +302,16 @@ impl Walk {
     fn tick(&mut self) {
         self.called.insert("tick");
         let _changed = self.router.tick(self.now);
+    }
+
+    // The window comes to another screen, or to the one it is on.
+    fn move_to(&mut self, screen: Screen) -> String {
+        if screen.cell == self.screen.cell && screen.pixels != self.screen.pixels {
+            self.only_new_pixels += 1;
+        }
+        self.screen = screen;
+        self.input(Input::Scale(Scale(2.0)));
+        format!("a new screen, {screen:?}")
     }
 
     fn drag(&mut self, from: Point, to: Point) {
@@ -290,7 +332,7 @@ impl Walk {
     // second after the last. What it was, for a failure to name.
     fn step(&mut self) -> String {
         self.now += Duration::from_secs(1);
-        match self.dice.below(24) {
+        match self.dice.below(25) {
             0..=7 => self.act(),
             8 => {
                 let size = Size::new(self.dice.between(0, 1_800), self.dice.between(0, 1_100));
@@ -299,12 +341,7 @@ impl Walk {
             }
             9 => {
                 let screen = self.dice.one_of(&SCREENS);
-                if screen.cell == self.screen.cell && screen.pixels != self.screen.pixels {
-                    self.only_new_pixels += 1;
-                }
-                self.screen = screen;
-                self.input(Input::Scale(Scale(2.0)));
-                format!("a new screen, {screen:?}")
+                self.move_to(screen)
             }
             10 | 11 => self.drag_something(),
             12 => self.point(),
@@ -332,6 +369,7 @@ impl Walk {
                 self.shells.start_again();
                 "a shell can be started again".to_owned()
             }
+            23 => self.a_shell_ends(),
             _ => {
                 let held = Modifiers {
                     shift: self.dice.heads(),
@@ -345,15 +383,52 @@ impl Walk {
         }
     }
 
+    // The panes whose shell has not ended. One whose shell has, and
+    // nobody has asked it since, is open yet.
+    fn running(&self) -> Vec<PaneId> {
+        every_pane(&self.router)
+            .into_iter()
+            .filter(|pane| !self.shells.has_ended(*pane))
+            .collect()
+    }
+
+    // A shell ends by itself, as when `exit` is typed. As often as
+    // not the news of it comes at once, as a shell's wake brings it.
+    // Else it is still on its way, and the end is found by whatever
+    // asks the shell first: a new size, its tab coming in front, or
+    // news of it at some later step. The last running shell is left
+    // alone: its end quits, which is the walk's end and not a step
+    // of it.
+    fn a_shell_ends(&mut self) -> String {
+        let running = self.running();
+        if running.len() < 2 {
+            return "no shell to spare".to_owned();
+        }
+        let pane = self.dice.one_of(&running);
+        self.shells.end(pane);
+        if self.dice.heads() {
+            self.hear(News::Shell(pane));
+            return format!("the shell of {pane:?} ended, with news of it");
+        }
+        format!("the shell of {pane:?} ended, its news on its way")
+    }
+
     // An action, by one of the three ways there are to run one. The
     // last pane's closing quits, which is the walk's end and not a
-    // step of it.
+    // step of it: and so does closing the last pane whose shell
+    // runs, once the ends of the rest are found.
     fn act(&mut self) -> String {
-        let panes = every_pane(&self.router).len();
-        let tabs = self.router.tabs().tabs().len();
+        let running = self.running();
+        let tab = self.router.tabs().current_tab();
+        let focus = tab.map(Tab::focus);
+        let in_front = tab.map_or_default(Tab::pane_ids);
         let action = match self.dice.one_of(&ACTIONS) {
-            Action::ClosePane if panes == 1 => Action::SplitDown,
-            Action::CloseTab if tabs == 1 => Action::NewTab,
+            Action::ClosePane if running.iter().all(|pane| Some(*pane) == focus) => {
+                Action::SplitDown
+            }
+            Action::CloseTab if running.iter().all(|pane| in_front.contains(pane)) => {
+                Action::NewTab
+            }
             other => other,
         };
         match self.dice.below(3) {
@@ -561,14 +636,21 @@ impl Walk {
         }
     }
 
-    // A pane whose shell did not start is closed, and each shell
-    // knows whether its pane is on screen.
+    // A pane whose shell did not start is closed, and so is one
+    // whose shell has said that it ended, in the call that asked it;
+    // and each shell knows whether its pane is on screen.
     fn check_what_shells_know(&self, after: &str) {
         let open = every_pane(&self.router);
         for refused in self.shells.refused() {
             assert!(
                 !open.contains(&refused),
                 "after {after}: {refused:?}, whose shell did not start, is closed"
+            );
+        }
+        for pane in &open {
+            assert!(
+                !self.shells.said_ended(*pane),
+                "after {after}: {pane:?}, whose shell said it has ended, is closed"
             );
         }
         let on_screen = places(&self.router, self.window);
@@ -596,7 +678,12 @@ impl Walk {
             self.keys_sent
         );
         assert!(
-            self.only_new_pixels > 5,
+            self.texts_sent > LEAST_TEXTS_SENT,
+            "and so did text an input method made: {}",
+            self.texts_sent
+        );
+        assert!(
+            self.only_new_pixels >= STEPS / TO_THE_TWIN_EVERY,
             "the window came to a screen of the same cell and other pixels: {}",
             self.only_new_pixels
         );
@@ -604,6 +691,17 @@ impl Walk {
             self.shells.refused().len() > 20,
             "shells did not start: {}",
             self.shells.refused().len()
+        );
+        let found = self.shells.ends_said();
+        assert!(
+            self.ends_found_at_news > LEAST_ENDS_FOUND_EACH_WAY,
+            "shells' ends were found at news of them: {}",
+            self.ends_found_at_news
+        );
+        assert!(
+            found - self.ends_found_at_news > LEAST_ENDS_FOUND_EACH_WAY,
+            "and by a take that no news of them asked for: {}",
+            found - self.ends_found_at_news
         );
         self.shells.start_again();
         while !every_pane(&self.router).is_empty() {
@@ -636,6 +734,11 @@ impl Walk {
 // then is closed again, so the same holds. (The first shell of a
 // walk always starts: the one pane that would stay open without one
 // has its own tests.)
+// And now and then a shell ends by itself, with news of it or with
+// that news still on its way: its pane is closed in the call that
+// first asks the shell, whichever call that is, so no pane open
+// after a call has a shell that said it ended. (The last shell that
+// runs is never ended: that quits, and has its own tests.)
 #[test]
 fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() {
     for action in Action::ALL {
@@ -649,6 +752,12 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
         walk.check("the start");
         let mut most_panes = 0;
         for step in 0..STEPS {
+            if step % TO_THE_TWIN_EVERY == 0 {
+                for screen in [PLAIN, TWIN] {
+                    let did = walk.move_to(screen);
+                    walk.check(&format!("before step {step} of seed {seed}, {did}"));
+                }
+            }
             let did = walk.step();
             assert!(!walk.router.quitting(), "the walk closes no last pane");
             walk.check(&format!("step {step} of seed {seed}, {did}"));

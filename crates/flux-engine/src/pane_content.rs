@@ -116,6 +116,10 @@ impl PaneContent {
         self.fills.type_in(typing)
     }
 
+    pub(crate) const fn ended(&self) -> bool {
+        self.fills.ended()
+    }
+
     pub(crate) const fn frame(&self) -> &PaneFrame {
         &self.frame
     }

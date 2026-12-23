@@ -2,7 +2,7 @@ use flux_config::Config;
 use flux_keys::Action;
 use flux_math::Size;
 use flux_mux::PaneId;
-use flux_testlog::{at, logged, logged_by};
+use flux_testlog::{logged, logged_by};
 use flux_testscene::HalfItsSize;
 use log::Level;
 
@@ -151,37 +151,6 @@ fn a_shell_is_told_whether_its_pane_is_on_screen_when_its_tab_comes_or_goes_and_
             (panes[3], true)
         ])
     );
-}
-
-// The pane's closing on its shell's end is a later step.
-#[test]
-fn a_shell_that_has_ended_is_said_once_and_its_pane_keeps_its_last_frame() {
-    let (mut router, desk) = on_a_desk();
-    let pane = every_pane(&router)[0];
-    desk.feed(pane, b"$ exit");
-    desk.end(pane);
-
-    let (changed, said) = logged(|| told(&mut router, pane));
-    assert!(changed, "its last frame is new");
-    assert_eq!(
-        at(&said, Level::Info),
-        [format!("the shell of {pane:?} has ended")]
-    );
-    assert_eq!(lines(&router.drawn()), [line(0, "$ exit")]);
-
-    let ((), again) = logged(|| {
-        let _nothing_new = told(&mut router, pane);
-        router.resize(Size::new(900.0, 500.0), any_moment());
-        router.act(Action::ToggleSidebar);
-    });
-    assert_eq!(at(&again, Level::Info), Vec::<&str>::new(), "said once");
-    assert_eq!(
-        lines(&router.drawn()),
-        [line(0, "$ exit")],
-        "the frame stays"
-    );
-    assert_eq!(every_pane(&router), [pane], "and so does the pane");
-    assert!(!router.quitting());
 }
 
 // The terminal's library says a title at trace, under its own name:

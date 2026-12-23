@@ -13,6 +13,9 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             refusal::show(state, &flux_log::chain(&not_saved), now);
             true
         }
+        // The take may learn that the shell has ended. Nothing is
+        // closed here: the keep that follows every change asks each
+        // pane, and closes that one.
         News::Shell(pane) => state.contents.take(pane),
     }
 }

@@ -381,14 +381,17 @@ fn a_pane_that_shows_why_it_has_no_shell_takes_no_key_and_says_nothing() {
     assert_eq!(record.sent(), []);
 }
 
+// Its pane closed with it, and it was the last: nobody has the keys
+// from then until the window's loop ends.
 #[test]
-fn a_pane_whose_shell_has_ended_is_sent_nothing_and_nothing_is_said() {
+fn once_the_last_shell_has_ended_what_is_typed_goes_nowhere_and_nothing_is_said() {
     let (mut router, desk) = on_a_desk();
     let pane = every_pane(&router)[0];
     type_text(&mut router, "a");
     assert_eq!(desk.sent(), [(pane, b"a".to_vec())], "while it runs");
     desk.end(pane);
     let _taken = told(&mut router, pane);
+    assert!(router.quitting());
     let ((), lines) = logged(|| {
         type_text(&mut router, "ls");
         key(&mut router, named(NamedKey::Enter));
