@@ -1,17 +1,24 @@
 use flux_drawlist::Icon;
-use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_math::Rect;
 
 use crate::constants::LINE_BREAKS;
 use crate::hit::Hit;
+use crate::view::Context;
 
+mod composing;
 mod draw;
+
+use composing::Composition;
 
 // One line to type in, and one object: it holds what was typed, where
 // the caret is and whether the keys go to it; it takes the keys; and
 // it draws itself (`draw.rs`). Whoever owns it gives it its keys and
 // its place. The editing is the old Flux's line editing, less what
 // only a shell's box needs (history, undo, completion). A character
-// is a `char`, as it was there.
+// is a `char`, as it was there. What an input method is putting
+// together is shown at the caret and is no part of the text
+// (`composing.rs`): the old Flux had no input methods.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextField {
     icon: Icon,
@@ -24,6 +31,7 @@ pub struct TextField {
     // Whether the keys go to it: only then does it take one, or draw
     // its caret.
     focused: bool,
+    composing: Composition,
 }
 
 // What a key did, for whoever owns the field to act on: only the owner
@@ -46,6 +54,7 @@ impl TextField {
             text: String::new(),
             caret: 0,
             focused: false,
+            composing: Composition::none(),
         }
     }
 
@@ -64,10 +73,39 @@ impl TextField {
         !std::mem::replace(&mut self.focused, true)
     }
 
-    // The keys leave it, and what was typed stays. True when they
-    // were here.
-    pub const fn blur(&mut self) -> bool {
+    // The keys leave it, and what was typed stays; what was being
+    // composed does not. True when they were here.
+    pub fn blur(&mut self) -> bool {
+        self.composing.end();
         std::mem::replace(&mut self.focused, false)
+    }
+
+    // Text an input method is putting together: shown at the caret
+    // in place of any before it, and none of it typed. With no text
+    // it ends. A field without the keys takes none. True when what is
+    // shown changed.
+    pub fn compose(&mut self, composing: &Composing) -> bool {
+        self.focused && self.composing.set(composing)
+    }
+
+    // Text an input method made goes in as typed text does, and
+    // nothing is being composed any more. True when what is shown
+    // changed.
+    pub fn composed(&mut self, text: &str) -> bool {
+        if !self.focused {
+            return false;
+        }
+        let ended = self.composing.end();
+        self.insert(text) || ended
+    }
+
+    // What the system is to keep an input method's list clear of:
+    // the text being composed, or the caret where there is none.
+    // None without the keys.
+    #[must_use]
+    pub fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        self.focused
+            .then(|| draw::caret_area(self, bounds, context))
     }
 
     fn before_caret(&self) -> &str {
@@ -85,6 +123,9 @@ impl TextField {
     pub fn key(&mut self, key: &KeyInput, modifiers: Modifiers) -> Answer {
         if !self.focused || key.press != Press::Pressed {
             return Answer::Nothing;
+        }
+        if self.composing.parts().is_some() {
+            return self.key_while_composing(key);
         }
         let chord = modifiers.super_key || modifiers.control;
         let edit: fn(&mut Self) = match &key.logical {
@@ -115,6 +156,21 @@ impl TextField {
             Answer::Nothing
         } else {
             Answer::Edited
+        }
+    }
+
+    // While an input method composes, the keys are its own, and
+    // what it does with one comes as text composing or composed. A
+    // key that comes all the same is one it left alone: a modifier's
+    // own press, on a Mac, or a chord's key. None of those edits a
+    // line with unfinished text at its caret. Escape is the one way
+    // out the field gives: it drops what was being composed and
+    // keeps the keys, as on a Mac, so a second Escape is the owner's.
+    fn key_while_composing(&mut self, key: &KeyInput) -> Answer {
+        if key.logical == Key::Named(NamedKey::Escape) && self.composing.end() {
+            Answer::Edited
+        } else {
+            Answer::Nothing
         }
     }
 

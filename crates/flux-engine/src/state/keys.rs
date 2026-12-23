@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use flux_input::KeyInput;
+use flux_input::{Composed, Composing, KeyInput};
 use flux_keys::Action;
 
 use super::State;
@@ -34,4 +34,14 @@ pub(super) fn pick(state: &mut State, action: Action, now: Instant) -> bool {
 // whether what is shown changed, not whether it took the key.
 fn typing(state: &mut State, key: &KeyInput) -> bool {
     state.sidebar.key(key, state.modifiers)
+}
+
+// What an input method sends is typing, and goes where `typing`
+// does: it is never a chord, so the keymap is not asked.
+pub(super) fn composing(state: &mut State, composing: &Composing) -> bool {
+    state.sidebar.compose(composing)
+}
+
+pub(super) fn composed(state: &mut State, composed: &Composed) -> bool {
+    state.sidebar.composed(&composed.text)
 }

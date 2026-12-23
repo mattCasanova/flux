@@ -151,7 +151,7 @@ fn plus_rect(bounds: Rect) -> Option<Rect> {
 // The head's whole height, so the field is easy to press, from inside
 // the sidebar's left to just short of the plus. None where that
 // leaves no room for words after its icon.
-fn search_rect(bounds: Rect) -> Option<Rect> {
+pub(super) fn search_rect(bounds: Rect) -> Option<Rect> {
     let plus = plus_rect(bounds)?;
     let left = bounds.origin.x + SIDEBAR_HEAD_INSET;
     let width = plus.origin.x - FIELD_GAP - left;

@@ -1,5 +1,6 @@
 use std::fmt::{self, Debug, Formatter};
 
+use crate::hidden::Hidden;
 use crate::input::Press;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -59,15 +60,6 @@ impl Debug for Key {
             Self::Dead(_) => f.write_str("Dead(hidden)"),
             Self::Unidentified => f.write_str("Unidentified"),
         }
-    }
-}
-
-// Typed text as a log may show it: how long it is, in characters.
-struct Hidden<'typed>(&'typed str);
-
-impl Debug for Hidden<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "hidden, length {}", self.0.chars().count())
     }
 }
 

@@ -40,6 +40,16 @@ impl Root<'_> {
         self.layout(bounds).main
     }
 
+    // Where the caret of whatever has the keys is, for the system's
+    // input methods. The sidebar's search field is the one place to
+    // type today; a second is asked here, by who has the keys.
+    #[must_use]
+    pub fn caret_area(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        self.layout(bounds)
+            .sidebar
+            .and_then(|sidebar| self.sidebar.caret_area(sidebar, context))
+    }
+
     fn layout(self, bounds: Rect) -> Layout {
         let Rect { origin, size } = bounds;
         let bar_height = TITLE_BAR_HEIGHT.min(size.height);

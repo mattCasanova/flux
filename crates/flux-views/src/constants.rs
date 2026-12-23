@@ -65,6 +65,11 @@ pub(crate) const CARET_WIDTH: f32 = 1.5;
 pub(crate) const CARET_GAP: f32 = 1.0;
 pub(crate) const CARET_ROOM: f32 = 3.0;
 pub(crate) const CARET_PER_TEXT: f32 = 1.25;
+// Flux's own, as the old Flux had no input methods: the line under
+// text one is putting together, at the foot of the line's box, and
+// the thicker one under the part it marks, as a Mac draws them.
+pub(crate) const COMPOSING_LINE: f32 = 1.0;
+pub(crate) const COMPOSING_MARKED_LINE: f32 = 2.0;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;
 // The old Flux's gap between two rows' highlights.
 pub(crate) const ROW_GAP: f32 = 1.0;

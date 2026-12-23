@@ -1,5 +1,6 @@
 use flux_math::{Point, Scale};
 
+use crate::compose::{Composed, Composing};
 use crate::key::{KeyInput, Modifiers};
 use crate::pointer::{Button, Wheel};
 
@@ -7,6 +8,10 @@ use crate::pointer::{Button, Wheel};
 pub enum Input {
     Key(KeyInput),
     Modifiers(Modifiers),
+    // From an input method, in place of the keys it took: what it
+    // is putting together, and then what it made.
+    Composing(Composing),
+    Composed(Composed),
     PointerMoved(Point),
     PointerLeft,
     Button { button: Button, press: Press },

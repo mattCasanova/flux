@@ -9,4 +9,5 @@ mod root;
 mod sidebar;
 mod sidebar_draw;
 mod text_field;
+mod text_field_composing;
 mod text_field_draw;

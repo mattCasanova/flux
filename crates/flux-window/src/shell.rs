@@ -163,7 +163,7 @@ where
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         let Some(running) = &mut self.running else {
-            log::warn!("a window event came with no window open: {event:?}");
+            warn_of_no_window(&event);
             return;
         };
         match event {
@@ -210,6 +210,12 @@ where
     }
 }
 
+// By its kind only: the event may hold what a person typed, and no
+// line of the log does.
+fn warn_of_no_window(event: &WindowEvent) {
+    log::warn!("{} came with no window open", os_input::kind(event));
+}
+
 // Flux draws only when something changes, so with nothing on a clock
 // the loop sleeps until the system sends an event.
 const fn sleep_until(wake: Option<Instant>) -> ControlFlow {
@@ -223,9 +229,29 @@ const fn sleep_until(wake: Option<Instant>) -> ControlFlow {
 mod tests {
     use std::time::{Duration, Instant};
 
+    use flux_testlog::logged;
+    use winit::event::{Ime, WindowEvent};
     use winit::event_loop::ControlFlow;
 
-    use super::sleep_until;
+    use super::{sleep_until, warn_of_no_window};
+
+    #[test]
+    fn an_event_with_no_window_open_is_logged_by_its_kind_and_not_by_what_it_holds() {
+        const SECRET: &str = "s3cret";
+        for (event, kind) in [
+            (Ime::Commit(SECRET.to_owned()), "text composed"),
+            (
+                Ime::Preedit(SECRET.to_owned(), Some((6, 6))),
+                "text being composed",
+            ),
+        ] {
+            let ((), lines) = logged(|| warn_of_no_window(&WindowEvent::Ime(event)));
+            let said: Vec<&str> = lines.iter().map(|(_, line)| line.as_str()).collect();
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said.concat().contains(kind), "{said:?}");
+            assert!(!said.concat().contains(SECRET), "{said:?}");
+        }
+    }
 
     #[test]
     fn the_loop_sleeps_until_the_moment_the_app_names_or_until_an_event() {

@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_input::{Composed, Composing, Input, Key, KeyInput, Modifiers, NamedKey, Press};
 
 const SECRET: &str = "s3cret";
 
@@ -109,5 +109,68 @@ fn a_key_that_types_nothing_a_person_reads_is_printed_by_name() {
     assert_eq!(
         format!("{:?}", Input::Modifiers(shift)),
         "Modifiers(Modifiers { shift: true, control: false, alt: false, super_key: false })"
+    );
+}
+
+fn composing(text: &str) -> Composing {
+    Composing {
+        text: text.to_owned(),
+        marked: Some(text.len()..text.len()),
+    }
+}
+
+// Every way a log line prints what an input method sent.
+fn printed_composing(text: &str) -> [String; 4] {
+    let being_made = Input::Composing(composing(text));
+    let made = Input::Composed(Composed {
+        text: text.to_owned(),
+    });
+    [
+        format!("{being_made:?}"),
+        format!("{being_made:#?}"),
+        format!("{made:?}"),
+        format!("{made:#?}"),
+    ]
+}
+
+#[test]
+fn text_from_an_input_method_prints_none_of_itself() {
+    for text in printed_composing(SECRET) {
+        assert!(!text.contains(SECRET), "what was composed is printed");
+    }
+    assert_eq!(
+        format!("{:?}", Input::Composing(composing(SECRET))),
+        "Composing(Composing { text: hidden, length 6, marked: Some(hidden) })"
+    );
+    assert_eq!(
+        format!(
+            "{:?}",
+            Input::Composed(Composed {
+                text: SECRET.to_owned()
+            })
+        ),
+        "Composed(Composed { text: hidden, length 6 })"
+    );
+}
+
+// The marked part is counted in bytes, which would tell "é" from
+// "e": it is not printed either.
+#[test]
+fn every_character_composed_prints_as_every_other() {
+    let of_a = printed_composing("a");
+    for letter in ["3", "é", "´", "日", " "] {
+        assert!(
+            printed_composing(letter) == of_a,
+            "text from an input method prints which character it is"
+        );
+    }
+}
+
+#[test]
+fn composing_that_has_ended_has_no_text_and_says_so() {
+    assert_eq!(Composing::ended().text, "");
+    assert_eq!(
+        format!("{:?}", Composing::ended()),
+        "Composing { text: hidden, length 0, marked: None }"
     );
 }

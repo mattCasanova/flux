@@ -4,7 +4,7 @@ use std::time::Instant;
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keymap};
-use flux_math::PixelSize;
+use flux_math::{PixelSize, Rect};
 use flux_renderer::Renderer;
 use flux_window::{App, StartError, Waker, Window};
 
@@ -28,6 +28,8 @@ pub struct Engine<W, R, C> {
     state: State,
     // What the window was last told, so it is told only of a change.
     pointer_shape: PointerShape,
+    // The same of the caret's area: none until there is a caret.
+    caret_area: Option<Rect>,
     saved: Saved,
     inbox: Inbox,
 }
@@ -90,6 +92,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             clock: parts.clock,
             state,
             pointer_shape: PointerShape::default(),
+            caret_area: None,
             saved,
             inbox,
         }
@@ -114,7 +117,8 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
 
     // After the state has taken an input, a pick or news: a frame if what
     // is drawn changed, the settings file told what is at rest, and
-    // the window told the pointer's shape if that changed.
+    // the window told the pointer's shape and the caret's area if
+    // either changed.
     fn settle(&mut self, changed: bool) {
         if changed {
             self.window.request_redraw();
@@ -126,6 +130,16 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         if shape != self.pointer_shape {
             self.window.set_pointer(shape);
             self.pointer_shape = shape;
+        }
+        // With no caret the window keeps the last: an input method
+        // has nothing to compose into, and a caret that comes back
+        // where it was need not be told again.
+        let caret = self.state.caret_area(&self.renderer);
+        if let Some(area) = caret
+            && caret != self.caret_area
+        {
+            self.window.set_caret_area(area);
+            self.caret_area = caret;
         }
     }
 }

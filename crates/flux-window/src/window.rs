@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use flux_input::PointerShape;
 use flux_math::num::f32_from_f64;
-use flux_math::{PixelSize, Scale, Size};
+use flux_math::{PixelSize, Rect, Scale, Size};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 
 use crate::constants::BUTTONS_WIDTH;
-use crate::os_input::cursor_icon;
+use crate::os_input::{caret_area, cursor_icon};
 
 #[derive(Clone, Debug)]
 pub struct Window {
@@ -18,6 +18,10 @@ pub struct Window {
 
 impl Window {
     pub(crate) fn new(inner: winit::window::Window) -> Self {
+        // winit keeps input methods off until asked. With them off
+        // a Mac's dead keys join nothing (Option+e then e is no é),
+        // and no Chinese, Japanese or Korean can be typed.
+        inner.set_ime_allowed(true);
         Self {
             inner: Arc::new(inner),
         }
@@ -60,6 +64,14 @@ impl Window {
 
     pub fn set_pointer(&self, shape: PointerShape) {
         self.inner.set_cursor(cursor_icon(shape));
+    }
+
+    // Where the text being typed is, in points from the window's top
+    // left: the system opens an input method's list of candidates
+    // beside it, and not over it. On X11 only its corner is used.
+    pub fn set_caret_area(&self, area: Rect) {
+        let (corner, size) = caret_area(area);
+        self.inner.set_ime_cursor_area(corner, size);
     }
 }
 

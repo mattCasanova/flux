@@ -27,6 +27,12 @@ pub(super) fn panes_room(state: &State) -> Rect {
     root(state).panes_room(bounds(state))
 }
 
+// Where the caret of whatever has the keys is drawn, if anything
+// has them.
+pub(super) fn caret_area(state: &State, text: &dyn Measure) -> Option<Rect> {
+    root(state).caret_area(bounds(state), context(state, text))
+}
+
 // Built for one draw or one hit: it holds nothing of its own.
 const fn root(state: &State) -> Root<'_> {
     Root {

@@ -7,7 +7,7 @@ use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_input::{Button, Input, Modifiers, PointerShape, Press};
 use flux_keys::{Action, Keymap};
-use flux_math::{Point, Size};
+use flux_math::{Point, Rect, Size};
 use flux_mux::Mux;
 use flux_notices::{Notice, Notices};
 use flux_theme::Theme;
@@ -104,6 +104,8 @@ impl State {
     pub fn input(&mut self, input: Input, text: &dyn Measure, now: Instant) -> bool {
         match input {
             Input::Key(key) => keys::key(self, &key, now),
+            Input::Composing(composing) => keys::composing(self, &composing),
+            Input::Composed(composed) => keys::composed(self, &composed),
             Input::Modifiers(modifiers) => {
                 self.modifiers = modifiers;
                 false
@@ -162,6 +164,12 @@ impl State {
 
     pub fn pointer_shape(&self, text: &dyn Measure) -> PointerShape {
         pointer::shape(self, text)
+    }
+
+    // Where the caret of whatever has the keys is, for the system's
+    // input methods. None while nothing has them.
+    pub fn caret_area(&self, text: &dyn Measure) -> Option<Rect> {
+        scene::caret_area(self, text)
     }
 
     // What the clock alone has changed since the last look: a notice

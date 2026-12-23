@@ -14,12 +14,12 @@ use std::time::Instant;
 use flux_config::{Config, WriteError};
 use flux_engine::{News, NotSaved, State, WindowShape};
 use flux_font::TerminalFace;
-use flux_input::Input;
+use flux_input::{Button, Composing, Input, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
-use flux_math::{PixelSize, Scale};
+use flux_math::{PixelSize, Point, Scale};
 use flux_renderer::Renderer;
-use flux_testscene::HOME;
+use flux_testscene::{HOME, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
 
 // A Retina screen's, so the picture is as sharp as the window there.
@@ -28,13 +28,11 @@ const SCALE: Scale = Scale(2.0);
 // No window is here to draw them, so that much of the bar is empty.
 const BUTTONS_WIDTH: f32 = 78.0;
 const DEFAULT_SCENE: &str = "start";
+// In the default window, with the sidebar as the settings start it.
+const ON_THE_SEARCH_FIELD: Point = Point::new(100.0, 51.0);
 
 enum Step {
     Run(Action),
-    #[expect(
-        dead_code,
-        reason = "no scene hands in an input yet: the first that types or points will"
-    )]
     Give(Input),
     Tell(News),
 }
@@ -72,6 +70,25 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 changes: "[sidebar] width = 300".to_owned(),
                 cause: WriteError::ReadOnly,
             }))],
+        ),
+        // An input method at work in the search field, as none can
+        // be pressed here: two letters typed, then four being
+        // composed, of which it marks the last two.
+        (
+            "composing",
+            vec![
+                Step::Give(Input::PointerMoved(ON_THE_SEARCH_FIELD)),
+                Step::Give(Input::Button {
+                    button: Button::Left,
+                    press: Press::Pressed,
+                }),
+                Step::Give(Input::Key(typed("f"))),
+                Step::Give(Input::Key(typed("l"))),
+                Step::Give(Input::Composing(Composing {
+                    text: "にほんご".to_owned(),
+                    marked: Some(6..12),
+                })),
+            ],
         ),
     ]
 }

@@ -39,7 +39,14 @@ renderer turns points back into pixels as it draws.
   depends on nothing.
 - `flux-input`: Flux's own events, pure: `Input` (`input.rs`), keys
   and `Modifiers` (`key.rs`), mouse buttons and the wheel
-  (`pointer.rs`). No window type is in them; the window makes them.
+  (`pointer.rs`), and what an input method sends in place of the
+  keys it took (`compose.rs`): `Composing`, the text it is still
+  putting together (a dead key's accent waiting for its letter, the
+  sounds a Chinese word is picked from) with the part of it the
+  method marks, in bytes, which is its caret where that part is
+  empty; and `Composed`, the text it made. `Composing` with no text
+  says nothing is being composed any more. No window type is in
+  them; the window makes them.
   One thing goes the other way: `PointerShape`, what the pointer is
   drawn as (an arrow, or resize arrows across or up and down: the
   old Flux's shapes, one by one as a step needs it), which the
@@ -48,7 +55,12 @@ renderer turns points back into pixels as it draws.
   can hold it: `Debug` for `KeyInput` and `Key` is written by hand
   (`key.rs`) and says only that a key typed and how many characters,
   with Space as any other character. A key that types nothing a
-  person reads (Enter, an arrow) is printed by name. Its public
+  person reads (Enter, an arrow) is printed by name. Text from an
+  input method is typed text too: `Debug` for `Composing` and
+  `Composed` says how many characters, and of a marked part only
+  that there is one, as its bytes beside that count would tell one
+  alphabet from another. `hidden.rs` is the one place that says
+  how hidden text is printed. Its public
   tests are `tests/flux_input_tests.rs`.
   (The old Flux's `flux-input` was its command-line editor; that
   comes back under another name.)
@@ -431,13 +443,34 @@ renderer turns points back into pixels as it draws.
   mouse, focus and scale reach the engine as `flux-input`'s `Input`
   through `App::input`; `os_input.rs` is the one file that reads
   winit's events to make them, with the mouse in points.
+  The window allows input methods from when it is made (`window.rs`;
+  winit keeps them off until asked, and the old Flux never asked),
+  so a Mac's dead keys join their letters and Chinese, Japanese and
+  Korean can be typed. `os_input.rs` makes `Composing` of winit's
+  preedit and `Composed` of its commit; an input method turned off
+  ends composing, and one turned on is no input. What winit 0.30.13
+  then sends on a Mac is known from its source
+  (`platform_impl/macos/view.rs`), as nobody can press a key in a
+  test: a plain letter is still a key; a dead key is text being
+  composed and then text composed, with neither key's press; a key
+  the method does not want (a chord, or Enter with nothing being
+  composed) is still a key; and a modifier's own press is a key at
+  any time. winit sends an empty preedit before each commit. On
+  X11 it sends no key at all while text is composed.
+  winit's own `Debug` of an event prints what a key typed and what
+  an input method sent, so no log line uses it: `os_input::kind`
+  names an event's kind in fixed text, and that is all `shell.rs`
+  says of one that comes with no window open.
   `Window` gives its size in points (`size`) and in pixels
   (`pixel_size`, for the renderer), and its `scale`. On a Mac what
   Flux draws reaches the window's top, under a title bar that shows
   only its red, yellow and green buttons (`shell.rs`, the old Flux's
   window options); `buttons_width` says how far from the left they
   reach, in points, and is nothing elsewhere. `set_pointer` shows a
-  `PointerShape` as the system's cursor. On a Mac it builds the
+  `PointerShape` as the system's cursor. `set_caret_area` tells the
+  system where the text being typed is, a rect in points, so an
+  input method's list of candidates opens beside it and not over
+  it (on X11 only the rect's corner is used). On a Mac it builds the
   menu bar (`menu/mac.rs`) from `flux-keys`' plan, with the app's
   name, its version and the `Keymap` that `main` hands it
   (`MenuConfig`): a line shows the key the keymap gives its action,
@@ -455,7 +488,7 @@ renderer turns points back into pixels as it draws.
   open, so its public tests are three, of `RunError`
   (`tests/flux_window_tests.rs`). The rest stay at the foot of
   their files, of what is not public: what `os_input.rs` makes of
-  winit's events, the menu's keys and its error (`menu/mac.rs`),
+  winit's events and of a caret's area, the menu's keys and its error (`menu/mac.rs`),
   how long the loop sleeps (`shell.rs`), and how wakes are merged
   (`waker.rs`, with a counter where winit's proxy would be, which
   only a running loop gives).
@@ -679,7 +712,26 @@ renderer turns points back into pixels as it draws.
   `key` takes a key and says what it did (`Answer`): `Edited`,
   `Nothing`, or `Enter` or `Escape`, which only its owner can act
   on; without the keys it takes none. It holds one line: control
-  characters and line breaks are left out. It draws an icon, then
+  characters and line breaks are left out. What an input method is
+  putting together (`compose`) is the field's to show and no part
+  of its text: it is kept split where the method marks it
+  (`text_field/composing.rs`, a `Composition`), and drawn at the
+  caret with a thin line under it and a thicker one under the
+  marked part, each a rect, as the draw list has no underline.
+  `composed` puts what the method made in at the caret, as typed
+  text goes in. Composing with no text ends it; `blur` drops it;
+  Escape drops it and the field keeps the keys, so a second Escape
+  is the owner's. While text is composed no other key is the
+  field's: one that comes all the same is a key the method left
+  alone (a modifier's own press on a Mac, a chord's key), and none
+  of those edits a line with unfinished text at its caret. The
+  caret is drawn where the method's own is, and not at all while
+  the method marks a part or says it shows none. A marked part
+  that is no run of whole characters is an error in the log, and
+  none is marked. `caret_area` says what the system is to keep its
+  list of candidates clear of: the text being composed, else the
+  caret, and nothing without the keys; `Sidebar::caret_area` and
+  `Root::caret_area` hand it up, each in its own bounds. It draws an icon, then
   the words, or its placeholder while there are none, and a caret
   only while it has the keys. While typing, the words before the
   caret keep their end in view and those after it are cut where the
@@ -711,7 +763,8 @@ renderer turns points back into pixels as it draws.
   the foot of a file are of what is not public: the views built for
   one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`),
   `fit.rs`, the layout functions of `root.rs` and `sidebar/draw.rs`,
-  and where a text field's caret is. Both kinds build their scene
+  where a text field's caret is, and how text being composed is
+  split (`text_field/composing.rs`). Both kinds build their scene
   from `flux-testscene`, and each makes its own `Context` from a
   `Given` (`AsContext`, a trait of a dozen lines): at the foot of
   `view.rs` for the private tests and in `helpers.rs` for the public
@@ -738,7 +791,8 @@ renderer turns points back into pixels as it draws.
   that note what they were asked: a frame is asked for only when
   an input changed what is drawn, a resize draws at once, every
   input ends a resize first, the window is told the pointer's shape
-  only on a change, and `Saved` is handed the width at rest. A new
+  only on a change and the caret's area only on a change, and
+  `Saved` is handed the width at rest. A new
   thing the engine asks of the window or the renderer is a new
   method on the trait, and the stand-in notes it. A third trait
   there is the `Clock`: the engine is the one thing in Flux that
@@ -788,7 +842,9 @@ renderer turns points back into pixels as it draws.
   the search field, the one place it goes today, and is where a
   second place will be chosen by who has the keys, never tried in
   turn: what a place gives back is whether what is shown changed,
-  not whether it took the key), `actions.rs` (the switch on
+  not whether it took the key; what an input method sends,
+  `composing` and `composed`, is typing, goes where `typing` does
+  and never to the keymap), `actions.rs` (the switch on
   `Action`), `pointer.rs` (a move, a press by what is under the
   pointer, what holds it and what it is drawn as), `news.rs` (the
   switch on `News`, what another thread told) and `scene.rs`
@@ -800,8 +856,8 @@ renderer turns points back into pixels as it draws.
   clippy's `multiple_inherent_impl` has no exception. What another
   file calls is `pub(super)`, the rest private, and the public
   methods that belong to one of them (`run`, `pick`, `hear`,
-  `draw_list`, `pointer_shape`) are one line in `state.rs` that
-  hands on.
+  `draw_list`, `pointer_shape`, `caret_area`) are one line in
+  `state.rs` that hands on.
   Errors are handled at the highest level that can; then comes a
   switch, and each branch hands on to a function or a type in a
   file of its own, and the same again at each further switch, so
@@ -833,7 +889,14 @@ renderer turns points back into pixels as it draws.
   pane closed is let go by the next move, and that move redraws if
   the pointer came free onto something that shows it.
   `State::pointer_shape` says what the pointer is drawn as, and the
-  engine tells the window when that changes. `Saved` (`saved.rs`)
+  engine tells the window when that changes. `State::caret_area`
+  says where the caret of whatever has the keys is drawn, which is
+  the views' to say, and the engine tells the window that too when
+  it changes (`EngineWindow::set_caret_area`); with no caret the
+  window keeps the last it was told, so one that comes back where
+  it was is not told again. The text being composed is the text
+  field's own state: `State` holds none of it. A chord goes to the
+  keymap first whatever is being composed, and runs. `Saved` (`saved.rs`)
   knows what the settings file holds of the settings Flux itself
   changes: after each input the engine hands it the sidebar's width
   at rest (none while the edge is held), and it asks for the width
@@ -906,7 +969,9 @@ renderer turns points back into pixels as it draws.
   itself to a PNG with no window, for seeing what Flux looks like
   where it cannot be run: it makes a `State` as `run` does, takes
   it through a named scene's few steps (`scenes`) by its public
-  face, and draws its list with the headless renderer. It reads no
+  face, and draws its list with the headless renderer. Its
+  `composing` scene hands in the inputs an input method would send,
+  as none can be pressed there. It reads no
   file of the person's and nothing of their environment: the
   default settings, the built-in default theme, the platform's
   default keys and a made-up home folder.
@@ -1046,7 +1111,8 @@ cargo run -p flux-renderer --example snapshot -- target/pictures/card-15x.png ca
                             # shapes (when none is named), card
 cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
-                            # start (when none is named), tabs, panes, notice
+                            # start (when none is named), tabs, panes, notice,
+                            # composing
 ```
 
 The pre-commit hook (`.githooks/pre-commit`, turned on with

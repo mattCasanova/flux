@@ -4,7 +4,7 @@ use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_input::PointerShape;
-use flux_math::{PixelSize, Scale, Size};
+use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
 use flux_window::Window;
 
@@ -15,6 +15,8 @@ pub trait EngineWindow {
     fn size(&self) -> Size;
     fn request_redraw(&self);
     fn set_pointer(&self, shape: PointerShape);
+    // Where the text being typed is, for the system's input methods.
+    fn set_caret_area(&self, area: Rect);
 }
 
 // It measures text too: the layout a click lands on is the one drawn.
@@ -61,6 +63,10 @@ impl EngineWindow for Window {
 
     fn set_pointer(&self, shape: PointerShape) {
         Self::set_pointer(self, shape);
+    }
+
+    fn set_caret_area(&self, area: Rect) {
+        Self::set_caret_area(self, area);
     }
 }
 

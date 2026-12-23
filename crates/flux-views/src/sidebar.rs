@@ -1,10 +1,12 @@
 use flux_drawlist::Icon;
-use flux_input::{KeyInput, Modifiers};
+use flux_input::{Composing, KeyInput, Modifiers};
+use flux_math::Rect;
 use flux_mux::Mux;
 
 use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
 use crate::hit::{Hit, SidebarHit};
 use crate::text_field::{Answer, TextField};
+use crate::view::Context;
 
 mod draw;
 
@@ -60,7 +62,7 @@ impl Sidebar {
 
     // A field that cannot be seen takes no keys, and an edge that
     // cannot be seen is not held.
-    pub const fn toggle(&mut self) {
+    pub fn toggle(&mut self) {
         self.shown = !self.shown;
         if !self.shown {
             self.search.blur();
@@ -70,7 +72,7 @@ impl Sidebar {
 
     // A left press. A row is a tab, in the mux's order, until groups
     // have rows of their own. True when it changed what is shown.
-    pub const fn press(&mut self, hit: SidebarHit, mux: &mut Mux) -> bool {
+    pub fn press(&mut self, hit: SidebarHit, mux: &mut Mux) -> bool {
         match hit {
             SidebarHit::Row(row) => {
                 let left = self.leave_search();
@@ -114,7 +116,7 @@ impl Sidebar {
 
     // A press anywhere but on the field, or Escape in it: the keys
     // leave it, and what was typed stays. True when they were there.
-    pub const fn leave_search(&mut self) -> bool {
+    pub fn leave_search(&mut self) -> bool {
         self.search.blur()
     }
 
@@ -127,5 +129,22 @@ impl Sidebar {
             // Nothing is searched yet, so Enter has nothing to do.
             Answer::Enter | Answer::Nothing => false,
         }
+    }
+
+    // What an input method sends goes where a key that types does:
+    // to the search field. True when it changed what is shown.
+    pub fn compose(&mut self, composing: &Composing) -> bool {
+        self.search.compose(composing)
+    }
+
+    pub fn composed(&mut self, text: &str) -> bool {
+        self.search.composed(text)
+    }
+
+    // Where its search field's caret is, in the bounds the sidebar
+    // is drawn in. None while the field has not the keys.
+    #[must_use]
+    pub fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        draw::search_rect(bounds).and_then(|search| self.search.caret_area(search, context))
     }
 }

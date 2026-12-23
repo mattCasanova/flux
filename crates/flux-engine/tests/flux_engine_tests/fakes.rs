@@ -7,7 +7,7 @@ use flux_drawlist::DrawList;
 use flux_engine::{Clock, EngineRenderer, EngineWindow, Settings};
 use flux_font::{CellSize, Font, Measure};
 use flux_input::PointerShape;
-use flux_math::{PixelSize, Scale, Size};
+use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_testscene::HalfItsSize;
 
 // Stand-ins for the tests: each does nothing but note what it was
@@ -19,6 +19,7 @@ pub(crate) struct WindowRecord {
     pub(crate) size: Cell<Size>,
     pub(crate) redraws_asked: Cell<usize>,
     pub(crate) pointers_shown: RefCell<Vec<PointerShape>>,
+    pub(crate) caret_areas: RefCell<Vec<Rect>>,
 }
 
 #[derive(Debug)]
@@ -30,6 +31,7 @@ impl FakeWindow {
             size: Cell::new(size),
             redraws_asked: Cell::new(0),
             pointers_shown: RefCell::new(Vec::new()),
+            caret_areas: RefCell::new(Vec::new()),
         });
         (Self(Rc::clone(&record)), record)
     }
@@ -46,6 +48,10 @@ impl EngineWindow for FakeWindow {
 
     fn set_pointer(&self, shape: PointerShape) {
         self.0.pointers_shown.borrow_mut().push(shape);
+    }
+
+    fn set_caret_area(&self, area: Rect) {
+        self.0.caret_areas.borrow_mut().push(area);
     }
 }
 
