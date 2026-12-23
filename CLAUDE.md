@@ -30,8 +30,11 @@ renderer turns points back into pixels as it draws.
 
 - `flux-math`: the pure types every layer shares, as the math module
   of Matt's engines: `Point` (a place), `Size`, `Rect` (a `Point` and
-  a `Size`, with `contains`, and `intersection`, what two rects
-  share), all in points; `Scale` (pixels to a
+  a `Size`, with `contains`, `intersection`, what two rects share,
+  and `inset`, what is left inside a `Padding`), `Padding` (the
+  room kept empty just inside a rect's edges: `across` at its left
+  and again at its right, `down` at its top and again at its
+  bottom), all in points; `Scale` (pixels to a
   point); `GridSize` (whole cells across and down, a terminal's
   columns and rows, so whatever holds a grid need not name the font
   crate to say its size); `PixelSize` (whole pixels, for the window
@@ -379,7 +382,12 @@ renderer turns points back into pixels as it draws.
   terminal's text (`Config::font`): its family, its size (4 to 200
   points), its weight and its style (the two choices) and its line
   height (0.5 to 4 times the size), with the old Flux's ranges and
-  defaults. `value.rs` reads
+  defaults. `[window]`'s `padding_horizontal` and
+  `padding_vertical` are the room kept clear round the panes
+  (`Config::window.padding`, a `flux-math` `Padding`): each from
+  none to 400 points, the old Flux's range (`PADDING`), and 10
+  where the file does not set it, as its default file says.
+  `value.rs` reads
   one setting: a kind says what a written value is or what is wrong
   with it (`Mistake`), and `read` adds which setting it was and
   keeps the row's default. `Config::from_table` is the one place a
@@ -689,7 +697,16 @@ renderer turns points back into pixels as it draws.
   `TitleBar` across the top, Flux's own strip where the system's title
   bar was, with the sidebar button right of the window's own buttons;
   the sidebar and the main area start below it. The `MainArea`
-  (`main_area.rs`) holds one thing, the gap a press took hold of,
+  (`main_area.rs`) holds two things. One is its padding, which it
+  is made with: the settings' `[window] padding_horizontal` and
+  `padding_vertical`, applied as the old Flux applied them, to the
+  room all the panes share and never inside a pane, so two panes
+  are a gap apart and no more. `MainArea::panes_room` is the one
+  function that works that room out, the main area less the
+  padding at each of its sides (`Rect::inset`): what is drawn,
+  what a press lands on and `Root::panes_room`, which the engine
+  sizes the shells by, all come from it, so they cannot disagree.
+  The other is the gap a press took hold of,
   as the sidebar holds its edge: `take_hold`, then `drag` hands the
   mux each move, with the least a pane may be, until `let_go`, or
   until the mux says the gap is gone. `MainArea::split` splits the
@@ -698,21 +715,27 @@ renderer turns points back into pixels as it draws.
   cell (`LEAST_PANE_COLUMNS`, `LEAST_PANE_ROWS`) and half a cell
   more each way, so a pane at its floor still holds them once its
   room is cut to whole cells. Both are handed the cell, so the floor
-  grows with the font. The old Flux's floor was two rows over its
+  grows with the font. The padding adds nothing to it: it lies
+  outside every pane, so a pane at its floor still holds its 20
+  columns and 2 rows. The old Flux's floor was two rows over its
   input box; that box's height joins this one when the box is
   built. It reads the tab in front
   from the `Context` and draws its panes as the old Flux did, a
   line down the middle of each gap (`divider`) and, while the tab
   has more than one pane, a line round the pane in focus
   (`pane_accent`) that runs over a gap's line where the pane meets
-  another and along the main area's edge where it does not. Under
+  another and along the main area's edge where it does not. A
+  gap's line and the outline go on through the padding to the main
+  area's own edge (`reach`, the old Flux's `room` and `outer`): the
+  padding is inside the outline. Under
   those lines each pane draws what its shell shows: a `PaneView`
   (`pane.rs`), built for one draw from the pane's `PaneFrame`,
   adds one `CellGrid` from the pane's top left, clipped to the
   pane, in the terminal's `Font` and the theme's `foreground`; a
   blank cell adds nothing, and no cell past the frame's own size is
-  drawn. There is no inset yet: the old Flux's `[window] padding`
-  was round all the panes, and waits for its setting. The views are
+  drawn. A pane has no inset of its own: its place is already
+  inside the padding, so its clip is its whole place, and its last
+  column and row are whole. The views are
   handed frames as values and know no shell. They ask for one
   through a trait, `Frames` (`frames.rs`): `frame` gives a pane's
   `PaneFrame` by its id, or none, as `Measure` is all they ask of
@@ -729,9 +752,11 @@ renderer turns points back into pixels as it draws.
   the one rule for a pane's size, which the engine sizes the shells
   by.
   A point in a gap hits the gap (`Hit::Gap`, with the mux's
-  `Divider` for it), and one inside a pane hits that pane.
-  `Root::panes_room` says where the panes lie, for whoever moves the
-  focus by an arrow. Over the main area `Root` draws the
+  `Divider` for it), one inside a pane hits that pane, and one in
+  the padding hits nothing, as in the old Flux.
+  `Root::panes_room` says where the panes lie, inside the padding,
+  for whoever moves the focus by an arrow or sizes a shell. Over
+  the main area `Root` draws the
   `NoticePill` (`notice_pill.rs`) while the `Context` has a notice:
   the old Flux's pill, one line in the middle near the main area's
   top, in the theme's `notice_bg` for a warning, its words cut with
@@ -933,7 +958,15 @@ renderer turns points back into pixels as it draws.
   they draw the terminal's text. The engine asks
   the renderer for its cell once at start, so that the log names
   the font and its cell (the renderer's own line has the pixels and
-  the family really used).
+  the family really used). `[window]`'s padding goes one way: the
+  state is handed it when it is made (`StateStart.padding`) and
+  makes its `MainArea` with it, which keeps it; `State` has no
+  field for it. Every room the engine asks the views for
+  (`scene::panes_room`: for a split, a dragged gap, the focus's
+  arrows and the shells' sizes) is already inside it, so no file
+  of the engine works the padding in. The stand-in state of the
+  engine's tests has none, so their rooms are the main area's; the
+  tests of the padding (`padding.rs`) set their own.
   What fills a pane is kept by the pane's id in `Contents`
   (`contents.rs`), one field of `State`, with private fields: one
   map from a `PaneId` to a `PaneContent`, the terminal's `Font`,

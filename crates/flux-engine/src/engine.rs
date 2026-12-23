@@ -67,6 +67,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 home,
                 theme: settings::theme(&settings::themes(folder), config.theme.as_deref())?,
                 sidebar: config.sidebar,
+                padding: config.window.padding,
                 terminal,
                 // No real shell can be made yet: step T2b, the PTY,
                 // puts its maker here.

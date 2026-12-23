@@ -1,3 +1,4 @@
+use crate::padding::Padding;
 use crate::point::Point;
 use crate::size::Size;
 
@@ -24,6 +25,18 @@ impl Rect {
     #[must_use]
     pub const fn bottom(self) -> f32 {
         self.origin.y + self.size.height
+    }
+
+    // What is left inside the padding. A rect smaller than its
+    // padding leaves no width or no height, still that far in.
+    #[must_use]
+    pub const fn inset(self, padding: Padding) -> Self {
+        Self::new(
+            self.origin.x + padding.across,
+            self.origin.y + padding.down,
+            (self.size.width - 2.0 * padding.across).max(0.0),
+            (self.size.height - 2.0 * padding.down).max(0.0),
+        )
     }
 
     // Where they share nothing it has no width or no height, at a

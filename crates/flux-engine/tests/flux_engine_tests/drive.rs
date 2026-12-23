@@ -8,7 +8,7 @@ use flux_engine::{Handed, MakeShell, State, StateStart, TestCards, WindowShape};
 use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
-use flux_math::{GridSize, Point, Rect, Size};
+use flux_math::{GridSize, Padding, Point, Rect, Size};
 use flux_mux::{PaneId, Tab, TabId};
 use flux_testscene::{HOME, HalfItsSize, TERMINAL_FONT, default_theme};
 
@@ -103,6 +103,9 @@ pub(crate) fn start_with(
         home: Some(PathBuf::from(HOME)),
         theme: default_theme(),
         sidebar,
+        // None, so the panes' room is all of the main area: the
+        // tests of the padding (`padding.rs`) set their own.
+        padding: Padding::NONE,
         terminal: TERMINAL_FONT,
         shells,
     }
@@ -117,6 +120,21 @@ pub(crate) fn noting(
 ) -> (State, Rc<ShellsRecord>) {
     let (shells, record) = NotingShells::new();
     let start = start_with(window, Keymap::defaults(), sidebar, Box::new(shells));
+    (State::new(start, text), record)
+}
+
+// The same, with `padding` kept clear round the panes.
+pub(crate) fn noting_padded(
+    window: WindowShape,
+    sidebar: Sidebar,
+    padding: Padding,
+    text: &dyn Measure,
+) -> (State, Rc<ShellsRecord>) {
+    let (shells, record) = NotingShells::new();
+    let start = StateStart {
+        padding,
+        ..start_with(window, Keymap::defaults(), sidebar, Box::new(shells))
+    };
     (State::new(start, text), record)
 }
 

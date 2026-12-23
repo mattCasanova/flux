@@ -6,7 +6,7 @@ use flux_math::num::{
     f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_u16, nearest_u8, usize_from_u32,
     whole_i64, whole_pixels,
 };
-use flux_math::{Point, Rect, Scale};
+use flux_math::{Padding, Point, Rect, Scale};
 
 const RETINA: Scale = Scale(2.0);
 const RECT: Rect = Rect::new(10.0, 20.0, 30.0, 40.0);
@@ -98,6 +98,31 @@ fn rects_that_only_touch_or_lie_apart_share_nothing() {
         assert!(shared.size.width >= 0.0 && shared.size.height >= 0.0);
         assert!(!shared.contains(shared.origin), "{shared:?}");
     }
+}
+
+#[test]
+fn a_rect_inside_its_padding_starts_that_far_in_and_ends_that_far_short() {
+    let inside = RECT.inset(Padding::new(4.0, 7.0));
+    assert_eq!(inside, Rect::new(14.0, 27.0, 22.0, 26.0));
+    assert_eq!((inside.right(), inside.bottom()), (36.0, 53.0));
+}
+
+#[test]
+fn no_padding_leaves_a_rect_as_it_is() {
+    assert_eq!(RECT.inset(Padding::NONE), RECT);
+    assert_eq!(Padding::NONE, Padding::default());
+}
+
+#[test]
+fn a_rect_smaller_than_its_padding_has_nothing_inside_it_each_way_on_its_own() {
+    assert_eq!(
+        RECT.inset(Padding::new(16.0, 7.0)),
+        Rect::new(26.0, 27.0, 0.0, 26.0)
+    );
+    assert_eq!(
+        RECT.inset(Padding::new(4.0, 30.0)),
+        Rect::new(14.0, 50.0, 22.0, 0.0)
+    );
 }
 
 #[test]

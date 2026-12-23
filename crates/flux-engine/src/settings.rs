@@ -565,6 +565,7 @@ mod tests {
                 home: None,
                 theme: built_in(DEFAULT_THEME),
                 sidebar: Config::default().sidebar,
+                padding: Config::default().window.padding,
                 terminal: TERMINAL_FONT,
                 shells: Box::new(TestCards),
             },

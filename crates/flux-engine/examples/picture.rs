@@ -150,6 +150,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
             home: Some(PathBuf::from(HOME)),
             theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
             sidebar: config.sidebar,
+            padding: config.window.padding,
             // The default settings' text, as the face above is.
             terminal: TERMINAL_FONT,
             shells: Box::new(TestCards),

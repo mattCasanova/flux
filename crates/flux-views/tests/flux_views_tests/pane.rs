@@ -1,7 +1,7 @@
 use flux_cells::Row;
 use flux_drawlist::{Cell, CellGrid, CellRow, CellText, DrawList, Item};
 use flux_font::{CellSize, Font, Slant, Weight};
-use flux_math::{GridSize, Rect};
+use flux_math::{GridSize, Padding, Rect};
 use flux_mux::{Axis, PaneId};
 use flux_paneframe::PaneFrame;
 use flux_testlog::logged;
@@ -35,7 +35,7 @@ fn places(given: &Given) -> Vec<(PaneId, Rect)> {
 
 fn drawn_with(context: Context<'_>) -> DrawList {
     let mut list = DrawList::new();
-    MainArea::new().draw(BOUNDS, context, &mut list);
+    MainArea::new(Padding::NONE).draw(BOUNDS, context, &mut list);
     list
 }
 

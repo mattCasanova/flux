@@ -1,10 +1,11 @@
-use flux_math::Size;
 use flux_math::num::f32_from_u32;
+use flux_math::{Padding, Size};
 use toml::{Table, Value};
 
 use crate::constants::{
     FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS, SIDEBAR_VISIBLE,
-    SIDEBAR_WIDTH, THEME_NAME, WINDOW_HEIGHT, WINDOW_TITLE, WINDOW_WIDTH,
+    SIDEBAR_WIDTH, THEME_NAME, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL,
+    WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -52,6 +53,8 @@ pub enum FontStyle {
 pub struct Window {
     pub title: String,
     pub size: Size,
+    // The room kept clear between the panes and what is round them.
+    pub padding: Padding,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,6 +82,10 @@ impl Config {
                 size: Size::new(
                     f32_from_u32(value::read(table, &WINDOW_WIDTH, problems)),
                     f32_from_u32(value::read(table, &WINDOW_HEIGHT, problems)),
+                ),
+                padding: Padding::new(
+                    value::read(table, &WINDOW_PADDING_HORIZONTAL, problems),
+                    value::read(table, &WINDOW_PADDING_VERTICAL, problems),
                 ),
             },
             sidebar: Sidebar {

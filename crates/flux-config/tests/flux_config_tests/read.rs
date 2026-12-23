@@ -2,7 +2,7 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use flux_config::{Config, FileError, Font, FontStyle, FontWeight, Loaded, create_default, read};
-use flux_math::Size;
+use flux_math::{Padding, Size};
 use flux_testdir::Scratch;
 use log::Level;
 
@@ -57,6 +57,7 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
             width = 1300
             height = 900
             padding_horizontal = 4
+            confirm_quit = "never"
             [theme]
             background = "#24283b"
             red = "#f7768e"
@@ -74,6 +75,11 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
     assert_eq!(config.font.size, 14.0);
     assert_eq!(config.window.title, "Flux — mine");
     assert_eq!(config.window.size, Size::new(1300.0, 900.0));
+    assert_eq!(
+        config.window.padding,
+        Padding::new(4.0, 10.0),
+        "the one set, and the other's default"
+    );
     assert!(config.sidebar.shown, "not set, so the default");
     assert_eq!(config.sidebar.width, 269.0);
     assert_eq!(config.theme.as_deref(), Some("tokyo-night-neon"));
@@ -86,7 +92,7 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
             "[sidebar] rail",
             "[theme] background",
             "[theme] red",
-            "[window] padding_horizontal",
+            "[window] confirm_quit",
         ]
     );
 }
@@ -128,6 +134,7 @@ fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     );
     assert_eq!(defaults.window.title, "Flux — 1.21 gigawatts");
     assert_eq!(defaults.window.size, Size::new(1200.0, 800.0));
+    assert_eq!(defaults.window.padding, Padding::new(10.0, 10.0));
     assert!(defaults.sidebar.shown);
     assert_eq!(defaults.sidebar.width, 230.0);
     assert_eq!(defaults.theme, None);
@@ -202,6 +209,45 @@ fn a_window_side_is_kept_within_its_range_and_refused_outside_it() {
         assert_eq!(loaded.config.window.size.width, kept, "{width}");
         assert_eq!(loaded.problems.len(), usize::from(refused), "{width}");
     }
+}
+
+// Each way on its own: a build that read one key for both, or the
+// two the wrong way round, would not give these.
+#[test]
+fn the_padding_is_from_none_to_400_points_each_way_and_refused_outside_that() {
+    for (written, kept, refused) in [
+        ("0", 0.0, false),
+        ("7.5", 7.5, false),
+        ("400", 400.0, false),
+        ("-0.5", 10.0, true),
+        ("400.5", 10.0, true),
+        ("nan", 10.0, true),
+        ("\"wide\"", 10.0, true),
+    ] {
+        let across = loaded(&format!("[window]\npadding_horizontal = {written}\n"));
+        assert_eq!(
+            across.config.window.padding,
+            Padding::new(kept, 10.0),
+            "{written}"
+        );
+        assert_eq!(across.problems.len(), usize::from(refused), "{written}");
+        let down = loaded(&format!("[window]\npadding_vertical = {written}\n"));
+        assert_eq!(
+            down.config.window.padding,
+            Padding::new(10.0, kept),
+            "{written}"
+        );
+        assert_eq!(down.problems.len(), usize::from(refused), "{written}");
+    }
+    assert_eq!(
+        said(&loaded(
+            "[window]\npadding_horizontal = -4\npadding_vertical = true\n"
+        )),
+        [
+            "[window] padding_horizontal = -4 is not between 0 and 400; keeping 10",
+            "[window] padding_vertical must be a number",
+        ]
+    );
 }
 
 #[test]

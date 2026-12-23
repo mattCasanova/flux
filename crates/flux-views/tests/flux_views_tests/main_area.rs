@@ -1,7 +1,7 @@
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_font::CellSize;
-use flux_math::{Point, Rect};
+use flux_math::{Padding, Point, Rect};
 use flux_mux::{Axis, Divider, NoSplit, PaneId};
 use flux_testscene::{CELL, Given, given, given_tabs};
 use flux_views::{Hit, MainArea, View};
@@ -17,7 +17,7 @@ fn split(given: &mut Given, axis: Axis) {
 
 fn drawn(given: &Given) -> Vec<(Rect, Color)> {
     let mut list = DrawList::new();
-    MainArea::new().draw(BOUNDS, given.context(None), &mut list);
+    MainArea::new(Padding::NONE).draw(BOUNDS, given.context(None), &mut list);
     assert_eq!(list.texts().count(), 0, "a pane's text is its grid's");
     list.rects().collect()
 }
@@ -156,7 +156,7 @@ fn it_is_the_tab_in_front_whose_panes_are_drawn() {
 }
 
 fn hit(given: &Given, at: Point) -> Option<Hit> {
-    MainArea::new().hit(BOUNDS, given.context(None), at)
+    MainArea::new(Padding::NONE).hit(BOUNDS, given.context(None), at)
 }
 
 // The panes of the tab in front, left to right and top to bottom.
@@ -318,7 +318,7 @@ fn the_floor_grows_with_the_cell() {
 fn a_gap_taken_hold_of_is_held_until_let_go() {
     let mut given = given();
     split(&mut given, Axis::Down);
-    let mut area = MainArea::new();
+    let mut area = MainArea::new(Padding::NONE);
     assert!(!area.holds_pointer());
     assert_eq!(area.held_axis(), None);
     assert!(!area.let_go(), "nothing was held");
@@ -336,7 +336,7 @@ fn a_held_gap_follows_the_pointer_and_its_two_sides_share_the_room_anew() {
     let mut given = given();
     split(&mut given, Axis::Across);
     assert_eq!(widths(&given), [500.0, 500.0]);
-    let mut area = MainArea::new();
+    let mut area = MainArea::new(Padding::NONE);
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
     assert!(area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert_eq!(widths(&given), [600.0, 400.0]);
@@ -355,7 +355,7 @@ fn a_held_gap_follows_the_pointer_and_its_two_sides_share_the_room_anew() {
 fn a_drag_leaves_each_pane_its_floor() {
     let mut given = given();
     split(&mut given, Axis::Across);
-    let mut area = MainArea::new();
+    let mut area = MainArea::new(Padding::NONE);
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
     assert!(area.drag(Point::new(-5_000.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert_eq!(widths(&given), [164.0, 836.0]);
@@ -368,7 +368,7 @@ fn a_drag_leaves_each_pane_its_floor() {
 fn a_drag_with_nothing_held_moves_nothing() {
     let mut given = given();
     split(&mut given, Axis::Across);
-    let mut area = MainArea::new();
+    let mut area = MainArea::new(Padding::NONE);
     assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert_eq!(widths(&given), [500.0, 500.0]);
 }
@@ -377,7 +377,7 @@ fn a_drag_with_nothing_held_moves_nothing() {
 fn a_held_gap_whose_pane_closes_is_let_go() {
     let mut given = given();
     split(&mut given, Axis::Across);
-    let mut area = MainArea::new();
+    let mut area = MainArea::new(Padding::NONE);
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
     assert!(!given.tabs.close_pane());
     assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
@@ -388,7 +388,7 @@ fn a_held_gap_whose_pane_closes_is_let_go() {
 fn a_held_gap_whose_tab_leaves_the_front_is_let_go() {
     let mut given = given_tabs(2, 0);
     split(&mut given, Axis::Across);
-    let mut area = MainArea::new();
+    let mut area = MainArea::new(Padding::NONE);
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
     given.tabs.select_tab(1);
     assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));

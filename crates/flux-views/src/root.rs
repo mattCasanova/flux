@@ -33,11 +33,13 @@ impl Root<'_> {
         }
     }
 
-    // Where the panes of the tab in front lie, as they are drawn:
-    // moving the focus by an arrow goes by where each pane is.
+    // Where the panes of the tab in front lie, as they are drawn,
+    // inside the main area's padding: moving the focus by an arrow
+    // goes by where each pane is, and each shell is told the cells
+    // of its pane's place there.
     #[must_use]
     pub fn panes_room(self, bounds: Rect) -> Rect {
-        self.layout(bounds).main
+        self.main_area.panes_room(self.layout(bounds).main)
     }
 
     // Where the caret of whatever has the keys is, for the system's
@@ -119,7 +121,7 @@ impl View for Root<'_> {
 
 #[cfg(test)]
 mod tests {
-    use flux_math::Rect;
+    use flux_math::{Padding, Rect};
 
     use super::{Layout, Root};
     use crate::main_area::MainArea;
@@ -128,7 +130,7 @@ mod tests {
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
     const SHOWN: Root<'static> = Root {
         sidebar: &Sidebar::new(true, 230.0),
-        main_area: &MainArea::new(),
+        main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
     };
     const HIDDEN: Root<'static> = Root {

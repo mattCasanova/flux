@@ -9,6 +9,7 @@ mod fakes;
 mod gaps;
 mod menu;
 mod notices;
+mod padding;
 mod panes;
 mod quitting;
 mod saved;

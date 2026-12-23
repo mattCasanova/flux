@@ -10,7 +10,7 @@ mod tests {
     use flux_drawlist::DrawList;
     use flux_input::Modifiers;
     use flux_keys::Keymap;
-    use flux_math::{GridSize, PixelSize, Point, Rect, Scale};
+    use flux_math::{GridSize, Padding, PixelSize, Point, Rect, Scale};
     use flux_mux::{Axis, Mux, PaneId};
     use flux_notices::Notice;
     use flux_paneframe::PaneFrame;
@@ -71,6 +71,21 @@ mod tests {
         notice: Option<&Notice>,
         frames: &HashMap<PaneId, PaneFrame>,
     ) -> Option<Frame> {
+        let root = Root {
+            sidebar,
+            main_area: &MainArea::new(Padding::NONE),
+            window_buttons_width: 78.0,
+        };
+        capture_root(root, mux, pointer, notice, frames)
+    }
+
+    fn capture_root(
+        root: Root<'_>,
+        mux: &Mux,
+        pointer: Option<Point>,
+        notice: Option<&Notice>,
+        frames: &HashMap<PaneId, PaneFrame>,
+    ) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0), TERMINAL))?;
         let theme = default_theme();
         let keymap = Keymap::defaults();
@@ -86,11 +101,6 @@ mod tests {
             frames,
             terminal: TERMINAL_FONT,
             notice,
-        };
-        let root = Root {
-            sidebar,
-            main_area: &MainArea::new(),
-            window_buttons_width: 78.0,
         };
         root.draw(bounds, context, &mut list);
         Some(
@@ -212,6 +222,43 @@ mod tests {
             !inked(&frame, 207..399, 35..299),
             "none in the pane beside it"
         );
+    }
+
+    // The sidebar hidden, so the main area is 400 wide from 34 down,
+    // and the one pane's room is from 20 to 380 across and from 46
+    // down: 45 of Menlo's cells, 8 by 17. Its shell shows three rows
+    // of 60 letters, 480 pixels of them.
+    #[test]
+    fn a_panes_text_starts_inside_the_padding_and_is_cut_where_the_padding_starts_again() {
+        let mux = Mux::new(None);
+        let padded = MainArea::new(Padding::new(20.0, 12.0));
+        let inside = Rect::new(20.0, 46.0, 360.0, 242.0);
+        let pane = mux.current_tab().expect("a tab").places(inside)[0].0;
+        let mut frames = HashMap::new();
+        let size = GridSize {
+            columns: 60,
+            rows: 3,
+        };
+        let line = "M".repeat(60);
+        let rows = vec![Row::from(line.as_str()); 3];
+        frames.insert(pane, PaneFrame::new(size, rows));
+        let root = Root {
+            sidebar: &HIDDEN,
+            main_area: &padded,
+            window_buttons_width: 78.0,
+        };
+        let Some(frame) = capture_root(root, &mux, None, None, &frames) else {
+            return;
+        };
+        assert!(inked(&frame, 20..28, 46..63), "its first cell");
+        assert!(inked(&frame, 372..380, 80..97), "its last whole cell");
+        assert!(
+            !inked(&frame, 0..20, 34..300),
+            "none in the padding beside it"
+        );
+        assert!(!inked(&frame, 0..400, 34..46), "nor above it");
+        assert!(!inked(&frame, 380..400, 34..300), "nor past its room");
+        assert!(!inked(&frame, 0..400, 97..300), "three rows and no more");
     }
 
     #[test]

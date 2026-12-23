@@ -7,7 +7,7 @@ use flux_drawlist::DrawList;
 use flux_font::{Font, Measure};
 use flux_input::{Button, Input, Modifiers, PointerShape, Press};
 use flux_keys::{Action, Keymap};
-use flux_math::{Point, Rect, Size};
+use flux_math::{Padding, Point, Rect, Size};
 use flux_mux::Mux;
 use flux_notices::{Notice, Notices};
 use flux_theme::Theme;
@@ -42,6 +42,8 @@ pub struct StateStart {
     pub home: Option<PathBuf>,
     pub theme: Theme,
     pub sidebar: SidebarSettings,
+    // The room kept clear round the panes: `[window]`'s padding.
+    pub padding: Padding,
     // The terminal's text: the settings' size, weight and style.
     pub terminal: Font,
     pub shells: Box<dyn MakeShell>,
@@ -83,7 +85,7 @@ impl State {
             home: start.home,
             theme: start.theme,
             sidebar: Sidebar::new(start.sidebar.shown, start.sidebar.width),
-            main_area: MainArea::new(),
+            main_area: MainArea::new(start.padding),
             notices: Notices::new(),
             menu: MenuLink::new(),
             quitting: false,

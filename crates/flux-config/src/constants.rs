@@ -26,6 +26,8 @@ pub(crate) const WINDOW: &str = "window";
 pub(crate) const TITLE: &str = "title";
 pub(crate) const WIDTH: &str = "width";
 pub(crate) const HEIGHT: &str = "height";
+pub(crate) const PADDING_HORIZONTAL: &str = "padding_horizontal";
+pub(crate) const PADDING_VERTICAL: &str = "padding_vertical";
 pub(crate) const SIDEBAR: &str = "sidebar";
 pub(crate) const VISIBLE: &str = "visible";
 pub(crate) const THEME: &str = "theme";
@@ -36,6 +38,11 @@ pub(crate) const KEYS: &str = "keys";
 // cannot be drawn well, or at all.
 const WINDOW_SIDE_LEAST: u32 = 200;
 const WINDOW_SIDE_MOST: u32 = 16_000;
+// The old Flux's range for the room kept clear round the panes
+// (`PADDING`), and its default file's 10 points.
+const PADDING_LEAST: f32 = 0.0;
+const PADDING_MOST: f32 = 400.0;
+const PADDING_DEFAULT: f32 = 10.0;
 
 // The settings Flux uses, a row each: its name here, where it is in
 // the file, its kind, what it may be and what it is when the file
@@ -64,6 +71,12 @@ settings! {
     WINDOW_HEIGHT = [WINDOW] HEIGHT: Whole {
         least: WINDOW_SIDE_LEAST, most: WINDOW_SIDE_MOST, default: 800
     };
+    WINDOW_PADDING_HORIZONTAL = [WINDOW] PADDING_HORIZONTAL: Number {
+        least: PADDING_LEAST, most: PADDING_MOST, default: PADDING_DEFAULT
+    };
+    WINDOW_PADDING_VERTICAL = [WINDOW] PADDING_VERTICAL: Number {
+        least: PADDING_LEAST, most: PADDING_MOST, default: PADDING_DEFAULT
+    };
     SIDEBAR_VISIBLE = [SIDEBAR] VISIBLE: OnOrOff { default: true };
     SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
     THEME_NAME = [THEME] NAME: Name {};
@@ -73,10 +86,7 @@ settings! {
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
 pub(crate) const LATER: [(&str, &[&str]); 14] = [
-    (
-        WINDOW,
-        &["padding_horizontal", "padding_vertical", "confirm_quit"],
-    ),
+    (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background", "bold_is_bright"]),
     (SIDEBAR, &["rail", "animate"]),
     ("session", &["restore"]),
