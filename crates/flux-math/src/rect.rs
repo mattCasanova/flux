@@ -26,6 +26,17 @@ impl Rect {
         self.origin.y + self.size.height
     }
 
+    // Where they share nothing it has no width or no height, at a
+    // place both could have reached, and holds no point.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        let left = self.origin.x.max(other.origin.x);
+        let top = self.origin.y.max(other.origin.y);
+        let right = self.right().min(other.right()).max(left);
+        let bottom = self.bottom().min(other.bottom()).max(top);
+        Self::new(left, top, right - left, bottom - top)
+    }
+
     // The left and top edges are inside, the right and bottom are not,
     // so a point between two rects that touch is in exactly one.
     #[must_use]

@@ -1,0 +1,125 @@
+use std::ops::Range;
+use std::sync::Arc;
+
+use flux_color::Color;
+use flux_font::{Slant, Weight};
+use flux_math::Point;
+
+// A cluster is the code points that draw as one: a letter and its
+// accent, a sign and the selector that asks for its emoji. It is
+// shared, so a copy of a cell's text (the view's of the terminal's,
+// the renderer's of what it has shaped) copies no letters.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum CellText {
+    Char(char),
+    Cluster(Arc<str>),
+}
+
+impl From<char> for CellText {
+    fn from(character: char) -> Self {
+        Self::Char(character)
+    }
+}
+
+// One code point is a character however it was handed over, so the
+// same letter is the same text.
+impl From<&str> for CellText {
+    fn from(text: &str) -> Self {
+        let mut characters = text.chars();
+        match (characters.next(), characters.next()) {
+            (Some(only), None) => Self::Char(only),
+            (Some(_), Some(_)) | (None, _) => Self::Cluster(text.into()),
+        }
+    }
+}
+
+// A cell that draws nothing is not made: a row holds only the cells
+// with something in them, each saying which column it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cell {
+    pub column: u16,
+    pub text: CellText,
+    pub color: Color,
+    pub weight: Weight,
+    pub slant: Slant,
+}
+
+impl Cell {
+    // Regular and upright, as most of a terminal's text is; a cell
+    // that is not says so after (`bold`, `italic`). A cell is made
+    // here and not field by field, so a field a later step adds
+    // changes no cell already written.
+    #[must_use]
+    pub fn new<T: Into<CellText>>(column: u16, text: T, color: Color) -> Self {
+        Self {
+            column,
+            text: text.into(),
+            color,
+            weight: Weight::Regular,
+            slant: Slant::Upright,
+        }
+    }
+
+    #[must_use]
+    pub fn bold(self) -> Self {
+        Self {
+            weight: Weight::Bold,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn italic(self) -> Self {
+        Self {
+            slant: Slant::Italic,
+            ..self
+        }
+    }
+}
+
+// A row that draws nothing is not made either: a grid holds only the
+// rows with a cell in them, each saying which row it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellRow {
+    pub row: u16,
+    pub cells: Vec<Cell>,
+}
+
+// A color behind some cells of one row: a cell's background, and
+// later a selection. It is the grid's and not a rect of the view's,
+// as only the renderer knows which pixels a cell is. Made by `new`,
+// so that a field a later step adds changes no fill already written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fill {
+    pub row: u16,
+    pub columns: Range<u16>,
+    pub color: Color,
+}
+
+impl Fill {
+    #[must_use]
+    pub const fn new(row: u16, columns: Range<u16>, color: Color) -> Self {
+        Self {
+            row,
+            columns,
+            color,
+        }
+    }
+}
+
+// A terminal's cells, as one thing: the origin is the top left of
+// row 0, column 0, and a cell is a whole number of pixels, so only
+// the grid as a whole can be put on the screen's pixels. Rows handed
+// over one by one, each with a place in points, could not be kept a
+// whole cell apart by a view, which does not know the scale. The
+// font is the terminal's face at `size` points, and each cell is as
+// large as the measurer says a cell of that size is: a character is
+// drawn in its column's cell, however far the font would have moved
+// the pen. Every fill is drawn under every character.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellGrid {
+    pub origin: Point,
+    pub size: f32,
+    pub rows: Vec<CellRow>,
+    pub fills: Vec<Fill>,
+}

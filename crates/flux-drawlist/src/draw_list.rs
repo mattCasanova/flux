@@ -2,6 +2,7 @@ use flux_color::Color;
 use flux_font::Font;
 use flux_math::{Point, Rect};
 
+use crate::cells::CellGrid;
 use crate::icon::Icon;
 
 // One line. Its origin is the top left of its line box, not its
@@ -35,6 +36,7 @@ pub enum Item {
         rect: Rect,
         color: Color,
     },
+    CellGrid(CellGrid),
 }
 
 // In points, drawn in the order added: a later item covers an earlier
@@ -42,12 +44,35 @@ pub enum Item {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawList {
     items: Vec<Item>,
+    // One for each item, in step with `items`: the rect it shows
+    // inside, as it was when the item was added.
+    clips: Vec<Option<Rect>>,
+    clip: Option<Rect>,
 }
 
 impl DrawList {
     #[must_use]
     pub const fn new() -> Self {
-        Self { items: Vec::new() }
+        Self {
+            items: Vec::new(),
+            clips: Vec::new(),
+            clip: None,
+        }
+    }
+
+    // Whatever `draw` adds shows only inside `rect`. Inside another
+    // clip it shows only where the two overlap. A closure, and not a
+    // clip set and later unset: the clip ends where the closure does,
+    // so none can be left on for whatever is added next.
+    pub fn clip<D, R>(&mut self, rect: Rect, draw: D) -> R
+    where
+        D: FnOnce(&mut Self) -> R,
+    {
+        let outer = self.clip;
+        self.clip = Some(outer.map_or(rect, |outer| outer.intersection(rect)));
+        let drawn = draw(self);
+        self.clip = outer;
+        drawn
     }
 
     pub fn rect(&mut self, rect: Rect, color: Color) {
@@ -61,7 +86,7 @@ impl DrawList {
     }
 
     pub fn outlined(&mut self, rect: Rect, radius: f32, color: Color, outline: Option<Outline>) {
-        self.items.push(Item::Rect {
+        self.add(Item::Rect {
             rect,
             color,
             radius,
@@ -70,19 +95,28 @@ impl DrawList {
     }
 
     pub fn text(&mut self, text: Text) {
-        self.items.push(Item::Text(text));
+        self.add(Item::Text(text));
     }
 
     // Drawn in the largest square that fits the rect, in its middle.
     pub fn icon(&mut self, icon: Icon, rect: Rect, color: Color) {
-        self.items.push(Item::Icon { icon, rect, color });
+        self.add(Item::Icon { icon, rect, color });
+    }
+
+    pub fn cell_grid(&mut self, grid: CellGrid) {
+        self.add(Item::CellGrid(grid));
+    }
+
+    fn add(&mut self, item: Item) {
+        self.items.push(item);
+        self.clips.push(self.clip);
     }
 
     // What a view drew, for its tests. Every rect, square or not.
     pub fn rects(&self) -> impl Iterator<Item = (Rect, Color)> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Rect { rect, color, .. } => Some((*rect, *color)),
-            Item::Text(_) | Item::Icon { .. } => None,
+            Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
     }
 
@@ -95,26 +129,40 @@ impl DrawList {
                 outline,
                 ..
             } if *radius > 0.0 || outline.is_some() => Some((*rect, *radius, *outline)),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
     }
 
     pub fn texts(&self) -> impl Iterator<Item = &Text> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Text(text) => Some(text),
-            Item::Rect { .. } | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
     }
 
     pub fn icons(&self) -> impl Iterator<Item = (Icon, Rect, Color)> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Icon { icon, rect, color } => Some((*icon, *rect, *color)),
-            Item::Rect { .. } | Item::Text(_) => None,
+            Item::Rect { .. } | Item::Text(_) | Item::CellGrid(_) => None,
+        })
+    }
+
+    pub fn cell_grids(&self) -> impl Iterator<Item = &CellGrid> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::CellGrid(grid) => Some(grid),
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
     }
 
     #[must_use]
     pub fn items(&self) -> &[Item] {
         &self.items
+    }
+
+    // Each item with the rect it shows inside: none where no clip was
+    // set, and a rect with no width or no height where the clips it
+    // was added in share nothing.
+    pub fn clipped(&self) -> impl Iterator<Item = (&Item, Option<Rect>)> + '_ {
+        self.items.iter().zip(self.clips.iter().copied())
     }
 }

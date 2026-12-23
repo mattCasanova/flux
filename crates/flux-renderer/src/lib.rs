@@ -1,6 +1,9 @@
 mod atlas;
 mod capture;
 mod cell;
+mod cell_glyphs;
+mod cell_grid;
+mod clip;
 mod color;
 mod constants;
 mod error;
@@ -13,6 +16,7 @@ mod metal;
 mod mono;
 mod pixels;
 mod png;
+mod quad;
 mod quads;
 mod renderer;
 mod surface;

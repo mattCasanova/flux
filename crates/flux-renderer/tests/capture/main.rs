@@ -1,0 +1,11 @@
+// Clippy counts only what is under `#[cfg(test)]` as test code:
+// without it, it refuses these tests and the panics they use.
+#![cfg(test)]
+
+mod cell_grid;
+mod clip;
+mod helpers;
+mod icons;
+mod rects;
+mod terminal_cell;
+mod text;

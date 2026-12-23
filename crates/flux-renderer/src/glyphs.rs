@@ -1,15 +1,17 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use cosmic_text::{
     Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent,
 };
 
-use flux_drawlist::Text;
+use flux_drawlist::CellText;
 use flux_font::{Face, Font, LINE_SPACING, Slant, TerminalFace, Weight};
 use flux_math::Scale;
 use flux_math::num::f32_from_u32;
 
 use crate::atlas::{Atlas, Uv};
+use crate::cell_glyphs::{CellGlyphs, Look};
 use crate::constants::{MAC_UI_FAMILY, MEASURED_LETTER};
 use crate::{cell, mono, pixels};
 
@@ -22,6 +24,15 @@ pub(crate) struct Glyph {
     pub(crate) height: u32,
     pub(crate) uv: Uv,
     pub(crate) own_colors: bool,
+}
+
+// What to shape: one line's words, the font they are in and the
+// scale of the screen they are for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Line<'a> {
+    pub(crate) content: &'a str,
+    pub(crate) font: Font,
+    pub(crate) scale: Scale,
 }
 
 // Where a rasterized glyph sits in the atlas, and how it sits on the
@@ -44,6 +55,9 @@ pub(crate) struct Glyphs {
     mono_line_spacing: f32,
     // None: nothing to draw (a space), or no room in the atlas.
     regions: HashMap<CacheKey, Option<Region>>,
+    // Both hold places in the atlas, so the two are one owner's, and
+    // are emptied together (`clear`).
+    cells: CellGlyphs,
     no_font_said: bool,
 }
 
@@ -71,6 +85,7 @@ impl Glyphs {
             mono_family,
             mono_line_spacing: terminal.line_spacing,
             regions: HashMap::new(),
+            cells: CellGlyphs::default(),
             no_font_said: false,
         }
     }
@@ -79,10 +94,9 @@ impl Glyphs {
         &mut self,
         atlas: &mut Atlas,
         queue: &wgpu::Queue,
-        text: &Text,
-        scale: Scale,
+        line: Line<'_>,
     ) -> Vec<Glyph> {
-        let positions = self.shape(&one_line(&text.content), text.font, scale);
+        let positions = self.shape(&one_line(line.content), line.font, line.scale);
         let mut glyphs = Vec::with_capacity(positions.len());
         for (key, pen_x, baseline) in positions {
             let region = if let Some(region) = self.regions.get(&key) {
@@ -104,6 +118,45 @@ impl Glyphs {
             }
         }
         glyphs
+    }
+
+    // A cell's glyphs, placed from its cell's top left: its text
+    // shaped alone, in a line as tall as the cell, the first time it
+    // is met in a look, and kept.
+    pub(crate) fn cell(
+        &mut self,
+        atlas: &mut Atlas,
+        queue: &wgpu::Queue,
+        text: &CellText,
+        look: Look,
+    ) -> Arc<[Glyph]> {
+        if let Some(kept) = self.cells.get(look, text) {
+            return kept;
+        }
+        let mut one = [0; 4];
+        let content: &str = match text {
+            CellText::Char(character) => character.encode_utf8(&mut one),
+            CellText::Cluster(cluster) => cluster,
+        };
+        let line = Line {
+            content,
+            font: look.font,
+            scale: look.scale,
+        };
+        let glyphs = self.line(atlas, queue, line);
+        self.cells.keep(look, text, glyphs)
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "nothing changes the terminal's font yet: the step that does empties the atlas, and with it what is kept of it here"
+        )
+    )]
+    pub(crate) fn clear(&mut self) {
+        self.regions.clear();
+        self.cells.clear();
     }
 
     // In pixels, as wide as `line` draws it.
@@ -267,7 +320,10 @@ mod tests {
     use flux_font::{Face, Font, Slant, TerminalFace, Weight};
     use flux_math::Scale;
 
+    use flux_drawlist::CellText;
+
     use super::{Glyphs, one_line};
+    use crate::cell_glyphs::Look;
 
     const ONE: Scale = Scale(1.0);
     const MENLO: TerminalFace<'static> = TerminalFace {
@@ -434,6 +490,21 @@ mod tests {
         assert_eq!(glyphs.mono_advance(0.0, ONE), None);
         assert_eq!(glyphs.mono_advance(f32::NAN, ONE), None);
         assert_eq!(glyphs.mono_advance(14.0, Scale(0.0)), None);
+    }
+
+    // A glyph rasterized and a cell's glyphs shaped both hold places
+    // in the atlas: what empties one empties the other.
+    #[test]
+    fn cleared_it_keeps_no_glyph_and_no_cell_s_glyphs() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let font = mono(14.0, Weight::Regular, Slant::Upright);
+        let (key, ..) = *glyphs.shape("M", font, ONE).first().expect("a letter");
+        glyphs.regions.insert(key, None);
+        let look = Look { font, scale: ONE };
+        let _kept = glyphs.cells.keep(look, &CellText::from('M'), Vec::new());
+        glyphs.clear();
+        assert!(glyphs.regions.is_empty());
+        assert!(glyphs.cells.is_empty());
     }
 
     #[test]

@@ -1,12 +1,15 @@
 use flux_color::Color;
-use flux_drawlist::{DrawList, Icon, Item};
+use flux_drawlist::{DrawList, Icon, Item, Text};
 use flux_math::num::{f32_from_i32, f32_from_u32, whole_pixels};
 use flux_math::{Rect, Scale};
 
 use crate::atlas::Atlas;
-use crate::glyphs::{Glyph, Glyphs};
+use crate::cell::Cells;
+use crate::cell_grid;
+use crate::clip::Clipped;
+use crate::glyphs::{Glyph, Glyphs, Line};
 use crate::icons::Icons;
-use crate::quads::{PixelRect, Quad, Shape};
+use crate::quad::{PixelRect, Quad, Shape};
 
 // A draw list's items as the quads that draw them, in the list's
 // order. It borrows what of the renderer that takes for the length of
@@ -15,6 +18,7 @@ use crate::quads::{PixelRect, Quad, Shape};
 pub(crate) struct ToQuads<'a> {
     pub(crate) atlas: &'a mut Atlas,
     pub(crate) glyphs: &'a mut Glyphs,
+    pub(crate) cells: &'a Cells,
     pub(crate) icons: &'a mut Icons,
     pub(crate) queue: &'a wgpu::Queue,
     pub(crate) scale: Scale,
@@ -23,35 +27,47 @@ pub(crate) struct ToQuads<'a> {
 impl ToQuads<'_> {
     pub(crate) fn of(mut self, list: &DrawList) -> Vec<Quad> {
         let mut quads = Vec::with_capacity(list.items().len());
-        for item in list.items() {
+        for (item, clip) in list.clipped() {
+            let mut out = Clipped::new(&mut quads, clip, self.scale);
             match item {
                 Item::Rect {
                     rect,
                     color,
                     radius,
                     outline,
-                } => quads.push(Quad {
+                } => out.push(Quad {
                     area: PixelRect::from_points(*rect, self.scale),
                     uv: self.atlas.white(),
                     color: *color,
                     own_colors: false,
                     shape: Shape::from_points(*radius, *outline, self.scale),
+                    clip: PixelRect::EVERYWHERE,
                 }),
-                Item::Text(text) => {
-                    let line = self.glyphs.line(self.atlas, self.queue, text, self.scale);
-                    let left = whole_pixel(text.origin.x, self.scale);
-                    let top = whole_pixel(text.origin.y, self.scale);
-                    quads.extend(
-                        line.into_iter()
-                            .map(|glyph| glyph_quad((left, top), glyph, text.color)),
-                    );
-                }
+                Item::Text(text) => out.extend(self.text_quads(text)),
                 Item::Icon { icon, rect, color } => {
-                    quads.extend(self.icon_quad(*icon, *rect, *color));
+                    out.extend(self.icon_quad(*icon, *rect, *color));
                 }
+                Item::CellGrid(grid) => cell_grid::add(grid, &mut self, &mut out),
             }
         }
         quads
+    }
+
+    fn text_quads(&mut self, text: &Text) -> impl Iterator<Item = Quad> + use<> {
+        let line = Line {
+            content: &text.content,
+            font: text.font,
+            scale: self.scale,
+        };
+        let corner = (
+            whole_pixel(text.origin.x, self.scale),
+            whole_pixel(text.origin.y, self.scale),
+        );
+        let color = text.color;
+        self.glyphs
+            .line(self.atlas, self.queue, line)
+            .into_iter()
+            .map(move |glyph| glyph_quad(corner, glyph, color))
     }
 
     // The corner and the side each on whole pixels, apart, so the icon
@@ -73,17 +89,18 @@ impl ToQuads<'_> {
             color,
             own_colors: false,
             shape: Shape::SQUARE,
+            clip: PixelRect::EVERYWHERE,
         })
     }
 }
 
 // Text and icons go on whole pixels, as they were rasterized: between
 // two, the nearest-pixel sampling would drop or double a column.
-const fn whole_pixel(points: f32, scale: Scale) -> f32 {
+pub(crate) const fn whole_pixel(points: f32, scale: Scale) -> f32 {
     scale.pixels(points).round()
 }
 
-fn glyph_quad((left, top): (f32, f32), glyph: Glyph, color: Color) -> Quad {
+pub(crate) fn glyph_quad((left, top): (f32, f32), glyph: Glyph, color: Color) -> Quad {
     let left = left + f32_from_i32(glyph.x);
     let top = top + f32_from_i32(glyph.y);
     Quad {
@@ -97,6 +114,7 @@ fn glyph_quad((left, top): (f32, f32), glyph: Glyph, color: Color) -> Quad {
         color,
         own_colors: glyph.own_colors,
         shape: Shape::SQUARE,
+        clip: PixelRect::EVERYWHERE,
     }
 }
 
@@ -113,9 +131,19 @@ fn square_in(rect: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use flux_math::{Rect, Scale};
+    use flux_color::Color;
+    use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Fill, Icon, Text};
+    use flux_font::{Font, TerminalFace, Weight};
+    use flux_math::num::f32_from_u32;
+    use flux_math::{Point, Rect, Scale};
 
-    use super::{square_in, whole_pixel};
+    use super::{ToQuads, square_in, whole_pixel};
+    use crate::atlas::Atlas;
+    use crate::cell::Cells;
+    use crate::glyphs::Glyphs;
+    use crate::gpu;
+    use crate::icons::Icons;
+    use crate::quad::{PixelRect, Quad};
 
     #[test]
     fn an_icon_fills_the_largest_square_in_the_middle_of_its_rect() {
@@ -135,5 +163,139 @@ mod tests {
     fn half_a_point_on_retina_is_a_whole_pixel() {
         assert_eq!(whole_pixel(10.5, Scale(2.0)), 21.0);
         assert_eq!(whole_pixel(10.3, Scale(1.0)), 10.0);
+    }
+
+    const MENLO: TerminalFace<'static> = TerminalFace {
+        family: "Menlo",
+        line_spacing: 1.2,
+    };
+
+    // What `ToQuads` borrows of a renderer, with no window.
+    struct Parts {
+        queue: wgpu::Queue,
+        atlas: Atlas,
+        glyphs: Glyphs,
+        cells: Cells,
+        icons: Icons,
+    }
+
+    impl Parts {
+        fn open() -> Option<Self> {
+            let (_, device, queue) = flux_testgpu::or_skip(gpu::open(&gpu::instance(), None))?;
+            Some(Self {
+                atlas: Atlas::new(&device, &queue),
+                queue,
+                glyphs: Glyphs::new(MENLO),
+                cells: Cells::default(),
+                icons: Icons::default(),
+            })
+        }
+
+        fn quads(&mut self, list: &DrawList) -> Vec<Quad> {
+            ToQuads {
+                atlas: &mut self.atlas,
+                glyphs: &mut self.glyphs,
+                cells: &self.cells,
+                icons: &mut self.icons,
+                queue: &self.queue,
+                scale: Scale(1.0),
+            }
+            .of(list)
+        }
+    }
+
+    const FRAME: Rect = Rect::new(0.0, 0.0, 200.0, 100.0);
+    const ICON: Rect = Rect::new(0.0, 60.0, 16.0, 16.0);
+
+    fn two_letters() -> Text {
+        Text {
+            content: "ab".to_owned(),
+            origin: Point::new(0.0, 0.0),
+            font: Font::ui(14.0, Weight::Regular),
+            color: Color::WHITE,
+        }
+    }
+
+    // Two cells on row 1, and one fill behind ten columns of it.
+    fn two_cells_on_a_fill() -> CellGrid {
+        CellGrid {
+            origin: Point::new(0.0, 23.0),
+            size: 14.0,
+            rows: vec![CellRow {
+                row: 1,
+                cells: vec![
+                    Cell::new(0, 'a', Color::WHITE),
+                    Cell::new(1, 'b', Color::WHITE),
+                ],
+            }],
+            fills: vec![Fill::new(1, 0..10, Color::WHITE)],
+        }
+    }
+
+    // A whole list is one run of quads, in its order, for the one
+    // call that draws them: a rect, two letters, an icon, and a grid
+    // of one fill and two cells are seven. The fill is one quad
+    // however many columns it spans, and comes before its grid's
+    // characters.
+    #[test]
+    fn a_list_with_no_clip_is_one_run_of_quads_in_its_order() {
+        let Some(mut parts) = Parts::open() else {
+            return;
+        };
+        let mut list = DrawList::new();
+        list.rect(FRAME, Color::WHITE);
+        list.text(two_letters());
+        list.icon(Icon::Plus, ICON, Color::WHITE);
+        list.cell_grid(two_cells_on_a_fill());
+        let quads = parts.quads(&list);
+        assert_eq!(quads.len(), 7);
+        assert!(quads.iter().all(|quad| quad.clip == PixelRect::EVERYWHERE));
+        let cell = parts.cells.pixels(&mut parts.glyphs, 14.0, Scale(1.0));
+        let (wide, tall) = (f32_from_u32(cell.width), f32_from_u32(cell.height));
+        assert_eq!(
+            quads[4].area,
+            PixelRect {
+                left: 0.0,
+                top: 23.0 + tall,
+                right: 10.0 * wide,
+                bottom: 2.0_f32.mul_add(tall, 23.0),
+            },
+            "the fill: ten cells of row 1"
+        );
+        assert_eq!(quads[4].uv, parts.atlas.white());
+    }
+
+    // The same things, some in one clip and some in another, are the
+    // same one run, each quad carrying its own clip: a build that
+    // clipped by the GPU's scissor would need a run a clip. The last
+    // rect is wholly outside its clip and is no quad at all.
+    #[test]
+    fn a_list_with_clips_is_one_run_of_quads_too() {
+        let Some(mut parts) = Parts::open() else {
+            return;
+        };
+        let first = Rect::new(0.0, 0.0, 150.0, 90.0);
+        let second = Rect::new(0.0, 0.0, 100.0, 80.0);
+        let mut list = DrawList::new();
+        list.rect(FRAME, Color::WHITE);
+        list.clip(first, |inside| {
+            inside.rect(FRAME, Color::WHITE);
+            inside.text(two_letters());
+        });
+        list.clip(second, |inside| {
+            inside.icon(Icon::Plus, ICON, Color::WHITE);
+            inside.cell_grid(two_cells_on_a_fill());
+            inside.rect(Rect::new(150.0, 0.0, 50.0, 100.0), Color::WHITE);
+        });
+        let first = PixelRect::from_points(first, Scale(1.0));
+        let second = PixelRect::from_points(second, Scale(1.0));
+        let clips: Vec<PixelRect> = parts.quads(&list).iter().map(|quad| quad.clip).collect();
+        let everywhere = PixelRect::EVERYWHERE;
+        assert_eq!(
+            clips,
+            [
+                everywhere, first, first, first, second, second, second, second
+            ]
+        );
     }
 }

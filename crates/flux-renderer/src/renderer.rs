@@ -179,6 +179,7 @@ impl Renderer {
         let quads = ToQuads {
             atlas: &mut self.atlas,
             glyphs: self.glyphs.get_mut(),
+            cells: &self.cells,
             icons: &mut self.icons,
             queue: &self.queue,
             scale: self.scale,

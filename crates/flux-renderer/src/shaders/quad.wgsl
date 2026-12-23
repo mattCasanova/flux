@@ -8,6 +8,9 @@ struct Quad {
     @location(3) kind: vec4<f32>,
     @location(4) size: vec4<f32>,    // width, height, in pixels
     @location(5) border_color: vec4<f32>,
+    // Left, top, right, bottom, in pixels from the frame's top left:
+    // the quad shows only inside it.
+    @location(6) clip: vec4<f32>,
 };
 
 struct Vertex {
@@ -18,6 +21,7 @@ struct Vertex {
     @location(3) local: vec2<f32>,   // in pixels, from the quad's top left
     @location(4) @interpolate(flat) size: vec2<f32>,
     @location(5) @interpolate(flat) border_color: vec4<f32>,
+    @location(6) @interpolate(flat) clip: vec4<f32>,
 };
 
 @group(0) @binding(0) var atlas: texture_2d<f32>;
@@ -42,6 +46,7 @@ fn vs_main(@builtin(vertex_index) corner: u32, quad: Quad) -> Vertex {
     out.local = vec2<f32>(select(0.0, quad.size.x, right), select(0.0, quad.size.y, bottom));
     out.size = quad.size.xy;
     out.border_color = quad.border_color;
+    out.clip = quad.clip;
     return out;
 }
 
@@ -60,7 +65,16 @@ fn round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 // quad's alpha.
 @fragment
 fn fs_main(vertex: Vertex) -> @location(0) vec4<f32> {
+    // Sampled before the clip's test: a texture is sampled only where
+    // every pixel of the quad gets there.
     let texel = textureSample(atlas, atlas_sampler, vertex.uv);
+    // A pixel's place is its middle, half a pixel in, and a clip's
+    // edges are on whole pixels: no pixel is on an edge.
+    let at = vertex.position.xy;
+    let clip = vertex.clip;
+    if (at.x < clip.x || at.y < clip.y || at.x >= clip.z || at.y >= clip.w) {
+        discard;
+    }
     if (vertex.kind.x > 0.5) {
         return texel * vertex.color.a;
     }

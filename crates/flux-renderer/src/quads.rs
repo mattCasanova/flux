@@ -1,85 +1,22 @@
+use flux_color::Color;
 use flux_math::num::f32_from_f64;
-use flux_math::{Rect, Scale};
 
 use crate::atlas::Uv;
 use crate::constants::{MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL};
-use flux_color::Color;
-use flux_drawlist::Outline;
+use crate::quad::{PixelRect, Quad, Shape};
 
-const QUAD_BYTES: usize = size_of::<[f32; 24]>();
-#[expect(clippy::as_conversions, reason = "96 bytes fit a u64")]
+const QUAD_BYTES: usize = size_of::<[f32; 28]>();
+#[expect(clippy::as_conversions, reason = "112 bytes fit a u64")]
 const QUAD_STRIDE: wgpu::BufferAddress = QUAD_BYTES as wgpu::BufferAddress;
-const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
+const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     0 => Float32x4,
     1 => Float32x4,
     2 => Float32x4,
     3 => Float32x4,
     4 => Float32x4,
     5 => Float32x4,
+    6 => Float32x4,
 ];
-
-// An area of the frame, its edges in pixels from the top left: the
-// renderer's own, as only it and the window meet pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct PixelRect {
-    pub(crate) left: f32,
-    pub(crate) top: f32,
-    pub(crate) right: f32,
-    pub(crate) bottom: f32,
-}
-
-impl PixelRect {
-    // Each edge on the nearest whole pixel. Rounding the edges, not the
-    // size, keeps two rects that touch in points touching in pixels.
-    pub(crate) fn from_points(rect: Rect, scale: Scale) -> Self {
-        let edge = |points: f32| scale.pixels(points).round();
-        Self {
-            left: edge(rect.origin.x),
-            top: edge(rect.origin.y),
-            right: edge(rect.right()),
-            bottom: edge(rect.bottom()),
-        }
-    }
-}
-
-// A box's round corners and the border just inside its edge, in
-// pixels, as the old Flux's shader drew them.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Shape {
-    pub(crate) radius: f32,
-    pub(crate) border: f32,
-    pub(crate) border_color: Color,
-}
-
-impl Shape {
-    pub(crate) const SQUARE: Self = Self {
-        radius: 0.0,
-        border: 0.0,
-        border_color: Color::new(0.0, 0.0, 0.0, 0.0),
-    };
-
-    // Not on whole pixels: the shader fades a corner's edge across
-    // one, so half a pixel of radius is still drawn.
-    pub(crate) fn from_points(radius: f32, outline: Option<Outline>, scale: Scale) -> Self {
-        Self {
-            radius: scale.pixels(radius).max(0.0),
-            border: outline.map_or(0.0, |outline| scale.pixels(outline.width).max(0.0)),
-            border_color: outline.map_or(Self::SQUARE.border_color, |outline| outline.color),
-        }
-    }
-}
-
-// A rect, a glyph or an icon, as the GPU draws it: an area of the
-// frame, where it samples the atlas, its color, and its shape if it
-// is a box.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Quad {
-    pub(crate) area: PixelRect,
-    pub(crate) uv: Uv,
-    pub(crate) color: Color,
-    pub(crate) own_colors: bool,
-    pub(crate) shape: Shape,
-}
 
 #[derive(Debug)]
 pub(crate) struct Quads {
@@ -289,6 +226,10 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
             border_color.g,
             border_color.b,
             border_color.a,
+            quad.clip.left,
+            quad.clip.top,
+            quad.clip.right,
+            quad.clip.bottom,
         ] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
@@ -307,12 +248,12 @@ fn clip_corners(area: PixelRect, width: u32, height: u32) -> [f32; 4] {
 
 #[cfg(test)]
 mod tests {
-    use flux_math::{Rect, Scale};
-
-    use super::{PixelRect, Quad, Shape, clip_corners, instance_bytes};
-    use crate::atlas::Uv;
     use flux_color::Color;
-    use flux_drawlist::Outline;
+
+    use super::{Quads, clip_corners, instance_bytes};
+    use crate::atlas::{Atlas, Uv};
+    use crate::quad::{PixelRect, Quad, Shape};
+    use crate::{gpu, surface};
 
     const WHOLE: PixelRect = PixelRect {
         left: 0.0,
@@ -320,36 +261,6 @@ mod tests {
         right: 800.0,
         bottom: 600.0,
     };
-
-    #[test]
-    fn a_rect_in_points_is_twice_the_pixels_on_retina() {
-        let rect = Rect::new(10.0, 20.0, 30.0, 40.0);
-        let area = PixelRect::from_points(rect, Scale(2.0));
-        assert_eq!(
-            area,
-            PixelRect {
-                left: 20.0,
-                top: 40.0,
-                right: 80.0,
-                bottom: 120.0,
-            }
-        );
-    }
-
-    #[test]
-    fn each_edge_lands_on_the_nearest_whole_pixel() {
-        let rect = Rect::new(0.3, 0.0, 10.0, 0.4);
-        let area = PixelRect::from_points(rect, Scale(1.0));
-        assert_eq!((area.left, area.right, area.bottom), (0.0, 10.0, 0.0));
-    }
-
-    #[test]
-    fn rects_that_touch_in_points_touch_in_pixels() {
-        let between = Scale(1.5);
-        let left = PixelRect::from_points(Rect::new(0.0, 0.0, 10.3, 5.0), between);
-        let right = PixelRect::from_points(Rect::new(10.3, 0.0, 10.0, 5.0), between);
-        assert_eq!(left.right, right.left);
-    }
 
     #[test]
     fn the_whole_window_is_the_whole_clip_space() {
@@ -367,29 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_in_points_is_twice_the_pixels_on_retina() {
-        let outline = Outline {
-            width: 1.0,
-            color: Color::WHITE,
-        };
-        assert_eq!(
-            Shape::from_points(4.0, Some(outline), Scale(2.0)),
-            Shape {
-                radius: 8.0,
-                border: 2.0,
-                border_color: Color::WHITE,
-            }
-        );
-    }
-
-    #[test]
-    fn a_box_with_no_radius_and_no_outline_is_square() {
-        assert_eq!(Shape::from_points(0.0, None, Scale(2.0)), Shape::SQUARE);
-        assert_eq!(Shape::from_points(-3.0, None, Scale(1.0)), Shape::SQUARE);
-    }
-
-    #[test]
-    fn each_quad_is_corners_atlas_color_kind_size_and_border_in_little_endian() {
+    fn each_quad_is_corners_atlas_color_kind_size_border_and_clip_in_little_endian() {
         let quad = Quad {
             area: WHOLE,
             uv: Uv {
@@ -405,9 +294,15 @@ mod tests {
                 border: 1.5,
                 border_color: Color::new(0.1, 0.2, 0.3, 0.4),
             },
+            clip: PixelRect {
+                left: 10.0,
+                top: 20.0,
+                right: 300.0,
+                bottom: 400.0,
+            },
         };
         let bytes = instance_bytes(&[quad, quad], 800, 600);
-        assert_eq!(bytes.len(), 192);
+        assert_eq!(bytes.len(), 224);
         let (chunks, _) = bytes.as_chunks::<4>();
         let floats: Vec<f32> = chunks
             .iter()
@@ -415,9 +310,48 @@ mod tests {
             .collect();
         let one = [
             -1.0, 1.0, 1.0, -1.0, 0.125, 0.25, 0.375, 0.5, 0.25, 0.5, 0.75, 1.0, 1.0, 4.0, 1.5,
-            0.0, 800.0, 600.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.4,
+            0.0, 800.0, 600.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.4, 10.0, 20.0, 300.0, 400.0,
         ];
         assert_eq!(floats, [one, one].concat());
+    }
+
+    // A frame is the one call `draw` makes, of as many instances as
+    // `prepare` counted: quads with a clip, with another and with
+    // none are counted together, in one buffer.
+    #[test]
+    fn quads_with_clips_and_with_none_are_one_run_of_instances() {
+        let Some((_, device, queue)) = flux_testgpu::or_skip(gpu::open(&gpu::instance(), None))
+        else {
+            return;
+        };
+        let atlas = Atlas::new(&device, &queue);
+        let config = surface::offscreen_config(800, 600);
+        let mut quads = Quads::new(&device, config.format, atlas.view());
+        let plain = Quad {
+            area: WHOLE,
+            uv: atlas.white(),
+            color: Color::WHITE,
+            own_colors: false,
+            shape: Shape::SQUARE,
+            clip: PixelRect::EVERYWHERE,
+        };
+        let clipped = Quad {
+            clip: PixelRect {
+                right: 400.0,
+                ..WHOLE
+            },
+            ..plain
+        };
+        let clipped_elsewhere = Quad {
+            clip: PixelRect {
+                top: 300.0,
+                ..WHOLE
+            },
+            ..plain
+        };
+        let all = [plain, clipped, clipped_elsewhere, plain];
+        quads.prepare(&device, &queue, &all, &config);
+        assert_eq!(quads.count, 4);
     }
 
     #[test]

@@ -30,7 +30,8 @@ renderer turns points back into pixels as it draws.
 
 - `flux-math`: the pure types every layer shares, as the math module
   of Matt's engines: `Point` (a place), `Size`, `Rect` (a `Point` and
-  a `Size`, with `contains`), all in points; `Scale` (pixels to a
+  a `Size`, with `contains`, and `intersection`, what two rects
+  share), all in points; `Scale` (pixels to a
   point); `GridSize` (whole cells across and down, a terminal's
   columns and rows, so whatever holds a grid need not name the font
   crate to say its size); `PixelSize` (whole pixels, for the window
@@ -192,10 +193,43 @@ renderer turns points back into pixels as it draws.
   font stays in the renderer. Of Flux's crates it names only
   `flux-math`.
 - `flux-drawlist`: what a view asks the renderer to draw. A `DrawList`
-  holds colored rects, lines of `Text`, and `Icon` names, in points,
-  in the order added. `Text` holds a `Font` and a `Color`. An
+  holds colored rects, lines of `Text`, `Icon` names and grids of a
+  terminal's cells, in points, in the order added. `Text` holds a
+  `Font` and a `Color`. An
   `Outline` is a stroke just inside a rect. An `Icon` is a name
   (`PanelLeft`, `Plus`, `Search`); the renderer maps the name to Lucide's SVG.
+  A `CellGrid` (`cells.rs`) is a terminal's cells as one item: where
+  the top left of row 0, column 0 is, the size of the terminal's
+  font, its rows and its fills. It is one item, and not a row an
+  item, as a cell is a whole number of pixels: only the grid as a
+  whole can be put on the screen's pixels, and a view, which does
+  not know the scale, could not keep rows it placed in points a
+  whole cell apart. A `CellRow` says which row it is and holds its
+  cells; a `Cell` says its column, what it draws (`CellText`: a
+  character, or a cluster, the few code points that draw as one,
+  shared so a copy of it copies no letters), its color, its weight
+  and its slant. A row or a cell that draws nothing is not in its
+  grid. Each character is drawn in its column's cell, never where
+  the font would have moved the pen. `Cell::new` takes a `char` or
+  a cluster's `&str` and is regular and upright; `bold()` and
+  `italic()` give the cell back changed. A cell is made that way
+  and not field by field, so a field a later step adds (a line
+  under it, a span of two columns) changes no cell already
+  written. A `Fill` is a color behind some columns of one row (a
+  cell's background, later a selection), made by `Fill::new`, so a
+  kind of fill is a field added later. Every fill of a grid is
+  drawn under every character of it. Whatever must line up with
+  cells is the grid's and never a rect of the view's: a rect is
+  placed in points, and its edge can fall a pixel off a cell's.
+  `DrawList::clip` takes a rect and a closure: whatever the closure
+  adds shows only inside the rect, and inside another clip only
+  where the two overlap. A closure, and not a clip set and later
+  unset, so none can be left on for what is added next. Each item
+  keeps the rect it shows inside, worked out when it is added
+  (`clipped` gives each item with its own), so whoever draws the
+  list has one rect for each thing and no nesting to work out.
+  Clips that share nothing leave a rect with no size, and what is
+  added in it shows nowhere.
   Views depend on this and on `flux-font`, not on the renderer. The
   renderer walks the list and never sees a view.
 - `flux-file`: reads and writes Flux's own TOML files, so no other
@@ -431,13 +465,28 @@ renderer turns points back into pixels as it draws.
   handles, plus its size in pixels, its scale and the terminal's
   face. `Renderer::draw`
   takes a background `Color` and a `DrawList` of colored `Rect`s,
-  lines of `Text` and `Icon`s, in points and drawn in the order added,
-  all in one instanced draw call (`quads.rs`, `shaders/quad.wgsl`).
+  lines of `Text`, `Icon`s and grids of cells, in points and drawn
+  in the order added,
+  all in one instanced draw call (`quads.rs`, the pipeline and an
+  instance's bytes; `quad.rs`, the values the rest of the crate
+  names: `Quad`, `Shape`, `PixelRect`; `shaders/quad.wgsl`).
   `to_quads.rs` turns a draw list's items into the quads that draw
   them (`ToQuads`, which borrows the atlas, the glyphs and the icons
-  for one list): a new kind of item is drawn there, and
+  for one list): a new kind of item gets its arm there, and what
+  the arm needs more than a few lines for is a file of its own, as
+  a grid of cells is (`cell_grid.rs`).
   `renderer.rs` keeps the surface and the frame, and `gpu.rs` opens
   the GPU.
+  A clip is each quad's own: the rect its item shows inside, in
+  pixels (every pixel there is, `PixelRect::EVERYWHERE`, for an item
+  with none), sent with the instance, and the shader draws no pixel
+  outside it. So a frame is one draw call whatever its clips, with
+  no scissor and no second pass, and an instance is 112 bytes (96
+  before it carried a clip). `clip.rs` (`Clipped`) is where an
+  item's quads go: each is given the item's clip, its edges on
+  whole pixels as a rect's are, and a quad wholly outside it is
+  left out and makes no instance. The old Flux had no clip: a row
+  that would have crossed its pane's foot was not drawn.
   The scale makes them pixels there, each edge on the nearest whole
   pixel (`PixelRect`, the renderer's own). A rect may have round
   corners (`rounded`) and an `Outline` just inside its edge
@@ -481,8 +530,42 @@ renderer turns points back into pixels as it draws.
   cell (`cell::height`, the one rule for both), so a glyph sits in
   its cell as the settings' line height puts it; a line in
   `Face::Ui` keeps its `LINE_SPACING` box. Along the line such text
-  is still shaped as the font advances: text placed by the cell
-  comes with the draw list's rows of cells.
+  is still shaped as the font advances: what is placed by the cell
+  is a grid of cells.
+  A `CellGrid` is drawn by `cell_grid.rs`. The grid's corner goes
+  on a whole pixel once, and each cell is whole cells from it,
+  across and down, so every cell's edge is on a pixel: column 80
+  starts 80 cells from the grid's first pixel and row 24 is 24
+  cells down at scales 1, 1.5 and 2, from a corner half a pixel in
+  as from a whole one. (Each column or row put on its own nearest
+  pixel would go a pixel to and fro where the corner is half way
+  between two: rows 24 and 26 pixels apart at a scale of 1.5. The
+  old Flux's cells were part pixels wide, and it nudged each edge
+  onto a pixel as it drew: its `snap.rs`, not ported.) A `Fill` is
+  one quad however many columns it spans, on those same pixel
+  cells, so two fills side by side or one above the other share an
+  edge and leave no gap and no pixel drawn twice; all of a grid's
+  fills come before any of its characters. A cell's glyphs are
+  shaped alone, in a line box as tall as the cell, and placed from
+  the cell's top left, never by the font's advance.
+  `Glyphs::cell` keeps them (`cell_glyphs.rs`), as the old Flux's
+  `joined` kept a cluster's: a character or a cluster is shaped the
+  first time it is met at a size, weight, slant and scale, and
+  after that a frame is one lookup for each cell and no shaping.
+  `Glyphs` owns both things kept of the atlas, each glyph's place
+  in it and each cell's glyphs, and `Glyphs::clear` empties both;
+  nothing calls it yet, as nothing changes the font. A block
+  character is still the font's own glyph, which need not fill its
+  cell (Menlo's full block is two rows short of a 17-pixel cell):
+  blocks and lines that Flux draws itself come in a later step.
+  The snapshot example (`examples/snapshot/`, a file for each
+  scene) draws a scene to a PNG at a scale: `shapes` at 1 when
+  neither is named, and `card`, a terminal's test card of 80
+  columns by 24 rows, with a ruler along the top, the four looks, a
+  row of the font's full blocks, fills (the paper, a fill a row; one
+  behind a run of characters; a column and squares of one cell
+  each), and a clip that cuts its last column and its last row in
+  half.
   On a Mac, while the window changes size, a frame goes up in the
   same step as the window's new size (`metal.rs`: the Metal layer's
   `presentsWithTransaction`), so a resize never shows a frame
@@ -497,13 +580,27 @@ renderer turns points back into pixels as it draws.
   reads it back as a `Frame` of pixels, which can be written as a PNG
   (`png.rs`, no image crate).
   Its public face is `Renderer`, which needs a GPU, the `Frame` only
-  it makes, and `RenderError`: the pixel tests are `tests/capture.rs`
-  (among them that the terminal's cell is whole pixels at scales 1,
-  1.5 and 2, that a letter at column 80 is drawn 80 whole cells
-  along, and that a glyph sits the same in a tight cell and a tall
-  one), and its other public tests are four, of `RenderError`
+  it makes, and `RenderError`: the pixel tests are `tests/capture/`,
+  one program named `capture` with a file for each subject (among
+  them that the terminal's cell is whole pixels at scales 1, 1.5
+  and 2, that a letter at column 80 is drawn 80 whole cells along,
+  as a line of `Text` and as a cell of a grid, that every column of
+  a full row is drawn the same a whole cell on, that a hundred rows
+  from a corner half a pixel in are each a whole cell below the
+  last, that one-cell fills side by side and down a hundred rows
+  from that corner leave no gap and no pixel drawn twice, that a
+  grid between two pixels is drawn as the grid on the nearest one,
+  that a glyph sits the same in a tight cell and a tall one, and
+  that a rect, a line of text, an icon and a grid's cells and fills
+  are each drawn only inside their clip), and its other public
+  tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
-  their files, of what is not public.
+  their files, of what is not public: among them two that open a
+  GPU, and are skipped where none opens, as a pixel test is: at
+  the foot of `to_quads.rs`, that a list's quads, with clips and
+  with none, are one run in the list's order, a fill one quad
+  before its grid's characters; and at the foot of `quads.rs`,
+  that such quads are one run of instances for the one draw call.
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
   itself out in the bounds it is given, adds itself to a `DrawList`
   (`draw`), and says what of it is under a point (`hit`), both from
@@ -917,7 +1014,7 @@ until he has read it.
   sees, the checks below passing, and a commit he says yes to.
 - No screen captures and no screen-recording permission: what is drawn
   is checked by Matt looking, or off screen: a test in
-  `crates/flux-renderer/tests/capture.rs` that reads pixels back, or
+  `crates/flux-renderer/tests/capture/` that reads pixels back, or
   a PNG from the snapshot example, which an agent can open and look
   at. Nor fake keys or clicks: they land in whatever app is in front.
   A test drives `State` instead: it runs an `Action`, or hands in the
@@ -944,6 +1041,9 @@ scripts/check.sh --commit   # format, clippy, tests: what every commit runs
 cargo run                   # opens the window
 cargo run -p flux-renderer --example snapshot -- /tmp/flux.png
                             # draws a fixed scene to a PNG, no window
+cargo run -p flux-renderer --example snapshot -- target/pictures/card-15x.png card 1.5
+                            # a terminal's test card, at a scale:
+                            # shapes (when none is named), card
 cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice

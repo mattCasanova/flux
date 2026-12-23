@@ -70,6 +70,37 @@ fn a_rect_with_no_size_holds_nothing() {
 }
 
 #[test]
+fn two_rects_share_what_both_hold() {
+    let other = Rect::new(30.0, 10.0, 30.0, 30.0);
+    let shared = Rect::new(30.0, 20.0, 10.0, 20.0);
+    assert_eq!(RECT.intersection(other), shared);
+    assert_eq!(other.intersection(RECT), shared);
+}
+
+#[test]
+fn a_rect_inside_another_is_what_they_share() {
+    let inside = Rect::new(15.0, 25.0, 5.0, 5.0);
+    assert_eq!(RECT.intersection(inside), inside);
+    assert_eq!(RECT.intersection(RECT), RECT);
+}
+
+#[test]
+fn rects_that_only_touch_or_lie_apart_share_nothing() {
+    let touching = Rect::new(40.0, 20.0, 10.0, 40.0);
+    let apart = Rect::new(100.0, 100.0, 10.0, 10.0);
+    let inside_out = Rect::new(30.0, 30.0, -10.0, 10.0);
+    for other in [touching, apart, inside_out] {
+        let shared = RECT.intersection(other);
+        assert!(
+            shared.size.width == 0.0 || shared.size.height == 0.0,
+            "{other:?} shares {shared:?}"
+        );
+        assert!(shared.size.width >= 0.0 && shared.size.height >= 0.0);
+        assert!(!shared.contains(shared.origin), "{shared:?}");
+    }
+}
+
+#[test]
 fn a_value_with_no_fraction_is_its_whole_number() {
     assert_eq!(whole_i64(269.0), Some(269));
     assert_eq!(whole_i64(-3.0), Some(-3));

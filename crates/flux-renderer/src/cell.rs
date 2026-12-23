@@ -27,19 +27,22 @@ struct Asked {
 
 impl Cells {
     pub(crate) fn of(&self, glyphs: &mut Glyphs, size: f32, scale: Scale) -> CellSize {
+        in_points(self.pixels(glyphs, size, scale), scale)
+    }
+
+    pub(crate) fn pixels(&self, glyphs: &mut Glyphs, size: f32, scale: Scale) -> PixelSize {
         let asked = Asked {
             size: size.to_bits(),
             scale: scale.0.to_bits(),
         };
-        let pixels = match self.last.get() {
+        match self.last.get() {
             Some((last, pixels)) if last == asked => pixels,
             Some(_) | None => {
                 let pixels = measure(glyphs, size, scale);
                 self.last.set(Some((asked, pixels)));
                 pixels
             }
-        };
-        in_points(pixels, scale)
+        }
     }
 }
 

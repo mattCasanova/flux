@@ -1,6 +1,6 @@
 [package]
 name = "flux-drawlist"
-description = "What a view asks the renderer to draw: rects, text, and icon names"
+description = "What a view asks the renderer to draw: rects, text, icon names and rows of cells"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

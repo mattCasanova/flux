@@ -1,24 +1,11 @@
-// Draws a fixed scene with no window and writes it as a PNG, so a
-// change to drawing can be looked at, by a person or an agent, without
-// running the app or recording the screen:
-//
-//     cargo run -p flux-renderer --example snapshot -- /tmp/flux.png
-
-use std::error::Error;
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
-
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline, Text};
-use flux_font::{CellSize, Face, Font, Measure as _, Slant, TerminalFace, Weight};
-use flux_math::{PixelSize, Point, Rect, Scale};
-use flux_renderer::Renderer;
+use flux_font::{CellSize, Face, Font, Slant, Weight};
+use flux_math::{Point, Rect, Size};
 
-// At scale 1, so the picture's pixels are the scene's points.
-const SIZE: PixelSize = PixelSize {
-    width: 800,
-    height: 500,
-};
+use crate::{Scene, TERMINAL_SIZE};
+
+const SIZE: Size = Size::new(800.0, 500.0);
 const BACKGROUND: Color = Color::WHITE;
 const SIDEBAR: Color = Color::new(0.16, 0.17, 0.21, 1.0);
 const TAB: Color = Color::new(0.26, 0.28, 0.34, 1.0);
@@ -29,13 +16,6 @@ const LABEL: Color = Color::new(0.93, 0.94, 0.96, 1.0);
 const INK: Color = Color::new(0.16, 0.17, 0.21, 1.0);
 // The old Flux's mark behind an icon under the pointer.
 const WASH: Color = Color::new(0.16, 0.17, 0.21, 0.18);
-// The default settings' font; where Menlo is not installed another
-// monospace family stands in.
-const TERMINAL: TerminalFace<'static> = TerminalFace {
-    family: "Menlo",
-    line_spacing: 1.2,
-};
-const TERMINAL_SIZE: f32 = 14.0;
 const GRID_LEFT: f32 = 236.0;
 const GRID_TOP: f32 = 240.0;
 // Each character is placed by its column, never by the one before
@@ -47,42 +27,7 @@ const LOOK_COLUMNS: usize = 12;
 const EVERY_OTHER_COLUMN: Color = Color::new(0.2, 0.5, 1.0, 0.12);
 const TICK: Color = Color::new(0.9, 0.2, 0.2, 1.0);
 
-fn main() -> ExitCode {
-    let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
-        say("usage: cargo run -p flux-renderer --example snapshot -- <file.png>");
-        return ExitCode::FAILURE;
-    };
-    match snapshot(&path) {
-        Ok(()) => {
-            say(&format!("wrote {}", path.display()));
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            let mut links = vec![error.to_string()];
-            let mut cause = error.source();
-            while let Some(link) = cause {
-                links.push(link.to_string());
-                cause = link.source();
-            }
-            say(&format!("no snapshot: {}", links.join(": ")));
-            ExitCode::FAILURE
-        }
-    }
-}
-
-fn snapshot(path: &Path) -> Result<(), Box<dyn Error>> {
-    let mut renderer = Renderer::headless(SIZE, Scale(1.0), TERMINAL)?;
-    let cell = renderer.cell(TERMINAL_SIZE);
-    say(&format!(
-        "a cell is {} by {} points",
-        cell.width, cell.height
-    ));
-    let frame = renderer.capture(BACKGROUND, &scene(cell))?;
-    frame.write_png(path)?;
-    Ok(())
-}
-
-fn scene(cell: CellSize) -> DrawList {
+pub(crate) fn scene(cell: CellSize) -> Scene {
     let mut list = DrawList::new();
     list.rect(Rect::new(0.0, 0.0, 200.0, 500.0), SIDEBAR);
     list.rect(Rect::new(12.0, 16.0, 176.0, 36.0), SELECTED_TAB);
@@ -124,7 +69,11 @@ fn scene(cell: CellSize) -> DrawList {
     list.rounded(Rect::new(236.0, 180.0, 120.0, 24.0), 12.0, TAB);
     list.rounded(Rect::new(376.0, 180.0, 24.0, 24.0), 12.0, SELECTED_TAB);
     grid(&mut list, cell);
-    list
+    Scene {
+        size: SIZE,
+        background: BACKGROUND,
+        list,
+    }
 }
 
 // A band behind every other column and a tick under every tenth,
@@ -205,12 +154,4 @@ fn label(content: &str, (x, y): (f32, f32), font: Font, color: Color) -> Text {
         font,
         color,
     }
-}
-
-#[expect(
-    clippy::print_stderr,
-    reason = "a command-line tool reports on the terminal it was run from"
-)]
-fn say(message: &str) {
-    eprintln!("{message}");
 }
