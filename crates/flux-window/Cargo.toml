@@ -14,6 +14,7 @@ flux-math = { workspace = true }
 winit = { workspace = true }
 raw-window-handle = { workspace = true }
 log = { workspace = true }
+thiserror = { workspace = true }
 
 # A Mac only: on Linux muda would pull in GTK, and Flux has no menu
 # bar there.

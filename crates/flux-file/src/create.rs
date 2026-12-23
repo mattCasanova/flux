@@ -1,8 +1,7 @@
-use std::error::Error;
-use std::fmt;
 use std::io::{ErrorKind, Write as _};
 use std::path::Path;
 
+use thiserror::Error;
 use toml::Table;
 
 use crate::error::FileError;
@@ -11,34 +10,17 @@ use crate::read::parse;
 
 // A file that was not made. Nothing is there that was not there
 // before.
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum CreateError {
     // The text to put in it is not a file Flux reads, so it does not
     // become a person's file.
-    NotReadable(FileError),
+    #[error("what was to go in the file cannot be read back")]
+    NotReadable(#[source] FileError),
     // Never written over: it is the person's.
+    #[error("a file is there already")]
     Exists,
-    Unwritten(std::io::Error),
-}
-
-impl fmt::Display for CreateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotReadable(_) => write!(f, "what was to go in the file cannot be read back"),
-            Self::Exists => write!(f, "a file is there already"),
-            Self::Unwritten(_) => write!(f, "the file could not be written"),
-        }
-    }
-}
-
-impl Error for CreateError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::NotReadable(source) => Some(source),
-            Self::Unwritten(source) => Some(source),
-            Self::Exists => None,
-        }
-    }
+    #[error("the file could not be written")]
+    Unwritten(#[source] std::io::Error),
 }
 
 // One of Flux's files where there is none, with its folder if that is

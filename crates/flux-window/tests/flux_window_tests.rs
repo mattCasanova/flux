@@ -20,3 +20,10 @@ fn a_failure_from_winit_carries_its_message() {
     assert_eq!(error.to_string(), "the window would not open: no display");
     assert!(error.source().is_none());
 }
+
+#[test]
+fn a_failure_of_the_event_loop_carries_its_message() {
+    let error = RunError::EventLoop("no main thread".to_owned());
+    assert_eq!(error.to_string(), "the event loop failed: no main thread");
+    assert!(error.source().is_none());
+}

@@ -1,3 +1,5 @@
+use std::error::Error as _;
+
 use flux_input::{Key, Modifiers, NamedKey};
 use flux_keys::{Chord, ChordError, KeySpec};
 
@@ -87,4 +89,34 @@ fn a_dead_key_or_more_than_one_character_is_no_chord() {
     assert_eq!(press(Key::Unidentified), None);
     assert_eq!(press(Key::Character("ab".to_owned())), None);
     assert_eq!(press(Key::Character(String::new())), None);
+}
+
+// Each chord is shown as it was written, in quotes, with whatever in
+// it could not be seen escaped.
+#[test]
+fn each_chord_refused_says_why_and_has_no_cause() {
+    for (error, said) in [
+        (
+            ChordError::EmptyPart("cmd++a".to_owned()),
+            "chord \"cmd++a\" has an empty part",
+        ),
+        (
+            ChordError::TwoKeys("cmd+a+b".to_owned()),
+            "chord \"cmd+a+b\" has two keys",
+        ),
+        (
+            ChordError::UnknownKey {
+                key: "bo\"gus".to_owned(),
+                chord: "cmd+bo\"gus".to_owned(),
+            },
+            "unknown key \"bo\\\"gus\" in chord \"cmd+bo\\\"gus\"",
+        ),
+        (
+            ChordError::NoKey("cmd+\t".to_owned()),
+            "chord \"cmd+\\t\" has no key",
+        ),
+    ] {
+        assert_eq!(error.to_string(), said);
+        assert!(error.source().is_none(), "{said}");
+    }
 }

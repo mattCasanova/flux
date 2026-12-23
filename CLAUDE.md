@@ -230,7 +230,7 @@ renderer turns points back into pixels as it draws.
   Flux writes for itself (`~/.local/state/flux`, or under
   `$XDG_STATE_HOME`), each a `NoFolder` error when nothing names one.
   `main` asks it and hands each crate its folder; no other crate
-  works a folder out. It depends on nothing.
+  works a folder out. It depends on none of Flux's crates.
   `config` and `state` read the real environment, so its one public
   test is of `NoFolder` (`tests/flux_paths_tests.rs`); the rule that
   picks a folder is private, handed a made-up environment by the
@@ -353,11 +353,11 @@ renderer turns points back into pixels as it draws.
   With no menu bar (one that could not be built is an error in the
   log) Flux still runs.
   Its public face is the window and its loop, which a test cannot
-  open, so its public tests are two, of `RunError`
+  open, so its public tests are three, of `RunError`
   (`tests/flux_window_tests.rs`). The rest stay at the foot of
   their files, of what is not public: what `os_input.rs` makes of
-  winit's events, the menu's keys (`menu/mac.rs`), and how long the
-  loop sleeps (`shell.rs`).
+  winit's events, the menu's keys and its error (`menu/mac.rs`), and
+  how long the loop sleeps (`shell.rs`).
 - `flux-renderer`: drawing with the GPU. The only crate that names
   wgpu, and no wgpu type is in its public API. It does not depend on
   `flux-window`: `Renderer::new` takes any window that gives raw
@@ -399,7 +399,7 @@ renderer turns points back into pixels as it draws.
   (`png.rs`, no image crate).
   Its public face is `Renderer`, which needs a GPU, the `Frame` only
   it makes, and `RenderError`: the pixel tests are `tests/capture.rs`,
-  and its other public tests are two, of `RenderError`
+  and its other public tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
   their files, of what is not public.
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
@@ -641,7 +641,7 @@ renderer turns points back into pixels as it draws.
   It knows nothing of Flux: `main` hands `flux_log::start` a
   `LogConfig` (name, file name, version, commit, issues link) and the
   folder to write in.
-  Its public tests are three, of `chain` and `LogError`
+  Its public tests are five, of `chain` and `LogError`
   (`tests/flux_log_tests.rs`). `start` sets the process's one logger
   and its panic hook, so no test calls it: the rest stay at the foot
   of their files, of what is not public, the level the environment
@@ -682,8 +682,9 @@ until he has read it.
 - Fixed values (names, sizes, labels, colors, settings) live in the
   crate's `constants.rs`, never inline. Text in log and error messages
   stays where it is used.
-- Errors are values: a crate's own error enum, with `Display` for its
-  own message and `source()` keeping the cause. The message leaves the
+- Errors are values: a crate's own error enum, written with
+  `thiserror` (Matt's yes, 2026-12-22), with `Display` for its own
+  message and `source()` keeping the cause. The message leaves the
   cause out, so a log that walks the chain shows each link once. No
   `unwrap`/`expect`/`panic!` in shipped code.
 - No comment says what the code does: names, types and test names

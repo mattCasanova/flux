@@ -1,5 +1,3 @@
-use std::error::Error;
-use std::fmt;
 use std::sync::Arc;
 
 use flux_keys::menu::{Entry, MENUS, Role, SystemItem};
@@ -129,31 +127,23 @@ fn system_item(item: SystemItem, config: &MenuConfig) -> PredefinedMenuItem {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("the {menu} menu could not be built")]
 struct MenuError {
     menu: &'static str,
+    #[source]
     cause: muda::Error,
-}
-
-impl fmt::Display for MenuError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "the {} menu could not be built", self.menu)
-    }
-}
-
-impl Error for MenuError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        Some(&self.cause)
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::error::Error as _;
+
     use flux_input::Modifiers;
     use flux_keys::{Action, Chord, KeySpec, Keymap};
     use flux_testlog::{at, logged};
 
-    use super::{accelerator, action_of, key_equivalent};
+    use super::{MenuError, accelerator, action_of, key_equivalent};
 
     // One that could not would lose its menu key without a word in
     // any other test.
@@ -230,5 +220,17 @@ mod tests {
             key_equivalent(&rebound, Action::NewTab),
             key_equivalent(&Keymap::defaults_for(true), Action::NewTab)
         );
+    }
+
+    #[test]
+    fn a_menu_that_could_not_be_built_is_named_and_keeps_mudas_reason() {
+        let cause = muda::Error::NotAChildOfThisMenu;
+        let reason = cause.to_string();
+        let error = MenuError {
+            menu: "View",
+            cause,
+        };
+        assert_eq!(error.to_string(), "the View menu could not be built");
+        assert_eq!(error.source().map(ToString::to_string), Some(reason));
     }
 }

@@ -1,26 +1,18 @@
-use std::error::Error;
 use std::fmt;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+use thiserror::Error;
+
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum ChordError {
+    #[error("chord {0:?} has an empty part")]
     EmptyPart(String),
+    #[error("chord {0:?} has two keys")]
     TwoKeys(String),
+    #[error("unknown key {key:?} in chord {chord:?}")]
     UnknownKey { key: String, chord: String },
+    #[error("chord {0:?} has no key")]
     NoKey(String),
 }
-
-impl fmt::Display for ChordError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyPart(chord) => write!(f, "chord {chord:?} has an empty part"),
-            Self::TwoKeys(chord) => write!(f, "chord {chord:?} has two keys"),
-            Self::UnknownKey { key, chord } => write!(f, "unknown key {key:?} in chord {chord:?}"),
-            Self::NoKey(chord) => write!(f, "chord {chord:?} has no key"),
-        }
-    }
-}
-
-impl Error for ChordError {}
 
 // A `[keys]` line that is not used as written. The rest of `[keys]`
 // still applies.

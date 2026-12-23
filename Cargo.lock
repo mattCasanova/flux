@@ -636,6 +636,7 @@ dependencies = [
  "flux-testdir",
  "flux-testlog",
  "log",
+ "thiserror 2.0.18",
  "toml",
  "toml_edit",
 ]
@@ -658,6 +659,7 @@ dependencies = [
  "flux-input",
  "flux-testlog",
  "log",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -666,6 +668,7 @@ version = "0.7.0"
 dependencies = [
  "flexi_logger",
  "log",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -679,6 +682,7 @@ dependencies = [
  "flux-math",
  "flux-testlog",
  "log",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -688,6 +692,9 @@ version = "0.7.0"
 [[package]]
 name = "flux-paths"
 version = "0.7.0"
+dependencies = [
+ "thiserror 2.0.18",
+]
 
 [[package]]
 name = "flux-renderer"
@@ -704,6 +711,7 @@ dependencies = [
  "pollster",
  "raw-window-handle",
  "resvg",
+ "thiserror 2.0.18",
  "wgpu",
 ]
 
@@ -743,6 +751,7 @@ dependencies = [
  "flux-testdir",
  "flux-testlog",
  "log",
+ "thiserror 2.0.18",
  "toml",
 ]
 
@@ -777,6 +786,7 @@ dependencies = [
  "log",
  "muda",
  "raw-window-handle",
+ "thiserror 2.0.18",
  "winit",
 ]
 

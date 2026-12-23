@@ -57,3 +57,18 @@ fn each_cause_is_read_once_from_the_top() {
 fn an_error_with_no_cause_is_its_own_chain() {
     assert_eq!(chain(&failure("no GPU", None)), "no GPU");
 }
+
+#[test]
+fn a_level_that_is_not_text_is_said_as_it_was_read() {
+    let error = LogError::LevelNotText("de\u{fffd}bug".to_owned());
+    assert_eq!(error.to_string(), "RUST_LOG is not text: de\u{fffd}bug");
+    assert!(error.source().is_none());
+}
+
+#[test]
+fn a_logger_that_would_not_start_keeps_the_reason() {
+    let error = LogError::Logger("the file is locked".into());
+    assert_eq!(error.to_string(), "the log would not start");
+    let cause = error.source().expect("the cause is kept");
+    assert_eq!(cause.to_string(), "the file is locked");
+}

@@ -38,3 +38,30 @@ fn each_refusal_says_what_is_wrong_and_has_no_cause() {
         assert!(error.source().is_none(), "{said}");
     }
 }
+
+fn not_toml(line: Option<usize>) -> FileError {
+    let source = "a = ["
+        .parse::<toml::Table>()
+        .expect_err("half a line is not TOML");
+    FileError::NotToml { line, source }
+}
+
+#[test]
+fn toml_that_does_not_parse_names_its_line_only_when_one_is_known() {
+    assert_eq!(not_toml(Some(7)).to_string(), "not valid TOML (line 7)");
+    assert_eq!(not_toml(None).to_string(), "not valid TOML");
+}
+
+#[test]
+fn toml_that_does_not_parse_keeps_the_parsers_reason() {
+    for line in [Some(7), None] {
+        let error = not_toml(line);
+        let FileError::NotToml { source, .. } = &error else {
+            panic!("made as NotToml: {error:?}");
+        };
+        assert_eq!(
+            error.source().map(ToString::to_string),
+            Some(source.to_string())
+        );
+    }
+}

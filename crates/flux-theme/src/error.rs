@@ -6,75 +6,32 @@ use flux_file::FileError;
 type Cause = Box<dyn Error + Send + Sync>;
 
 // A theme that cannot be used at all.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ThemeError {
     // The file gave no table: `flux-file` says why, and this says
     // the same, word for word.
+    #[error(transparent)]
     Read(FileError),
+    #[error("`{0}` is missing; a theme must set it")]
     Missing(&'static str),
-    BadColor {
-        key: &'static str,
-        why: ColorError,
-    },
-    Unknown {
-        name: String,
-        known: Vec<String>,
-    },
+    #[error("`{key}`: {why}")]
+    BadColor { key: &'static str, why: ColorError },
+    // Naming what there is turns a typo into a one-line fix.
+    #[error("no theme called \"{name}\" (there are: {})", .known.join(", "))]
+    Unknown { name: String, known: Vec<String> },
+    #[error("\"{0}\" is not a theme name: use letters, digits, - and _")]
     NotAName(String),
-    File {
-        name: String,
-        source: Box<Self>,
-    },
-    BuiltIn {
-        name: &'static str,
-        source: Cause,
-    },
+    #[error("theme {name}")]
+    File { name: String, source: Box<Self> },
+    #[error("built-in theme {name}")]
+    BuiltIn { name: &'static str, source: Cause },
     // A built-in theme the stock colors come from lost one: a bug, which
     // the tests of the built-in themes catch first.
+    #[error("the stock theme {name} does not set `{key}`")]
     Stock {
         name: &'static str,
         key: &'static str,
     },
-}
-
-impl fmt::Display for ThemeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::Missing(key) => write!(f, "`{key}` is missing; a theme must set it"),
-            Self::BadColor { key, why } => write!(f, "`{key}`: {why}"),
-            // Naming what there is turns a typo into a one-line fix.
-            Self::Unknown { name, known } => write!(
-                f,
-                "no theme called \"{name}\" (there are: {})",
-                known.join(", ")
-            ),
-            Self::NotAName(name) => write!(
-                f,
-                "\"{name}\" is not a theme name: use letters, digits, - and _"
-            ),
-            Self::File { name, .. } => write!(f, "theme {name}"),
-            Self::BuiltIn { name, .. } => write!(f, "built-in theme {name}"),
-            Self::Stock { name, key } => {
-                write!(f, "the stock theme {name} does not set `{key}`")
-            }
-        }
-    }
-}
-
-impl Error for ThemeError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Read(error) => error.source(),
-            Self::BuiltIn { source, .. } => Some(source.as_ref()),
-            Self::File { source, .. } => Some(source.as_ref()),
-            Self::Missing(_)
-            | Self::BadColor { .. }
-            | Self::Unknown { .. }
-            | Self::NotAName(_)
-            | Self::Stock { .. } => None,
-        }
-    }
 }
 
 // A mistake that leaves the rest of the theme usable: every key that can

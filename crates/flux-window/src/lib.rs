@@ -5,7 +5,6 @@ mod shell;
 mod window;
 
 use std::error::Error;
-use std::fmt;
 use std::time::Instant;
 
 use flux_input::Input;
@@ -53,30 +52,14 @@ pub trait App {
 
 pub type StartError = Box<dyn Error + Send + Sync>;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum RunError {
+    #[error("the event loop failed: {0}")]
     EventLoop(String),
+    #[error("the window would not open: {0}")]
     Window(String),
-    Start(StartError),
-}
-
-impl fmt::Display for RunError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EventLoop(message) => write!(f, "the event loop failed: {message}"),
-            Self::Window(message) => write!(f, "the window would not open: {message}"),
-            Self::Start(_) => f.write_str("the engine would not start"),
-        }
-    }
-}
-
-impl Error for RunError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::EventLoop(_) | Self::Window(_) => None,
-            Self::Start(cause) => Some(cause.as_ref()),
-        }
-    }
+    #[error("the engine would not start")]
+    Start(#[source] StartError),
 }
 
 // Call from `main`: macOS sends window events to the main thread only.

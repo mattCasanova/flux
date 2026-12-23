@@ -1,64 +1,31 @@
-use std::error::Error;
-use std::fmt;
+use thiserror::Error;
 
 use crate::constants::VERSION;
 
 // A file that gives no table. Nothing in it is used: the caller's
 // defaults stand in, and the file is left as it is.
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum FileError {
-    Unreadable(std::io::Error),
+    #[error("could not be read")]
+    Unreadable(#[source] std::io::Error),
+    #[error("not a plain file")]
     NotAFile,
-    TooBig {
-        bytes: u64,
-        most: u64,
-    },
+    #[error("{bytes} bytes, far too big: the most is {most}")]
+    TooBig { bytes: u64, most: u64 },
+    #[error("not valid TOML{}", line_note(*.line))]
     NotToml {
         line: Option<usize>,
         source: toml::de::Error,
     },
     // Written as it is in the file: text, a fraction, zero.
+    #[error("`{VERSION}` is {0}: it must be a whole number from 1 up, or left out")]
     NotAVersion(String),
     // Written by a Flux newer than this one, in a format it cannot
     // know, so no part of it is guessed at.
-    Newer {
-        version: i64,
-        current: usize,
-    },
+    #[error("version {version}, from a newer Flux: this one reads up to version {current}")]
+    Newer { version: i64, current: usize },
 }
 
-impl fmt::Display for FileError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unreadable(_) => write!(f, "could not be read"),
-            Self::NotAFile => write!(f, "not a plain file"),
-            Self::TooBig { bytes, most } => {
-                write!(f, "{bytes} bytes, far too big: the most is {most}")
-            }
-            Self::NotToml {
-                line: Some(line), ..
-            } => write!(f, "not valid TOML (line {line})"),
-            Self::NotToml { line: None, .. } => write!(f, "not valid TOML"),
-            Self::NotAVersion(written) => write!(
-                f,
-                "`{VERSION}` is {written}: it must be a whole number from 1 up, or left out"
-            ),
-            Self::Newer { version, current } => write!(
-                f,
-                "version {version}, from a newer Flux: this one reads up to version {current}"
-            ),
-        }
-    }
-}
-
-impl Error for FileError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Unreadable(source) => Some(source),
-            Self::NotToml { source, .. } => Some(source),
-            Self::NotAFile | Self::TooBig { .. } | Self::NotAVersion(_) | Self::Newer { .. } => {
-                None
-            }
-        }
-    }
+fn line_note(line: Option<usize>) -> String {
+    line.map_or_else(String::new, |line| format!(" (line {line})"))
 }

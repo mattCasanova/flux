@@ -46,3 +46,38 @@ fn an_older_file_says_both_versions() {
         "the file is version 1, and only one at version 2 is changed"
     );
 }
+
+#[test]
+fn each_refusal_found_by_flux_says_what_is_wrong_and_has_no_cause() {
+    for (error, said) in [
+        (WriteError::NoFile, "there is no file to change"),
+        (WriteError::ReadOnly, "the file is read-only"),
+        (
+            WriteError::Older {
+                version: 1,
+                current: 2,
+            },
+            "the file is version 1, and only one at version 2 is changed",
+        ),
+        (
+            WriteError::NotATable("sidebar".to_owned()),
+            "`sidebar` in the file is not a table",
+        ),
+    ] {
+        assert_eq!(error.to_string(), said);
+        assert!(error.source().is_none(), "{said}");
+    }
+}
+
+#[test]
+fn a_file_that_could_not_be_taken_apart_keeps_the_reason() {
+    let error = WriteError::NotEditable("a stray bracket".into());
+    assert_eq!(
+        error.to_string(),
+        "the file could not be taken apart to change it"
+    );
+    assert_eq!(
+        error.source().map(ToString::to_string).as_deref(),
+        Some("a stray bracket")
+    );
+}
