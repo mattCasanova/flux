@@ -1,17 +1,16 @@
-use std::time::Instant;
-
 use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_math::{Point, Rect};
 use flux_views::{Context, Hit, Root, View as _};
 
 use super::{State, pointer};
+use crate::handed::Handed;
 
-pub(super) fn draw_list(state: &State, text: &dyn Measure, now: Instant) -> DrawList {
+pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
     let mut list = DrawList::new();
     let context = Context {
-        notice: state.notices.current(now),
-        ..context(state, text)
+        notice: state.notices.current(handed.now),
+        ..context(state, handed.text)
     };
     root(state).draw(bounds(state), context, &mut list);
     list
@@ -50,6 +49,8 @@ fn context<'a>(state: &'a State, text: &'a dyn Measure) -> Context<'a> {
         text,
         tabs: &state.mux,
         home: state.home.as_deref(),
+        frames: &state.contents,
+        terminal: state.contents.font(),
         // Only a draw shows it, and a draw knows the moment.
         notice: None,
     }

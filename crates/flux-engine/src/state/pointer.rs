@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use flux_font::Measure;
 use flux_input::PointerShape;
 use flux_keys::Action;
@@ -7,7 +5,8 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, SidebarHit};
 
-use super::{State, scene};
+use super::{State, actions, scene};
+use crate::handed::Handed;
 
 // What is under the pointer is what the views mark there, so the
 // pointer coming onto a thing that shows it, or off one, is all
@@ -36,7 +35,8 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, text: &dyn Measur
 // is held nothing is under it.
 fn drag_gap(state: &mut State, to: Point, text: &dyn Measure) -> bool {
     let room = scene::panes_room(state);
-    let moved = state.main_area.drag(to, room, &mut state.mux);
+    let cell = state.contents.cell(text);
+    let moved = state.main_area.drag(to, room, cell, &mut state.mux);
     moved || shown_under_the_pointer(state, text).is_some()
 }
 
@@ -44,11 +44,11 @@ fn drag_gap(state: &mut State, to: Point, text: &dyn Measure) -> bool {
 // part it belongs to says what a press there does. A press off
 // the sidebar takes the keys from its search field: said once, so a
 // new thing to press cannot leave them there.
-pub(super) fn press(state: &mut State, text: &dyn Measure, now: Instant) -> bool {
-    let hit = under_the_pointer(state, text);
+pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
+    let hit = under_the_pointer(state, handed.text);
     let left_search = !matches!(hit, Some(Hit::Sidebar(_))) && state.sidebar.leave_search();
     let changed = match hit {
-        Some(Hit::Button(action)) => press_button(state, action, now),
+        Some(Hit::Button(action)) => press_button(state, action, handed),
         Some(Hit::Sidebar(hit)) => state.sidebar.press(hit, &mut state.mux),
         Some(Hit::Pane(pane)) => state.mux.focus_pane(pane),
         Some(Hit::Gap(gap)) => press_gap(state, gap),
@@ -57,8 +57,8 @@ pub(super) fn press(state: &mut State, text: &dyn Measure, now: Instant) -> bool
     changed || left_search
 }
 
-fn press_button(state: &mut State, action: Action, now: Instant) -> bool {
-    state.run(action, now);
+fn press_button(state: &mut State, action: Action, handed: Handed<'_>) -> bool {
+    actions::run(state, action, handed);
     true
 }
 

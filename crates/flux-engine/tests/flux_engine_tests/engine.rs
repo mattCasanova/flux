@@ -14,10 +14,10 @@ use flux_testlog::logged;
 use flux_testscene::{HalfItsSize, default_theme, typed};
 use flux_window::App as _;
 
-use crate::drive::{ON_THE_SEARCH, chord_of, flux_with, key_of};
+use crate::drive::{ON_THE_SEARCH, chord_of, flux_with, handed, key_of};
 use crate::fakes::{Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, WindowRecord};
 
-const SIZE: Size = Size::new(1000.0, 600.0);
+pub(crate) const SIZE: Size = Size::new(1000.0, 600.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
 const ON_THE_EDGE: Point = Point::new(231.0, 300.0);
 const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
@@ -68,6 +68,11 @@ fn state() -> State {
 }
 
 pub(crate) fn running() -> Running {
+    running_on(state())
+}
+
+// An engine on `state`, which was made for a window of `SIZE`.
+pub(crate) fn running_on(state: State) -> Running {
     let (window, window_record) = FakeWindow::new(SIZE);
     let (renderer, asked) = FakeRenderer::new();
     let (settings, widths_saved) = FakeSettings::new();
@@ -84,7 +89,7 @@ pub(crate) fn running() -> Running {
         clock,
     };
     Running {
-        engine: Engine::new(parts, state(), saved, inbox),
+        engine: Engine::new(parts, state, saved, inbox),
         window: window_record,
         clock: moment,
         renderer: asked,
@@ -128,7 +133,7 @@ fn a_draw_hands_the_renderer_the_themes_background_and_the_states_list() {
         running.asked(),
         [Asked::Draw {
             background: default_theme().background,
-            list: state().draw_list(&HalfItsSize, Instant::now()),
+            list: state().draw_list(handed(Instant::now())),
         }]
     );
 }
@@ -145,7 +150,7 @@ fn a_resize_fits_the_renderer_and_the_state_and_draws_at_once() {
         height: 1000,
     });
     let mut fitted = state();
-    fitted.resize(smaller);
+    fitted.resize(smaller, &HalfItsSize);
     assert_eq!(
         running.asked(),
         [
@@ -155,7 +160,7 @@ fn a_resize_fits_the_renderer_and_the_state_and_draws_at_once() {
             }),
             Asked::Draw {
                 background: default_theme().background,
-                list: fitted.draw_list(&HalfItsSize, Instant::now()),
+                list: fitted.draw_list(handed(Instant::now())),
             },
         ]
     );
@@ -243,10 +248,10 @@ fn a_drag_cut_short_by_the_window_losing_the_keyboard_is_saved_too() {
     assert_eq!(*running.widths_saved.borrow(), [180.0]);
 }
 
-// Three splits down: in a window this high the third is refused,
+// Three splits across: in a window this wide the third is refused,
 // which is said on screen.
 fn refuse_a_split(running: &mut Running) {
-    let chord = chord_of(Action::SplitDown);
+    let chord = chord_of(Action::SplitRight);
     running.engine.input(Input::Modifiers(chord.modifiers));
     for _ in 0..3_u8 {
         running.engine.input(key_of(chord));

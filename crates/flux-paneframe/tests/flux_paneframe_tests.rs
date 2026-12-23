@@ -1,0 +1,71 @@
+// Clippy counts only what is under `#[cfg(test)]` as test code:
+// without it, it refuses these tests and the panics they use.
+#![cfg(test)]
+
+use flux_cells::Row;
+use flux_math::GridSize;
+use flux_paneframe::{Latest, PaneFrame};
+
+const SIZE: GridSize = GridSize {
+    columns: 80,
+    rows: 24,
+};
+
+#[test]
+fn a_frame_keeps_the_size_and_the_rows_it_was_made_with() {
+    let rows = vec![Row::from("$ ls"), Row::from(""), Row::from("src")];
+    let frame = PaneFrame::new(SIZE, rows.clone());
+    assert_eq!(frame.size(), SIZE);
+    assert_eq!(frame.rows(), rows);
+}
+
+#[test]
+fn a_frame_may_have_fewer_rows_than_its_screen_has() {
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
+    assert_eq!(frame.size().rows, 24);
+    assert_eq!(frame.rows().len(), 1);
+}
+
+#[test]
+fn two_frames_of_the_same_screen_are_equal_and_a_changed_row_is_not() {
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$ ls")]);
+    assert_eq!(frame, PaneFrame::new(SIZE, vec![Row::from("$ ls")]));
+    assert_ne!(frame, PaneFrame::new(SIZE, vec![Row::from("$ la")]));
+    let narrower = GridSize {
+        columns: 79,
+        rows: 24,
+    };
+    assert_ne!(frame, PaneFrame::new(narrower, vec![Row::from("$ ls")]));
+}
+
+#[test]
+fn what_a_shell_gives_back_holds_its_frame() {
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
+    let latest = Latest {
+        frame: frame.clone(),
+    };
+    assert_eq!(latest.frame, frame);
+}
+
+// The views and the shell's side both name this crate so that
+// neither names the other: it must name neither back, nor anything
+// that draws or runs.
+#[test]
+fn a_frame_names_no_window_gpu_view_or_engine_crate() {
+    let manifest = include_str!("../Cargo.toml");
+    for banned in [
+        "winit",
+        "wgpu",
+        "flux-renderer",
+        "flux-window",
+        "flux-drawlist",
+        "flux-views",
+        "flux-engine",
+        "flux-mux",
+    ] {
+        assert!(
+            !manifest.contains(banned),
+            "flux-paneframe must not depend on {banned}: it is values, and knows nothing of what shows them"
+        );
+    }
+}

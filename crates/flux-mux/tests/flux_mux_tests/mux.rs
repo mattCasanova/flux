@@ -50,6 +50,33 @@ fn a_split_is_of_the_tab_in_front_and_no_other() {
     assert_eq!(mux.tabs()[1].pane_count(), 2);
 }
 
+// A on the left; on the right, B over C.
+#[test]
+fn a_tab_lists_its_own_panes_as_they_lie_and_needs_no_room_for_it() {
+    let mut mux = with_tabs(2);
+    split(&mut mux, 1);
+    mux.split(Axis::Down, ROOM, ANY)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let behind = mux.tabs()[0].pane_ids();
+    let in_front = mux.tabs()[1].pane_ids();
+    assert_eq!(behind.len(), 1);
+    assert_eq!(in_front.len(), 3);
+    assert!(!in_front.contains(&behind[0]), "no pane of another tab");
+    let as_they_lie: Vec<_> = mux.tabs()[1]
+        .places(ROOM)
+        .into_iter()
+        .map(|(pane, _)| pane)
+        .collect();
+    assert_eq!(in_front, as_they_lie);
+    assert_eq!(in_front[2], mux.tabs()[1].focus(), "the newest, in focus");
+    assert!(!mux.close_pane(), "a tab is left");
+    assert_eq!(
+        mux.tabs()[1].pane_ids(),
+        in_front[..2],
+        "a closed pane is listed no more"
+    );
+}
+
 #[test]
 fn a_gap_of_the_tab_in_front_is_dragged_and_one_of_another_tab_is_gone() {
     let mut mux = with_tabs(2);

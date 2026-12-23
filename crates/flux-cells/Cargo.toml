@@ -1,0 +1,11 @@
+[package]
+name = "flux-cells"
+description = "Text as a program wrote it on a terminal: a cell, and a row of them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

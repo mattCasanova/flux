@@ -16,10 +16,12 @@ flux-keys = { workspace = true }
 flux-math = { workspace = true }
 flux-mux = { workspace = true }
 flux-notices = { workspace = true }
+flux-paneframe = { workspace = true }
 flux-theme = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
+flux-cells = { workspace = true }
 flux-renderer = { workspace = true }
 flux-testgpu = { workspace = true }
 flux-testlog = { workspace = true }

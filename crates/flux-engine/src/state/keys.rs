@@ -1,17 +1,16 @@
-use std::time::Instant;
-
 use flux_input::{Composed, Composing, KeyInput};
 use flux_keys::Action;
 
-use super::State;
+use super::{State, actions};
+use crate::handed::Handed;
 
 // A chord's action comes first, whatever has the keys: only a key
 // the keymap gives no action is typing.
-pub(super) fn key(state: &mut State, key: &KeyInput, now: Instant) -> bool {
+pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
     match state.keymap.action_for(key, state.modifiers) {
         Some(action) => {
-            state.menu.key_may_run(action, now) && {
-                state.run(action, now);
+            state.menu.key_may_run(action, handed.now) && {
+                actions::run(state, action, handed);
                 true
             }
         }
@@ -21,9 +20,9 @@ pub(super) fn key(state: &mut State, key: &KeyInput, now: Instant) -> bool {
 
 // The menu's side of one press: the system may send a chord that is
 // also a menu line's key here, to `key`, or to both.
-pub(super) fn pick(state: &mut State, action: Action, now: Instant) -> bool {
-    state.menu.menu_may_run(action, now) && {
-        state.run(action, now);
+pub(super) fn pick(state: &mut State, action: Action, handed: Handed<'_>) -> bool {
+    state.menu.menu_may_run(action, handed.now) && {
+        actions::run(state, action, handed);
         true
     }
 }

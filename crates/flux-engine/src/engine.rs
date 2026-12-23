@@ -8,12 +8,14 @@ use flux_math::{PixelSize, Rect};
 use flux_renderer::Renderer;
 use flux_window::{App, StartError, Waker, Window};
 
+use crate::handed::Handed;
 use crate::inbox::Inbox;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::saved::Saved;
 use crate::settings;
-use crate::state::{State, WindowShape};
+use crate::state::{State, StateStart, WindowShape};
 use crate::terminal_font;
+use crate::test_card::TestCards;
 use crate::wake::Wake;
 
 // The state's link to the window and the GPU: it hands inputs on and
@@ -49,23 +51,28 @@ impl Engine<Window, Renderer, SystemClock> {
             window.scale(),
             terminal_font::face(&config.font),
         )?;
-        // No pane asks for the cell yet, and the log is to name it at
-        // start: from the step that draws the terminal's text, the
-        // panes are handed this `Font` and ask themselves.
-        terminal_font::say(terminal_font::font(&config.font), &renderer);
+        let terminal = terminal_font::font(&config.font);
+        terminal_font::say(terminal, &renderer);
         let home = std::env::home_dir();
         if home.is_none() {
             log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
         }
         let state = State::new(
-            WindowShape {
-                size: window.size(),
-                buttons_width: window.buttons_width(),
+            StateStart {
+                window: WindowShape {
+                    size: window.size(),
+                    buttons_width: window.buttons_width(),
+                },
+                keymap,
+                home,
+                theme: settings::theme(&settings::themes(folder), config.theme.as_deref())?,
+                sidebar: config.sidebar,
+                terminal,
+                // No real shell can be made yet: step T2b, the PTY,
+                // puts its maker here.
+                shells: Box::new(TestCards),
             },
-            keymap,
-            home,
-            settings::theme(&settings::themes(folder), config.theme.as_deref())?,
-            config.sidebar,
+            &renderer,
         );
         // Whatever a thread has to tell the engine wakes the window's
         // loop, and the thread never knows there is a window. A
@@ -110,7 +117,11 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         let mut changed = false;
         for told in news {
             log::debug!("told of {}", told.kind());
-            changed |= self.state.hear(told, now);
+            let handed = Handed {
+                text: &self.renderer,
+                now,
+            };
+            changed |= self.state.hear(told, handed);
         }
         self.settle(changed);
     }
@@ -152,7 +163,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // window's size.
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size);
-        self.state.resize(self.window.size());
+        self.state.resize(self.window.size(), &self.renderer);
         self.draw();
     }
 
@@ -170,7 +181,11 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
-        let changed = self.state.input(input, &self.renderer, self.clock.now());
+        let handed = Handed {
+            text: &self.renderer,
+            now: self.clock.now(),
+        };
+        let changed = self.state.input(input, handed);
         self.settle(changed);
     }
 
@@ -179,7 +194,11 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     fn pick(&mut self, action: Action) {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
-        let changed = self.state.pick(action, self.clock.now());
+        let handed = Handed {
+            text: &self.renderer,
+            now: self.clock.now(),
+        };
+        let changed = self.state.pick(action, handed);
         self.settle(changed);
     }
 
@@ -191,7 +210,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     }
 
     fn draw(&mut self) {
-        let list = self.state.draw_list(&self.renderer, self.clock.now());
+        let list = self.state.draw_list(Handed {
+            text: &self.renderer,
+            now: self.clock.now(),
+        });
         self.renderer.draw(self.state.theme().background, &list);
     }
 

@@ -2,16 +2,20 @@
 // one, it refuses the `expect`s and prints these tests use.
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::ops::Range;
     use std::path::Path;
 
+    use flux_cells::Row;
     use flux_drawlist::DrawList;
     use flux_input::Modifiers;
     use flux_keys::Keymap;
-    use flux_math::{PixelSize, Point, Rect, Scale};
-    use flux_mux::{Axis, Mux};
+    use flux_math::{GridSize, PixelSize, Point, Rect, Scale};
+    use flux_mux::{Axis, Mux, PaneId};
     use flux_notices::Notice;
+    use flux_paneframe::PaneFrame;
     use flux_renderer::{Frame, Renderer};
-    use flux_testscene::{HOME, TERMINAL, default_theme, typed};
+    use flux_testscene::{CELL, HOME, TERMINAL, TERMINAL_FONT, default_theme, typed};
     use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, View};
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
@@ -56,6 +60,17 @@ mod tests {
         pointer: Option<Point>,
         notice: Option<&Notice>,
     ) -> Option<Frame> {
+        capture_showing(sidebar, mux, pointer, notice, &HashMap::new())
+    }
+
+    // With what each pane's shell shows.
+    fn capture_showing(
+        sidebar: &Sidebar,
+        mux: &Mux,
+        pointer: Option<Point>,
+        notice: Option<&Notice>,
+        frames: &HashMap<PaneId, PaneFrame>,
+    ) -> Option<Frame> {
         let mut renderer = flux_testgpu::or_skip(Renderer::headless(SIZE, Scale(1.0), TERMINAL))?;
         let theme = default_theme();
         let keymap = Keymap::defaults();
@@ -68,6 +83,8 @@ mod tests {
             text: &renderer,
             tabs: mux,
             home: Some(Path::new(HOME)),
+            frames,
+            terminal: TERMINAL_FONT,
             notice,
         };
         let root = Root {
@@ -126,8 +143,8 @@ mod tests {
     fn panes_are_drawn_with_a_line_in_each_gap_and_the_one_in_focus_outlined() {
         let mut mux = Mux::new(None);
         let room = Rect::new(0.0, 34.0, 400.0, 266.0);
-        MainArea::split(Axis::Across, room, &mut mux).expect("room for a pane");
-        MainArea::split(Axis::Down, room, &mut mux).expect("room for a pane");
+        MainArea::split(Axis::Across, room, CELL, &mut mux).expect("room for a pane");
+        MainArea::split(Axis::Down, room, CELL, &mut mux).expect("room for a pane");
         let Some(frame) = capture_of(&HIDDEN, &mux, None) else {
             return;
         };
@@ -153,6 +170,48 @@ mod tests {
             "and the one beside A"
         );
         assert_eq!(frame.pixel(399, 100), Some(BACKGROUND), "B has no outline");
+    }
+
+    fn inked(frame: &Frame, across: Range<u32>, down: Range<u32>) -> bool {
+        across.into_iter().any(|x| {
+            down.clone()
+                .any(|y| frame.pixel(x, y).is_some_and(|pixel| pixel != BACKGROUND))
+        })
+    }
+
+    // The sidebar hidden, so the main area is 400 wide from 34 down:
+    // A from 0 to 193, the gap, and B, in focus, from 207. A's shell
+    // shows three rows of 60 letters, 480 pixels of them in Menlo's
+    // 8 by 17 cell: more than twice A's width.
+    #[test]
+    fn a_panes_text_is_drawn_inside_the_pane_and_cut_at_its_edge() {
+        let mut mux = Mux::new(None);
+        let room = Rect::new(0.0, 34.0, 400.0, 266.0);
+        MainArea::split(Axis::Across, room, CELL, &mut mux).expect("room for a pane");
+        let left = mux.current_tab().expect("a tab").places(room)[0].0;
+        let mut frames = HashMap::new();
+        let size = GridSize {
+            columns: 60,
+            rows: 3,
+        };
+        let line = "M".repeat(60);
+        let rows = vec![Row::from(line.as_str()); 3];
+        frames.insert(left, PaneFrame::new(size, rows));
+        let Some(frame) = capture_showing(&HIDDEN, &mux, None, None, &frames) else {
+            return;
+        };
+        assert!(inked(&frame, 0..8, 34..51), "its first cell");
+        assert!(inked(&frame, 184..192, 68..85), "its last whole cell");
+        assert!(!inked(&frame, 0..193, 85..300), "three rows and no more");
+        assert!(!inked(&frame, 193..199, 35..299), "none in the gap");
+        assert!(
+            !inked(&frame, 200..207, 35..299),
+            "on either side of its line"
+        );
+        assert!(
+            !inked(&frame, 207..399, 35..299),
+            "none in the pane beside it"
+        );
     }
 
     #[test]

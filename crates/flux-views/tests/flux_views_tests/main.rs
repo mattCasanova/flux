@@ -5,6 +5,7 @@
 mod helpers;
 mod hit;
 mod main_area;
+mod pane;
 mod root;
 mod sidebar;
 mod sidebar_draw;

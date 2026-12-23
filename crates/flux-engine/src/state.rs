@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use flux_config::Sidebar as SidebarSettings;
 use flux_drawlist::DrawList;
-use flux_font::Measure;
+use flux_font::{Font, Measure};
 use flux_input::{Button, Input, Modifiers, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{Point, Rect, Size};
@@ -13,8 +13,11 @@ use flux_notices::{Notice, Notices};
 use flux_theme::Theme;
 use flux_views::{MainArea, Sidebar};
 
+use crate::contents::Contents;
+use crate::handed::Handed;
 use crate::menu_link::MenuLink;
 use crate::news::News;
+use crate::shell::MakeShell;
 
 mod actions;
 mod keys;
@@ -30,13 +33,27 @@ pub struct WindowShape {
     pub buttons_width: f32,
 }
 
+// What a state is made from: the window as it opened, what the
+// settings say, the home folder, and who makes a pane's shell.
+#[derive(Debug)]
+pub struct StateStart {
+    pub window: WindowShape,
+    pub keymap: Keymap,
+    pub home: Option<PathBuf>,
+    pub theme: Theme,
+    pub sidebar: SidebarSettings,
+    // The terminal's text: the settings' size, weight and style.
+    pub terminal: Font,
+    pub shells: Box<dyn MakeShell>,
+}
+
 // Everything Flux knows, with no window and no GPU, so a test drives
 // it the way the window does: inputs in, a draw list out. It routes
 // and holds no rules of its own: an input goes to the part it belongs
 // to (the mux, the sidebar), which keeps its own state to itself.
 // Each kind of input has a file under `state/` that says where it
 // goes next, so this one stays the first switch and no more.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub struct State {
     window: WindowShape,
     pointer: Option<Point>,
@@ -50,32 +67,47 @@ pub struct State {
     notices: Notices,
     menu: MenuLink,
     quitting: bool,
+    contents: Contents,
 }
 
 impl State {
     // The first pane starts at home, as the old Flux's shell did.
     #[must_use]
-    pub fn new(
-        window: WindowShape,
-        keymap: Keymap,
-        home: Option<PathBuf>,
-        theme: Theme,
-        sidebar: SidebarSettings,
-    ) -> Self {
-        Self {
-            window,
+    pub fn new(start: StateStart, text: &dyn Measure) -> Self {
+        let mut state = Self {
+            window: start.window,
             pointer: None,
             modifiers: Modifiers::default(),
-            keymap,
-            mux: Mux::new(home.clone()),
-            home,
-            theme,
-            sidebar: Sidebar::new(sidebar.shown, sidebar.width),
+            keymap: start.keymap,
+            mux: Mux::new(start.home.clone()),
+            home: start.home,
+            theme: start.theme,
+            sidebar: Sidebar::new(start.sidebar.shown, start.sidebar.width),
             main_area: MainArea::new(),
             notices: Notices::new(),
             menu: MenuLink::new(),
             quitting: false,
-        }
+            contents: Contents::new(start.terminal, start.shells),
+        };
+        let _made = state.keep_panes(text);
+        state
+    }
+
+    // What fills the panes is brought back in step with the mux and
+    // with the layout. No place that opens or closes a pane, or
+    // changes a pane's room, says so: every way to change the state
+    // (`new` and each public method that takes `&mut self`, but
+    // `tick`, which only takes a notice down) ends here, and what
+    // changed is read from the mux and the layout as they then are.
+    // A new public method that takes `&mut self` must end here too.
+    // The compiler does not hold it to that: the walk in
+    // `tests/flux_engine_tests/shells_walk.rs` does, which calls
+    // every one of them in a random order and checks each pane's
+    // shell after each call, so the new method is added to it.
+    // True when what a pane shows changed.
+    fn keep_panes(&mut self, text: &dyn Measure) -> bool {
+        let room = scene::panes_room(self);
+        self.contents.keep(&self.mux, room, text)
     }
 
     #[must_use]
@@ -93,17 +125,17 @@ impl State {
         &self.sidebar
     }
 
-    pub const fn resize(&mut self, size: Size) {
+    pub fn resize(&mut self, size: Size, text: &dyn Measure) {
         self.window.size = size;
+        let _told = self.keep_panes(text);
     }
 
-    // True when what is drawn has changed. `text` measures for the
-    // layout, here as in `draw_list`, so a click lands on what is drawn.
-    // `now` is the moment of the input: the state never asks the time.
+    // True when what is drawn has changed.
     #[must_use]
-    pub fn input(&mut self, input: Input, text: &dyn Measure, now: Instant) -> bool {
-        match input {
-            Input::Key(key) => keys::key(self, &key, now),
+    pub fn input(&mut self, input: Input, handed: Handed<'_>) -> bool {
+        let text = handed.text;
+        let changed = match input {
+            Input::Key(key) => keys::key(self, &key, handed),
             Input::Composing(composing) => keys::composing(self, &composing),
             Input::Composed(composed) => keys::composed(self, &composed),
             Input::Modifiers(modifiers) => {
@@ -115,7 +147,7 @@ impl State {
             Input::Button {
                 button: Button::Left,
                 press: Press::Pressed,
-            } => pointer::press(self, text, now),
+            } => pointer::press(self, handed),
             // What was held is let go, and what is under the pointer
             // is marked again. The window losing the keyboard lets go
             // too: the button's release may go to another window.
@@ -125,7 +157,9 @@ impl State {
             }
             | Input::FocusLost => pointer::let_go(self),
             // A new scale: the layout is in points and stays, and the
-            // renderer draws it again at the new size. Shown: macOS gives
+            // renderer draws it again at the new size; the terminal's
+            // cell is another number of points, which each pane's
+            // shell is told of below. Shown: macOS gives
             // no frame to draw into until the window is on screen, so the
             // first frames at launch are lost, and it is drawn again.
             Input::Scale(_) | Input::Shown => true,
@@ -134,32 +168,37 @@ impl State {
                 false
             }
             Input::Button { .. } | Input::Wheel(_) | Input::FocusGained | Input::Hidden => false,
-        }
+        };
+        self.keep_panes(text) || changed
     }
 
     // A line picked in the menu bar, by the mouse or by its key. It
     // does what its key does. True when what is drawn has changed.
     #[must_use]
-    pub fn pick(&mut self, action: Action, now: Instant) -> bool {
-        keys::pick(self, action, now)
+    pub fn pick(&mut self, action: Action, handed: Handed<'_>) -> bool {
+        let changed = keys::pick(self, action, handed);
+        self.keep_panes(handed.text) || changed
     }
 
     // What a thread other than the one that draws had to tell, at
     // the moment the engine took it. True when what is drawn has
     // changed.
     #[must_use]
-    pub fn hear(&mut self, news: News, now: Instant) -> bool {
-        news::hear(self, news, now)
+    pub fn hear(&mut self, news: News, handed: Handed<'_>) -> bool {
+        let changed = news::hear(self, news, handed.now);
+        self.keep_panes(handed.text) || changed
     }
 
     // Every way to do something that has a name ends here: a key, a
     // button, a line of the menu bar, and later the command palette.
-    pub fn run(&mut self, action: Action, now: Instant) {
-        actions::run(self, action, now);
+    pub fn run(&mut self, action: Action, handed: Handed<'_>) {
+        actions::run(self, action, handed);
+        let _filled = self.keep_panes(handed.text);
     }
 
-    pub fn draw_list(&self, text: &dyn Measure, now: Instant) -> DrawList {
-        scene::draw_list(self, text, now)
+    #[must_use]
+    pub fn draw_list(&self, handed: Handed<'_>) -> DrawList {
+        scene::draw_list(self, handed)
     }
 
     pub fn pointer_shape(&self, text: &dyn Measure) -> PointerShape {

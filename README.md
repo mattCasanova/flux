@@ -9,7 +9,9 @@ Linux) hides and shows the sidebar, and so does the button at the
 top left. Cmd+T opens a tab. Cmd+Enter splits the pane in focus to
 the right and Cmd+Shift+Enter below it; Cmd and an arrow, or a
 click, moves the focus to another pane, and the line between two
-panes can be dragged. The panes are empty, as no shell runs yet.
+panes can be dragged. No shell runs yet: each pane shows a test
+card, a ruler with the pane's size in columns and rows and its
+folder, which follows the pane as it changes size.
 Cmd+W closes a pane, and with a tab's last pane the tab, and with
 the last tab Flux. A split or a tab that Flux refuses (a pane too
 small to split, too many tabs) is said in a notice at the top of
@@ -42,6 +44,10 @@ when unset).
 - `crates/flux-font`: the font a view asks for: a face, a size, a weight.
 - `crates/flux-drawlist`: the list a view hands the renderer: rects,
   text, and icon names.
+- `crates/flux-cells`: what one cell of a terminal's screen holds,
+  and a row of them.
+- `crates/flux-paneframe`: what one pane's shell shows at a moment:
+  its rows in view and its size in cells.
 - `crates/flux-theme`: themes, and the 35 built-in theme files
   (their sources and licenses: `crates/flux-theme/themes/NOTICE.md`).
 - `crates/flux-paths`: where Flux keeps its files: the settings folder

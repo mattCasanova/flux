@@ -46,7 +46,7 @@ mod tests {
     use flux_config::{Config, FontStyle, FontWeight};
     use flux_font::{Face, Font, Slant, TerminalFace, Weight};
     use flux_testlog::logged;
-    use flux_testscene::HalfItsSize;
+    use flux_testscene::{HalfItsSize, TERMINAL_FONT};
     use log::Level;
 
     use super::{face, font, say};
@@ -83,6 +83,11 @@ mod tests {
                 weight: Weight::Regular,
                 slant: Slant::Upright,
             }
+        );
+        assert_eq!(
+            font(&Config::default().font),
+            TERMINAL_FONT,
+            "the tests' terminal text is the default settings'"
         );
     }
 

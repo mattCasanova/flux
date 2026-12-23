@@ -577,6 +577,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "flux-cells"
+version = "0.7.0"
+
+[[package]]
 name = "flux-color"
 version = "0.7.0"
 dependencies = [
@@ -608,6 +612,7 @@ dependencies = [
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
+ "flux-cells",
  "flux-color",
  "flux-config",
  "flux-drawlist",
@@ -618,6 +623,7 @@ dependencies = [
  "flux-math",
  "flux-mux",
  "flux-notices",
+ "flux-paneframe",
  "flux-paths",
  "flux-renderer",
  "flux-testdir",
@@ -694,6 +700,14 @@ name = "flux-notices"
 version = "0.7.0"
 
 [[package]]
+name = "flux-paneframe"
+version = "0.7.0"
+dependencies = [
+ "flux-cells",
+ "flux-math",
+]
+
+[[package]]
 name = "flux-paths"
 version = "0.7.0"
 dependencies = [
@@ -743,6 +757,7 @@ dependencies = [
  "flux-input",
  "flux-keys",
  "flux-mux",
+ "flux-paneframe",
  "flux-theme",
 ]
 
@@ -764,6 +779,7 @@ dependencies = [
 name = "flux-views"
 version = "0.7.0"
 dependencies = [
+ "flux-cells",
  "flux-color",
  "flux-drawlist",
  "flux-font",
@@ -772,6 +788,7 @@ dependencies = [
  "flux-math",
  "flux-mux",
  "flux-notices",
+ "flux-paneframe",
  "flux-renderer",
  "flux-testgpu",
  "flux-testlog",

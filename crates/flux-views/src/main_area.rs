@@ -1,18 +1,21 @@
 use flux_drawlist::DrawList;
-use flux_math::{Point, Rect};
-use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId};
+use flux_font::CellSize;
+use flux_math::{GridSize, Point, Rect};
+use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId, Tab};
 
-use crate::constants::{LINE, PANE_EDGE_SLACK, PANE_FLOOR};
+use crate::constants::{LINE, PANE_EDGE_SLACK};
 use crate::hit::Hit;
+use crate::pane::{self, PaneView};
 use crate::view::{Context, View};
 
 // Beside the sidebar: the panes of the tab in front, as the old Flux
-// drew them. A line runs down the middle of each gap, and the pane in
-// focus is outlined while there is another to tell it from. A pane is
-// empty until a shell fills it. A point inside a pane hits that pane,
+// drew them. Each pane shows its shell's frame. A line runs down the
+// middle of each gap, and the pane in focus is outlined while there
+// is another to tell it from. A point inside a pane hits that pane,
 // and one in a gap hits the gap. A gap can be dragged, as in the old
 // Flux: a press on it takes hold, and until it is let go the gap
-// follows the pointer, as far as leaves each pane its floor.
+// follows the pointer, as far as leaves each pane its floor, which
+// is so many of the terminal's cells: `cell` is one's size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MainArea {
     held: Option<Divider>,
@@ -26,8 +29,24 @@ impl MainArea {
 
     // The pane in focus is split, the panes lying in `room`, if
     // that leaves each half a pane's floor.
-    pub fn split(axis: Axis, room: Rect, tabs: &mut Mux) -> Result<PaneId, NoSplit> {
-        tabs.split(axis, room, PANE_FLOOR)
+    pub fn split(
+        axis: Axis,
+        room: Rect,
+        cell: CellSize,
+        tabs: &mut Mux,
+    ) -> Result<PaneId, NoSplit> {
+        tabs.split(axis, room, pane::floor(cell))
+    }
+
+    // How many cells each pane of `tab` holds, its panes lying in
+    // `room`, from the places they are drawn in: what each pane's
+    // shell is to be told.
+    #[must_use]
+    pub fn grid_sizes(tab: &Tab, room: Rect, cell: CellSize) -> Vec<(PaneId, GridSize)> {
+        tab.places(room)
+            .into_iter()
+            .map(|(id, place)| (id, pane::grid_size(place, cell)))
+            .collect()
     }
 
     pub const fn take_hold(&mut self, gap: Divider) {
@@ -52,11 +71,11 @@ impl MainArea {
     // The gap held goes to `to`, the panes lying in `room`. True when
     // it moved. A gap that is no longer there (its tab left the
     // front, or a pane beside it closed) is let go.
-    pub fn drag(&mut self, to: Point, room: Rect, tabs: &mut Mux) -> bool {
+    pub fn drag(&mut self, to: Point, room: Rect, cell: CellSize, tabs: &mut Mux) -> bool {
         let Some(held) = self.held else {
             return false;
         };
-        match tabs.move_divider(held, to, room, PANE_FLOOR) {
+        match tabs.move_divider(held, to, room, pane::floor(cell)) {
             DividerMove::Moved => true,
             DividerMove::Stayed => false,
             DividerMove::Gone => {
@@ -79,6 +98,13 @@ impl View for MainArea {
         let Some(tab) = context.tabs.current_tab() else {
             return;
         };
+        for (id, place) in tab.places(bounds) {
+            // A pane there is no frame for is left empty: `Frames`
+            // says whose that is to report.
+            if let Some(frame) = context.frames.frame(id) {
+                PaneView { frame }.draw(place, context, list);
+            }
+        }
         let gaps = tab.gaps(bounds);
         for gap in &gaps {
             list.rect(line_in(*gap), context.theme.ui.divider);

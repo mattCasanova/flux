@@ -195,14 +195,16 @@ mod tests {
     use flux_paths::NoFolder;
     use flux_testdir::Scratch;
     use flux_testlog::{at, logged};
-    use flux_testscene::HalfItsSize;
+    use flux_testscene::{HalfItsSize, TERMINAL_FONT};
     use flux_theme::{DEFAULT_THEME, Theme, Themes};
     use log::Level;
 
     use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
+    use crate::handed::Handed;
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
-    use crate::state::{State, WindowShape};
+    use crate::state::{State, StateStart, WindowShape};
+    use crate::test_card::TestCards;
     use crate::wake::Wake;
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
@@ -552,6 +554,24 @@ mod tests {
     // write it reports is a real one, of a file that may not be
     // changed, handed over by the real writing thread.
     #[cfg(unix)]
+    fn state_with_default_settings() -> State {
+        State::new(
+            StateStart {
+                window: WindowShape {
+                    size: Config::default().window.size,
+                    buttons_width: 0.0,
+                },
+                keymap: Keymap::defaults(),
+                home: None,
+                theme: built_in(DEFAULT_THEME),
+                sidebar: Config::default().sidebar,
+                terminal: TERMINAL_FONT,
+                shells: Box::new(TestCards),
+            },
+            &HalfItsSize,
+        )
+    }
+
     #[test]
     fn a_setting_that_could_not_be_saved_is_in_the_log_once_and_on_screen() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -571,21 +591,15 @@ mod tests {
             .unwrap_or_else(|error| panic!("nothing was written: {error}"));
 
         let (inbox, messenger) = Inbox::new(Wake::new(|| {}));
-        let mut state = State::new(
-            WindowShape {
-                size: Config::default().window.size,
-                buttons_width: 0.0,
-            },
-            Keymap::defaults(),
-            None,
-            built_in(DEFAULT_THEME),
-            Config::default().sidebar,
-        );
-        let now = Instant::now();
+        let mut state = state_with_default_settings();
+        let handed = Handed {
+            text: &HalfItsSize,
+            now: Instant::now(),
+        };
         let ((), lines) = logged(|| {
             report(written, &messenger);
             for news in inbox.take() {
-                assert!(state.hear(news, now), "the notice is new");
+                assert!(state.hear(news, handed), "the notice is new");
             }
         });
         assert_eq!(
@@ -600,7 +614,7 @@ mod tests {
             )]
         );
         let on_screen: Vec<String> = state
-            .draw_list(&HalfItsSize, now)
+            .draw_list(handed)
             .texts()
             .map(|text| text.content.clone())
             .collect();

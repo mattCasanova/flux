@@ -1,14 +1,20 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_engine::{Clock, EngineRenderer, EngineWindow, Settings};
+use flux_engine::{
+    Clock, EngineRenderer, EngineShell, EngineWindow, MakeShell, Settings, ShellStart, TestCards,
+};
 use flux_font::{CellSize, Font, Measure};
 use flux_input::PointerShape;
-use flux_math::{PixelSize, Rect, Scale, Size};
-use flux_testscene::HalfItsSize;
+use flux_math::{GridSize, PixelSize, Rect, Scale, Size};
+use flux_mux::PaneId;
+use flux_paneframe::Latest;
+use flux_testscene::{CELL, HalfItsSize};
 
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
@@ -63,13 +69,35 @@ pub(crate) enum Asked {
     Draw { background: Color, list: DrawList },
 }
 
+// Its cell is the made-up one until it is told a scale, as the real
+// renderer's is another number of points on another screen.
 #[derive(Debug)]
-pub(crate) struct FakeRenderer(Rc<RefCell<Vec<Asked>>>);
+pub(crate) struct FakeRenderer {
+    asked: Rc<RefCell<Vec<Asked>>>,
+    cell: CellSize,
+}
+
+// The made-up cell at scale 1; at any other, a Retina screen's
+// Menlo, which is half a point wider and a point taller.
+pub(crate) fn cell_at(scale: Scale) -> CellSize {
+    if (scale.0 - 1.0).abs() < f32::EPSILON {
+        CELL
+    } else {
+        CellSize {
+            width: 8.5,
+            height: 17.0,
+        }
+    }
+}
 
 impl FakeRenderer {
     pub(crate) fn new() -> (Self, Rc<RefCell<Vec<Asked>>>) {
         let asked = Rc::new(RefCell::new(Vec::new()));
-        (Self(Rc::clone(&asked)), asked)
+        let renderer = Self {
+            asked: Rc::clone(&asked),
+            cell: CELL,
+        };
+        (renderer, asked)
     }
 }
 
@@ -78,26 +106,27 @@ impl Measure for FakeRenderer {
         HalfItsSize.width(content, font)
     }
 
-    fn cell(&self, size: f32) -> CellSize {
-        HalfItsSize.cell(size)
+    fn cell(&self, _size: f32) -> CellSize {
+        self.cell
     }
 }
 
 impl EngineRenderer for FakeRenderer {
     fn resize(&mut self, size: PixelSize) {
-        self.0.borrow_mut().push(Asked::Resize(size));
+        self.asked.borrow_mut().push(Asked::Resize(size));
     }
 
     fn end_resize(&mut self) {
-        self.0.borrow_mut().push(Asked::EndResize);
+        self.asked.borrow_mut().push(Asked::EndResize);
     }
 
     fn set_scale(&mut self, scale: Scale) {
-        self.0.borrow_mut().push(Asked::SetScale(scale));
+        self.cell = cell_at(scale);
+        self.asked.borrow_mut().push(Asked::SetScale(scale));
     }
 
     fn draw(&mut self, background: Color, list: &DrawList) {
-        self.0.borrow_mut().push(Asked::Draw {
+        self.asked.borrow_mut().push(Asked::Draw {
             background,
             list: list.clone(),
         });
@@ -136,5 +165,108 @@ impl FakeSettings {
 impl Settings for FakeSettings {
     fn save_sidebar_width(&self, width: f32) {
         self.0.borrow_mut().push(width);
+    }
+}
+
+// What a new shell was handed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Made {
+    pub(crate) pane: PaneId,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) size: GridSize,
+}
+
+// What the shells of a `NotingShells` were asked, in the order asked.
+#[derive(Debug, Default)]
+pub(crate) struct ShellsRecord {
+    made: RefCell<Vec<Made>>,
+    resized: RefCell<Vec<(PaneId, GridSize)>>,
+    dropped: RefCell<Vec<PaneId>>,
+    sizes: RefCell<HashMap<PaneId, GridSize>>,
+}
+
+impl ShellsRecord {
+    pub(crate) fn made(&self) -> Vec<Made> {
+        self.made.borrow().clone()
+    }
+
+    pub(crate) fn dropped(&self) -> Vec<PaneId> {
+        self.dropped.borrow().clone()
+    }
+
+    // Each new size a shell was told since the last look. The size a
+    // shell is made with is not among them: that is in `made`.
+    pub(crate) fn told(&self) -> Vec<(PaneId, GridSize)> {
+        self.resized.take()
+    }
+
+    // The size a pane's shell has: the last it was told, at its
+    // making or since.
+    pub(crate) fn size_of(&self, pane: PaneId) -> Option<GridSize> {
+        self.sizes.borrow().get(&pane).copied()
+    }
+
+    // The panes with a shell: each made and not since dropped.
+    pub(crate) fn alive(&self) -> Vec<PaneId> {
+        let dropped = self.dropped.borrow();
+        self.made
+            .borrow()
+            .iter()
+            .map(|made| made.pane)
+            .filter(|pane| !dropped.contains(pane))
+            .collect()
+    }
+}
+
+// Makes the shells Flux itself has until a real one runs, test
+// cards, each inside a shell that notes what it is asked.
+#[derive(Debug)]
+pub(crate) struct NotingShells(Rc<ShellsRecord>);
+
+impl NotingShells {
+    pub(crate) fn new() -> (Self, Rc<ShellsRecord>) {
+        let record = Rc::new(ShellsRecord::default());
+        (Self(Rc::clone(&record)), record)
+    }
+}
+
+impl MakeShell for NotingShells {
+    fn make(&mut self, start: ShellStart<'_>) -> Box<dyn EngineShell> {
+        self.0.made.borrow_mut().push(Made {
+            pane: start.pane,
+            folder: start.folder.map(PathBuf::from),
+            size: start.size,
+        });
+        self.0.sizes.borrow_mut().insert(start.pane, start.size);
+        Box::new(NotedShell {
+            pane: start.pane,
+            card: TestCards.make(start),
+            record: Rc::clone(&self.0),
+        })
+    }
+}
+
+#[derive(Debug)]
+struct NotedShell {
+    pane: PaneId,
+    card: Box<dyn EngineShell>,
+    record: Rc<ShellsRecord>,
+}
+
+impl EngineShell for NotedShell {
+    fn resize(&mut self, size: GridSize) {
+        self.record.resized.borrow_mut().push((self.pane, size));
+        self.record.sizes.borrow_mut().insert(self.pane, size);
+        self.card.resize(size);
+    }
+
+    fn latest(&mut self) -> Latest {
+        self.card.latest()
+    }
+}
+
+impl Drop for NotedShell {
+    fn drop(&mut self) {
+        self.record.dropped.borrow_mut().push(self.pane);
     }
 }

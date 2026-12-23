@@ -18,3 +18,10 @@ pub(crate) const LOG: LogConfig = LogConfig {
 // action count as one press sent twice. Far shorter than a held
 // key's repeat.
 pub const SAME_PRESS: Duration = Duration::from_millis(30);
+
+// The test card's ruler: a figure at every tenth column, saying
+// which ten, and between two of them dashes with a cross at the
+// fifth. And what the card writes where its pane has no folder.
+pub(crate) const CARD_TENTH: u16 = 10;
+pub(crate) const CARD_BETWEEN_TENS: &str = "----+----";
+pub(crate) const CARD_NO_FOLDER: &str = "no folder";

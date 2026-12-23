@@ -1,5 +1,5 @@
 use flux_math::Point;
-use flux_testscene::{Given, HalfItsSize};
+use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
 use flux_views::Context;
 
 // A test program cannot add methods to `Given`, another crate's
@@ -18,6 +18,8 @@ impl AsContext for Given {
             text: &HalfItsSize,
             tabs: &self.tabs,
             home: self.home.as_deref(),
+            frames: &self.frames,
+            terminal: TERMINAL_FONT,
             notice: None,
         }
     }

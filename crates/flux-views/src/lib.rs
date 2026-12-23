@@ -1,9 +1,11 @@
 mod constants;
 mod fit;
+mod frames;
 mod hit;
 mod icon_button;
 mod main_area;
 mod notice_pill;
+mod pane;
 mod root;
 mod sidebar;
 mod text_field;
@@ -11,6 +13,7 @@ mod title_bar;
 mod tooltip;
 mod view;
 
+pub use frames::Frames;
 pub use hit::{Hit, SidebarHit};
 pub use main_area::MainArea;
 pub use root::Root;

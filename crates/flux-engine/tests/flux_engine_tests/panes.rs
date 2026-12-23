@@ -9,8 +9,8 @@ use flux_testscene::HalfItsSize;
 use log::Level;
 
 use crate::drive::{
-    Drive as _, IN_THE_RIGHT_PANE, chord_of, click, flux, hidden, ids, outline_sides, press,
-    with_tabs,
+    Drive as _, IN_THE_RIGHT_PANE, chord_of, click, flux, handed, hidden, ids, outline_sides,
+    press, with_tabs,
 };
 
 // The main area is from 230 to 1000 across and 34 to 600 down.
@@ -81,7 +81,7 @@ fn the_panes_follow_the_sidebar_and_the_window() {
         Some(&Rect::new(499.0, 34.0, 501.0, 1.0)),
         "the main area is the window's whole width"
     );
-    state.resize(Size::new(800.0, 400.0));
+    state.resize(Size::new(800.0, 400.0), &HalfItsSize);
     assert_eq!(
         outline_sides(&state).first(),
         Some(&Rect::new(399.0, 34.0, 401.0, 1.0))
@@ -159,7 +159,7 @@ fn the_arrows_go_by_where_the_panes_lie_on_screen() {
 fn which_pane_is_nearest_turns_on_the_shape_of_the_panes_room() {
     for (width, the_lower) in [(800.0, false), (1600.0, true)] {
         let mut state = hidden();
-        state.resize(Size::new(width, 600.0));
+        state.resize(Size::new(width, 600.0), &HalfItsSize);
         state.act(Action::SplitRight);
         state.act(Action::SplitDown);
         state.act(Action::SplitRight);
@@ -211,29 +211,29 @@ fn the_pointer_moving_over_the_panes_draws_nothing_new() {
     assert!(!state.given(Input::PointerMoved(IN_THE_RIGHT_PANE)));
 }
 
-// The main area is 566 high: halves of 276, then 131, then 58.5,
-// which is under the 80 a pane may be.
+// The main area is 770 wide: halves of 378, then 182, then 84, which
+// is under the 164 a pane may be, 20 and a half of the made-up cells.
 #[test]
 fn a_split_that_would_leave_panes_too_small_is_refused_and_the_log_says_why() {
     let mut state = flux();
-    state.act(Action::SplitDown);
-    state.act(Action::SplitDown);
+    state.act(Action::SplitRight);
+    state.act(Action::SplitRight);
     let before = state.drawn();
     let refused = Instant::now();
-    let ((), lines) = logged(|| state.run(Action::SplitDown, refused));
+    let ((), lines) = logged(|| state.run(Action::SplitRight, handed(refused)));
     assert_eq!(
         at(&lines, Level::Warn),
         ["no split: the pane in focus is too small to split"]
     );
     assert_eq!(
-        state.draw_list(&HalfItsSize, refused + SHOWN_FOR),
+        state.draw_list(handed(refused + SHOWN_FOR)),
         before,
         "but for the notice, nothing changed"
     );
-    let ((), across) = logged(|| state.act(Action::SplitRight));
+    let ((), down) = logged(|| state.act(Action::SplitDown));
     assert!(
-        at(&across, Level::Warn).is_empty(),
-        "across, it has the room: {across:?}"
+        at(&down, Level::Warn).is_empty(),
+        "down, it has the room: {down:?}"
     );
 }
 
@@ -242,7 +242,7 @@ fn a_split_that_would_leave_panes_too_small_is_refused_and_the_log_says_why() {
 #[test]
 fn whether_a_pane_can_split_goes_by_the_room_it_has_on_screen() {
     let mut state = flux();
-    state.resize(Size::new(500.0, 600.0));
+    state.resize(Size::new(500.0, 600.0), &HalfItsSize);
     state.act(Action::SplitRight);
     assert_eq!(outline_sides(&state), [], "270 points: 128 each");
     state.act(Action::ToggleSidebar);

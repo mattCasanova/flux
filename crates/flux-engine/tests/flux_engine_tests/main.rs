@@ -13,6 +13,8 @@ mod panes;
 mod quitting;
 mod saved;
 mod search;
+mod shells;
+mod shells_walk;
 mod sidebar;
 mod sidebar_edge;
 mod start;

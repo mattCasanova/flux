@@ -87,6 +87,13 @@ impl Tab {
             .map_or_else(|| NO_FOLDER_TITLE.to_owned(), |pane| pane.title(home))
     }
 
+    // Its panes, left to right and top to bottom, for whoever keeps
+    // something by a pane's id and needs no room to lay them out in.
+    #[must_use]
+    pub fn pane_ids(&self) -> Vec<PaneId> {
+        self.tree.ids()
+    }
+
     // Where each pane is in `room`, left to right and top to bottom.
     #[must_use]
     pub fn places(&self, room: Rect) -> Vec<(PaneId, Rect)> {

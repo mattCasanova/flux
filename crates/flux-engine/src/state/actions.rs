@@ -5,18 +5,21 @@ use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
 use super::{State, scene};
+use crate::handed::Handed;
 
-pub(super) fn run(state: &mut State, action: Action, now: Instant) {
+// No arm makes or drops a shell: whatever called this brings what
+// fills the panes back in step with the mux after it.
+pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
     log::debug!("action: {action:?}");
     match action {
         Action::ToggleSidebar => state.sidebar.toggle(),
         Action::Quit => state.quit(),
-        Action::NewTab => new_tab(state, now),
+        Action::NewTab => new_tab(state, handed.now),
         Action::NextTab => cycle_tab(state, Step::Next),
         Action::PrevTab => cycle_tab(state, Step::Previous),
         Action::CloseTab => close_tab(state),
-        Action::SplitRight => split(state, Axis::Across, now),
-        Action::SplitDown => split(state, Axis::Down, now),
+        Action::SplitRight => split(state, Axis::Across, handed),
+        Action::SplitDown => split(state, Axis::Down, handed),
         Action::ClosePane => close_pane(state),
         Action::FocusPaneLeft => focus_toward(state, Toward::Left),
         Action::FocusPaneRight => focus_toward(state, Toward::Right),
@@ -42,9 +45,11 @@ fn close_tab(state: &mut State) {
     }
 }
 
-fn split(state: &mut State, axis: Axis, now: Instant) {
-    if let Err(refused) = MainArea::split(axis, scene::panes_room(state), &mut state.mux) {
-        state.refuse("no split", &refused, now);
+fn split(state: &mut State, axis: Axis, handed: Handed<'_>) {
+    let room = scene::panes_room(state);
+    let cell = state.contents.cell(handed.text);
+    if let Err(refused) = MainArea::split(axis, room, cell, &mut state.mux) {
+        state.refuse("no split", &refused, handed.now);
     }
 }
 

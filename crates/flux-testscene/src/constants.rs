@@ -1,4 +1,4 @@
-use flux_font::{CellSize, TerminalFace};
+use flux_font::{CellSize, Face, Font, Slant, TerminalFace, Weight};
 use flux_input::Modifiers;
 use flux_keys::{Chord, KeySpec};
 
@@ -29,4 +29,12 @@ pub const CELL: CellSize = CellSize {
 pub const TERMINAL: TerminalFace<'static> = TerminalFace {
     family: "Menlo",
     line_spacing: 1.2,
+};
+
+// The default settings' terminal text, as a view's `Context` has it.
+pub const TERMINAL_FONT: Font = Font {
+    face: Face::Mono,
+    size: 14.0,
+    weight: Weight::Regular,
+    slant: Slant::Upright,
 };

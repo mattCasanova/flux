@@ -1,5 +1,3 @@
-use flux_math::Size;
-
 // The old Flux's title bar: its height, and its sidebar button's
 // 16-point icon with the room on each side of it.
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -30,12 +28,21 @@ pub(crate) const CUT_MARK: char = '…';
 // The lines under the title bar and down the sidebar's edge, in the
 // gaps between panes and round the pane in focus.
 pub(crate) const LINE: f32 = 1.0;
-// The least a pane may be: a drag of a gap leaves it this, and no
-// split makes one smaller. The old Flux's (`PaneFloor`) was 20
-// columns of the shell's text, and its input box over 2 rows of
-// output; until a shell gives a cell's size, about what those came
-// to in points.
-pub(crate) const PANE_FLOOR: Size = Size::new(160.0, 80.0);
+// The least a pane may be, in the terminal's cells: a drag of a gap
+// leaves it this, and no split makes one smaller. The old Flux's
+// (`PaneFloor`): 20 columns of the shell's text, and 2 rows of
+// output. Its 2 rows stood over its input box, whose height joins
+// this floor in the step that draws the box.
+pub(crate) const LEAST_PANE_COLUMNS: u16 = 20;
+pub(crate) const LEAST_PANE_ROWS: u16 = 2;
+// The old Flux's half a cell over the least: a split's ratio is kept
+// as a share, and the share times the room can come back a hair
+// under 20 cells, which would fit 19.
+pub(crate) const PANE_FLOOR_SLACK: f32 = 0.5;
+// The least a shell is ever told, in a place smaller than a cell
+// too: a terminal of no columns or no rows is none.
+pub(crate) const LEAST_GRID_COLUMNS: u16 = 1;
+pub(crate) const LEAST_GRID_ROWS: u16 = 1;
 // The old Flux's: a pane within this of its room's edge is at it.
 pub(crate) const PANE_EDGE_SLACK: f32 = 1.0;
 // The sidebar's head, from Matt's picture of 2026-12-20: a band as

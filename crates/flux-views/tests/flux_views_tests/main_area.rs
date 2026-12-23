@@ -1,8 +1,9 @@
 use flux_color::Color;
 use flux_drawlist::DrawList;
+use flux_font::CellSize;
 use flux_math::{Point, Rect};
 use flux_mux::{Axis, Divider, NoSplit, PaneId};
-use flux_testscene::{Given, given, given_tabs};
+use flux_testscene::{CELL, Given, given, given_tabs};
 use flux_views::{Hit, MainArea, View};
 
 use crate::helpers::AsContext as _;
@@ -11,17 +12,13 @@ use crate::helpers::AsContext as _;
 const BOUNDS: Rect = Rect::new(230.0, 34.0, 1014.0, 614.0);
 
 fn split(given: &mut Given, axis: Axis) {
-    MainArea::split(axis, BOUNDS, &mut given.tabs).unwrap_or_else(|error| panic!("{error}"));
+    MainArea::split(axis, BOUNDS, CELL, &mut given.tabs).unwrap_or_else(|error| panic!("{error}"));
 }
 
 fn drawn(given: &Given) -> Vec<(Rect, Color)> {
     let mut list = DrawList::new();
     MainArea::new().draw(BOUNDS, given.context(None), &mut list);
-    assert_eq!(
-        list.texts().count(),
-        0,
-        "a pane is empty until a shell fills it"
-    );
+    assert_eq!(list.texts().count(), 0, "a pane's text is its grid's");
     list.rects().collect()
 }
 
@@ -232,29 +229,89 @@ fn widths(given: &Given) -> Vec<f32> {
     })
 }
 
-// BOUNDS is 1014 by 614, and a pane's floor is 160 by 80:
-// across, halves of 500, 243, then 114.5; down, of 300, 143, 64.5.
+// The made-up cell is 8 by 16, so a pane's floor is 164 by 40.
+// BOUNDS is 1014 by 614: across, halves of 500, 243, then 114.5;
+// down, of 300, 143, 64.5, then 25.25.
 #[test]
 fn a_split_that_would_leave_panes_under_the_floor_is_refused() {
     let mut across = given();
     split(&mut across, Axis::Across);
     split(&mut across, Axis::Across);
     assert_eq!(
-        MainArea::split(Axis::Across, BOUNDS, &mut across.tabs),
+        MainArea::split(Axis::Across, BOUNDS, CELL, &mut across.tabs),
         Err(NoSplit::TooSmall)
     );
     assert_eq!(widths(&across).len(), 3);
     let mut down = given();
     split(&mut down, Axis::Down);
     split(&mut down, Axis::Down);
+    split(&mut down, Axis::Down);
     assert_eq!(
-        MainArea::split(Axis::Down, BOUNDS, &mut down.tabs),
+        MainArea::split(Axis::Down, BOUNDS, CELL, &mut down.tabs),
         Err(NoSplit::TooSmall)
     );
     assert!(
-        MainArea::split(Axis::Across, BOUNDS, &mut down.tabs).is_ok(),
+        MainArea::split(Axis::Across, BOUNDS, CELL, &mut down.tabs).is_ok(),
         "across, the same pane has the room"
     );
+}
+
+// A half is the room less the 14 points of the gap, halved, and the
+// floor is 20.5 cells across and 2.5 down: with a cell 8 by 16, 164
+// by 40, and with one 10 by 22, 205 by 55. Each room here leaves
+// halves of exactly the floor one way; a tenth of a point less, and
+// they are under it.
+#[test]
+fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell() {
+    let larger = CellSize {
+        width: 10.0,
+        height: 22.0,
+    };
+    for (cell, wide, tall) in [(CELL, 342.0, 94.0), (larger, 424.0, 124.0)] {
+        for (axis, at_the_floor, under_it) in [
+            (
+                Axis::Across,
+                Rect::new(0.0, 0.0, wide, 600.0),
+                Rect::new(0.0, 0.0, wide - 0.1, 600.0),
+            ),
+            (
+                Axis::Down,
+                Rect::new(0.0, 0.0, 1000.0, tall),
+                Rect::new(0.0, 0.0, 1000.0, tall - 0.1),
+            ),
+        ] {
+            assert_eq!(
+                MainArea::split(axis, under_it, cell, &mut given().tabs),
+                Err(NoSplit::TooSmall),
+                "{axis:?} in {under_it:?} with {cell:?}"
+            );
+            assert!(
+                MainArea::split(axis, at_the_floor, cell, &mut given().tabs).is_ok(),
+                "{axis:?} in {at_the_floor:?} with {cell:?}"
+            );
+        }
+    }
+}
+
+// The same room takes a split with a small cell and refuses it with
+// a large one: the floor is the cell's, not a number of points.
+#[test]
+fn the_floor_grows_with_the_cell() {
+    let room = Rect::new(0.0, 0.0, 400.0, 100.0);
+    let larger = CellSize {
+        width: 10.0,
+        height: 22.0,
+    };
+    for axis in [Axis::Across, Axis::Down] {
+        assert!(
+            MainArea::split(axis, room, CELL, &mut given().tabs).is_ok(),
+            "{axis:?}, with the small cell"
+        );
+        assert_eq!(
+            MainArea::split(axis, room, larger, &mut given().tabs),
+            Err(NoSplit::TooSmall)
+        );
+    }
 }
 
 #[test]
@@ -281,10 +338,10 @@ fn a_held_gap_follows_the_pointer_and_its_two_sides_share_the_room_anew() {
     assert_eq!(widths(&given), [500.0, 500.0]);
     let mut area = MainArea::new();
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
-    assert!(area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+    assert!(area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert_eq!(widths(&given), [600.0, 400.0]);
     assert!(
-        !area.drag(Point::new(834.0, 500.0), BOUNDS, &mut given.tabs),
+        !area.drag(Point::new(834.0, 500.0), BOUNDS, CELL, &mut given.tabs),
         "a move along the gap moves nothing"
     );
     assert_eq!(
@@ -300,10 +357,10 @@ fn a_drag_leaves_each_pane_its_floor() {
     split(&mut given, Axis::Across);
     let mut area = MainArea::new();
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
-    assert!(area.drag(Point::new(-5_000.0, 300.0), BOUNDS, &mut given.tabs));
-    assert_eq!(widths(&given), [160.0, 840.0]);
-    assert!(area.drag(Point::new(5_000.0, 300.0), BOUNDS, &mut given.tabs));
-    assert_eq!(widths(&given), [840.0, 160.0]);
+    assert!(area.drag(Point::new(-5_000.0, 300.0), BOUNDS, CELL, &mut given.tabs));
+    assert_eq!(widths(&given), [164.0, 836.0]);
+    assert!(area.drag(Point::new(5_000.0, 300.0), BOUNDS, CELL, &mut given.tabs));
+    assert_eq!(widths(&given), [836.0, 164.0]);
     assert!(area.holds_pointer(), "held at the limit, not let go");
 }
 
@@ -312,7 +369,7 @@ fn a_drag_with_nothing_held_moves_nothing() {
     let mut given = given();
     split(&mut given, Axis::Across);
     let mut area = MainArea::new();
-    assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+    assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert_eq!(widths(&given), [500.0, 500.0]);
 }
 
@@ -323,7 +380,7 @@ fn a_held_gap_whose_pane_closes_is_let_go() {
     let mut area = MainArea::new();
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
     assert!(!given.tabs.close_pane());
-    assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+    assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert!(!area.holds_pointer());
 }
 
@@ -334,7 +391,7 @@ fn a_held_gap_whose_tab_leaves_the_front_is_let_go() {
     let mut area = MainArea::new();
     area.take_hold(gap_at(&given, Point::new(734.0, 300.0)));
     given.tabs.select_tab(1);
-    assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, &mut given.tabs));
+    assert!(!area.drag(Point::new(834.0, 300.0), BOUNDS, CELL, &mut given.tabs));
     assert!(!area.holds_pointer());
     given.tabs.select_tab(0);
     assert_eq!(

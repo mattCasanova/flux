@@ -12,14 +12,14 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use flux_config::{Config, WriteError};
-use flux_engine::{News, NotSaved, State, WindowShape};
+use flux_engine::{Handed, News, NotSaved, State, StateStart, TestCards, WindowShape};
 use flux_font::TerminalFace;
 use flux_input::{Button, Composing, Input, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::num::whole_pixels;
 use flux_math::{PixelSize, Point, Scale};
 use flux_renderer::Renderer;
-use flux_testscene::{HOME, typed};
+use flux_testscene::{HOME, TERMINAL_FONT, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
 
 // A Retina screen's, so the picture is as sharp as the window there.
@@ -134,31 +134,40 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         line_spacing: config.font.line_height,
     };
     let mut renderer = Renderer::headless(pixels, SCALE, terminal)?;
-    let mut state = State::new(
-        WindowShape {
-            size,
-            buttons_width: BUTTONS_WIDTH,
-        },
-        Keymap::defaults(),
-        Some(PathBuf::from(HOME)),
-        Themes::built_in().load(DEFAULT_THEME)?.theme,
-        config.sidebar,
-    );
     // One moment for every step and for the draw, so a notice a step
     // put up is still showing in the picture.
-    let now = Instant::now();
+    let handed = Handed {
+        text: &renderer,
+        now: Instant::now(),
+    };
+    let mut state = State::new(
+        StateStart {
+            window: WindowShape {
+                size,
+                buttons_width: BUTTONS_WIDTH,
+            },
+            keymap: Keymap::defaults(),
+            home: Some(PathBuf::from(HOME)),
+            theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
+            sidebar: config.sidebar,
+            // The default settings' text, as the face above is.
+            terminal: TERMINAL_FONT,
+            shells: Box::new(TestCards),
+        },
+        handed.text,
+    );
     for step in steps {
         match step {
-            Step::Run(action) => state.run(action, now),
+            Step::Run(action) => state.run(action, handed),
             Step::Give(input) => {
-                let _changed = state.input(input, &renderer, now);
+                let _changed = state.input(input, handed);
             }
             Step::Tell(news) => {
-                let _changed = state.hear(news, now);
+                let _changed = state.hear(news, handed);
             }
         }
     }
-    let list = state.draw_list(&renderer, now);
+    let list = state.draw_list(handed);
     let frame = renderer.capture(state.theme().background, &list)?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;

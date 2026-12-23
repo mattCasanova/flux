@@ -1,29 +1,27 @@
 use std::time::{Duration, Instant};
 
+use crate::drive::{Drive as _, chord_of, flux, handed, key_of, with_tabs};
 use flux_config::{FileError, WriteError};
 use flux_engine::{News, NotSaved, State};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_notices::SHOWN_FOR;
 use flux_testlog::logged;
-use flux_testscene::HalfItsSize;
-
-use crate::drive::{Drive as _, chord_of, flux, key_of, with_tabs};
 
 const TOO_SMALL: &str = "the pane in focus is too small to split";
 
-// A split down refused at `at`: the third, in a window this high.
+// A split across refused at `at`: the third, in a window this wide.
 fn refused_a_split(at: Instant) -> State {
     let mut state = flux();
-    state.act(Action::SplitDown);
-    state.act(Action::SplitDown);
-    state.run(Action::SplitDown, at);
+    state.act(Action::SplitRight);
+    state.act(Action::SplitRight);
+    state.run(Action::SplitRight, handed(at));
     state
 }
 
 fn said_at(state: &State, at: Instant) -> Vec<String> {
     state
-        .draw_list(&HalfItsSize, at)
+        .draw_list(handed(at))
         .texts()
         .map(|text| text.content.clone())
         .collect()
@@ -35,7 +33,7 @@ fn a_split_refused_is_said_on_screen_for_four_seconds() {
     let state = refused_a_split(t0);
     let pill = state.theme().ui.notice_bg;
     let pills = |at| {
-        let list = state.draw_list(&HalfItsSize, at);
+        let list = state.draw_list(handed(at));
         list.rects().filter(|&(_, color)| color == pill).count()
     };
     let shown = t0 + Duration::from_secs(3);
@@ -50,7 +48,7 @@ fn a_split_refused_is_said_on_screen_for_four_seconds() {
 fn a_tab_refused_is_said_on_screen_too() {
     let mut state = with_tabs(64);
     let t0 = Instant::now();
-    state.run(Action::NewTab, t0);
+    state.run(Action::NewTab, handed(t0));
     let words = "64 tabs are open, the most there may be".to_owned();
     assert!(said_at(&state, t0).contains(&words));
 }
@@ -58,15 +56,12 @@ fn a_tab_refused_is_said_on_screen_too() {
 #[test]
 fn a_split_refused_by_its_key_is_said_at_the_moment_of_the_key() {
     let mut state = flux();
-    state.act(Action::SplitDown);
-    state.act(Action::SplitDown);
-    let chord = chord_of(Action::SplitDown);
+    state.act(Action::SplitRight);
+    state.act(Action::SplitRight);
+    let chord = chord_of(Action::SplitRight);
     let _modifiers = state.given(Input::Modifiers(chord.modifiers));
     let t0 = Instant::now();
-    assert!(
-        state.input(key_of(chord), &HalfItsSize, t0),
-        "the notice is new"
-    );
+    assert!(state.input(key_of(chord), handed(t0)), "the notice is new");
     assert_eq!(state.next_wake(t0), Some(t0 + SHOWN_FOR));
 }
 
@@ -88,7 +83,7 @@ fn a_second_refusal_starts_the_notices_time_again() {
     let t0 = Instant::now();
     let mut state = refused_a_split(t0);
     let again = t0 + Duration::from_secs(3);
-    state.run(Action::SplitDown, again);
+    state.run(Action::SplitRight, handed(again));
     assert_eq!(state.next_wake(again), Some(again + SHOWN_FOR));
     assert!(
         !state.tick(t0 + SHOWN_FOR),
@@ -103,7 +98,7 @@ fn with_nothing_said_the_clock_changes_nothing_and_there_is_nothing_to_wake_for(
     let now = Instant::now();
     assert!(!state.tick(now));
     assert_eq!(state.next_wake(now), None);
-    state.act(Action::SplitDown);
+    state.act(Action::SplitRight);
     assert_eq!(state.next_wake(now), None, "a split that was made");
 }
 
@@ -118,13 +113,13 @@ fn a_setting_not_saved_is_said_on_screen_as_a_warning_and_not_in_the_log_again()
         changes: "[sidebar] width = 300".to_owned(),
         cause: WriteError::Unread(FileError::NotAFile),
     });
-    let (changed, lines) = logged(|| state.hear(not_saved, t0));
+    let (changed, lines) = logged(|| state.hear(not_saved, handed(t0)));
     assert!(changed, "the notice is new");
     let words = "[sidebar] width = 300 is not saved: \
                  the file as it stands cannot be used: not a plain file";
     assert!(said_at(&state, t0).contains(&words.to_owned()));
     let pill = state.theme().ui.notice_bg;
-    let list = state.draw_list(&HalfItsSize, t0);
+    let list = state.draw_list(handed(t0));
     assert_eq!(list.rects().filter(|&(_, color)| color == pill).count(), 1);
     assert_eq!(state.next_wake(t0), Some(t0 + SHOWN_FOR));
     assert_eq!(lines, [], "at any level");

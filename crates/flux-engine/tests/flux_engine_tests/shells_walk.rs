@@ -1,0 +1,520 @@
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use flux_config::{Config, FileError, WriteError};
+use flux_drawlist::Item;
+use flux_engine::{Handed, News, NotSaved, State, WindowShape};
+use flux_font::CellSize;
+use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
+use flux_keys::Action;
+use flux_math::{Point, Rect, Scale, Size};
+use flux_mux::PaneId;
+use flux_testscene::{CELL, WithCell, named, typed};
+
+use crate::drive::{
+    LEFT_PRESS, LEFT_RELEASE, WINDOW, chord_of, every_pane, holds, key_of, noting, panes_room,
+    places,
+};
+use crate::fakes::ShellsRecord;
+
+const STEPS: usize = 2_500;
+// The made-up cell, a Retina screen's Menlo, and one at scale 1.5.
+const CELLS: [CellSize; 3] = [
+    CELL,
+    CellSize {
+        width: 8.5,
+        height: 17.0,
+    },
+    CellSize {
+        width: 26.0 / 3.0,
+        height: 50.0 / 3.0,
+    },
+];
+// Every action but Quit, which ends a walk: those that open and
+// close panes more often than the rest.
+const ACTIONS: [Action; 16] = [
+    Action::NewTab,
+    Action::SplitRight,
+    Action::SplitRight,
+    Action::SplitDown,
+    Action::SplitDown,
+    Action::ClosePane,
+    Action::ClosePane,
+    Action::CloseTab,
+    Action::NextTab,
+    Action::PrevTab,
+    Action::FocusPaneLeft,
+    Action::FocusPaneRight,
+    Action::FocusPaneUp,
+    Action::FocusPaneDown,
+    Action::ToggleSidebar,
+    Action::NewTab,
+];
+// No chord has one of these, whatever modifiers are held, so none
+// closes the last pane behind the walk's back.
+const TYPED: [&str; 4] = ["a", "x", "é", " "];
+const NAMED: [NamedKey; 4] = [
+    NamedKey::Escape,
+    NamedKey::Backspace,
+    NamedKey::ArrowLeft,
+    NamedKey::Enter,
+];
+const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
+// `State`'s public methods that take `&mut self`, `new` aside. One
+// added there is added here and to `Walk`, as nothing but this walk
+// checks that it ends in `keep_panes`.
+const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
+const INPUT_KINDS: usize = 14;
+
+// Every kind is named, so a new kind of input does not build until
+// it is here, and the walk does not pass until it gives one.
+const fn kind(input: &Input) -> &'static str {
+    match input {
+        Input::Key(_) => "Key",
+        Input::Modifiers(_) => "Modifiers",
+        Input::Composing(_) => "Composing",
+        Input::Composed(_) => "Composed",
+        Input::PointerMoved(_) => "PointerMoved",
+        Input::PointerLeft => "PointerLeft",
+        Input::Button { .. } => "Button",
+        Input::Wheel(_) => "Wheel",
+        Input::FocusGained => "FocusGained",
+        Input::FocusLost => "FocusLost",
+        Input::Shown => "Shown",
+        Input::Hidden => "Hidden",
+        Input::Scale(_) => "Scale",
+        Input::QuitRequested => "QuitRequested",
+    }
+}
+
+// The same numbers at every run, so a failure can be run again.
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, sides: u16) -> u16 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let high = u16::try_from(self.0 >> 48_u32).unwrap_or_else(|error| panic!("{error}"));
+        high % sides
+    }
+
+    fn between(&mut self, least: u16, most: u16) -> f32 {
+        f32::from(least + self.below(most - least))
+    }
+
+    fn one_of<T: Copy>(&mut self, of: &[T]) -> T {
+        let sides = u16::try_from(of.len()).unwrap_or_else(|error| panic!("{error}"));
+        of[usize::from(self.below(sides))]
+    }
+
+    fn heads(&mut self) -> bool {
+        self.below(2) == 0
+    }
+}
+
+// A state, with everything a walk changes that the state is handed
+// and does not hold: the window's size, the cell of the screen it is
+// on and the time.
+struct Walk {
+    state: State,
+    shells: Rc<ShellsRecord>,
+    window: Size,
+    cell: CellSize,
+    now: Instant,
+    dice: Dice,
+    called: HashSet<&'static str>,
+    given: HashSet<&'static str>,
+}
+
+impl Walk {
+    fn new(window: WindowShape, seed: u64) -> Self {
+        let (state, shells) = noting(window, Config::default().sidebar, &WithCell(CELL));
+        Self {
+            state,
+            shells,
+            window: window.size,
+            cell: CELL,
+            now: Instant::now(),
+            dice: Dice(seed),
+            called: HashSet::new(),
+            given: HashSet::new(),
+        }
+    }
+
+    // Each of these is one of `State`'s public `&mut` methods, and
+    // the only place the walk calls it.
+
+    fn input(&mut self, input: Input) {
+        self.given.insert(kind(&input));
+        self.called.insert("input");
+        let handed = Handed {
+            text: &WithCell(self.cell),
+            now: self.now,
+        };
+        let _changed = self.state.input(input, handed);
+    }
+
+    fn run(&mut self, action: Action) {
+        self.called.insert("run");
+        let handed = Handed {
+            text: &WithCell(self.cell),
+            now: self.now,
+        };
+        self.state.run(action, handed);
+    }
+
+    fn pick(&mut self, action: Action) {
+        self.called.insert("pick");
+        let handed = Handed {
+            text: &WithCell(self.cell),
+            now: self.now,
+        };
+        let _changed = self.state.pick(action, handed);
+    }
+
+    fn hear(&mut self, news: News) {
+        self.called.insert("hear");
+        let handed = Handed {
+            text: &WithCell(self.cell),
+            now: self.now,
+        };
+        let _changed = self.state.hear(news, handed);
+    }
+
+    fn resize(&mut self, size: Size) {
+        self.called.insert("resize");
+        self.window = size;
+        self.state.resize(size, &WithCell(self.cell));
+    }
+
+    fn tick(&mut self) {
+        self.called.insert("tick");
+        let _changed = self.state.tick(self.now);
+    }
+
+    fn drag(&mut self, from: Point, to: Point) {
+        self.input(Input::PointerMoved(from));
+        self.input(LEFT_PRESS);
+        self.input(Input::PointerMoved(to));
+        self.input(LEFT_RELEASE);
+    }
+
+    fn anywhere(&mut self) -> Point {
+        Point::new(
+            self.dice.between(0, 1_800) - 20.0,
+            self.dice.between(0, 1_100) - 20.0,
+        )
+    }
+
+    // One thing that can happen to Flux, picked by the dice, a
+    // second after the last. What it was, for a failure to name.
+    fn step(&mut self) -> String {
+        self.now += Duration::from_secs(1);
+        match self.dice.below(24) {
+            0..=7 => self.act(),
+            8 => {
+                let size = Size::new(self.dice.between(0, 1_800), self.dice.between(0, 1_100));
+                self.resize(size);
+                format!("a resize to {size:?}")
+            }
+            9 => {
+                self.cell = self.dice.one_of(&CELLS);
+                self.input(Input::Scale(Scale(2.0)));
+                format!("a new cell, {:?}", self.cell)
+            }
+            10 | 11 => self.drag_something(),
+            12 => self.point(),
+            13 => self.click(),
+            14 => self.type_something(),
+            15 => self.compose(),
+            16 => self.come_and_go(),
+            17 => {
+                self.hear(News::NotSaved(NotSaved {
+                    changes: "[sidebar] width = 300".to_owned(),
+                    cause: WriteError::Unread(FileError::NotAFile),
+                }));
+                "news of a setting not saved".to_owned()
+            }
+            18 => {
+                self.tick();
+                "a tick".to_owned()
+            }
+            _ => {
+                let held = Modifiers {
+                    shift: self.dice.heads(),
+                    control: self.dice.heads(),
+                    alt: self.dice.heads(),
+                    super_key: self.dice.heads(),
+                };
+                self.input(Input::Modifiers(held));
+                format!("{held:?} held")
+            }
+        }
+    }
+
+    // An action, by one of the three ways there are to run one. The
+    // last pane's closing quits, which is the walk's end and not a
+    // step of it.
+    fn act(&mut self) -> String {
+        let panes = every_pane(&self.state).len();
+        let tabs = self.state.tabs().tabs().len();
+        let action = match self.dice.one_of(&ACTIONS) {
+            Action::ClosePane if panes == 1 => Action::SplitDown,
+            Action::CloseTab if tabs == 1 => Action::NewTab,
+            other => other,
+        };
+        match self.dice.below(3) {
+            0 => {
+                self.run(action);
+                format!("{action:?} run")
+            }
+            1 => {
+                self.pick(action);
+                format!("{action:?} picked in the menu")
+            }
+            _ => {
+                let chord = chord_of(action);
+                self.input(Input::Modifiers(chord.modifiers));
+                self.input(key_of(chord));
+                self.input(Input::Modifiers(Modifiers::default()));
+                format!("{action:?} by its key")
+            }
+        }
+    }
+
+    // A gap between two panes, if the tab in front has one, else the
+    // sidebar's edge, if it shows.
+    fn drag_something(&mut self) -> String {
+        let room = panes_room(&self.state, self.window);
+        let gap = self
+            .state
+            .tabs()
+            .current_tab()
+            .and_then(|tab| tab.gaps(room).into_iter().next());
+        let by = Point::new(
+            self.dice.between(0, 400) - 200.0,
+            self.dice.between(0, 400) - 200.0,
+        );
+        if let Some(gap) = gap {
+            let from = Point::new(
+                gap.rect.origin.x + gap.rect.size.width / 2.0,
+                gap.rect.origin.y + gap.rect.size.height / 2.0,
+            );
+            self.drag(from, Point::new(from.x + by.x, from.y + by.y));
+            return format!("a gap dragged by {by:?}");
+        }
+        if !self.state.sidebar().shown() {
+            return "nothing to drag".to_owned();
+        }
+        let from = Point::new(room.origin.x + 1.0, room.origin.y + room.size.height / 2.0);
+        self.drag(from, Point::new(from.x + by.x, from.y));
+        format!("the sidebar's edge dragged by {}", by.x)
+    }
+
+    fn point(&mut self) -> String {
+        if self.dice.below(4) == 0 {
+            self.input(Input::PointerLeft);
+            return "the pointer gone".to_owned();
+        }
+        let at = self.anywhere();
+        self.input(Input::PointerMoved(at));
+        let wheel = if self.dice.heads() {
+            Wheel::Lines { x: 0.0, y: 3.0 }
+        } else {
+            Wheel::Distance { x: 4.0, y: -40.0 }
+        };
+        self.input(Input::Wheel(wheel));
+        format!("the pointer at {at:?} and its wheel turned")
+    }
+
+    // On the title bar's button, a tab's row, the plus, the search
+    // field, a pane or a gap, as the dice have it.
+    fn click(&mut self) -> String {
+        let at = self.anywhere();
+        let button = self.dice.one_of(&BUTTONS);
+        self.input(Input::PointerMoved(at));
+        self.input(Input::Button {
+            button,
+            press: Press::Pressed,
+        });
+        self.input(Input::Button {
+            button,
+            press: Press::Released,
+        });
+        format!("{button:?} pressed at {at:?}")
+    }
+
+    fn type_something(&mut self) -> String {
+        if self.dice.heads() {
+            let key = self.dice.one_of(&NAMED);
+            self.input(Input::Key(named(key)));
+            return format!("{key:?} pressed");
+        }
+        let text = self.dice.one_of(&TYPED);
+        self.input(Input::Key(typed(text)));
+        "a key typed".to_owned()
+    }
+
+    fn compose(&mut self) -> String {
+        self.input(Input::Composing(Composing {
+            text: "´".to_owned(),
+            marked: Some(0..0),
+        }));
+        if self.dice.heads() {
+            self.input(Input::Composing(Composing::ended()));
+            return "text composed and given up".to_owned();
+        }
+        self.input(Input::Composed(Composed {
+            text: "é".to_owned(),
+        }));
+        "text composed".to_owned()
+    }
+
+    fn come_and_go(&mut self) -> String {
+        let (went, came) = if self.dice.heads() {
+            (Input::FocusLost, Input::FocusGained)
+        } else {
+            (Input::Hidden, Input::Shown)
+        };
+        let which = kind(&went);
+        self.input(went);
+        self.input(came);
+        format!("{which} and back")
+    }
+
+    // What must hold after anything at all. The sizes are worked out
+    // from where the panes lie, and never asked of the state.
+    fn check(&self, after: &str) {
+        let open: HashSet<PaneId> = every_pane(&self.state).into_iter().collect();
+        let alive = self.shells.alive();
+        assert_eq!(
+            alive.iter().copied().collect::<HashSet<PaneId>>(),
+            open,
+            "after {after}: a shell for each pane and for no other"
+        );
+        assert_eq!(alive.len(), open.len(), "after {after}: one each");
+        let made: Vec<PaneId> = self.shells.made().iter().map(|made| made.pane).collect();
+        assert_eq!(
+            made.iter().copied().collect::<HashSet<PaneId>>().len(),
+            made.len(),
+            "after {after}: no pane's shell is made twice"
+        );
+        let dropped = self.shells.dropped();
+        assert_eq!(
+            dropped.iter().copied().collect::<HashSet<PaneId>>().len(),
+            dropped.len(),
+            "after {after}: none is dropped twice"
+        );
+        let on_screen = places(&self.state, self.window);
+        for (pane, place) in &on_screen {
+            assert_eq!(
+                self.shells.size_of(*pane),
+                Some(holds(*place, self.cell)),
+                "after {after}: {pane:?}, in {place:?}, with a cell of {:?}",
+                self.cell
+            );
+        }
+        let list = self.state.draw_list(Handed {
+            text: &WithCell(self.cell),
+            now: self.now,
+        });
+        let grids: Vec<(Point, Option<Rect>, usize)> = list
+            .clipped()
+            .filter_map(|(item, clip)| match item {
+                Item::CellGrid(grid) => Some((grid.origin, clip, grid.rows.len())),
+                Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            })
+            .collect();
+        // A card has something on every row: the row's number.
+        let expected: Vec<(Point, Option<Rect>, usize)> = on_screen
+            .iter()
+            .map(|(_, place)| {
+                let rows = usize::from(holds(*place, self.cell).rows);
+                (place.origin, Some(*place), rows)
+            })
+            .collect();
+        assert_eq!(
+            grids, expected,
+            "after {after}: a grid for each pane on screen, in its place, of its rows"
+        );
+    }
+}
+
+// Whatever is done, by whichever of `State`'s public methods and in
+// whatever order: every pane has its one shell, no shell outlives
+// its pane, and each shell on screen has been told what its pane
+// holds as it is drawn. This is what holds every public `&mut`
+// method of `State` to ending in `keep_panes`: one that did not
+// would leave a pane with no shell, or a shell at an old size.
+#[test]
+fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() {
+    for action in Action::ALL {
+        assert!(
+            *action == Action::Quit || ACTIONS.contains(action),
+            "{action:?} is not in the walk"
+        );
+    }
+    for seed in [1, 2, 3] {
+        let mut walk = Walk::new(WINDOW, seed);
+        walk.check("the start");
+        let mut most_panes = 0;
+        for step in 0..STEPS {
+            let did = walk.step();
+            assert!(!walk.state.quitting(), "the walk closes no last pane");
+            walk.check(&format!("step {step} of seed {seed}, {did}"));
+            most_panes = most_panes.max(every_pane(&walk.state).len());
+        }
+        assert!(most_panes > 8, "the walk opened panes: {most_panes}");
+        assert!(
+            walk.shells.dropped().len() > 20,
+            "and closed them: {}",
+            walk.shells.dropped().len()
+        );
+        walk.input(Input::QuitRequested);
+        walk.check("the window's close button");
+        for method in METHODS {
+            assert!(walk.called.contains(method), "`{method}` was never called");
+        }
+        assert_eq!(walk.given.len(), INPUT_KINDS, "{:?}", walk.given);
+        while !every_pane(&walk.state).is_empty() {
+            walk.run(Action::CloseTab);
+            walk.check("a tab closed at the end");
+        }
+        assert_eq!(walk.shells.alive(), [], "nothing is left running");
+        assert_eq!(
+            walk.shells.dropped().len(),
+            walk.shells.made().len(),
+            "every shell made was dropped"
+        );
+    }
+}
+
+// The same on a window too small for a split: each tab's one pane,
+// sized as tabs come and go.
+#[test]
+fn a_walk_in_a_window_too_small_to_split_keeps_each_tabs_one_shell() {
+    let small = WindowShape {
+        size: Size::new(320.0, 100.0),
+        ..WINDOW
+    };
+    let mut walk = Walk::new(small, 7);
+    for step in 0..200_u16 {
+        let action = match walk.dice.below(5) {
+            0 => Action::NewTab,
+            1 => Action::SplitRight,
+            2 => Action::SplitDown,
+            3 => Action::NextTab,
+            _ => Action::PrevTab,
+        };
+        walk.run(action);
+        walk.check(&format!("step {step}, {action:?}"));
+    }
+    assert_eq!(
+        walk.shells.made().len(),
+        every_pane(&walk.state).len(),
+        "one shell a tab, and a refused split made none"
+    );
+}

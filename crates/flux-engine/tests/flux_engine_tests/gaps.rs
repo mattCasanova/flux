@@ -2,6 +2,7 @@ use flux_engine::State;
 use flux_input::{Input, PointerShape};
 use flux_keys::Action;
 use flux_math::{Point, Rect, Size};
+use flux_testscene::HalfItsSize;
 
 use crate::drive::{
     Drive as _, IN_THE_RIGHT_PANE, LEFT_PRESS, LEFT_RELEASE, ON_THE_BUTTON, ON_THE_FIRST_ROW,
@@ -58,7 +59,7 @@ fn a_dragged_gap_stays_where_it_was_put_while_panes_split_and_the_window_grows()
     let _let_go = state.given(LEFT_RELEASE);
     state.act(Action::SplitDown);
     assert_eq!(outline_sides(&state)[0].origin.x, 714.0);
-    state.resize(Size::new(2000.0, 600.0));
+    state.resize(Size::new(2000.0, 600.0), &HalfItsSize);
     let left = outline_sides(&state)[0].origin.x;
     assert!(left > 1300.0, "the same share of a wider room: {left}");
 }

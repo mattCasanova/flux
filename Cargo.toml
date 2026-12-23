@@ -53,6 +53,8 @@ flux-mux = { path = "crates/flux-mux" }
 flux-notices = { path = "crates/flux-notices" }
 flux-paths = { path = "crates/flux-paths" }
 flux-views = { path = "crates/flux-views" }
+flux-cells = { path = "crates/flux-cells" }
+flux-paneframe = { path = "crates/flux-paneframe" }
 
 # An overflow in a release build stops Flux with a report, as it does in
 # a debug build, instead of carrying on with a wrong number.

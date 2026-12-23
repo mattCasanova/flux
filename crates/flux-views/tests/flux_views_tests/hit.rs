@@ -1,6 +1,7 @@
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 use flux_mux::{Axis, Mux};
+use flux_testscene::CELL;
 use flux_views::{Hit, MainArea, SidebarHit};
 
 #[test]
@@ -15,7 +16,7 @@ fn a_button_and_a_row_show_the_pointer_and_the_search_field_and_the_edge_do_not(
 fn a_pane_and_a_gap_show_nothing_of_a_pointer_resting_on_them() {
     let mut mux = Mux::new(None);
     let room = Rect::new(0.0, 0.0, 1000.0, 600.0);
-    MainArea::split(Axis::Across, room, &mut mux).unwrap_or_else(|error| panic!("{error}"));
+    MainArea::split(Axis::Across, room, CELL, &mut mux).unwrap_or_else(|error| panic!("{error}"));
     let on_the_gap = Point::new(500.0, 300.0);
     let tab = mux.current_tab().unwrap_or_else(|| panic!("a tab"));
     assert!(!Hit::Pane(tab.focus()).shows_the_pointer());

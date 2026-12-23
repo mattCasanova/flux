@@ -1,0 +1,15 @@
+[package]
+name = "flux-paneframe"
+description = "What is read of a shell to draw its pane: a frame of its screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flux-cells = { workspace = true }
+flux-math = { workspace = true }
+
+[lints]
+workspace = true

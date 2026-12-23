@@ -1,14 +1,18 @@
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Instant;
 
 use flux_config::{Config, Sidebar};
 use flux_drawlist::DrawList;
-use flux_engine::{State, WindowShape};
+use flux_engine::{Handed, MakeShell, State, StateStart, TestCards, WindowShape};
+use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
-use flux_math::{Point, Rect, Size};
-use flux_mux::{Tab, TabId};
-use flux_testscene::{HOME, HalfItsSize, default_theme};
+use flux_math::{GridSize, Point, Rect, Size};
+use flux_mux::{PaneId, Tab, TabId};
+use flux_testscene::{HOME, HalfItsSize, TERMINAL_FONT, default_theme};
+
+use crate::fakes::{NotingShells, ShellsRecord};
 
 // A test program cannot add methods to `State`, another crate's
 // type, so the ones the tests call on it are a trait of their own.
@@ -20,21 +24,33 @@ pub(crate) trait Drive {
 }
 
 impl Drive for State {
-    // Where a test does not turn on the time, any moment does.
     fn given(&mut self, input: Input) -> bool {
-        self.input(input, &HalfItsSize, Instant::now())
+        self.input(input, any_moment())
     }
 
     fn drawn(&self) -> DrawList {
-        self.draw_list(&HalfItsSize, Instant::now())
+        self.draw_list(any_moment())
     }
 
     fn act(&mut self, action: Action) {
-        self.run(action, Instant::now());
+        self.run(action, any_moment());
     }
 
     fn shape(&self) -> PointerShape {
         self.pointer_shape(&HalfItsSize)
+    }
+}
+
+// Where a test does not turn on the time, any moment does.
+pub(crate) fn any_moment() -> Handed<'static> {
+    handed(Instant::now())
+}
+
+// What the engine hands the state at `now`, with the made-up measure.
+pub(crate) const fn handed(now: Instant) -> Handed<'static> {
+    Handed {
+        text: &HalfItsSize,
+        now,
     }
 }
 
@@ -67,13 +83,41 @@ pub(crate) fn with_sidebar(sidebar: Sidebar) -> State {
 // Every `State` a test drives is made here, so what `State::new` is
 // handed is written once: a test says only what it changes.
 pub(crate) fn flux_with(window: WindowShape, keymap: Keymap, sidebar: Sidebar) -> State {
-    State::new(
+    State::new(start(window, keymap, sidebar), &HalfItsSize)
+}
+
+// A test card in every pane, as in Flux itself until a shell runs.
+pub(crate) fn start(window: WindowShape, keymap: Keymap, sidebar: Sidebar) -> StateStart {
+    start_with(window, keymap, sidebar, Box::new(TestCards))
+}
+
+pub(crate) fn start_with(
+    window: WindowShape,
+    keymap: Keymap,
+    sidebar: Sidebar,
+    shells: Box<dyn MakeShell>,
+) -> StateStart {
+    StateStart {
         window,
         keymap,
-        Some(PathBuf::from(HOME)),
-        default_theme(),
+        home: Some(PathBuf::from(HOME)),
+        theme: default_theme(),
         sidebar,
-    )
+        terminal: TERMINAL_FONT,
+        shells,
+    }
+}
+
+// A state whose shells note what they are asked, with what they
+// noted. `text` is the measure it is made with.
+pub(crate) fn noting(
+    window: WindowShape,
+    sidebar: Sidebar,
+    text: &dyn Measure,
+) -> (State, Rc<ShellsRecord>) {
+    let (shells, record) = NotingShells::new();
+    let start = start_with(window, Keymap::defaults(), sidebar, Box::new(shells));
+    (State::new(start, text), record)
 }
 
 // Cmd+B on a Mac, Ctrl+Shift+B on Linux: the chord the keymap shows.
@@ -226,3 +270,40 @@ pub(crate) fn outline_sides(state: &State) -> Vec<Rect> {
 }
 
 pub(crate) const IN_THE_RIGHT_PANE: Point = Point::new(800.0, 300.0);
+
+// Where the panes lie in a window of `window`, worked out here and
+// not asked of the state: below the title bar, 34 points high, and
+// beside the sidebar while it shows, each as far as the window goes.
+pub(crate) fn panes_room(state: &State, window: Size) -> Rect {
+    let sidebar = if state.sidebar().shown() {
+        state.sidebar().width().min(window.width)
+    } else {
+        0.0
+    };
+    let bar = window.height.min(34.0);
+    Rect::new(sidebar, bar, window.width - sidebar, window.height - bar)
+}
+
+// The panes of the tab in front and where each lies, left to right
+// and top to bottom.
+pub(crate) fn places(state: &State, window: Size) -> Vec<(PaneId, Rect)> {
+    state
+        .tabs()
+        .current_tab()
+        .map_or_default(|tab| tab.places(panes_room(state, window)))
+}
+
+// Every pane of every tab, in the tabs' order.
+pub(crate) fn every_pane(state: &State) -> Vec<PaneId> {
+    state.tabs().tabs().iter().flat_map(Tab::pane_ids).collect()
+}
+
+// What a pane in `place` holds, worked out here and not asked of
+// Flux: its whole cells, and never less than one each way.
+pub(crate) fn holds(place: Rect, cell: CellSize) -> GridSize {
+    let whole = cell.fit(place.size);
+    GridSize {
+        columns: whole.columns.max(1),
+        rows: whole.rows.max(1),
+    }
+}

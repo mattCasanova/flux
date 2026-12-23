@@ -106,7 +106,8 @@ renderer turns points back into pixels as it draws.
   and the one fact every pane has, its folder, where its shell will
   start and what it is called by (`~`, the folder's name). What
   fills a pane (a shell, later a diff or a file) is not the mux's:
-  that is kept outside it, by the id (Matt, 2026-12-20). The old
+  that is kept outside it, by the id (Matt, 2026-12-20), in the
+  engine's `Contents`. The old
   Flux's pane held its shell, its program and its activity, and
   none of that is ported here. How the room is shared is the old
   Flux's tree (`tree.rs`): a pane, or a split `Across` or `Down`
@@ -134,7 +135,9 @@ renderer turns points back into pixels as it draws.
   room given, a step sideways counting double, and of two as near
   the first) and by `Mux::focus_pane`, to a pane of the tab in front
   by its id.
-  `Tab::places` says where each pane is in a room, and `Tab::gaps`
+  `Tab::pane_ids` lists a tab's panes as they lie, for whoever
+  keeps something by a pane's id and has no room to lay them out
+  in. `Tab::places` says where each pane is in a room, and `Tab::gaps`
   where the 14 points left between two sides are (a `Gap`: its rect
   and its `Axis`). A split is refused (`NoSplit`) where each half
   of the pane in focus, as the panes lie in the room given, would
@@ -244,6 +247,28 @@ renderer turns points back into pixels as it draws.
   added in it shows nowhere.
   Views depend on this and on `flux-font`, not on the renderer. The
   renderer walks the list and never sees a view.
+- `flux-cells`: what one cell of a terminal's screen holds, and a
+  row of them, as the old Flux's `flux-types` had its `cells.rs`. A
+  `Cell` is one character today, with private fields, made by
+  `Cell::new` and read by `character`, so its color and its style
+  are fields added later and no caller changes; `Cell::BLANK` is
+  the space, and `is_blank` says so. A `Row` is one line's cells
+  from its first column, as many as were written: it may be shorter
+  than the screen is wide. `Row::from` makes one of a line of text,
+  a cell a character. It depends on nothing, and a test keeps it
+  from naming the window, the GPU, the views or the engine
+  (`tests/flux_cells_tests.rs`, with its other public tests).
+- `flux-paneframe`: what one pane's shell shows at a moment, as a
+  value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
+  `GridSize`) and its rows in view, top first (`flux-cells`' `Row`):
+  whoever draws one needs nothing else of the shell, and a test
+  makes one by hand. A `Latest` is what a shell gives each time it
+  is asked: the frame, one value, so that what happened since the
+  last asking (a title, a bell, the shell's end) comes with the
+  frame it belongs to as fields added later. Of Flux's crates it
+  names only `flux-cells` and `flux-math`, and a test keeps it from
+  naming the window, the GPU, the views or the engine
+  (`tests/flux_paneframe_tests.rs`, with its other public tests).
 - `flux-file`: reads and writes Flux's own TOML files, so no other
   crate checks, opens, versions or changes a file. Reading gives a
   file up to its table. `read` refuses
@@ -402,9 +427,12 @@ renderer turns points back into pixels as it draws.
   the cell a test gives it, for a test that changes the scale
   between one call and the next. `TERMINAL` is the default settings'
   terminal face, for a test that draws with the real renderer.
+  `TERMINAL_FONT` is the default settings' terminal font, 14 points.
   `default_theme` is the built-in default theme. A `Given` is what a view's `Context` borrows: that
   theme, a keymap of one chord that is the same on every platform
-  (`SIDEBAR_CHORD`), and tabs in a folder under `HOME`, made by
+  (`SIDEBAR_CHORD`), tabs in a folder under `HOME`, and the frames
+  a test puts in for their panes (`frames`, none to start with: a
+  pane with none is drawn empty), made by
   `given` and `given_tabs`. `typed` and `named` are the `KeyInput`
   of a key that types and of one that does not. It names no type of
   `flux-views` or `flux-engine`: a crate's own unit tests are another
@@ -653,7 +681,7 @@ renderer turns points back into pixels as it draws.
   type holds its state for it, and `draw(&self)` cannot change it. A
   thing on screen with none is a plain value built for one draw and
   dropped (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
-  `Root`). Nothing that
+  `PaneView`, `Root`). Nothing that
   can be worked out is stored: the mark under the pointer is worked
   out at each draw. `Root` is the whole window, built for one draw
   or hit from what the engine's state holds
@@ -663,17 +691,44 @@ renderer turns points back into pixels as it draws.
   the sidebar and the main area start below it. The `MainArea`
   (`main_area.rs`) holds one thing, the gap a press took hold of,
   as the sidebar holds its edge: `take_hold`, then `drag` hands the
-  mux each move (with `PANE_FLOOR`, the least a pane may be, a
-  fixed size until a shell gives a cell's) until `let_go`, or
+  mux each move, with the least a pane may be, until `let_go`, or
   until the mux says the gap is gone. `MainArea::split` splits the
-  pane in focus with that same floor. It reads the tab in front
+  pane in focus with that same floor. The floor is the old Flux's
+  rule (`pane.rs`, `floor`): 20 columns and 2 rows of the terminal's
+  cell (`LEAST_PANE_COLUMNS`, `LEAST_PANE_ROWS`) and half a cell
+  more each way, so a pane at its floor still holds them once its
+  room is cut to whole cells. Both are handed the cell, so the floor
+  grows with the font. The old Flux's floor was two rows over its
+  input box; that box's height joins this one when the box is
+  built. It reads the tab in front
   from the `Context` and draws its panes as the old Flux did, a
   line down the middle of each gap (`divider`) and, while the tab
   has more than one pane, a line round the pane in focus
   (`pane_accent`) that runs over a gap's line where the pane meets
-  another and along the main area's edge where it does not. A pane
-  is empty until a shell fills
-  it. A point in a gap hits the gap (`Hit::Gap`, with the mux's
+  another and along the main area's edge where it does not. Under
+  those lines each pane draws what its shell shows: a `PaneView`
+  (`pane.rs`), built for one draw from the pane's `PaneFrame`,
+  adds one `CellGrid` from the pane's top left, clipped to the
+  pane, in the terminal's `Font` and the theme's `foreground`; a
+  blank cell adds nothing, and no cell past the frame's own size is
+  drawn. There is no inset yet: the old Flux's `[window] padding`
+  was round all the panes, and waits for its setting. The views are
+  handed frames as values and know no shell. They ask for one
+  through a trait, `Frames` (`frames.rs`): `frame` gives a pane's
+  `PaneFrame` by its id, or none, as `Measure` is all they ask of
+  the renderer. Whoever keeps the shells implements it, and so does
+  a plain `HashMap` of frames, which is what a test hands. A pane
+  there is no frame for is drawn empty, and the view says nothing:
+  whether that should ever be is its keeper's to know and to say,
+  as a view built for one draw could only say it at every draw.
+  `MainArea::grid_sizes` says how many whole cells each pane of a
+  tab holds in a room, `CellSize::fit` of the pane's whole place
+  and never less than one column and one row (`LEAST_GRID_COLUMNS`,
+  `LEAST_GRID_ROWS`), in a place smaller than a cell too: a PTY of
+  no rows or no columns is one no program can draw on. It is
+  the one rule for a pane's size, which the engine sizes the shells
+  by.
+  A point in a gap hits the gap (`Hit::Gap`, with the mux's
   `Divider` for it), and one inside a pane hits that pane.
   `Root::panes_room` says where the panes lie, for whoever moves the
   focus by an arrow. Over the main area `Root` draws the
@@ -752,7 +807,10 @@ renderer turns points back into pixels as it draws.
   `Keymap`; `text`, which measures a line of text (`flux-font`'s
   `Measure`; the renderer implements it, and tests use a made-up one);
   and what Flux is about, for whatever shows it: the `flux-mux` `Mux`
-  (`tabs`), the home folder that cuts its titles short, and the
+  (`tabs`), the home folder that cuts its titles short, each
+  pane's `flux-paneframe` `PaneFrame` by its `PaneId` (`frames`, a
+  `&dyn Frames`),
+  the `Font` of the terminal's text (`terminal`), and the
   `flux-notices` `Notice` showing at the moment of the draw, if
   any.
   Everything is in points, so no view knows the scale. The views name
@@ -761,7 +819,8 @@ renderer turns points back into pixels as it draws.
   Its public tests are `tests/flux_views_tests/`, a file for each
   subject. The pixel tests are `tests/capture.rs`. The tests left at
   the foot of a file are of what is not public: the views built for
-  one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`),
+  one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
+  `PaneView` and the floor beside it),
   `fit.rs`, the layout functions of `root.rs` and `sidebar/draw.rs`,
   where a text field's caret is, and how text being composed is
   split (`text_field/composing.rs`). Both kinds build their scene
@@ -870,11 +929,70 @@ renderer turns points back into pixels as it draws.
   ways at start (`terminal_font.rs`): the renderer is told the
   family and the line height when it is made, and the rest is one
   `Font` (the size, `Weight::Bold` for bold, `Slant::Italic` for
-  italic), which the panes will be handed when they draw the
-  terminal's text. Nothing holds that `Font` yet: the engine asks
+  italic), which `Contents` holds and the views are handed when
+  they draw the terminal's text. The engine asks
   the renderer for its cell once at start, so that the log names
   the font and its cell (the renderer's own line has the pixels and
-  the family really used). A pointer
+  the family really used).
+  What fills a pane is kept by the pane's id in `Contents`
+  (`contents.rs`), one field of `State`, with private fields: one
+  map from a `PaneId` to a `PaneContent`, the terminal's `Font`,
+  and who makes a shell. A `PaneContent` (`pane_content.rs`) is
+  what fills one pane, with private fields: its shell, the size
+  that shell was last told and the last frame it gave. It is made
+  from a `ShellStart` with its first frame (`start`), tells its
+  shell a size only when that is not the size it has and then
+  takes the frame again (`tell`), and gives its frame (`frame`).
+  So a pane that has content has a frame, there is no second map
+  to keep in step with the first, and what a pane comes to have
+  besides (a title, a place scrolled to, its input box) is a field
+  there. A `Latest` is taken apart in one function of that file,
+  `take`, which names every field: one it gains stops the build
+  there, so nothing a shell gives once is dropped unseen. A shell is
+  met at a trait (`shell.rs`), `EngineShell`: it is told its size
+  in cells (`resize`) and asked what it shows (`latest`, one call
+  that gives one value, `flux-paneframe`'s `Latest`). Who makes one
+  is a second trait, `MakeShell`, boxed and handed to the state
+  when it is made (`StateStart`), and it is handed a `ShellStart`:
+  the pane's id, its folder and its size. No place that opens or
+  closes a pane (the start, a new tab, a split, a closed tab, a
+  closed pane) makes or drops a shell. `Contents::keep` does both,
+  from what the mux then holds, and sizes them: it fills each pane
+  that has nothing, drops what filled a pane that is gone, and
+  tells each pane of the tab in front what its place now holds
+  (`MainArea::grid_sizes`). A shell is told only on a
+  change, and a tab behind is told when it next comes in front.
+  Only the tab in front is laid out: of a tab behind `keep` asks
+  its panes' ids (`Tab::pane_ids`), and lays it out only if one of
+  them has nothing yet, to start that pane's shell at the size it
+  would have in front (no action opens a pane behind today; a
+  saved layout will).
+  `State` calls `keep` from one private function, `keep_panes`, at
+  the end of every public method that can change the tabs, the
+  layout or the cell (`new`, `resize`, `input`, `pick`, `hear`,
+  `run`): all of them but `tick`, which only takes a notice down.
+  So a new way to open a pane or to move an edge needs no line for
+  its shell. The compiler does not hold a new public `&mut` method
+  to ending there. A test does: the walk
+  (`tests/flux_engine_tests/shells_walk.rs`) calls every public
+  `&mut` method of `State`, with an input of every kind, in a
+  random order, and checks after each call that every pane has its
+  one shell and each pane on screen the size its place holds; a
+  new method, and a new kind of `Input`, is added to it.
+  `Contents` is the views' `Frames`. As `keep` fills every pane
+  before anything is drawn, a pane asked for that nothing fills is
+  a way of changing the tabs that did not end in `keep`: it is an
+  error in the log, once a pane, and the pane is drawn empty.
+  `State::resize` is the window's new size, which the engine hands
+  on before it draws inside a resize, so the frame that goes up
+  with the new size shows each shell at its new size.
+  No real shell runs yet. `TestCards` (`test_card.rs`) is the maker
+  `run` hands the state until step T2b, the PTY, puts a real one
+  there: its shell shows a fixed screen, a ruler along the first
+  row with a figure at every tenth column, the rows numbered down
+  the left, and in the middle the screen's size (`80 x 24`) over
+  the pane's folder. The tests use it too, wrapped by a maker that
+  notes each shell made, told a size and dropped (`fakes.rs`). A pointer
   move redraws only when the hit under it that shows the pointer has
   changed, which is when a mark or a tooltip comes or goes. A drag
   is held by the part it began on: while the sidebar holds the
@@ -915,7 +1033,12 @@ renderer turns points back into pixels as it draws.
   worked out from the pointer and the layout as they are, so it
   cannot point at a row that has gone. `State` takes
   the `Measure` with each input and each draw, as the layout a click
-  lands on is the one drawn; the engine hands it the renderer. Every way
+  lands on is the one drawn; the engine hands it the renderer. What
+  the engine hands with a call is one value, `Handed` (`handed.rs`):
+  the measurer and the moment today, so one thing more to hand is a
+  field there and no signature changes. What only measures
+  (`resize`, `pointer_shape`, `caret_area`) takes the `Measure`
+  alone, and the clock's two take the moment alone. Every way
   to do something ends in `State::run(Action)`: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
   another), a button, a line of the menu bar (`State::pick`), and
@@ -949,8 +1072,10 @@ renderer turns points back into pixels as it draws.
   Flux always has a tab with
   a pane; closing the last pane of the last tab quits. It names
   neither winit nor wgpu. The library makes public `run` and what
-  a test drives with stand-ins: `State` and `WindowShape`, `Engine`
-  and its `Parts`, `Saved`, the `Inbox` with its `Messenger`,
+  a test drives with stand-ins: `State`, what it is made from
+  (`StateStart`), `WindowShape` and `Handed`, `Engine`
+  and its `Parts`, a shell's two traits with `ShellStart` and
+  `TestCards`, `Saved`, the `Inbox` with its `Messenger`,
   `Wake`, `News` and `NotSaved`, the four traits (`EngineWindow`,
   `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State` gives two of its
   parts to read and not to change: its tabs (`State::tabs`, the
@@ -962,8 +1087,10 @@ renderer turns points back into pixels as it draws.
   `State`; the made-up `Measure`, the default theme and the key
   builders are `flux-testscene`'s. `state.rs` has no tests at its
   foot: every test of `State` is public. Those left at the foot of
-  `settings.rs`, `menu_link.rs` and `inbox.rs` are of what is not
-  public; three of `settings.rs`'s run the real thread that writes
+  `settings.rs`, `menu_link.rs`, `inbox.rs` and `contents.rs` are
+  of what is not public (of `Contents`: a pane asked for that
+  nothing fills, and a pane of a tab behind); three of
+  `settings.rs`'s run the real thread that writes
   the settings file, and wait for it on a channel.
   The `picture` example (`examples/picture.rs`) draws the app
   itself to a PNG with no window, for seeing what Flux looks like
@@ -974,7 +1101,8 @@ renderer turns points back into pixels as it draws.
   as none can be pressed there. It reads no
   file of the person's and nothing of their environment: the
   default settings, the built-in default theme, the platform's
-  default keys and a made-up home folder.
+  default keys, a made-up home folder, and in every pane the test
+  card's fixed screen.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a

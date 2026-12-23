@@ -1,19 +1,23 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use flux_keys::{Action, Keymap};
-use flux_mux::Mux;
+use flux_mux::{Mux, PaneId};
+use flux_paneframe::PaneFrame;
 use flux_theme::{DEFAULT_THEME, Theme, Themes};
 
 use crate::constants::{FOLDER, HOME, SIDEBAR_CHORD};
 
 // What a view's `Context` borrows, with the default theme, one key
-// set the same on every platform, and tabs in a folder under home.
+// set the same on every platform, tabs in a folder under home, and
+// no frame for any pane until a test puts one in.
 #[derive(Debug)]
 pub struct Given {
     pub theme: Theme,
     pub keymap: Keymap,
     pub tabs: Mux,
     pub home: Option<PathBuf>,
+    pub frames: HashMap<PaneId, PaneFrame>,
 }
 
 #[must_use]
@@ -44,6 +48,7 @@ pub fn given_tabs(count: usize, current: usize) -> Given {
         home: Some(PathBuf::from(HOME)),
         theme: default_theme(),
         keymap: Keymap::new(&[(Action::ToggleSidebar, SIDEBAR_CHORD)]),
+        frames: HashMap::new(),
     }
 }
 
