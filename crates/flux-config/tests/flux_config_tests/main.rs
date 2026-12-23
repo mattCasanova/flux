@@ -4,4 +4,5 @@
 
 mod folder;
 mod read;
+mod table;
 mod write;

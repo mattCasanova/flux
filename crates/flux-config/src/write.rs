@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use flux_file::{Change, NewValue, Writer, Written};
 use flux_math::num::whole_i64;
 
-use crate::constants::{FORMAT, SIDEBAR, WIDTH};
+use crate::constants::{FORMAT, SIDEBAR_WIDTH};
 
 // The settings file, as something to save a setting in: one line of
 // it, the rest left as the person wrote it. A save does not wait for
@@ -30,8 +30,8 @@ impl SettingsFile {
 
 fn sidebar_width(width: f32) -> Change {
     Change {
-        table: SIDEBAR,
-        key: WIDTH,
+        table: SIDEBAR_WIDTH.section,
+        key: SIDEBAR_WIDTH.key,
         to: number(width),
     }
 }

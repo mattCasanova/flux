@@ -1,5 +1,7 @@
 use flux_file::Format;
 
+use crate::setting::settings;
+
 pub(crate) const FILE: &str = "config.toml";
 // The old Flux's default settings file, as it shipped: what a person
 // with no settings file is given at the first start, to change.
@@ -23,16 +25,35 @@ pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
 pub(crate) const KEYS: &str = "keys";
 
-// The settings Flux uses, by section.
-pub(crate) const USED: [(&str, &[&str]); 3] = [
-    (WINDOW, &[TITLE, WIDTH, HEIGHT]),
-    (SIDEBAR, &[VISIBLE, WIDTH]),
-    (THEME, &[NAME]),
-];
+// The old Flux's range for a side of the window: past it a window
+// cannot be drawn well, or at all.
+const WINDOW_SIDE_LEAST: u32 = 200;
+const WINDOW_SIDE_MOST: u32 = 16_000;
 
-// The old Flux's settings that nothing here uses yet. A file that sets
-// one reads with no complaint, and the log lists it. Each leaves this
-// table for `USED` when Flux uses it.
+// The settings Flux uses, a row each: its name here, where it is in
+// the file, its kind, what it may be and what it is when the file
+// does not set it. The code that reads a setting takes all of that
+// from its row. `USED`, every row, is public for the settings screen
+// that will be drawn from it; that step adds what the screen needs
+// besides. The defaults are the old Flux's, from its default settings
+// file, and so is the sidebar's range: past it a window cannot be
+// drawn well.
+settings! {
+    WINDOW_TITLE = [WINDOW] TITLE: Text { default: "Flux — 1.21 gigawatts" };
+    WINDOW_WIDTH = [WINDOW] WIDTH: Whole {
+        least: WINDOW_SIDE_LEAST, most: WINDOW_SIDE_MOST, default: 1200
+    };
+    WINDOW_HEIGHT = [WINDOW] HEIGHT: Whole {
+        least: WINDOW_SIDE_LEAST, most: WINDOW_SIDE_MOST, default: 800
+    };
+    SIDEBAR_VISIBLE = [SIDEBAR] VISIBLE: OnOrOff { default: true };
+    SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
+    THEME_NAME = [THEME] NAME: Name {};
+}
+
+// The old Flux's settings that nothing here uses yet, names only. A
+// file that sets one reads with no complaint, and the log lists it.
+// Each leaves this table for a row of `USED` when Flux uses it.
 pub(crate) const LATER: [(&str, &[&str]); 15] = [
     (
         "font",
@@ -83,15 +104,3 @@ pub(crate) const THEME_COLORS: [&str; 21] = [
     "bright_white",
     "ui",
 ];
-
-// The old Flux's defaults, from its default settings file.
-pub(crate) const DEFAULT_TITLE: &str = "Flux — 1.21 gigawatts";
-pub(crate) const DEFAULT_WIDTH: u16 = 1200;
-pub(crate) const DEFAULT_HEIGHT: u16 = 800;
-pub(crate) const DEFAULT_SIDEBAR_SHOWN: bool = true;
-pub(crate) const DEFAULT_SIDEBAR_WIDTH: f32 = 230.0;
-
-// The old Flux's ranges: past them a window cannot be drawn well, or
-// at all, and the default is kept.
-pub(crate) const WINDOW_SIDE: (u16, u16) = (200, 16_000);
-pub(crate) const SIDEBAR_WIDTH: (f32, f32) = (60.0, 2000.0);

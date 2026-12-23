@@ -122,6 +122,18 @@ fn colors_left_in_the_theme_section_are_said_unused_when_a_theme_is_named() {
 }
 
 #[test]
+fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
+    let (defaults, lines) = flux_testlog::logged(Config::default);
+    assert_eq!(lines, []);
+    assert_eq!(defaults.window.title, "Flux — 1.21 gigawatts");
+    assert_eq!(defaults.window.size, Size::new(1200.0, 800.0));
+    assert!(defaults.sidebar.shown);
+    assert_eq!(defaults.sidebar.width, 230.0);
+    assert_eq!(defaults.theme, None);
+    assert_eq!(defaults.keys, []);
+}
+
+#[test]
 fn an_empty_file_is_every_default() {
     let loaded = loaded("");
     assert_eq!(loaded.config, Config::default());

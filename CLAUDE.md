@@ -249,10 +249,30 @@ renderer turns points back into pixels as it draws.
   (`save_sidebar_width`), which knows the line's table and key.
   Read as a theme is, leniently and reported strictly: each setting
   that can be used is, and each mistake is a `Problem` while the rest
-  applies. Every setting of the old format is known: `USED` in
-  `constants.rs` lists those Flux reads, `LATER` those it will, so the
-  old Flux's file reads with no complaint and the log lists what
-  waits. A setting leaves `LATER` for `USED` in the step that uses it.
+  applies. Every setting of the old format is known. A setting Flux
+  reads is one row of the table in `constants.rs` (`settings!`, as
+  `flux-keys`' actions are): its section, its key and its kind, which
+  holds what the setting may be and what it is when the file does
+  not set it. The kinds (`setting.rs`) are on or off, a whole number
+  and a number (each from a least to a most), text, and a name (a
+  theme's: the table can list no choices for it, and it has no
+  default). A choice from a list comes with the first setting that
+  is one. From each row come two things: a typed row
+  (`WINDOW_WIDTH`, a `Setting<Whole>`), which the code that reads
+  the setting names, and its line of `USED`, the list of them all,
+  so no setting is read and left out of the list. `value.rs` reads
+  one setting: a kind says what a written value is or what is wrong
+  with it (`Mistake`), and `read` adds which setting it was and
+  keeps the row's default. `Config::from_table` is the one place a
+  `Config` is made and the one list of what is in it;
+  `Config::default` is what it makes of an empty table. So a range
+  or a default is written once, in its row, and a new setting is a
+  row, a field of `Config` and a line there. `USED` is public for
+  the settings screen that will be drawn from it; that step adds
+  what the screen needs besides. `LATER` is the settings Flux will
+  read, names only, so the old Flux's file reads with no complaint
+  and the log lists what waits. A setting leaves `LATER` for a row
+  of the table in the step that uses it.
   The file itself is read by `flux-file` (`FORMAT` in
   `constants.rs`); a change to the format is a migration added
   there, never a second reader. Values only: of Flux's crates it
@@ -260,9 +280,11 @@ renderer turns points back into pixels as it draws.
   `flux-file`, the only crates that name `toml`.
   Its public tests are `tests/flux_config_tests/`, a file for each
   subject; those of what a file's text reads as make a file of that
-  text and `read` it. The two left at the foot of `write.rs` are of
-  what is not public: how a width is written, and which line of the
-  file it is.
+  text and `read` it. Those of the table (`table.rs`) try every row:
+  its default lies in its own range, a value past either end is
+  refused, and the default file agrees with it. The two left at the
+  foot of `write.rs` are of what is not public: how a width is
+  written, and which line of the file it is.
 - `flux-testgpu`: for pixel tests only, a `[dev-dependencies]` entry
   and nothing else: `or_skip` runs a test where a GPU opens, skips it
   where none does, and fails it where none does and
