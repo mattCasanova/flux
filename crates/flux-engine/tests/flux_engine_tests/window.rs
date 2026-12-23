@@ -7,33 +7,33 @@ use crate::drive::{Drive as _, any_moment, flux, sidebar_drawn};
 
 #[test]
 fn a_new_scale_redraws_and_the_layout_in_points_stays() {
-    let mut state = flux();
-    assert!(state.given(Input::Scale(Scale(2.0))));
+    let mut router = flux();
+    assert!(router.given(Input::Scale(Scale(2.0))));
     assert_eq!(
-        sidebar_drawn(&state),
+        sidebar_drawn(&router),
         Some(Rect::new(0.0, 34.0, 230.0, 566.0))
     );
 }
 
 #[test]
 fn the_window_coming_on_screen_redraws_it() {
-    let mut state = flux();
-    assert!(state.given(Input::Shown));
-    assert!(!state.given(Input::Hidden));
+    let mut router = flux();
+    assert!(router.given(Input::Shown));
+    assert!(!router.given(Input::Hidden));
 }
 
 #[test]
 fn a_resize_lays_out_again() {
     let theme = default_theme();
-    let mut state = flux();
-    state.resize(Size::new(500.0, 300.0), any_moment());
+    let mut router = flux();
+    router.resize(Size::new(500.0, 300.0), any_moment());
     assert_eq!(
-        sidebar_drawn(&state),
+        sidebar_drawn(&router),
         Some(Rect::new(0.0, 34.0, 230.0, 266.0))
     );
     // The default theme's title bar is its background's color.
     assert_eq!(theme.ui.titlebar_bg, theme.background);
-    let title_bar_head_and_main: Vec<Rect> = state
+    let title_bar_head_and_main: Vec<Rect> = router
         .drawn()
         .rects()
         .filter(|&(_, color)| color == theme.background)

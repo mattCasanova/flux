@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_config::{Config, Sidebar};
 use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Item};
-use flux_engine::{Handed, Switchboard, WindowShape};
+use flux_engine::{Handed, Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::Action;
@@ -49,8 +49,8 @@ fn window(width: f32, height: f32) -> WindowShape {
 
 // What each pane on screen holds, from where it lies: the whole
 // cells of its whole place.
-fn fits(state: &Switchboard, window: Size, cell: CellSize) -> Vec<(PaneId, GridSize)> {
-    places(state, window)
+fn fits(router: &Router, window: Size, cell: CellSize) -> Vec<(PaneId, GridSize)> {
+    places(router, window)
         .into_iter()
         .map(|(pane, place)| (pane, holds(place, cell)))
         .collect()
@@ -60,8 +60,8 @@ fn fits(state: &Switchboard, window: Size, cell: CellSize) -> Vec<(PaneId, GridS
 // columns of 8 points and 35 rows of 16.
 #[test]
 fn at_the_start_the_one_pane_has_one_shell_told_its_folder_and_what_its_room_holds() {
-    let (state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    let panes = every_pane(&state);
+    let (router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    let panes = every_pane(&router);
     assert_eq!(panes.len(), 1);
     assert_eq!(
         shells.made(),
@@ -77,17 +77,17 @@ fn at_the_start_the_one_pane_has_one_shell_told_its_folder_and_what_its_room_hol
 
 #[test]
 fn a_new_tab_a_split_right_and_a_split_down_each_make_one_shell_for_the_new_pane() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
     for action in [Action::NewTab, Action::SplitRight, Action::SplitDown] {
-        let before = every_pane(&state);
+        let before = every_pane(&router);
         let made = shells.made().len();
-        state.act(action);
-        let new: Vec<PaneId> = every_pane(&state)
+        router.act(action);
+        let new: Vec<PaneId> = every_pane(&router)
             .into_iter()
             .filter(|pane| !before.contains(pane))
             .collect();
         assert_eq!(new.len(), 1, "{action:?} opens one pane");
-        let place = places(&state, WINDOW.size)
+        let place = places(&router, WINDOW.size)
             .into_iter()
             .find(|(pane, _)| *pane == new[0])
             .unwrap_or_else(|| panic!("the new pane of {action:?} is on screen"))
@@ -119,10 +119,10 @@ fn a_new_tab_a_split_right_and_a_split_down_each_make_one_shell_for_the_new_pane
 
 #[test]
 fn closing_a_pane_drops_its_shell_and_no_other() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    let panes = every_pane(&state);
-    state.act(Action::ClosePane);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
+    router.act(Action::ClosePane);
     assert_eq!(shells.dropped(), [panes[1]], "the pane in focus");
     assert_eq!(shells.alive(), [panes[0]]);
     assert_eq!(shells.made().len(), 2, "and none is made");
@@ -130,13 +130,13 @@ fn closing_a_pane_drops_its_shell_and_no_other() {
 
 #[test]
 fn closing_a_tab_drops_the_shell_of_each_of_its_panes_and_no_other() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::NewTab);
-    state.act(Action::SplitRight);
-    state.act(Action::SplitDown);
-    let panes = every_pane(&state);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::NewTab);
+    router.act(Action::SplitRight);
+    router.act(Action::SplitDown);
+    let panes = every_pane(&router);
     assert_eq!(panes.len(), 4);
-    state.act(Action::CloseTab);
+    router.act(Action::CloseTab);
     let mut dropped = shells.dropped();
     dropped.sort_by_key(|pane| panes.iter().position(|open| open == pane));
     assert_eq!(dropped, panes[1..], "the three of the tab in front");
@@ -145,10 +145,10 @@ fn closing_a_tab_drops_the_shell_of_each_of_its_panes_and_no_other() {
 
 #[test]
 fn closing_the_last_pane_drops_the_last_shell() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    let panes = every_pane(&state);
-    state.act(Action::ClosePane);
-    assert!(state.quitting());
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    let panes = every_pane(&router);
+    router.act(Action::ClosePane);
+    assert!(router.quitting());
     assert_eq!(shells.dropped(), panes);
     assert_eq!(shells.alive(), []);
 }
@@ -156,10 +156,10 @@ fn closing_the_last_pane_drops_the_last_shell() {
 // The third split across is refused: its halves would be 84 wide.
 #[test]
 fn what_opens_and_closes_no_pane_makes_and_drops_no_shell() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::NewTab);
-    state.act(Action::SplitRight);
-    state.act(Action::SplitRight);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::NewTab);
+    router.act(Action::SplitRight);
+    router.act(Action::SplitRight);
     let made = shells.made();
     for action in [
         Action::SplitRight,
@@ -171,34 +171,34 @@ fn what_opens_and_closes_no_pane_makes_and_drops_no_shell() {
         Action::FocusPaneDown,
         Action::ToggleSidebar,
     ] {
-        state.act(action);
+        router.act(action);
         assert_eq!(shells.made(), made, "{action:?}");
         assert_eq!(shells.dropped(), [], "{action:?}");
     }
-    assert_eq!(every_pane(&state).len(), 4);
+    assert_eq!(every_pane(&router).len(), 4);
 }
 
 #[test]
 fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    let panes = every_pane(&state);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
     assert_eq!(
         shells.told(),
         [(panes[0], grid(47, 35))],
         "the split halved the first pane"
     );
     let larger = Size::new(1200.0, 700.0);
-    state.resize(larger, any_moment());
+    router.resize(larger, any_moment());
     // 970 by 666: halves of 478, which hold 59 columns, and 41 rows.
     assert_eq!(
         shells.told(),
         [(panes[0], grid(59, 41)), (panes[1], grid(59, 41))]
     );
-    state.resize(larger, any_moment());
+    router.resize(larger, any_moment());
     assert_eq!(shells.told(), [], "once: the same size again tells nothing");
     assert_eq!(
-        fits(&state, larger, CELL),
+        fits(&router, larger, CELL),
         [(panes[0], grid(59, 41)), (panes[1], grid(59, 41))]
     );
 }
@@ -207,13 +207,13 @@ fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
 // eighths rows: 4 points more of each is no more cells.
 #[test]
 fn a_resize_that_leaves_a_pane_the_same_cells_tells_its_shell_nothing() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.resize(Size::new(1004.0, 604.0), any_moment());
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.resize(Size::new(1004.0, 604.0), any_moment());
     assert_eq!(shells.told(), []);
-    state.resize(Size::new(1004.0, 612.0), any_moment());
+    router.resize(Size::new(1004.0, 612.0), any_moment());
     assert_eq!(
         shells.told(),
-        [(every_pane(&state)[0], grid(96, 36))],
+        [(every_pane(&router)[0], grid(96, 36))],
         "a row more"
     );
 }
@@ -221,11 +221,11 @@ fn a_resize_that_leaves_a_pane_the_same_cells_tells_its_shell_nothing() {
 // A on the left; B on the right is cut into B over C.
 #[test]
 fn a_split_tells_the_pane_it_cut_its_new_size_and_the_others_nothing() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
     let _first_split = shells.told();
-    state.act(Action::SplitDown);
-    let panes = every_pane(&state);
+    router.act(Action::SplitDown);
+    let panes = every_pane(&router);
     assert_eq!(shells.told(), [(panes[1], grid(47, 17))]);
     assert_eq!(
         shells.made().last().map(|made| made.size),
@@ -239,26 +239,26 @@ fn a_split_tells_the_pane_it_cut_its_new_size_and_the_others_nothing() {
 // down: B has three rows more, and C three fewer.
 #[test]
 fn a_dragged_gap_tells_the_panes_beside_it_and_no_other() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    state.act(Action::SplitDown);
-    let panes = every_pane(&state);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    router.act(Action::SplitDown);
+    let panes = every_pane(&router);
     let _splits = shells.told();
-    let _on = state.given(Input::PointerMoved(Point::new(800.0, 313.0)));
-    let _held = state.given(LEFT_PRESS);
+    let _on = router.given(Input::PointerMoved(Point::new(800.0, 313.0)));
+    let _held = router.given(LEFT_PRESS);
     assert_eq!(shells.told(), [], "a press moves nothing");
-    assert!(state.given(Input::PointerMoved(Point::new(800.0, 361.0))));
+    assert!(router.given(Input::PointerMoved(Point::new(800.0, 361.0))));
     assert_eq!(
         shells.told(),
         [(panes[1], grid(47, 20)), (panes[2], grid(47, 14))]
     );
-    assert!(state.given(Input::PointerMoved(Point::new(800.0, 363.0))));
+    assert!(router.given(Input::PointerMoved(Point::new(800.0, 363.0))));
     assert_eq!(shells.told(), [], "two points on: the same rows");
-    let _let_go = state.given(LEFT_RELEASE);
+    let _let_go = router.given(LEFT_RELEASE);
     assert_eq!(shells.told(), []);
     assert_eq!(shells.size_of(panes[0]), Some(grid(47, 35)), "A, as it was");
     assert_eq!(
-        fits(&state, WINDOW.size, CELL),
+        fits(&router, WINDOW.size, CELL),
         [
             (panes[0], grid(47, 35)),
             (panes[1], grid(47, 20)),
@@ -270,11 +270,11 @@ fn a_dragged_gap_tells_the_panes_beside_it_and_no_other() {
 // Hidden, the main area is the window's 1000 points: 125 columns.
 #[test]
 fn hiding_and_showing_the_sidebar_tells_the_shells_their_new_columns() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    let pane = every_pane(&state)[0];
-    state.act(Action::ToggleSidebar);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    let pane = every_pane(&router)[0];
+    router.act(Action::ToggleSidebar);
     assert_eq!(shells.told(), [(pane, grid(125, 35))]);
-    state.act(Action::ToggleSidebar);
+    router.act(Action::ToggleSidebar);
     assert_eq!(shells.told(), [(pane, grid(96, 35))]);
 }
 
@@ -282,16 +282,16 @@ fn hiding_and_showing_the_sidebar_tells_the_shells_their_new_columns() {
 // area is what is left of the window's 1000 points.
 #[test]
 fn a_dragged_sidebar_edge_tells_the_shells_as_it_goes() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    let pane = every_pane(&state)[0];
-    let _on = state.given(Input::PointerMoved(ON_THE_EDGE));
-    let _held = state.given(LEFT_PRESS);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    let pane = every_pane(&router)[0];
+    let _on = router.given(Input::PointerMoved(ON_THE_EDGE));
+    let _held = router.given(LEFT_PRESS);
     assert_eq!(shells.told(), []);
     for x in [300.0, 301.0, 400.0] {
-        let _dragged = state.given(Input::PointerMoved(Point::new(x, 300.0)));
+        let _dragged = router.given(Input::PointerMoved(Point::new(x, 300.0)));
         assert_eq!(
             shells.size_of(pane),
-            fits(&state, WINDOW.size, CELL)
+            fits(&router, WINDOW.size, CELL)
                 .first()
                 .map(|(_, size)| *size),
             "at {x}"
@@ -302,43 +302,43 @@ fn a_dragged_sidebar_edge_tells_the_shells_as_it_goes() {
         [(pane, grid(87, 35)), (pane, grid(75, 35))],
         "300 and 301 leave the same columns"
     );
-    let _let_go = state.given(LEFT_RELEASE);
+    let _let_go = router.given(LEFT_RELEASE);
     assert_eq!(shells.told(), []);
 }
 
 #[test]
 fn a_pane_of_a_tab_not_in_front_is_told_nothing_until_its_tab_comes_in_front() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::NewTab);
-    let panes = every_pane(&state);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::NewTab);
+    let panes = every_pane(&router);
     let larger = Size::new(1200.0, 700.0);
-    state.resize(larger, any_moment());
+    router.resize(larger, any_moment());
     assert_eq!(
         shells.told(),
         [(panes[1], grid(121, 41))],
         "the one in front"
     );
     assert_eq!(shells.size_of(panes[0]), Some(grid(96, 35)), "as it was");
-    state.act(Action::PrevTab);
+    router.act(Action::PrevTab);
     assert_eq!(
         shells.told(),
         [(panes[0], grid(121, 41))],
         "now it is shown"
     );
-    state.act(Action::NextTab);
+    router.act(Action::NextTab);
     assert_eq!(shells.told(), [], "the other was told already");
 }
 
 // A press on a tab's row brings it in front with no action run.
 #[test]
 fn a_tab_brought_in_front_by_a_press_on_its_row_has_its_shells_told() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::NewTab);
-    let panes = every_pane(&state);
-    state.resize(Size::new(1200.0, 700.0), any_moment());
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::NewTab);
+    let panes = every_pane(&router);
+    router.resize(Size::new(1200.0, 700.0), any_moment());
     let _in_front = shells.told();
-    let _on = state.given(Input::PointerMoved(Point::new(100.0, 80.0)));
-    assert!(state.given(LEFT_PRESS));
+    let _on = router.given(Input::PointerMoved(Point::new(100.0, 80.0)));
+    assert!(router.given(LEFT_PRESS));
     assert_eq!(shells.told(), [(panes[0], grid(121, 41))]);
 }
 
@@ -346,33 +346,33 @@ fn a_tab_brought_in_front_by_a_press_on_its_row_has_its_shells_told() {
 // points holds another number of the new cells.
 #[test]
 fn a_new_scale_is_a_new_cell_and_each_shell_on_screen_is_told_what_its_room_now_holds() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    let panes = every_pane(&state);
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
     let _split = shells.told();
     let on_the_new_screen = Handed {
         text: &WithCell(LARGER),
         now: Instant::now(),
     };
-    assert!(state.input(Input::Scale(Scale(2.0)), on_the_new_screen));
+    assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     // Each half is 378 by 566: 37 columns of 10, 25 rows of 22.
     assert_eq!(
         shells.told(),
         [(panes[0], grid(37, 25)), (panes[1], grid(37, 25))]
     );
     assert_eq!(
-        fits(&state, WINDOW.size, LARGER),
+        fits(&router, WINDOW.size, LARGER),
         [(panes[0], grid(37, 25)), (panes[1], grid(37, 25))]
     );
-    assert!(state.input(Input::Scale(Scale(2.0)), on_the_new_screen));
+    assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     assert_eq!(shells.told(), [], "the same cell again tells nothing");
 }
 
 #[test]
 fn a_new_shell_is_told_what_its_place_holds_in_the_cell_of_the_moment() {
-    let (mut state, shells) = noting(WINDOW, shown(), &WithCell(LARGER));
+    let (mut router, shells) = noting(WINDOW, shown(), &WithCell(LARGER));
     assert_eq!(shells.made()[0].size, grid(77, 25), "770 by 566");
-    state.run(
+    router.run(
         Action::SplitRight,
         Handed {
             text: &WithCell(LARGER),
@@ -387,16 +387,16 @@ fn a_new_shell_is_told_what_its_place_holds_in_the_cell_of_the_moment() {
 // the pane 2 points by 6.
 #[test]
 fn a_shell_is_never_told_less_than_one_column_and_one_row() {
-    let (mut state, shells) = noting(window(232.0, 40.0), shown(), &HalfItsSize);
-    let pane = every_pane(&state)[0];
+    let (mut router, shells) = noting(window(232.0, 40.0), shown(), &HalfItsSize);
+    let pane = every_pane(&router)[0];
     assert_eq!(shells.made()[0].size, grid(1, 1), "smaller than a cell");
-    state.resize(Size::new(1000.0, 40.0), any_moment());
+    router.resize(Size::new(1000.0, 40.0), any_moment());
     assert_eq!(shells.told(), [(pane, grid(96, 1))], "no row is one row");
-    state.resize(Size::new(232.0, 600.0), any_moment());
+    router.resize(Size::new(232.0, 600.0), any_moment());
     assert_eq!(shells.told(), [(pane, grid(1, 35))], "no column is one");
-    state.resize(Size::new(0.0, 0.0), any_moment());
+    router.resize(Size::new(0.0, 0.0), any_moment());
     assert_eq!(shells.told(), [(pane, grid(1, 1))], "no window at all");
-    let list = state.drawn();
+    let list = router.drawn();
     assert_eq!(grids(&list)[0].0.rows.len(), 1, "and its one row is drawn");
 }
 
@@ -409,15 +409,15 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
     for (cell, wide, tall) in [(CELL, 342.0, 128.0), (LARGER, 424.0, 158.0)] {
         let text = WithCell(cell);
         let split = |size: WindowShape, action: Action| {
-            let (mut state, _shells) = noting(size, hidden(), &text);
-            state.run(
+            let (mut router, _shells) = noting(size, hidden(), &text);
+            router.run(
                 action,
                 Handed {
                     text: &text,
                     now: Instant::now(),
                 },
             );
-            every_pane(&state).len()
+            every_pane(&router).len()
         };
         assert_eq!(split(window(wide, 600.0), Action::SplitRight), 2);
         assert_eq!(split(window(wide - 1.0, 600.0), Action::SplitRight), 1);
@@ -446,14 +446,14 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
 // as it goes, the left pane keeps 164 points: 20 columns and a half.
 #[test]
 fn a_dragged_gap_leaves_a_pane_the_floor_of_the_cell() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    let panes = every_pane(&state);
-    let _on = state.given(Input::PointerMoved(Point::new(612.0, 300.0)));
-    let _held = state.given(LEFT_PRESS);
-    let _dragged = state.given(Input::PointerMoved(Point::new(-5_000.0, 300.0)));
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
+    let _on = router.given(Input::PointerMoved(Point::new(612.0, 300.0)));
+    let _held = router.given(LEFT_PRESS);
+    let _dragged = router.given(Input::PointerMoved(Point::new(-5_000.0, 300.0)));
     assert_eq!(
-        places(&state, WINDOW.size)[0].1,
+        places(&router, WINDOW.size)[0].1,
         Rect::new(230.0, 34.0, 164.0, 566.0)
     );
     assert_eq!(shells.size_of(panes[0]), Some(grid(20, 35)));
@@ -488,16 +488,16 @@ fn line(row: &CellRow) -> String {
 // frame, or one of another size, is told from one that drew its own.
 #[test]
 fn each_pane_on_screen_draws_its_own_shells_frame_inside_its_own_place() {
-    let (mut state, shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    state.act(Action::SplitDown);
-    let _moved = state.given(Input::PointerMoved(Point::new(800.0, 313.0)));
-    let _held = state.given(LEFT_PRESS);
-    let _dragged = state.given(Input::PointerMoved(Point::new(800.0, 361.0)));
-    let _let_go = state.given(LEFT_RELEASE);
-    let list = state.drawn();
+    let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    router.act(Action::SplitDown);
+    let _moved = router.given(Input::PointerMoved(Point::new(800.0, 313.0)));
+    let _held = router.given(LEFT_PRESS);
+    let _dragged = router.given(Input::PointerMoved(Point::new(800.0, 361.0)));
+    let _let_go = router.given(LEFT_RELEASE);
+    let list = router.drawn();
     let grids = grids(&list);
-    let places = places(&state, WINDOW.size);
+    let places = places(&router, WINDOW.size);
     assert_eq!(grids.len(), 3, "one grid a pane");
     let mut sizes = Vec::new();
     for ((pane, place), (grid, clip)) in places.iter().zip(&grids) {
@@ -527,10 +527,10 @@ fn each_pane_on_screen_draws_its_own_shells_frame_inside_its_own_place() {
 
 #[test]
 fn a_tab_behind_draws_none_of_its_panes() {
-    let (mut state, _shells) = noting(WINDOW, shown(), &HalfItsSize);
-    state.act(Action::SplitRight);
-    state.act(Action::NewTab);
-    let list = state.drawn();
+    let (mut router, _shells) = noting(WINDOW, shown(), &HalfItsSize);
+    router.act(Action::SplitRight);
+    router.act(Action::NewTab);
+    let list = router.drawn();
     let grids = grids(&list);
     assert_eq!(grids.len(), 1);
     assert_eq!(
@@ -540,12 +540,12 @@ fn a_tab_behind_draws_none_of_its_panes() {
     );
 }
 
-// The engine fits the state before it draws inside a resize, so the
+// The engine fits the router before it draws inside a resize, so the
 // frame that goes up with the window's new size shows each shell at
 // its new size.
 #[test]
 fn inside_a_resize_the_shells_are_told_before_the_frame_is_drawn() {
-    let (state, shells) = noting(
+    let (router, shells) = noting(
         WindowShape {
             size: SIZE,
             ..WINDOW
@@ -553,8 +553,8 @@ fn inside_a_resize_the_shells_are_told_before_the_frame_is_drawn() {
         shown(),
         &HalfItsSize,
     );
-    let pane = every_pane(&state)[0];
-    let mut running = running_on(state);
+    let pane = every_pane(&router)[0];
+    let mut running = running_on(router);
     running.window.size.set(Size::new(800.0, 500.0));
     running.engine.resized(PixelSize {
         width: 1600,
@@ -577,7 +577,7 @@ fn inside_a_resize_the_shells_are_told_before_the_frame_is_drawn() {
 // sizes the panes by is the new screen's.
 #[test]
 fn a_new_scale_reaches_the_renderer_before_the_shells_are_sized() {
-    let (state, shells) = noting(
+    let (router, shells) = noting(
         WindowShape {
             size: SIZE,
             ..WINDOW
@@ -585,8 +585,8 @@ fn a_new_scale_reaches_the_renderer_before_the_shells_are_sized() {
         shown(),
         &HalfItsSize,
     );
-    let pane = every_pane(&state)[0];
-    let mut running = running_on(state);
+    let pane = every_pane(&router)[0];
+    let mut running = running_on(router);
     running.engine.input(Input::Scale(Scale(2.0)));
     let room = Size::new(770.0, 566.0);
     assert_eq!(shells.told(), [(pane, cell_at(Scale(2.0)).fit(room))]);

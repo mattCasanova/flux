@@ -5,9 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use flux_config::Config;
-use flux_engine::{
-    Engine, Inbox, Messenger, Parts, SAME_PRESS, Saved, Switchboard, Wake, WindowShape,
-};
+use flux_engine::{Engine, Inbox, Messenger, Parts, Router, SAME_PRESS, Saved, Wake, WindowShape};
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::{Action, Keymap};
 use flux_math::{PixelSize, Point, Scale, Size};
@@ -58,7 +56,7 @@ impl Running {
     }
 }
 
-fn state() -> Switchboard {
+fn router() -> Router {
     flux_with(
         WindowShape {
             size: SIZE,
@@ -70,11 +68,11 @@ fn state() -> Switchboard {
 }
 
 pub(crate) fn running() -> Running {
-    running_on(state())
+    running_on(router())
 }
 
-// An engine on `state`, which was made for a window of `SIZE`.
-pub(crate) fn running_on(state: Switchboard) -> Running {
+// An engine on `router`, which was made for a window of `SIZE`.
+pub(crate) fn running_on(router: Router) -> Running {
     let (window, window_record) = FakeWindow::new(SIZE);
     let (renderer, asked) = FakeRenderer::new();
     let (settings, widths_saved) = FakeSettings::new();
@@ -91,7 +89,7 @@ pub(crate) fn running_on(state: Switchboard) -> Running {
         clock,
     };
     Running {
-        engine: Engine::new(parts, state, saved, inbox),
+        engine: Engine::new(parts, router, saved, inbox),
         window: window_record,
         clock: moment,
         renderer: asked,
@@ -128,14 +126,14 @@ fn an_input_asks_for_a_frame_only_when_it_changes_what_is_drawn() {
 }
 
 #[test]
-fn a_draw_hands_the_renderer_the_themes_background_and_the_states_list() {
+fn a_draw_hands_the_renderer_the_themes_background_and_the_routers_list() {
     let mut running = running();
     running.engine.draw();
     assert_eq!(
         running.asked(),
         [Asked::Draw {
             background: default_theme().background,
-            list: state().draw_list(handed(Instant::now())),
+            list: router().draw_list(handed(Instant::now())),
         }]
     );
 }
@@ -143,7 +141,7 @@ fn a_draw_hands_the_renderer_the_themes_background_and_the_states_list() {
 // Drawn inside the resize, not on a later frame: a frame of the
 // old size would be stretched to fit meanwhile.
 #[test]
-fn a_resize_fits_the_renderer_and_the_state_and_draws_at_once() {
+fn a_resize_fits_the_renderer_and_the_router_and_draws_at_once() {
     let mut running = running();
     let smaller = Size::new(800.0, 500.0);
     running.window.size.set(smaller);
@@ -151,7 +149,7 @@ fn a_resize_fits_the_renderer_and_the_state_and_draws_at_once() {
         width: 1600,
         height: 1000,
     });
-    let mut fitted = state();
+    let mut fitted = router();
     fitted.resize(smaller, any_moment());
     assert_eq!(
         running.asked(),
@@ -317,7 +315,7 @@ fn an_input_and_a_frame_are_as_of_the_moment_the_clock_says() {
 }
 
 #[test]
-fn the_engine_is_quitting_once_the_state_is() {
+fn the_engine_is_quitting_once_the_router_is() {
     let mut running = running();
     running.engine.input(Input::QuitRequested);
     assert!(running.engine.quitting());
@@ -363,8 +361,8 @@ fn a_pick_ends_a_resize_before_it_does_anything_else() {
 }
 
 // The system may send one press of a chord as the key and as the
-// menu's pick. The engine hands the state the clock's moment
-// with each, so the state can tell one press from two.
+// menu's pick. The engine hands the router the clock's moment
+// with each, so the router can tell one press from two.
 #[test]
 fn a_key_and_its_pick_at_one_moment_run_once_and_a_moment_later_twice() {
     let mut running = running();

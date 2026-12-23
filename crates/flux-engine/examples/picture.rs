@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use flux_config::{Config, WriteError};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, NotSaved, ShellStart, StateStart, Switchboard,
+    EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, ShellStart, StateStart,
     TestCards, WindowShape,
 };
 use flux_font::TerminalFace;
@@ -251,7 +251,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         fills,
         made_at: Rc::clone(&made_at),
     };
-    let mut state = Switchboard::new(start(&config, size, shells)?, handed);
+    let mut router = Router::new(start(&config, size, shells)?, handed);
     if let Fills::Fed(_, wanted) = fills
         && made_at.get() != Some(wanted)
     {
@@ -263,17 +263,17 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     }
     for step in steps {
         match step {
-            Step::Run(action) => state.run(action, handed),
+            Step::Run(action) => router.run(action, handed),
             Step::Give(input) => {
-                let _changed = state.input(input, handed);
+                let _changed = router.input(input, handed);
             }
             Step::Tell(news) => {
-                let _changed = state.hear(news, handed);
+                let _changed = router.hear(news, handed);
             }
         }
     }
-    let list = state.draw_list(handed);
-    let frame = renderer.capture(state.theme().background, &list)?;
+    let list = router.draw_list(handed);
+    let frame = renderer.capture(router.theme().background, &list)?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -318,7 +318,7 @@ fn window_holding(
         made_at: Rc::clone(&made_at),
     };
     let default = config.window.size;
-    let _default_window = Switchboard::new(start(config, default, shells)?, handed);
+    let _default_window = Router::new(start(config, default, shells)?, handed);
     let held: GridSize = made_at
         .get()
         .ok_or("no shell was made for the first pane")?;

@@ -203,7 +203,7 @@ mod tests {
     use crate::handed::Handed;
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
-    use crate::switchboard::{StateStart, Switchboard, WindowShape};
+    use crate::router::{Router, StateStart, WindowShape};
     use crate::test_card::TestCards;
     use crate::wake::Wake;
 
@@ -554,8 +554,8 @@ mod tests {
     // write it reports is a real one, of a file that may not be
     // changed, handed over by the real writing thread.
     #[cfg(unix)]
-    fn switchboard_with_default_settings() -> Switchboard {
-        Switchboard::new(
+    fn router_with_default_settings() -> Router {
+        Router::new(
             StateStart {
                 window: WindowShape {
                     size: Config::default().window.size,
@@ -595,7 +595,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("nothing was written: {error}"));
 
         let (inbox, messenger) = Inbox::new(Wake::new(|| {}));
-        let mut switchboard = switchboard_with_default_settings();
+        let mut router = router_with_default_settings();
         let handed = Handed {
             text: &HalfItsSize,
             now: Instant::now(),
@@ -603,7 +603,7 @@ mod tests {
         let ((), lines) = logged(|| {
             report(written, &messenger);
             for news in inbox.take() {
-                assert!(switchboard.hear(news, handed), "the notice is new");
+                assert!(router.hear(news, handed), "the notice is new");
             }
         });
         assert_eq!(
@@ -617,7 +617,7 @@ mod tests {
                 )
             )]
         );
-        let on_screen: Vec<String> = switchboard
+        let on_screen: Vec<String> = router
             .draw_list(handed)
             .texts()
             .map(|text| text.content.clone())

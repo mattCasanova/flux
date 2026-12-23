@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::Item;
-use flux_engine::{Handed, News, NotSaved, Switchboard, WindowShape};
+use flux_engine::{Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
@@ -61,7 +61,7 @@ const NAMED: [NamedKey; 4] = [
     NamedKey::Enter,
 ];
 const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
-// `Switchboard`'s public methods that take `&mut self`, `new` aside.
+// `Router`'s public methods that take `&mut self`, `new` aside.
 // One added there is added here and to `Walk`. The compiler holds
 // that one which changes the tabs or the layout ends by keeping the
 // panes; only this walk checks that the keep then leaves every shell
@@ -133,11 +133,11 @@ impl Dice {
     }
 }
 
-// A state, with everything a walk changes that the state is handed
+// A router, with everything a walk changes that the router is handed
 // and does not hold: the window's size, the cell of the screen it is
 // on and the time.
 struct Walk {
-    state: Switchboard,
+    router: Router,
     shells: Rc<ShellsRecord>,
     window: Size,
     cell: CellSize,
@@ -151,9 +151,9 @@ struct Walk {
 
 impl Walk {
     fn new(window: WindowShape, seed: u64) -> Self {
-        let (state, shells) = noting(window, Config::default().sidebar, &WithCell(CELL));
+        let (router, shells) = noting(window, Config::default().sidebar, &WithCell(CELL));
         Self {
-            state,
+            router,
             shells,
             window: window.size,
             cell: CELL,
@@ -166,7 +166,7 @@ impl Walk {
         }
     }
 
-    // Each of these is one of `Switchboard`'s public `&mut` methods,
+    // Each of these is one of `Router`'s public `&mut` methods,
     // and the only place the walk calls it.
 
     fn input(&mut self, input: Input) {
@@ -176,8 +176,8 @@ impl Walk {
             text: &WithCell(self.cell),
             now: self.now,
         };
-        let focus = self.state.tabs().current_tab().map(Tab::focus);
-        let _changed = self.state.input(input, handed);
+        let focus = self.router.tabs().current_tab().map(Tab::focus);
+        let _changed = self.router.input(input, handed);
         // What is typed goes to the pane that had the focus, of the
         // tab in front, and to no other.
         for (pane, _) in self.shells.sent() {
@@ -192,7 +192,7 @@ impl Walk {
             text: &WithCell(self.cell),
             now: self.now,
         };
-        self.state.run(action, handed);
+        self.router.run(action, handed);
     }
 
     fn pick(&mut self, action: Action) {
@@ -201,7 +201,7 @@ impl Walk {
             text: &WithCell(self.cell),
             now: self.now,
         };
-        let _changed = self.state.pick(action, handed);
+        let _changed = self.router.pick(action, handed);
     }
 
     fn hear(&mut self, news: News) {
@@ -211,7 +211,7 @@ impl Walk {
             text: &WithCell(self.cell),
             now: self.now,
         };
-        let _changed = self.state.hear(news, handed);
+        let _changed = self.router.hear(news, handed);
     }
 
     fn resize(&mut self, size: Size) {
@@ -221,12 +221,12 @@ impl Walk {
             text: &WithCell(self.cell),
             now: self.now,
         };
-        self.state.resize(size, handed);
+        self.router.resize(size, handed);
     }
 
     fn tick(&mut self) {
         self.called.insert("tick");
-        let _changed = self.state.tick(self.now);
+        let _changed = self.router.tick(self.now);
     }
 
     fn drag(&mut self, from: Point, to: Point) {
@@ -302,8 +302,8 @@ impl Walk {
     // last pane's closing quits, which is the walk's end and not a
     // step of it.
     fn act(&mut self) -> String {
-        let panes = every_pane(&self.state).len();
-        let tabs = self.state.tabs().tabs().len();
+        let panes = every_pane(&self.router).len();
+        let tabs = self.router.tabs().tabs().len();
         let action = match self.dice.one_of(&ACTIONS) {
             Action::ClosePane if panes == 1 => Action::SplitDown,
             Action::CloseTab if tabs == 1 => Action::NewTab,
@@ -332,7 +332,7 @@ impl Walk {
     // behind, or one that was closed, whose shell's last wake comes
     // after it, or one whose shell never started.
     fn shell_news(&mut self) -> String {
-        let mut panes = every_pane(&self.state);
+        let mut panes = every_pane(&self.router);
         panes.extend(self.shells.dropped());
         panes.extend(self.shells.refused());
         let pane = self.dice.one_of(&panes);
@@ -343,9 +343,9 @@ impl Walk {
     // A gap between two panes, if the tab in front has one, else the
     // sidebar's edge, if it shows.
     fn drag_something(&mut self) -> String {
-        let room = panes_room(&self.state, self.window);
+        let room = panes_room(&self.router, self.window);
         let gap = self
-            .state
+            .router
             .tabs()
             .current_tab()
             .and_then(|tab| tab.gaps(room).into_iter().next());
@@ -361,7 +361,7 @@ impl Walk {
             self.drag(from, Point::new(from.x + by.x, from.y + by.y));
             return format!("a gap dragged by {by:?}");
         }
-        if !self.state.sidebar().shown() {
+        if !self.router.sidebar().shown() {
             return "nothing to drag".to_owned();
         }
         let from = Point::new(room.origin.x + 1.0, room.origin.y + room.size.height / 2.0);
@@ -441,9 +441,9 @@ impl Walk {
     }
 
     // What must hold after anything at all. The sizes are worked out
-    // from where the panes lie, and never asked of the state.
+    // from where the panes lie, and never asked of the router.
     fn check(&self, after: &str) {
-        let open: HashSet<PaneId> = every_pane(&self.state).into_iter().collect();
+        let open: HashSet<PaneId> = every_pane(&self.router).into_iter().collect();
         let alive = self.shells.alive();
         assert_eq!(
             alive.iter().copied().collect::<HashSet<PaneId>>(),
@@ -469,7 +469,7 @@ impl Walk {
             [],
             "after {after}: a shell is sent what is typed, and nothing but an input types"
         );
-        let on_screen = places(&self.state, self.window);
+        let on_screen = places(&self.router, self.window);
         for (pane, place) in &on_screen {
             assert_eq!(
                 self.shells.size_of(*pane),
@@ -478,7 +478,7 @@ impl Walk {
                 self.cell
             );
         }
-        let list = self.state.draw_list(Handed {
+        let list = self.router.draw_list(Handed {
             text: &WithCell(self.cell),
             now: self.now,
         });
@@ -506,14 +506,14 @@ impl Walk {
     // A pane whose shell did not start is closed, and each shell
     // knows whether its pane is on screen.
     fn check_what_shells_know(&self, after: &str) {
-        let open = every_pane(&self.state);
+        let open = every_pane(&self.router);
         for refused in self.shells.refused() {
             assert!(
                 !open.contains(&refused),
                 "after {after}: {refused:?}, whose shell did not start, is closed"
             );
         }
-        let on_screen = places(&self.state, self.window);
+        let on_screen = places(&self.router, self.window);
         for pane in open {
             assert_eq!(
                 self.shells.is_shown(pane),
@@ -543,7 +543,7 @@ impl Walk {
             self.shells.refused().len()
         );
         self.shells.start_again();
-        while !every_pane(&self.state).is_empty() {
+        while !every_pane(&self.router).is_empty() {
             self.run(Action::CloseTab);
             self.check("a tab closed at the end");
         }
@@ -556,13 +556,13 @@ impl Walk {
     }
 }
 
-// Whatever is done, by whichever of `Switchboard`'s public methods
+// Whatever is done, by whichever of `Router`'s public methods
 // and in whatever order: every pane has its one shell, no shell
 // outlives its pane, and each shell on screen has been told what its
 // pane holds as it is drawn. That a method which changes the tabs
 // or the layout ends by keeping the panes is the compiler's to hold:
 // the state is behind a door that hands it out to be changed only
-// with the keep after (`switchboard/door.rs`). What this walk holds
+// with the keep after (`router/door.rs`). What this walk holds
 // is that the keep does its job after every kind of call: a change
 // it missed would leave a pane with no shell, or a shell at an old
 // size. The cell is not behind the door, and a new one is held here
@@ -586,9 +586,9 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
         let mut most_panes = 0;
         for step in 0..STEPS {
             let did = walk.step();
-            assert!(!walk.state.quitting(), "the walk closes no last pane");
+            assert!(!walk.router.quitting(), "the walk closes no last pane");
             walk.check(&format!("step {step} of seed {seed}, {did}"));
-            most_panes = most_panes.max(every_pane(&walk.state).len());
+            most_panes = most_panes.max(every_pane(&walk.router).len());
         }
         assert!(most_panes > 8, "the walk opened panes: {most_panes}");
         assert!(
@@ -622,7 +622,7 @@ fn a_walk_in_a_window_too_small_to_split_keeps_each_tabs_one_shell() {
     }
     assert_eq!(
         walk.shells.made().len(),
-        every_pane(&walk.state).len(),
+        every_pane(&walk.router).len(),
         "one shell a tab, and a refused split made none"
     );
 }

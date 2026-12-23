@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_engine::Switchboard;
+use flux_engine::Router;
 use flux_input::{Composed, Composing, Input, KeyInput, Modifiers, NamedKey, Press};
 use flux_keys::Action;
 use flux_math::Rect;
@@ -36,52 +36,52 @@ fn composed(text: &str) -> Input {
     })
 }
 
-fn searched(state: &Switchboard) -> &str {
-    state.sidebar().search().text()
+fn searched(router: &Router) -> &str {
+    router.sidebar().search().text()
 }
 
-fn searching() -> Switchboard {
-    let mut state = flux();
-    assert!(click(&mut state, ON_THE_SEARCH), "the caret comes");
-    state
+fn searching() -> Router {
+    let mut router = flux();
+    assert!(click(&mut router, ON_THE_SEARCH), "the caret comes");
+    router
 }
 
 // The default theme's caret is the color of its text: the caret is
 // the tall rect in it, and a line under text being composed a thin
 // one.
-fn rects_in_the_carets_color(state: &Switchboard) -> Vec<Rect> {
-    state
+fn rects_in_the_carets_color(router: &Router) -> Vec<Rect> {
+    router
         .drawn()
         .rects()
-        .filter(|&(_, color)| color == state.theme().cursor)
+        .filter(|&(_, color)| color == router.theme().cursor)
         .map(|(rect, _)| rect)
         .collect()
 }
 
-fn has_caret(state: &Switchboard) -> bool {
-    rects_in_the_carets_color(state)
+fn has_caret(router: &Router) -> bool {
+    rects_in_the_carets_color(router)
         .iter()
         .any(|rect| rect.size.height > 2.0)
 }
 
-fn is_composing(state: &Switchboard) -> bool {
-    rects_in_the_carets_color(state)
+fn is_composing(router: &Router) -> bool {
+    rects_in_the_carets_color(router)
         .iter()
         .any(|rect| rect.size.height <= 2.0)
 }
 
 #[test]
 fn composing_then_composed_leaves_the_composed_text_in_the_search_field() {
-    let mut state = searching();
-    assert!(state.given(composing("ni", Some(2..2))));
-    assert_eq!(searched(&state), "", "not typed yet");
-    assert_eq!(said(&state), ["ni", "~"], "and shown where it will go");
-    assert!(is_composing(&state));
-    assert!(state.given(ended()));
-    assert!(state.given(composed("你")));
-    assert_eq!(searched(&state), "你");
-    assert_eq!(said(&state), ["你", "~"]);
-    assert!(!is_composing(&state));
+    let mut router = searching();
+    assert!(router.given(composing("ni", Some(2..2))));
+    assert_eq!(searched(&router), "", "not typed yet");
+    assert_eq!(said(&router), ["ni", "~"], "and shown where it will go");
+    assert!(is_composing(&router));
+    assert!(router.given(ended()));
+    assert!(router.given(composed("你")));
+    assert_eq!(searched(&router), "你");
+    assert_eq!(said(&router), ["你", "~"]);
+    assert!(!is_composing(&router));
 }
 
 // What winit 0.30.13 sends on a Mac for Option+e and then e, read
@@ -90,7 +90,7 @@ fn composing_then_composed_leaves_the_composed_text_in_the_search_field() {
 // back while text is composed.
 #[test]
 fn a_dead_key_and_its_letter_type_the_one_character_once() {
-    let mut state = searching();
+    let mut router = searching();
     let option = Modifiers {
         alt: true,
         ..Modifiers::default()
@@ -108,83 +108,83 @@ fn a_dead_key_and_its_letter_type_the_one_character_once() {
         release(named(NamedKey::Alt)),
         Input::Modifiers(Modifiers::default()),
     ] {
-        let _redrawn = state.given(sent);
+        let _redrawn = router.given(sent);
     }
-    assert_eq!(searched(&state), "", "the accent alone types nothing");
-    assert_eq!(said(&state), ["´", "~"]);
+    assert_eq!(searched(&router), "", "the accent alone types nothing");
+    assert_eq!(said(&router), ["´", "~"]);
     for sent in [ended(), composed("é"), release(typed("e"))] {
-        let _redrawn = state.given(sent);
+        let _redrawn = router.given(sent);
     }
-    assert_eq!(searched(&state), "é");
-    assert_eq!(said(&state), ["é", "~"]);
-    assert!(!is_composing(&state));
+    assert_eq!(searched(&router), "é");
+    assert_eq!(said(&router), ["é", "~"]);
+    assert!(!is_composing(&router));
 }
 
 #[test]
 fn a_chord_pressed_while_composing_runs_its_action_and_composing_goes_on() {
-    let mut state = searching();
-    assert!(state.given(accent()));
-    assert!(press(&mut state, chord_of(Action::NewTab)));
-    assert_eq!(in_front(&state), [false, true], "a tab opened");
-    assert_eq!(searched(&state), "");
-    assert!(is_composing(&state));
-    assert!(!state.given(Input::Modifiers(Modifiers::default())));
-    assert!(state.given(ended()));
-    assert!(state.given(composed("é")));
-    assert_eq!(searched(&state), "é");
+    let mut router = searching();
+    assert!(router.given(accent()));
+    assert!(press(&mut router, chord_of(Action::NewTab)));
+    assert_eq!(in_front(&router), [false, true], "a tab opened");
+    assert_eq!(searched(&router), "");
+    assert!(is_composing(&router));
+    assert!(!router.given(Input::Modifiers(Modifiers::default())));
+    assert!(router.given(ended()));
+    assert!(router.given(composed("é")));
+    assert_eq!(searched(&router), "é");
 }
 
 #[test]
 fn with_nothing_focused_what_an_input_method_sends_goes_nowhere() {
-    let mut state = flux();
-    let before = state.drawn();
+    let mut router = flux();
+    let before = router.drawn();
     for sent in [accent(), ended(), composed("é")] {
-        assert!(!state.given(sent.clone()), "{sent:?}");
+        assert!(!router.given(sent.clone()), "{sent:?}");
     }
-    assert_eq!(searched(&state), "");
-    assert_eq!(state.drawn(), before);
-    assert_eq!(said(&state), [PLACEHOLDER, "~"]);
+    assert_eq!(searched(&router), "");
+    assert_eq!(router.drawn(), before);
+    assert_eq!(said(&router), [PLACEHOLDER, "~"]);
 }
 
 #[test]
 fn escape_while_composing_drops_it_and_a_second_leaves_the_field() {
-    let mut state = searching();
-    assert!(state.given(Input::Key(typed("a"))));
-    assert!(state.given(accent()));
-    assert!(state.given(Input::Key(named(NamedKey::Escape))));
-    assert!(!is_composing(&state));
-    assert!(has_caret(&state), "the keys are still the field's");
-    assert_eq!(searched(&state), "a");
-    assert!(state.given(Input::Key(named(NamedKey::Escape))));
-    assert!(!has_caret(&state));
+    let mut router = searching();
+    assert!(router.given(Input::Key(typed("a"))));
+    assert!(router.given(accent()));
+    assert!(router.given(Input::Key(named(NamedKey::Escape))));
+    assert!(!is_composing(&router));
+    assert!(has_caret(&router), "the keys are still the field's");
+    assert_eq!(searched(&router), "a");
+    assert!(router.given(Input::Key(named(NamedKey::Escape))));
+    assert!(!has_caret(&router));
 }
 
 #[test]
 fn a_key_that_types_does_nothing_while_text_is_composed() {
-    let mut state = searching();
-    assert!(state.given(accent()));
-    assert!(!state.given(Input::Key(typed("x"))));
-    assert!(!state.given(Input::Key(named(NamedKey::Backspace))));
-    assert_eq!(searched(&state), "");
-    assert!(is_composing(&state));
+    let mut router = searching();
+    assert!(router.given(accent()));
+    assert!(!router.given(Input::Key(typed("x"))));
+    assert!(!router.given(Input::Key(named(NamedKey::Backspace))));
+    assert_eq!(searched(&router), "");
+    assert!(is_composing(&router));
 }
 
 #[test]
 fn whatever_takes_the_keys_from_the_field_drops_what_was_being_composed() {
     for elsewhere in [IN_THE_MAIN_AREA, ON_THE_FIRST_ROW] {
-        let mut state = searching();
-        assert!(state.given(accent()));
-        assert!(click(&mut state, elsewhere), "{elsewhere:?}");
-        assert!(click(&mut state, ON_THE_SEARCH));
-        assert!(!is_composing(&state), "{elsewhere:?}");
-        assert_eq!(said(&state), [PLACEHOLDER, "~"]);
+        let mut router = searching();
+        assert!(router.given(accent()));
+        assert!(click(&mut router, elsewhere), "{elsewhere:?}");
+        assert!(click(&mut router, ON_THE_SEARCH));
+        assert!(!is_composing(&router), "{elsewhere:?}");
+        assert_eq!(said(&router), [PLACEHOLDER, "~"]);
     }
-    let mut state = searching();
-    assert!(state.given(accent()));
-    state.act(Action::ToggleSidebar);
-    state.act(Action::ToggleSidebar);
-    assert!(click(&mut state, ON_THE_SEARCH));
-    assert!(!is_composing(&state), "hidden and shown again");
+    let mut router = searching();
+    assert!(router.given(accent()));
+    router.act(Action::ToggleSidebar);
+    router.act(Action::ToggleSidebar);
+    assert!(click(&mut router, ON_THE_SEARCH));
+    assert!(!is_composing(&router), "hidden and shown again");
 }
 
 fn caret_areas(running: &Running) -> Vec<Rect> {

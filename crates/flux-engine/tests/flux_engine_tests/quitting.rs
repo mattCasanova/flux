@@ -10,31 +10,31 @@ fn flux_opens_not_quitting() {
 
 #[test]
 fn the_close_pane_chord_closes_the_last_pane_and_quits() {
-    let mut state = flux();
-    assert!(press(&mut state, chord_of(Action::ClosePane)));
-    assert!(state.quitting());
+    let mut router = flux();
+    assert!(press(&mut router, chord_of(Action::ClosePane)));
+    assert!(router.quitting());
 }
 
 #[test]
 fn w_alone_is_typing_and_does_not_quit() {
-    let mut state = flux();
+    let mut router = flux();
     assert!(!press(
-        &mut state,
+        &mut router,
         Chord::new(Modifiers::default(), KeySpec::Char('w'))
     ));
-    assert!(!state.quitting());
+    assert!(!router.quitting());
 }
 
 #[test]
 fn the_close_button_quits_while_nothing_runs() {
-    let mut state = flux();
-    assert!(!state.given(Input::QuitRequested));
-    assert!(state.quitting());
+    let mut router = flux();
+    assert!(!router.given(Input::QuitRequested));
+    assert!(router.quitting());
 }
 
 #[test]
 fn the_quit_chord_quits() {
-    let mut state = flux();
-    let _drawn = press(&mut state, chord_of(Action::Quit));
-    assert!(state.quitting());
+    let mut router = flux();
+    let _drawn = press(&mut router, chord_of(Action::Quit));
+    assert!(router.quitting());
 }

@@ -27,9 +27,9 @@ fn a_line_whose_key_is_unbound_still_runs_from_the_menu_bar() {
     let (keymap, _problems) =
         Keymap::defaults().with_overrides(&[("new_tab".to_owned(), String::new())]);
     assert_eq!(keymap.chord_for(Action::NewTab), None);
-    let mut state = flux_with(WINDOW, keymap, Config::default().sidebar);
-    assert!(state.pick(Action::NewTab, handed(Instant::now())));
-    assert_eq!(state.tabs().tabs().len(), 2);
+    let mut router = flux_with(WINDOW, keymap, Config::default().sidebar);
+    assert!(router.pick(Action::NewTab, handed(Instant::now())));
+    assert_eq!(router.tabs().tabs().len(), 2);
 }
 
 // The system may send one press of Cmd+T as the key, as the
@@ -60,9 +60,9 @@ fn a_chord_sent_as_a_key_and_as_a_pick_runs_its_action_once() {
 fn the_same_chord_pressed_again_later_runs_again() {
     let pressed = Instant::now();
     let chord = chord_of(Action::NewTab);
-    let mut state = flux();
-    assert!(!state.given(Input::Modifiers(chord.modifiers)));
-    assert!(state.input(key_of(chord), handed(pressed)));
-    assert!(state.pick(Action::NewTab, handed(pressed + SAME_PRESS)));
-    assert_eq!(state.tabs().tabs().len(), 3);
+    let mut router = flux();
+    assert!(!router.given(Input::Modifiers(chord.modifiers)));
+    assert!(router.input(key_of(chord), handed(pressed)));
+    assert!(router.pick(Action::NewTab, handed(pressed + SAME_PRESS)));
+    assert_eq!(router.tabs().tabs().len(), 3);
 }

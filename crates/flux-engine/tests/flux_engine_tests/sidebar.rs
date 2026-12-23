@@ -19,65 +19,65 @@ fn flux_opens_with_the_sidebar_shown() {
 
 #[test]
 fn the_sidebar_opens_as_the_settings_say() {
-    let mut state = with_sidebar(Sidebar {
+    let mut router = with_sidebar(Sidebar {
         shown: false,
         width: 269.0,
     });
-    assert_eq!(sidebar_drawn(&state), None);
-    state.act(Action::ToggleSidebar);
+    assert_eq!(sidebar_drawn(&router), None);
+    router.act(Action::ToggleSidebar);
     assert_eq!(
-        sidebar_drawn(&state),
+        sidebar_drawn(&router),
         Some(Rect::new(0.0, 34.0, 269.0, 566.0))
     );
 }
 
 #[test]
 fn running_toggle_sidebar_hides_it_then_shows_it() {
-    let mut state = flux();
-    state.act(Action::ToggleSidebar);
-    assert_eq!(sidebar_drawn(&state), None);
-    state.act(Action::ToggleSidebar);
-    assert!(sidebar_drawn(&state).is_some());
+    let mut router = flux();
+    router.act(Action::ToggleSidebar);
+    assert_eq!(sidebar_drawn(&router), None);
+    router.act(Action::ToggleSidebar);
+    assert!(sidebar_drawn(&router).is_some());
 }
 
 #[test]
 fn the_sidebar_chord_runs_toggle_sidebar() {
-    let mut state = flux();
-    assert!(press(&mut state, chord_of(Action::ToggleSidebar)));
-    assert_eq!(sidebar_drawn(&state), None);
+    let mut router = flux();
+    assert!(press(&mut router, chord_of(Action::ToggleSidebar)));
+    assert_eq!(sidebar_drawn(&router), None);
 }
 
 #[test]
 fn b_alone_is_typing_and_changes_nothing() {
-    let mut state = flux();
+    let mut router = flux();
     assert!(!press(
-        &mut state,
+        &mut router,
         Chord::new(Modifiers::default(), KeySpec::Char('b'))
     ));
-    assert!(sidebar_drawn(&state).is_some());
+    assert!(sidebar_drawn(&router).is_some());
 }
 
 #[test]
 fn a_click_on_the_button_runs_toggle_sidebar_both_ways() {
-    let mut state = flux();
-    assert!(click(&mut state, ON_THE_BUTTON));
-    assert_eq!(sidebar_drawn(&state), None);
-    assert!(click(&mut state, ON_THE_BUTTON));
-    assert!(sidebar_drawn(&state).is_some());
+    let mut router = flux();
+    assert!(click(&mut router, ON_THE_BUTTON));
+    assert_eq!(sidebar_drawn(&router), None);
+    assert!(click(&mut router, ON_THE_BUTTON));
+    assert!(sidebar_drawn(&router).is_some());
 }
 
 #[test]
 fn a_click_in_the_main_area_changes_nothing() {
-    let mut state = flux();
-    assert!(!click(&mut state, IN_THE_MAIN_AREA));
-    assert!(sidebar_drawn(&state).is_some());
+    let mut router = flux();
+    assert!(!click(&mut router, IN_THE_MAIN_AREA));
+    assert!(sidebar_drawn(&router).is_some());
 }
 
 #[test]
 fn the_button_is_where_the_window_says_its_own_buttons_end() {
-    let mut state = flux();
-    assert!(!click(&mut state, ON_THE_WINDOWS_BUTTONS));
-    assert!(sidebar_drawn(&state).is_some());
+    let mut router = flux();
+    assert!(!click(&mut router, ON_THE_WINDOWS_BUTTONS));
+    assert!(sidebar_drawn(&router).is_some());
 
     let mut elsewhere = flux_with(
         WindowShape {
@@ -93,59 +93,59 @@ fn the_button_is_where_the_window_says_its_own_buttons_end() {
 
 #[test]
 fn the_pointer_coming_onto_the_button_redraws_it_marked() {
-    let mut state = hidden();
-    assert_eq!(washes(&state), []);
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert_eq!(washes(&state), [WASH]);
+    let mut router = hidden();
+    assert_eq!(washes(&router), []);
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
+    assert_eq!(washes(&router), [WASH]);
 }
 
 #[test]
 fn the_pointer_moving_on_the_button_draws_nothing_new() {
-    let mut state = hidden();
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert!(!state.given(Input::PointerMoved(Point::new(95.0, 20.0))));
-    assert_eq!(washes(&state), [WASH]);
+    let mut router = hidden();
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
+    assert!(!router.given(Input::PointerMoved(Point::new(95.0, 20.0))));
+    assert_eq!(washes(&router), [WASH]);
 }
 
 #[test]
 fn the_pointer_going_off_the_button_redraws_it_bare() {
-    let mut state = hidden();
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert!(state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
-    assert_eq!(washes(&state), []);
+    let mut router = hidden();
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
+    assert!(router.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+    assert_eq!(washes(&router), []);
 }
 
 #[test]
 fn the_pointer_leaving_the_window_from_the_button_redraws_it_bare() {
-    let mut state = hidden();
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert!(state.given(Input::PointerLeft));
-    assert_eq!(washes(&state), []);
+    let mut router = hidden();
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
+    assert!(router.given(Input::PointerLeft));
+    assert_eq!(washes(&router), []);
 }
 
 #[test]
 fn the_pointer_moving_anywhere_else_draws_nothing() {
-    let mut state = hidden();
-    assert!(!state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
-    assert!(!state.given(Input::PointerMoved(Point::new(700.0, 17.0))));
-    assert!(!state.given(Input::PointerLeft));
-    assert_eq!(washes(&state), []);
+    let mut router = hidden();
+    assert!(!router.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+    assert!(!router.given(Input::PointerMoved(Point::new(700.0, 17.0))));
+    assert!(!router.given(Input::PointerLeft));
+    assert_eq!(washes(&router), []);
 }
 
 #[test]
 fn the_pointer_on_the_button_shows_its_tooltip_with_the_keys_at_once() {
-    let mut state = hidden();
-    assert_eq!(said(&state), [""; 0]);
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
+    let mut router = hidden();
+    assert_eq!(said(&router), [""; 0]);
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
     assert_eq!(
-        said(&state),
+        said(&router),
         [
             "Toggle sidebar",
             &chord_of(Action::ToggleSidebar).to_symbols()
         ]
     );
-    assert!(state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
-    assert_eq!(said(&state), [""; 0]);
+    assert!(router.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+    assert_eq!(said(&router), [""; 0]);
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn the_tooltip_shows_a_remapped_key() {
         chord_of(Action::ToggleSidebar).modifiers,
         KeySpec::Char('e'),
     );
-    let mut state = flux_with(
+    let mut router = flux_with(
         WINDOW,
         Keymap::new(&[(Action::ToggleSidebar, e)]),
         Sidebar {
@@ -162,40 +162,40 @@ fn the_tooltip_shows_a_remapped_key() {
             ..Config::default().sidebar
         },
     );
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert_eq!(said(&state), ["Toggle sidebar", &e.to_symbols()]);
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
+    assert_eq!(said(&router), ["Toggle sidebar", &e.to_symbols()]);
 }
 
 #[test]
 fn the_button_is_marked_while_the_sidebar_is_shown() {
-    let mut state = flux();
-    assert_eq!(washes(&state), [WASH]);
-    state.act(Action::ToggleSidebar);
-    assert_eq!(washes(&state), []);
+    let mut router = flux();
+    assert_eq!(washes(&router), [WASH]);
+    router.act(Action::ToggleSidebar);
+    assert_eq!(washes(&router), []);
 }
 
 // The pointer is still on the button, so the mark stays.
 #[test]
 fn a_click_that_hides_the_sidebar_leaves_the_button_marked_under_the_pointer() {
-    let mut state = flux();
-    assert!(click(&mut state, ON_THE_BUTTON));
-    assert_eq!(sidebar_drawn(&state), None);
-    assert_eq!(washes(&state), [WASH]);
-    assert!(state.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
-    assert_eq!(washes(&state), []);
+    let mut router = flux();
+    assert!(click(&mut router, ON_THE_BUTTON));
+    assert_eq!(sidebar_drawn(&router), None);
+    assert_eq!(washes(&router), [WASH]);
+    assert!(router.given(Input::PointerMoved(IN_THE_MAIN_AREA)));
+    assert_eq!(washes(&router), []);
 }
 
 #[test]
 fn a_click_after_the_pointer_left_the_window_changes_nothing() {
-    let mut state = flux();
-    assert!(state.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert!(state.given(Input::PointerLeft));
-    let pressed = state.given(Input::Button {
+    let mut router = flux();
+    assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
+    assert!(router.given(Input::PointerLeft));
+    let pressed = router.given(Input::Button {
         button: Button::Left,
         press: Press::Pressed,
     });
     assert!(!pressed);
-    assert!(sidebar_drawn(&state).is_some());
+    assert!(sidebar_drawn(&router).is_some());
 }
 
 #[test]
@@ -203,9 +203,9 @@ fn a_remapped_key_runs_the_action_and_the_old_one_does_not() {
     let default = chord_of(Action::ToggleSidebar);
     let e = Chord::new(default.modifiers, KeySpec::Char('e'));
     let remapped = Keymap::new(&[(Action::ToggleSidebar, e)]);
-    let mut state = flux_with(WINDOW, remapped, Config::default().sidebar);
-    assert!(!press(&mut state, default));
-    assert!(sidebar_drawn(&state).is_some());
-    assert!(press(&mut state, e));
-    assert_eq!(sidebar_drawn(&state), None);
+    let mut router = flux_with(WINDOW, remapped, Config::default().sidebar);
+    assert!(!press(&mut router, default));
+    assert!(sidebar_drawn(&router).is_some());
+    assert!(press(&mut router, e));
+    assert_eq!(sidebar_drawn(&router), None);
 }

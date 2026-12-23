@@ -40,9 +40,9 @@ pub struct StateStart {
 
 // Everything Flux knows, with no window and no GPU, and no more: it
 // takes no input and routes nothing. Its fields are for the files
-// beside it, which are handed it by the switchboard: to read at any
+// beside it, which are handed it by the router: to read at any
 // time, and to change only through the door (`door.rs`), which keeps
-// the one there is. Nothing outside the switchboard can name it.
+// the one there is. Nothing outside the router can name it.
 #[derive(Debug)]
 pub(super) struct State {
     pub(super) window: WindowShape,

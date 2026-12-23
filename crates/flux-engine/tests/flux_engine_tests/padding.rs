@@ -1,6 +1,6 @@
 use flux_config::{Config, Sidebar};
 use flux_drawlist::{CellGrid, DrawList, Item};
-use flux_engine::{Switchboard, WindowShape};
+use flux_engine::{Router, WindowShape};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_math::{GridSize, Padding, Point, Rect, Size};
@@ -58,12 +58,12 @@ fn a_shell_is_told_the_whole_cells_of_the_room_inside_the_padding() {
         (TEN, grid(93, 34), grid(68, 27)),
         (UNEVEN, grid(95, 34), grid(70, 27)),
     ] {
-        let (mut state, shells) = noting_padded(WINDOW, shown(), padding, &HalfItsSize);
-        let pane = every_pane(&state)[0];
+        let (mut router, shells) = noting_padded(WINDOW, shown(), padding, &HalfItsSize);
+        let pane = every_pane(&router)[0];
         assert_eq!(shells.made()[0].size, at_start, "{padding:?}");
         let inside = Size::new(770.0 - 2.0 * padding.across, 566.0 - 2.0 * padding.down);
         assert_eq!(at_start, CELL.fit(inside), "{padding:?}: the room's own");
-        state.resize(Size::new(800.0, 500.0), any_moment());
+        router.resize(Size::new(800.0, 500.0), any_moment());
         assert_eq!(shells.told(), [(pane, resized)], "{padding:?}");
     }
 }
@@ -73,8 +73,8 @@ fn a_shell_is_told_the_whole_cells_of_the_room_inside_the_padding() {
 // the room's last whole one.
 #[test]
 fn a_pane_s_grid_is_drawn_from_the_room_s_corner_and_ends_inside_the_room() {
-    let (state, _shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
-    let list = state.drawn();
+    let (router, _shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
+    let list = router.drawn();
     let grids = grids(&list);
     assert_eq!(grids.len(), 1);
     let (grid, clip) = grids[0];
@@ -99,9 +99,9 @@ fn a_pane_s_grid_is_drawn_from_the_room_s_corner_and_ends_inside_the_room() {
 #[test]
 fn a_split_is_refused_where_a_half_of_the_room_inside_the_padding_would_be_under_the_floor() {
     let split = |size: WindowShape, action: Action| {
-        let (mut state, _shells) = noting_padded(size, hidden(), TEN, &HalfItsSize);
-        state.act(action);
-        every_pane(&state).len()
+        let (mut router, _shells) = noting_padded(size, hidden(), TEN, &HalfItsSize);
+        router.act(action);
+        every_pane(&router).len()
     };
     assert_eq!(split(window(362.0, 600.0), Action::SplitRight), 2);
     assert_eq!(split(window(361.0, 600.0), Action::SplitRight), 1);
@@ -114,14 +114,14 @@ fn a_split_is_refused_where_a_half_of_the_room_inside_the_padding_would_be_under
 // its floor of 164 points inside the padding: 20 columns and a half.
 #[test]
 fn a_dragged_gap_leaves_a_pane_its_floor_inside_the_padding() {
-    let (mut state, shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
-    state.act(Action::SplitRight);
-    let panes = every_pane(&state);
-    let _on = state.given(Input::PointerMoved(Point::new(612.0, 300.0)));
-    let _held = state.given(LEFT_PRESS);
-    let _dragged = state.given(Input::PointerMoved(Point::new(-5_000.0, 300.0)));
+    let (mut router, shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
+    let _on = router.given(Input::PointerMoved(Point::new(612.0, 300.0)));
+    let _held = router.given(LEFT_PRESS);
+    let _dragged = router.given(Input::PointerMoved(Point::new(-5_000.0, 300.0)));
     assert_eq!(shells.size_of(panes[0]), Some(grid(20, 34)));
-    let list = state.drawn();
+    let list = router.drawn();
     assert_eq!(
         grids(&list)[0].1,
         Some(Rect::new(240.0, 44.0, 164.0, 546.0))
@@ -132,17 +132,17 @@ fn a_dragged_gap_leaves_a_pane_its_floor_inside_the_padding() {
 // new pane, on the right, has the focus.
 #[test]
 fn a_press_in_the_padding_gives_no_pane_the_focus_and_one_just_inside_it_does() {
-    let (mut state, _shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
-    state.act(Action::SplitRight);
-    let panes = every_pane(&state);
-    let focus = |of: &Switchboard| of.tabs().current_tab().map(Tab::focus);
-    assert_eq!(focus(&state), Some(panes[1]));
-    assert!(!click(&mut state, Point::new(235.0, 300.0)));
-    assert_eq!(focus(&state), Some(panes[1]), "beside the left pane");
-    assert!(!click(&mut state, Point::new(400.0, 40.0)));
-    assert_eq!(focus(&state), Some(panes[1]), "above it");
-    assert!(click(&mut state, Point::new(240.0, 44.0)));
-    assert_eq!(focus(&state), Some(panes[0]), "its first point");
+    let (mut router, _shells) = noting_padded(WINDOW, shown(), TEN, &HalfItsSize);
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
+    let focus = |of: &Router| of.tabs().current_tab().map(Tab::focus);
+    assert_eq!(focus(&router), Some(panes[1]));
+    assert!(!click(&mut router, Point::new(235.0, 300.0)));
+    assert_eq!(focus(&router), Some(panes[1]), "beside the left pane");
+    assert!(!click(&mut router, Point::new(400.0, 40.0)));
+    assert_eq!(focus(&router), Some(panes[1]), "above it");
+    assert!(click(&mut router, Point::new(240.0, 44.0)));
+    assert_eq!(focus(&router), Some(panes[0]), "its first point");
 }
 
 // A on the left; on the right, B1 over B2, over C1 beside C2. From
@@ -154,15 +154,15 @@ fn a_press_in_the_padding_gives_no_pane_the_focus_and_one_just_inside_it_does() 
 #[test]
 fn an_arrow_goes_by_where_the_panes_lie_inside_the_padding() {
     let wide = Padding::new(400.0, 0.0);
-    let (mut state, _shells) = noting_padded(window(1600.0, 600.0), hidden(), wide, &HalfItsSize);
-    state.act(Action::SplitRight);
-    state.act(Action::SplitDown);
-    state.act(Action::SplitRight);
-    state.act(Action::FocusPaneUp);
-    state.act(Action::SplitDown);
-    assert_eq!(every_pane(&state).len(), 5);
-    assert!(click(&mut state, Point::new(500.0, 300.0)), "onto A");
-    state.act(Action::FocusPaneRight);
-    let top = outline_sides(&state)[0].origin.y;
+    let (mut router, _shells) = noting_padded(window(1600.0, 600.0), hidden(), wide, &HalfItsSize);
+    router.act(Action::SplitRight);
+    router.act(Action::SplitDown);
+    router.act(Action::SplitRight);
+    router.act(Action::FocusPaneUp);
+    router.act(Action::SplitDown);
+    assert_eq!(every_pane(&router).len(), 5);
+    assert!(click(&mut router, Point::new(500.0, 300.0)), "onto A");
+    router.act(Action::FocusPaneRight);
+    let top = outline_sides(&router)[0].origin.y;
     assert!(top < 300.0, "the outline's top is at {top}: C1's, not B2's");
 }

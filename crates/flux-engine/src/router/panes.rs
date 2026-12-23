@@ -13,7 +13,7 @@ use crate::handed::Handed;
 // starts a process. True when what a pane shows changed.
 //
 // This file is no switch: it holds a rule, the one rule kept beside
-// the switchboard. The rule is the state's and no part's: it joins
+// the router. The rule is the state's and no part's: it joins
 // the mux, what fills the panes and the notices, and no one of them
 // knows the other two.
 pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {

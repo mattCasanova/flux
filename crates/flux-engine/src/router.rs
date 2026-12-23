@@ -41,11 +41,11 @@ pub use self::state::{StateStart, WindowShape};
 // compiler would say nothing: a new area's state is a field of
 // `State`.
 #[derive(Debug)]
-pub struct Switchboard {
+pub struct Router {
     door: Door,
 }
 
-impl Switchboard {
+impl Router {
     #[must_use]
     pub fn new(start: StateStart, handed: Handed<'_>) -> Self {
         Self {

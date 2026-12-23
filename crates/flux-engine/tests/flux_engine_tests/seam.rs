@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-const THE_DOOR: &str = "switchboard/door.rs";
-const THE_SWITCHBOARD: &str = "switchboard.rs";
+const THE_DOOR: &str = "router/door.rs";
+const THE_ROUTER: &str = "router.rs";
 
 fn sources_under(folder: &Path, src: &Path, found: &mut Vec<(String, String)>) {
     for entry in fs::read_dir(folder).expect("a folder of sources") {
@@ -32,7 +32,7 @@ fn source(name: &str) -> String {
         .unwrap_or_else(|| panic!("{name} has moved: this test must be told where"))
 }
 
-// The compiler holds the switchboard to the door for as long as the
+// The compiler holds the router to the door for as long as the
 // door's state is the only one. A `State` has no `Default` and no
 // `Clone`, so short of writing out its every field one is made by
 // `State::new` alone: the door's file is the one that names it.
@@ -58,10 +58,10 @@ fn the_door_holds_the_state_in_a_field_no_other_file_can_reach() {
 // A field with state of its own beside the door would change with no
 // keep after it, and the compiler would say nothing.
 #[test]
-fn the_switchboard_holds_the_door_and_nothing_else() {
-    let switchboard = source(THE_SWITCHBOARD);
+fn the_router_holds_the_door_and_nothing_else() {
+    let router = source(THE_ROUTER);
     assert!(
-        switchboard.contains("pub struct Switchboard {\n    door: Door,\n}\n"),
+        router.contains("pub struct Router {\n    door: Door,\n}\n"),
         "a new area's state is a field of `State`, behind the door"
     );
 }

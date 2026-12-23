@@ -18,7 +18,7 @@ use crate::handed::Handed;
 // method here that takes `&mut self` reaches the state with no keep,
 // so none is added lightly (see `expire_notices`). And the cell is
 // not behind this door: it changes in the engine, which tells the
-// renderer a new scale and then hands the switchboard the same
+// renderer a new scale and then hands the router the same
 // input, and the keep that follows reads the new cell. That order is
 // the engine's to keep. The walk in
 // `tests/flux_engine_tests/shells_walk.rs` holds it, and holds that

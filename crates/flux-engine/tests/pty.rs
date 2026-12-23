@@ -29,8 +29,8 @@ use std::time::{Duration, Instant};
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, ShellSessions, ShellStart, ShellToStart,
-    StateStart, Switchboard, Wake, WindowShape,
+    EngineShell, Handed, MakeShell, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart,
+    StateStart, Wake, WindowShape,
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press};
 use flux_keys::Keymap;
@@ -137,12 +137,12 @@ fn rows(list: &DrawList) -> Vec<String> {
     rows
 }
 
-// Each wake is news of its pane, handed to the state as the engine
+// Each wake is news of its pane, handed to the router as the engine
 // hands it, until the pane draws what is waited for. A wake that
 // never came would leave this waiting to its deadline. The news it
 // took, and the rows then drawn.
 fn until_drawn<D>(
-    state: &mut Switchboard,
+    router: &mut Router,
     news: &Receiver<PaneId>,
     waited_for: &str,
     done: D,
@@ -153,7 +153,7 @@ where
     let began = Instant::now();
     let mut told = Vec::new();
     loop {
-        let drawn = rows(&state.draw_list(handed()));
+        let drawn = rows(&router.draw_list(handed()));
         if done(&drawn) {
             return (told, drawn);
         }
@@ -161,7 +161,7 @@ where
         match news.recv_timeout(left) {
             Ok(pane) => {
                 told.push(pane);
-                let _changed = state.hear(News::Shell(pane), handed());
+                let _changed = router.hear(News::Shell(pane), handed());
             }
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                 panic!("{waited_for} was never drawn; news of {told:?}; drawn: {drawn:#?}")
@@ -170,15 +170,15 @@ where
     }
 }
 
-fn until_the_prompt_is_drawn(state: &mut Switchboard, news: &Receiver<PaneId>) -> Vec<PaneId> {
-    let (told, _drawn) = until_drawn(state, news, "the prompt", |drawn| {
+fn until_the_prompt_is_drawn(router: &mut Router, news: &Receiver<PaneId>) -> Vec<PaneId> {
+    let (told, _drawn) = until_drawn(router, news, "the prompt", |drawn| {
         drawn.first().is_some_and(|row| row == PROMPT)
     });
     told
 }
 
 // The reader holds its wake to its end, and it ends when the shell
-// and all it started have closed the PTY: with the state dropped,
+// and all it started have closed the PTY: with the router dropped,
 // nothing else holds one, so the news ending says the shell is gone.
 fn until_the_shell_is_gone(news: &Receiver<PaneId>) {
     loop {
@@ -190,9 +190,9 @@ fn until_the_shell_is_gone(news: &Receiver<PaneId>) {
     }
 }
 
-// A state whose one pane has a real shell, with the news of it, or
+// A router whose one pane has a real shell, with the news of it, or
 // none where no PTY opens here.
-fn with_a_real_shell(home: &Path) -> Option<(Switchboard, Receiver<PaneId>)> {
+fn with_a_real_shell(home: &Path) -> Option<(Router, Receiver<PaneId>)> {
     let program = home.join(SCRIPT);
     fs::write(&program, script(home)).expect("the script is written");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
@@ -215,18 +215,18 @@ fn with_a_real_shell(home: &Path) -> Option<(Switchboard, Receiver<PaneId>)> {
         sessions,
         skipped: Rc::clone(&skipped),
     });
-    let state = Switchboard::new(start(home, shells), handed());
-    (!skipped.get()).then_some((state, news))
+    let router = Router::new(start(home, shells), handed());
+    (!skipped.get()).then_some((router, news))
 }
 
 #[test]
 fn a_pane_draws_the_prompt_of_the_real_shell_the_engine_started_for_it() {
     let home = Scratch::for_this_test(&[]);
     let (ran, lines) = logged_by(|| {
-        let (mut state, news) = with_a_real_shell(home.path())?;
-        let pane = state.tabs().current_tab().map(flux_mux::Tab::focus);
-        let told = until_the_prompt_is_drawn(&mut state, &news);
-        drop(state);
+        let (mut router, news) = with_a_real_shell(home.path())?;
+        let pane = router.tabs().current_tab().map(flux_mux::Tab::focus);
+        let told = until_the_prompt_is_drawn(&mut router, &news);
+        drop(router);
         until_the_shell_is_gone(&news);
         Some((pane, told))
     });
@@ -271,7 +271,7 @@ fn keys_for(text: &str) -> Vec<Input> {
         .collect()
 }
 
-// Typed as inputs, through the state, the pane's content and the
+// Typed as inputs, through the router, the pane's content and the
 // session's writer to the real shell, whose echo and whose answer
 // come back as news and are drawn: the command line the shell
 // echoes, what the command prints on a row of its own, and the next
@@ -280,16 +280,16 @@ fn keys_for(text: &str) -> Vec<Input> {
 fn a_command_typed_in_the_window_is_run_by_the_real_shell_and_what_it_prints_is_drawn() {
     let home = Scratch::for_this_test(&[]);
     let (drawn, lines) = logged_by(|| {
-        let (mut state, news) = with_a_real_shell(home.path())?;
-        let _at_the_prompt = until_the_prompt_is_drawn(&mut state, &news);
+        let (mut router, news) = with_a_real_shell(home.path())?;
+        let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news);
         for input in keys_for(COMMAND) {
-            assert!(!state.input(input, handed()), "a key sent draws nothing");
+            assert!(!router.input(input, handed()), "a key sent draws nothing");
         }
-        assert!(!state.input(Input::Key(named(NamedKey::Enter)), handed()));
-        let (_news, drawn) = until_drawn(&mut state, &news, "what the command prints", |drawn| {
+        assert!(!router.input(Input::Key(named(NamedKey::Enter)), handed()));
+        let (_news, drawn) = until_drawn(&mut router, &news, "what the command prints", |drawn| {
             drawn.len() >= 3 && drawn.get(2).is_some_and(|row| row == PROMPT)
         });
-        drop(state);
+        drop(router);
         until_the_shell_is_gone(&news);
         Some(drawn)
     });
