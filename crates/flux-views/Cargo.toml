@@ -12,6 +12,7 @@ flux-cells = { workspace = true }
 flux-color = { workspace = true }
 flux-drawlist = { workspace = true }
 flux-font = { workspace = true }
+flux-history = { workspace = true }
 flux-input = { workspace = true }
 flux-keys = { workspace = true }
 flux-math = { workspace = true }

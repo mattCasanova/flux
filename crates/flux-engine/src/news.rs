@@ -1,4 +1,5 @@
 use flux_config::{WriteError, Written};
+use flux_lookup::Found;
 use flux_mux::PaneId;
 
 use crate::branches::BranchRead;
@@ -19,6 +20,8 @@ pub enum News {
     Shell(PaneId),
     // The branch a prompt was drawn on, looked up as it was asked.
     Branch(BranchRead),
+    // Commands run before, read from the files they are kept in.
+    History(Found),
 }
 
 impl News {
@@ -27,6 +30,7 @@ impl News {
             Self::NotSaved(_) => "a setting not saved",
             Self::Shell(_) => "a shell with something new",
             Self::Branch(_) => "a branch read",
+            Self::History(_) => "history read",
         }
     }
 }

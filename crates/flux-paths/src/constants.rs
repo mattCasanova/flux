@@ -18,3 +18,9 @@ pub(crate) const STATE: Kind = Kind {
     under_home: ".local/state",
     holds: "state",
 };
+
+pub(crate) const DATA: Kind = Kind {
+    variable: "XDG_DATA_HOME",
+    under_home: ".local/share",
+    holds: "data",
+};

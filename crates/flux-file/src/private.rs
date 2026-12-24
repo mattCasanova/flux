@@ -26,19 +26,26 @@ pub enum KeepError {
 // is cheap to ask again; what is not is put right, the text written
 // beside the file and moved into place.
 pub fn keep_private(under: &Path, file: &Path, text: &str) -> Result<(), KeepError> {
+    keep_folders(under, file)
+        .map_err(|(folder, error)| KeepError::Folder(folder.to_path_buf(), error))?;
+    if holds(file, text)? {
+        return Ok(());
+    }
+    replace(file, Permissions::from_mode(PRIVATE_FILE), text)
+        .map_err(|error| KeepError::Unwritten(file.to_path_buf(), error))
+}
+
+// A failure is given with the folder it was at.
+pub(crate) fn keep_folders<'a>(under: &Path, file: &'a Path) -> Result<(), (&'a Path, Error)> {
     let folders: Vec<&Path> = file
         .ancestors()
         .skip(1)
         .take_while(|folder| folder.starts_with(under))
         .collect();
     for folder in folders.into_iter().rev() {
-        keep_folder(folder).map_err(|error| KeepError::Folder(folder.to_path_buf(), error))?;
+        keep_folder(folder).map_err(|error| (folder, error))?;
     }
-    if holds(file, text)? {
-        return Ok(());
-    }
-    replace(file, Permissions::from_mode(PRIVATE_FILE), text)
-        .map_err(|error| KeepError::Unwritten(file.to_path_buf(), error))
+    Ok(())
 }
 
 fn keep_folder(folder: &Path) -> IoResult<()> {

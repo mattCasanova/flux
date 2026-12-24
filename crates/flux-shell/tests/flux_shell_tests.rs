@@ -11,7 +11,7 @@ use std::convert::Infallible;
 use flux_keys::paste_bytes;
 use flux_shell::{
     Chosen, Known, Launch, LaunchError, Marks, NotNamed, ScriptFile, Scripts, WrittenScripts,
-    choose, hand_back_bytes, launch, sends_marks, submit_bytes,
+    choose, hand_back_bytes, history_file, launch, sends_marks, submit_bytes,
 };
 
 // Made up, so that a value read from the machine the tests run on
@@ -643,4 +643,27 @@ fn a_shell_whose_name_is_not_text_is_chosen_and_named_as_it_is() {
         missing.not_the_named.map(|why| why.to_string()),
         Some("SHELL is \"/opt/\\xFFsh\", which is not there".to_owned())
     );
+}
+
+#[test]
+fn a_zshs_history_is_where_histfile_says_or_in_the_home_folder_and_no_other_shells_is_known() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let of = |shell: &str, named: Option<&[u8]>, home: Option<&str>| {
+        history_file(
+            Path::new(shell),
+            named.map(OsStr::from_bytes),
+            home.map(Path::new),
+        )
+    };
+    let home = Some("/home/me");
+    let usual = Some(PathBuf::from("/home/me/.zsh_history"));
+    assert_eq!(of("/bin/zsh", None, home), usual);
+    assert_eq!(of("/bin/zsh", Some(b""), home), usual);
+    let not_text = Some(PathBuf::from(OsStr::from_bytes(b"/data/\xff")));
+    assert_eq!(of("/bin/zsh", Some(b"/data/\xff"), home), not_text);
+    assert_eq!(of("/bin/zsh", Some(b"/data/\xff"), None), not_text);
+    assert_eq!(of("/bin/zsh", Some(b"here"), home), None);
+    assert_eq!(of("/bin/zsh", None, None), None);
+    assert_eq!(of("/bin/bash", Some(b"/data/history"), home), None);
 }

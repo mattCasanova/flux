@@ -1,9 +1,8 @@
 # flux-file
 
 Reads and writes Flux's own files, so no other
-crate checks, opens, versions or changes one. All but
-`keep_private` (last) is of its TOML files. Reading gives a
-file up to its table. `read` refuses
+crate checks, versions or changes one. All but `keep_private` and
+`append_private` (last) is of its TOML files. `read` refuses
 what is not a plain file (a pipe would hang the start) or is past
 the format's size, parses the TOML (a mistake is given its line),
 and reads `version`: left out, it is 1, as in the old Flux. A
@@ -42,11 +41,10 @@ no other, and that nobody but the person can read or write it
 (0600) or those folders (0700). What is so already is left alone;
 else it is put right, the text written beside the file and moved
 into place as `set` moves it. A failure names the file or the
-folder and which of these it was (`KeepError`). (It is Claude's, not yet read by Matt, and
-so is its place in this crate.)
+folder and which of these it was (`KeepError`). `append_private`
+(`append.rs`) adds a line to a file kept from others the same way,
+in one write; a last line some write cut short is first ended, as
+its caller says how. Its errors name no file. (Both are Claude's,
+not yet read by Matt, and so is their place in this crate.)
 Its public tests are `tests/flux_file_tests/`, a file for each
-subject; those of what a change does to a file's text make a
-file of that text and `set` it. The three left at the foot of
-`writer.rs` are of what is not public: which of several changes
-to a key is kept (`latest`), the writing thread's loop (`work`),
-and a writer whose thread has ended.
+subject; the three at the foot of `writer.rs` are of what is not public.

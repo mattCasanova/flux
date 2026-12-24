@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use flux_config::{Config, Sidebar};
 use flux_drawlist::DrawList;
@@ -16,7 +16,7 @@ use flux_testscene::{
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
-use crate::fakes::{Board, Desk, DeskShells, Lookups, NotingShells, ShellsRecord};
+use crate::fakes::{Board, Desk, DeskShells, Keeper, Lookups, NotingShells, ShellsRecord};
 
 // A test program cannot add methods to `Router`, another
 // crate's type, so the ones the tests call on it are a trait of
@@ -58,8 +58,13 @@ pub(crate) fn at_any_moment(text: &dyn Measure) -> Handed<'_> {
         text,
         pixels: &HalfItsSize,
         now: Instant::now(),
+        date: DATE,
     }
 }
+
+// The calendar's, whenever a test runs: the tests of the history
+// (`history.rs`) hand their own.
+pub(crate) const DATE: SystemTime = SystemTime::UNIX_EPOCH;
 
 // What the engine hands the router at `now`, with the made-up measure.
 pub(crate) const fn handed(now: Instant) -> Handed<'static> {
@@ -67,6 +72,7 @@ pub(crate) const fn handed(now: Instant) -> Handed<'static> {
         text: &HalfItsSize,
         pixels: &HalfItsSize,
         now,
+        date: DATE,
     }
 }
 
@@ -139,6 +145,9 @@ pub(crate) fn start_with(
         // Nobody answers: the tests of the branches (`branches.rs`)
         // put their own there.
         branches: Rc::<Lookups>::default().stand_in(),
+        // Nothing was run before: the tests of the history
+        // (`history.rs`) put their own there.
+        history: Rc::<Keeper>::default().stand_in(),
     }
 }
 
@@ -159,9 +168,21 @@ pub(crate) fn noting_with(
     text: &dyn Measure,
     board: &Rc<Board>,
 ) -> (Router, Rc<ShellsRecord>) {
+    noting_kept_by(window, sidebar, text, board, &Rc::default())
+}
+
+// The same, with what stands in for who has the history on the disk.
+pub(crate) fn noting_kept_by(
+    window: WindowShape,
+    sidebar: Sidebar,
+    text: &dyn Measure,
+    board: &Rc<Board>,
+    keeper: &Rc<Keeper>,
+) -> (Router, Rc<ShellsRecord>) {
     let (shells, record) = NotingShells::new();
     let start = StateStart {
         clipboard: board.stand_in(),
+        history: keeper.stand_in(),
         ..start_with(window, Keymap::defaults(), sidebar, Box::new(shells))
     };
     (Router::new(start, at_any_moment(text)), record)

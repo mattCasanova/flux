@@ -9,6 +9,7 @@ use flux_views::{BoxShown, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::fills::Fills;
+use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
@@ -151,6 +152,10 @@ impl PaneContent {
 
     pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
         self.fills.branch_to_ask()
+    }
+
+    pub(crate) fn for_history(&mut self, asked: &mut ForHistory) {
+        self.fills.for_history(asked);
     }
 
     // True when a header may say it.

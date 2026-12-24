@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use flux_font::{CellPixels, Measure};
 
@@ -17,4 +17,6 @@ pub struct Handed<'a> {
     pub text: &'a dyn Measure,
     pub pixels: &'a dyn CellPixels,
     pub now: Instant,
+    // The same moment by the calendar, for what is kept once Flux has closed.
+    pub date: SystemTime,
 }

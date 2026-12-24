@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use flux_color::Color;
 use flux_drawlist::DrawList;
@@ -44,6 +44,7 @@ pub struct Parts<W, R, C> {
 // own with a clock a test sets.
 pub trait Clock {
     fn now(&self) -> Instant;
+    fn date(&self) -> SystemTime;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +53,10 @@ pub(crate) struct SystemClock;
 impl Clock for SystemClock {
     fn now(&self) -> Instant {
         Instant::now()
+    }
+
+    fn date(&self) -> SystemTime {
+        SystemTime::now()
     }
 }
 

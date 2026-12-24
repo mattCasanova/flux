@@ -84,16 +84,18 @@ one row is, its caret the pane's cursor. A dim one has its words in
 `input_dim` and its line in `input_rule`. What is typed is an `InputBox`,
 which whoever has the shell owns and gives its keys, and hands the views by
 `Frames` with who has the keys and whether it looks dim (`BoxShown`). It says
-what a key is for (`BoxKey`), and is told what cells a text takes (`CellsOf`,
-the terminal's own rule). A line wider than the pane is shown as far as its
-end, or from its caret on where that is further back. It holds one line: a
-line's end and a tab pasted are spaces. (Claude's, not yet read by Matt, where
-it is not the design's.) A frame
-between two rows has its first grid start above the pane's top: the clip
-cuts the first row's top and the last row's foot. The view holds no rule
-of its own for where a row lies, and the cursor goes with its row.
-The view knows no pixel of it: the renderer puts the grid's
-corner on a whole pixel, as it does any grid's. Each
+what a key is for (`BoxKey`), and is told what cells a text takes (`CellsOf`).
+A line wider than the pane is shown as far as its end, or from its caret on.
+It holds one line: a line's end and a tab pasted are spaces. Up and Down walk
+through the `flux-history` `History` lent with the key (`walk.rs`), and Escape
+leaves that. What was typed is put away with its caret, and is back past the
+newest. An edit, Enter or Ctrl+C ends the walk; a move of the caret does not.
+Until the box holds several lines, a command of more than one is passed over,
+as is one with a tab: joined it would be another. (Claude's, not yet read by
+Matt, where it is not the design's.) A frame
+between two rows has its first grid start above the pane's top, and the clip
+cuts it. The view holds no rule
+of its own for where a row lies, and the cursor goes with its row. Each
 cell is drawn as its program asked. How is worked out in one
 place, `look.rs`, with no draw: `Looks` is the theme and the
 terminal's style (`TerminalStyle`, below), and its `of`
@@ -365,11 +367,9 @@ that text (a cursor's blink) is a field and a method there, and
 touches only who sets it. It is the views' own type, as `Context`
 is: the views read it, the engine makes it, and nobody else names it.
 Everything is in points, so no view knows the scale. The views name
-neither winit nor wgpu. They do not depend on the renderer; a pixel
-test may, to read a frame back. They know nothing of the window.
+neither winit nor wgpu, nor the renderer, but for a pixel test.
 Its public tests are `tests/flux_views_tests/`; one reads the source
-(`seam.rs`): no view names a pixel type or `CellPixels`, so the one
-pixel value that leaves the renderer goes round the views. The pixel
+(`seam.rs`): no view names a pixel type or `CellPixels`. The pixel
 tests are `tests/capture.rs`. The public tests and the private each make
 a `Context` of a `Given` by a trait of their own (`AsContext`), as
 `flux-testscene` cannot name `Context`.

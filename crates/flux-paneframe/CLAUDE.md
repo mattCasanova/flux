@@ -16,7 +16,7 @@ how far down the pane it is, which row it is above, and what it heads
 (the prompt's block, folder and branch, and the command with its line and
 how it runs or ended), as owned values. Where rows lie is said once, by
 `runs`: rows with no strip between them and where the first has its top,
-for those with their tops in the pane. With no strip that is one run.
+for those with their tops in the pane.
 The room of the box a line is typed in (`input_box`, a `BoxRoom`) is at the
 pane's foot, where there is one: open or dim, how tall, and the prompt it is
 headed by. The rows end above it (`room_for_rows`).
@@ -32,8 +32,9 @@ screen shows what the last frame given did, so a shell with nothing
 new copies no rows. At every take it also says what the shell's marks
 tell of it (`facts`, a `Facts`; `flux-terminal`, "The facts"), as that
 may never be in a frame. Its shell's replies to what
-it was sent (`replies`) are given once, each with a number for whoever
-sent it to match (Claude's, not yet read by Matt). It says what the shell's
+it was sent (`replies`, each with a number to match) and the line of each
+command it started (`started`) are given once (Claude's, not yet read by
+Matt). It says what the shell's
 program has asked for (`modes`, a `Modes`) at
 every take, with a frame or with none: whoever holds the pane
 keeps the last and turns a key into bytes by it, and says where
@@ -41,5 +42,4 @@ a turn of the wheel goes, with nothing asked of the shell.
 `Modes` is this crate's own type, so it names no `flux-keys` and the views
 no screen. Of Flux's crates
 it names only `flux-blocks`, `flux-cells` and `flux-math`, and a test keeps it
-from naming the window, the GPU, the views or the engine
-(`tests/flux_paneframe_tests.rs`, with its other public tests).
+from naming the window, the GPU, the views or the engine.

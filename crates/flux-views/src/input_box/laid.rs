@@ -26,7 +26,7 @@ pub(super) struct Composed {
 // back: the caret is always in view, and there is no blank while there
 // is text. Only the text that could be in view is laid.
 pub(super) fn laid(input_box: &InputBox, columns: u16) -> Laid {
-    let InputBox { line, cells_of } = input_box;
+    let InputBox { line, cells_of, .. } = input_box;
     let wide = usize::from(columns.max(1));
     let parts = line.composing();
     let text = |part: Option<&String>| part.map_or_default(|text| cells_of(text));

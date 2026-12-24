@@ -5,6 +5,7 @@ use flux_clipboard::Clipboard;
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keyboard, Keymap};
+use flux_lookup::{HistoryFiles, HistoryWorker};
 use flux_math::{PixelSize, Rect};
 use flux_mux::PaneId;
 use flux_renderer::Renderer;
@@ -54,6 +55,7 @@ pub(crate) struct Settled<'a> {
     pub(crate) home: Option<PathBuf>,
     pub(crate) shell: ShellToStart,
     pub(crate) marks: Option<MarkedShells>,
+    pub(crate) history: HistoryFiles,
 }
 
 // The wake a pane's shell is handed: it tells the engine which pane
@@ -64,12 +66,21 @@ pub(crate) struct Settled<'a> {
 // else: the one renderer is both who measures and who says the cell
 // in pixels, so the cell in points and the cell in pixels a keep
 // reads are of one scale and one font.
-fn handed<R: EngineRenderer>(renderer: &R, now: Instant) -> Handed<'_> {
+fn handed<'a, R, C>(renderer: &'a R, clock: &C, now: Instant) -> Handed<'a>
+where
+    R: EngineRenderer,
+    C: Clock,
+{
     Handed {
         text: renderer,
         pixels: renderer,
         now,
+        date: clock.date(),
     }
+}
+
+fn history_worker(files: HistoryFiles, messenger: Messenger) -> HistoryWorker {
+    HistoryWorker::start(files, move |found| messenger.tell(News::History(found)))
 }
 
 fn wake_of(messenger: &Messenger, pane: PaneId) -> Wake {
@@ -91,6 +102,7 @@ impl Engine<Window, Renderer, SystemClock> {
             home,
             shell,
             marks,
+            history,
         } = settled;
         let renderer = Renderer::new(
             window.clone(),
@@ -130,8 +142,9 @@ impl Engine<Window, Renderer, SystemClock> {
                 // its clipboard at the first paste.
                 clipboard: Box::new(Clipboard::new()),
                 branches: Box::new(BranchWorker::start(messenger.clone())),
+                history: Box::new(history_worker(history, messenger.clone())),
             },
-            handed(&renderer, clock.now()),
+            handed(&renderer, &clock, clock.now()),
         );
         let saved = Saved::new(settings::file_to_save_in(folder, messenger), config);
         let parts = Parts {
@@ -172,7 +185,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         let mut changed = false;
         for told in news {
             log::debug!("told of {}", told.kind());
-            changed |= self.router.hear(told, handed(&self.renderer, now));
+            changed |= self
+                .router
+                .hear(told, handed(&self.renderer, &self.clock, now));
         }
         self.settle(changed, now);
     }
@@ -188,7 +203,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         if let Some(width) = self.router.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);
         }
-        let handed = handed(&self.renderer, now);
+        let handed = handed(&self.renderer, &self.clock, now);
         let shape = self.router.pointer_shape(handed);
         if shape != self.pointer_shape {
             self.window.set_pointer(shape);
@@ -215,7 +230,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // window's size.
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size);
-        let handed = handed(&self.renderer, self.clock.now());
+        let handed = handed(&self.renderer, &self.clock, self.clock.now());
         self.router.resize(self.window.size(), handed);
         self.draw();
     }
@@ -235,7 +250,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
             self.renderer.set_scale(scale);
         }
         let now = self.clock.now();
-        let changed = self.router.input(input, handed(&self.renderer, now));
+        let changed = self
+            .router
+            .input(input, handed(&self.renderer, &self.clock, now));
         self.settle(changed, now);
     }
 
@@ -245,7 +262,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
         let now = self.clock.now();
-        let changed = self.router.pick(action, handed(&self.renderer, now));
+        let changed = self
+            .router
+            .pick(action, handed(&self.renderer, &self.clock, now));
         self.settle(changed, now);
     }
 
@@ -259,7 +278,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     fn draw(&mut self) {
         let list = self
             .router
-            .draw_list(handed(&self.renderer, self.clock.now()));
+            .draw_list(handed(&self.renderer, &self.clock, self.clock.now()));
         self.renderer.draw(self.router.theme().background, &list);
     }
 
@@ -287,13 +306,20 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
 
+    use flux_lookup::HistoryFiles;
     use flux_mux::{Mux, PaneId, Tab};
+    use flux_testdir::Scratch;
 
-    use super::wake_of;
+    use super::{history_worker, wake_of};
     use crate::inbox::Inbox;
     use crate::news::News;
     use crate::wake::Wake;
+
+    // Only a thread that never comes waits this long.
+    const NEVER_WOKEN: Duration = Duration::from_secs(20);
 
     // Two panes of one mux, as only a mux makes a pane's id.
     fn two_panes() -> (PaneId, PaneId) {
@@ -326,7 +352,7 @@ mod tests {
             .iter()
             .map(|news| match news {
                 News::Shell(pane) => Some(*pane),
-                News::NotSaved(_) | News::Branch(_) => None,
+                News::NotSaved(_) | News::Branch(_) | News::History(_) => None,
             })
             .collect();
         assert_eq!(panes, [Some(second), Some(first), Some(second)]);
@@ -335,5 +361,22 @@ mod tests {
             3,
             "the loop is woken for each"
         );
+    }
+
+    // The real thread, over a file made by hand.
+    #[test]
+    fn what_the_history_worker_reads_is_news_in_the_inbox_and_wakes_the_loop() {
+        let data = Scratch::for_this_test(&[("history", ": 1:0;ls\n")]);
+        let (woke, wakes) = channel();
+        let (inbox, messenger) = Inbox::new(Wake::new(move || {
+            let _still_waiting = woke.send(());
+        }));
+        let files = HistoryFiles {
+            folder: Some(data.path().to_path_buf()),
+            shells: None,
+        };
+        let _worker = history_worker(files, messenger);
+        assert_eq!(wakes.recv_timeout(NEVER_WOKEN), Ok(()));
+        assert!(matches!(inbox.take()[..], [News::History(_)]));
     }
 }

@@ -23,24 +23,27 @@ use std::cell::Cell;
 use std::error::Error as _;
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    BranchAsked, BranchRead, EngineBranches, EngineClipboard, EngineShell, Handed, MakeShell,
-    MarkedShells, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake,
-    WindowShape,
+    BranchAsked, BranchRead, EngineBranches, EngineClipboard, EngineHistory, EngineShell, Handed,
+    MakeShell, MarkedShells, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart,
+    StateStart, Wake, WindowShape,
 };
+use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
+use flux_lookup::{Found, HistoryFiles, HistoryWorker};
 use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::BranchTold;
@@ -105,6 +108,16 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
+// Nothing run here is kept.
+#[derive(Debug)]
+struct NobodyKeeps;
+
+impl EngineHistory for NobodyKeeps {
+    fn keep(&mut self, _: Entry) {}
+
+    fn read_again(&mut self) {}
+}
+
 fn script(home: &Path) -> String {
     let home = home.to_str().expect("a folder whose name is text");
     assert!(!home.contains('\''), "{home} cannot be quoted");
@@ -123,6 +136,7 @@ fn handed() -> Handed<'static> {
         text: &HalfItsSize,
         pixels: &HalfItsSize,
         now: Instant::now(),
+        date: SystemTime::now(),
     }
 }
 
@@ -145,6 +159,7 @@ fn start(
         shells,
         clipboard,
         branches: Box::new(NobodyLooks),
+        history: Box::new(NobodyKeeps),
     }
 }
 
@@ -622,6 +637,7 @@ fn on(cell: &WithPixels) -> Handed<'_> {
         text: &HalfItsSize,
         pixels: cell,
         now: Instant::now(),
+        date: SystemTime::now(),
     }
 }
 
@@ -794,13 +810,13 @@ fn with_a_real_zsh(
     test: &Path,
     after_the_scripts_are_written: impl FnOnce(&Path),
 ) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
-    with_a_real_zsh_and(test, Box::new(NobodyLooks), after_the_scripts_are_written)
+    with_a_real_zsh_and(test, |start| start, after_the_scripts_are_written)
 }
 
-// The same, with who looks up a prompt's branch.
+// The same, with what else the state is made from.
 fn with_a_real_zsh_and(
     test: &Path,
-    branches: Box<dyn EngineBranches>,
+    with: impl FnOnce(StateStart) -> StateStart,
     after_the_scripts_are_written: impl FnOnce(&Path),
 ) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
     // Many a Linux has no zsh.
@@ -833,11 +849,8 @@ fn with_a_real_zsh_and(
     });
     let router = router_of(sessions, |shells| {
         let clipboard = Box::new(Holding(Held::Nothing));
-        let start = StateStart {
-            branches,
-            ..start(&home, default_theme(), shells, clipboard)
-        };
-        (start, handed())
+        let start = start(&home, default_theme(), shells, clipboard);
+        (with(start), handed())
     })?;
     Some((router, news, said))
 }
@@ -1033,8 +1046,11 @@ fn a_command_that_changes_the_branch_in_a_real_zsh_keeps_its_own_and_the_next_pr
     // Its wake hands on what is logged, which must be caught by then.
     let (_ran, _lines) = logged_by(|| {
         let (tell, reads) = channel();
-        let (mut router, news, _said) =
-            with_a_real_zsh_and(test.path(), Box::new(ReadsAtOnce(tell)), |_| {})?;
+        let reading = |start| StateStart {
+            branches: Box::new(ReadsAtOnce(tell)),
+            ..start
+        };
+        let (mut router, news, _said) = with_a_real_zsh_and(test.path(), reading, |_| {})?;
         for (prompts, typed, expected) in [
             (1, None, &[][..]),
             (2, Some("cd repo"), &["git:(main)"]),
@@ -1106,6 +1122,18 @@ impl Road {
 
     fn enters(&mut self, line: &str) {
         type_a_line(&mut self.router, line);
+    }
+
+    // What the box then holds.
+    fn up(&mut self) -> String {
+        let up = Input::Key(named(NamedKey::ArrowUp));
+        let _drawn = self.router.input(up, handed());
+        self.in_the_box().expect("a box")
+    }
+
+    fn hears(&mut self, found: &Receiver<Found>) {
+        let found = found.recv_timeout(DEADLINE).expect("it is told");
+        assert!(!self.router.hear(News::History(found), handed()));
     }
 
     fn holds_ctrl_and_types(&mut self, letter: &str) {
@@ -1273,4 +1301,79 @@ fn other_readers(road: &mut Road) {
     road.types("q");
     road.until("the box again", Road::is_open);
     assert_eq!(road.last_above(), "row-60");
+}
+
+const ZSHRC_WITH_A_HISTORY: &str = "\
+    HISTFILE=$HOME/.zsh_history\n\
+    HISTSIZE=100\n\
+    SAVEHIST=100\n\
+    setopt EXTENDED_HISTORY INC_APPEND_HISTORY\n";
+
+// A command, from the shell to both files and back: the real worker over the
+// two files of the made-up home, and a zsh that writes each command as it
+// runs it, as one in another terminal does too.
+#[test]
+fn up_over_a_real_zsh_gives_the_commands_of_its_file_and_what_ran_since_once() {
+    let test = Scratch::for_this_test(&[]);
+    let home = test.path().join("home");
+    let (own, shells) = (home.join("share/history"), home.join(".zsh_history"));
+    fs::create_dir_all(&home).expect("a home");
+    fs::write(&shells, ": 100:0;echo oldest\n: 200:0;echo before\n").expect("its history");
+    // Its wake hands on what is logged, which must be caught by then.
+    let (ran, lines) = logged_by(|| {
+        let files = HistoryFiles {
+            folder: Some(home.join("share")),
+            shells: Some(shells.clone()),
+        };
+        let (tell, found) = channel();
+        let worker = HistoryWorker::start(files, move |read| {
+            // A test that has ended hears no more.
+            let _gone = tell.send(read);
+        });
+        let keeping = |start| StateStart {
+            history: Box::new(worker),
+            ..start
+        };
+        let (router, news, _said) = with_a_real_zsh_and(test.path(), keeping, |_| {
+            fs::write(home.join(".zshrc"), ZSHRC_WITH_A_HISTORY).expect("their file");
+        })?;
+        let mut road = Road { router, news };
+        road.hears(&found);
+        road.until("an open box", Road::is_open);
+
+        assert_eq!(road.up(), "echo before");
+        road.runs("", "before");
+        road.runs(" echo hushed", "hushed");
+        assert_eq!(road.up(), "echo before", "it is there once");
+        assert_eq!(road.up(), "echo oldest");
+
+        // By now the shell's file has what ran here too.
+        let mut end = fs::OpenOptions::new().append(true).open(&shells);
+        let elsewhere = b": 9000000000:0;echo elsewhere\n";
+        let written = end.as_mut().map(|end| end.write_all(elsewhere));
+        assert!(matches!(written, Ok(Ok(()))), "{written:?}");
+        road.holds_ctrl_and_types("u");
+        road.up();
+        road.hears(&found);
+        road.holds_ctrl_and_types("u");
+        for command in ["echo elsewhere", "echo before", "echo oldest"] {
+            assert_eq!(road.up(), command);
+        }
+        drop(road.router);
+        until_the_shell_is_gone(&road.news);
+        Some(())
+    });
+    if ran.is_none() {
+        return;
+    }
+    let of_its_own = fs::read_to_string(&own).expect("Flux's own file");
+    assert!(of_its_own.ends_with(":0;echo before\n"), "{of_its_own}");
+    assert_eq!(of_its_own.lines().count(), 1, "{of_its_own}");
+    let of_the_shell = fs::read_to_string(&shells).expect("the shell's");
+    assert!(of_the_shell.contains("echo hushed"), "{of_the_shell}");
+    for line in lines.iter().filter(|line| line.target.starts_with("flux")) {
+        for unsaid in ["echo", "hushed", "history\""] {
+            assert!(!line.text.contains(unsaid), "{line:?}");
+        }
+    }
 }

@@ -58,6 +58,7 @@ impl EngineShell for TestCard {
             modes: Modes::default(),
             facts: Facts::NONE,
             replies: Vec::new(),
+            started: Vec::new(),
         }
     }
 

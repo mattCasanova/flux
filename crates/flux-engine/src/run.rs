@@ -1,15 +1,16 @@
 use std::env;
 use std::error::Error;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use flux_config::Config;
 use flux_keys::Keymap;
+use flux_lookup::HistoryFiles;
 use flux_window::{MenuConfig, WindowConfig};
 
 use crate::constants::{
-    APP_NAME, FOLDER, LOG, ON_A_MAC, SCRIPTS_FOLDER, VERSION, ZDOTDIR_VARIABLE,
+    APP_NAME, FOLDER, HISTFILE_VARIABLE, LOG, ON_A_MAC, SCRIPTS_FOLDER, VERSION, ZDOTDIR_VARIABLE,
 };
 use crate::engine::{Engine, Settled};
 use crate::marked_shells::MarkedShells;
@@ -43,6 +44,12 @@ pub fn run() -> ExitCode {
     if home.is_none() {
         log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
     }
+    let history = HistoryFiles {
+        folder: flux_paths::data(FOLDER)
+            .inspect_err(|error| log::warn!("commands run in Flux are not kept: {error}"))
+            .ok(),
+        shells: shells_history(&shell, home.as_deref(), |name| env::var_os(name)),
+    };
     // `[terminal] option_as_alt` is told twice: to the window
     // (`window_config`), which has the system leave out what an
     // Option that is Alt would type, and, in the keyboard, to
@@ -59,6 +66,7 @@ pub fn run() -> ExitCode {
             home,
             shell,
             marks,
+            history,
         };
         Engine::start(window, waker, settled)
     }) {
@@ -80,6 +88,15 @@ where
 {
     let zdotdir = variable(ZDOTDIR_VARIABLE);
     MarkedShells::of(&shell.program, &state.join(SCRIPTS_FOLDER), zdotdir)
+}
+
+// The same. The file is not opened here.
+fn shells_history<V>(shell: &ShellToStart, home: Option<&Path>, variable: V) -> Option<PathBuf>
+where
+    V: Fn(&str) -> Option<OsString>,
+{
+    let named = variable(HISTFILE_VARIABLE);
+    flux_shell::history_file(&shell.program, named.as_deref(), home)
 }
 
 fn window_config(config: &Config, keymap: Keymap) -> WindowConfig {
@@ -115,7 +132,7 @@ mod tests {
     use flux_testdir::Scratch;
     use flux_testscene::default_theme;
 
-    use super::{marked_shells, window_config};
+    use super::{marked_shells, shells_history, window_config};
     use crate::shell_sessions::ShellToStart;
 
     #[test]
@@ -154,6 +171,23 @@ mod tests {
             state.path().join("shell").is_dir(),
             "under the state folder"
         );
+    }
+
+    #[test]
+    fn the_shells_history_is_the_one_the_environment_names_or_the_one_in_the_home_folder() {
+        let shell = ShellToStart {
+            program: PathBuf::from("/bin/zsh"),
+            login: true,
+        };
+        for (named, file) in [
+            (Some("/their/history"), "/their/history"),
+            (None, "/home/me/.zsh_history"),
+        ] {
+            let found = shells_history(&shell, Some(Path::new("/home/me")), |name| {
+                named.filter(|_| name == "HISTFILE").map(OsString::from)
+            });
+            assert_eq!(found.as_deref(), Some(Path::new(file)));
+        }
     }
 
     #[test]

@@ -66,7 +66,9 @@ flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
 flux-file = { path = "crates/flux-file" }
 flux-git = { path = "crates/flux-git" }
+flux-history = { path = "crates/flux-history" }
 flux-log = { path = "crates/flux-log" }
+flux-lookup = { path = "crates/flux-lookup" }
 flux-mux = { path = "crates/flux-mux" }
 flux-notices = { path = "crates/flux-notices" }
 flux-paths = { path = "crates/flux-paths" }

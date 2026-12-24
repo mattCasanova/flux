@@ -1,0 +1,11 @@
+[package]
+name = "flux-history"
+description = "The commands run before: the shell's history file and Flux's own as one list, and a walk through it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -72,7 +72,7 @@ and not again until a frame is taken. A step and a take each settle
 that under the lock, so a take owes no wake for what it took; one
 already due may still be called just after it. A session not shown is
 woken for its shell's end and for a step that leaves its facts others
-than the last take gave, or a reply
+than the last take gave, a reply or a command's start
 (`Terminal::has_new_facts`), and for no other:
 a flood wakes nobody. (Claude's, not yet read by Matt.) Shown
 again it is woken once if its screen changed meanwhile, or if a wake was out

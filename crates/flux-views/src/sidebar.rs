@@ -211,7 +211,7 @@ impl Sidebar {
     // what is shown.
     pub fn key(&mut self, key: &KeyInput, modifiers: Modifiers) -> bool {
         match self.search.key(key, modifiers) {
-            Answer::Edited => true,
+            Answer::Edited | Answer::Moved => true,
             Answer::Escape => self.leave_search(),
             // Nothing is searched yet, so Enter has nothing to do.
             Answer::Enter | Answer::Nothing => false,

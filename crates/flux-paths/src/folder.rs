@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::constants::{CONFIG, Kind, STATE};
+use crate::constants::{CONFIG, DATA, Kind, STATE};
 use crate::error::NoFolder;
 
 // Where the person's settings are: `~/.config/<app>`.
@@ -13,6 +13,12 @@ pub fn config(app: &str) -> Result<PathBuf, NoFolder> {
 // `~/.local/state/<app>`.
 pub fn state(app: &str) -> Result<PathBuf, NoFolder> {
     folder(STATE, from_environment(STATE), app)
+}
+
+// Where Flux keeps what is the person's and in no other file, the commands
+// they ran first: `~/.local/share/<app>`.
+pub fn data(app: &str) -> Result<PathBuf, NoFolder> {
+    folder(DATA, from_environment(DATA), app)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -49,7 +55,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{Environment, folder};
-    use crate::constants::{CONFIG, STATE};
+    use crate::constants::{CONFIG, DATA, STATE};
     use crate::error::NoFolder;
 
     fn at_home() -> Environment {
@@ -75,6 +81,10 @@ mod tests {
         assert_eq!(
             folder(STATE, at_home(), "flux"),
             Ok(PathBuf::from("/Users/someone/.local/state/flux"))
+        );
+        assert_eq!(
+            folder(DATA, at_home(), "flux"),
+            Ok(PathBuf::from("/Users/someone/.local/share/flux"))
         );
     }
 
@@ -127,6 +137,13 @@ mod tests {
             Err(NoFolder {
                 holds: "state",
                 variable: "XDG_STATE_HOME",
+            })
+        );
+        assert_eq!(
+            folder(DATA, Environment::default(), "flux"),
+            Err(NoFolder {
+                holds: "data",
+                variable: "XDG_DATA_HOME",
             })
         );
     }

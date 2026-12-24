@@ -3,4 +3,4 @@ mod error;
 mod folder;
 
 pub use error::NoFolder;
-pub use folder::{config, state};
+pub use folder::{config, data, state};

@@ -102,7 +102,16 @@ fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
         has_keyboard: keys::has_keyboard(state),
         now: handed.now,
     };
-    state.contents.keep(&state.mux, room, with)
+    let kept = state.contents.keep(&state.mux, room, with);
+    tell_the_history(state, handed);
+    kept
+}
+
+// After each keep, as the next drops a pane whose shell has ended, with the
+// `exit` or the `exec` it said last.
+fn tell_the_history(state: &mut State, handed: Handed<'_>) {
+    let asked = state.contents.for_history(&state.mux);
+    state.history.take_in(&asked, handed.date);
 }
 
 // A pane no shell could be started for is not kept: it is closed, a

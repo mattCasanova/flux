@@ -1,0 +1,21 @@
+[package]
+name = "flux-lookup"
+description = "What is asked of the disk, on a thread of its own: the files the commands run before are kept in"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flux-file = { workspace = true }
+flux-history = { workspace = true }
+log = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+flux-testdir = { workspace = true }
+flux-testlog = { workspace = true }
+
+[lints]
+workspace = true

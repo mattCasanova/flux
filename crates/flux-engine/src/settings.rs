@@ -188,10 +188,11 @@ pub(crate) fn keymap(keys: &[(String, String)]) -> Keymap {
 mod tests {
     use std::path::Path;
     use std::sync::mpsc::channel;
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, Instant, SystemTime};
 
     use flux_clipboard::{ClipboardError, Held};
     use flux_config::{Config, FileError, SettingsFile, WriteError};
+    use flux_history::Entry;
     use flux_keys::{Action, Chord, Keymap};
     use flux_paths::NoFolder;
     use flux_testdir::Scratch;
@@ -205,6 +206,7 @@ mod tests {
     use crate::branches::{BranchAsked, EngineBranches};
     use crate::clipboard::EngineClipboard;
     use crate::handed::Handed;
+    use crate::history::EngineHistory;
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
     use crate::router::{Router, StateStart, WindowShape};
@@ -220,6 +222,16 @@ mod tests {
 
     impl EngineBranches for NobodyLooks {
         fn ask(&mut self, _: BranchAsked) {}
+    }
+
+    // Nothing run here is kept.
+    #[derive(Debug)]
+    struct NobodyKeeps;
+
+    impl EngineHistory for NobodyKeeps {
+        fn keep(&mut self, _: Entry) {}
+
+        fn read_again(&mut self) {}
     }
 
     // No test reads the system's clipboard, and none here pastes.
@@ -595,11 +607,13 @@ mod tests {
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),
                 branches: Box::new(NobodyLooks),
+                history: Box::new(NobodyKeeps),
             },
             Handed {
                 text: &HalfItsSize,
                 pixels: &HalfItsSize,
                 now: Instant::now(),
+                date: SystemTime::UNIX_EPOCH,
             },
         )
     }
@@ -628,6 +642,7 @@ mod tests {
             text: &HalfItsSize,
             pixels: &HalfItsSize,
             now: Instant::now(),
+            date: SystemTime::UNIX_EPOCH,
         };
         let ((), lines) = logged(|| {
             report(written, &messenger);

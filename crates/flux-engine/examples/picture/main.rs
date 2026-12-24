@@ -15,16 +15,17 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use flux_cells::CursorShape;
 use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
-    BranchAsked, EngineBranches, EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell,
-    NotSaved, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
+    BranchAsked, EngineBranches, EngineClipboard, EngineHistory, EngineShell, Handed, MakeShell,
+    News, NoShell, NotSaved, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
+use flux_history::Entry;
 use flux_input::{Button, Composing, Input, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
@@ -323,6 +324,16 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
+// Nothing run here is kept.
+#[derive(Debug)]
+struct NobodyKeeps;
+
+impl EngineHistory for NobodyKeeps {
+    fn keep(&mut self, _: Entry) {}
+
+    fn read_again(&mut self) {}
+}
+
 // The second of the three in front.
 const fn three_tabs() -> [Step; 3] {
     [
@@ -510,6 +521,7 @@ fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
         text: renderer,
         pixels: renderer,
         now,
+        date: SystemTime::UNIX_EPOCH,
     }
 }
 
@@ -625,6 +637,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
+        history: Box::new(NobodyKeeps),
     })
 }
 

@@ -2,6 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod append;
 mod create;
 mod error;
 mod format;

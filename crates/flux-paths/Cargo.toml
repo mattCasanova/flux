@@ -1,6 +1,6 @@
 [package]
 name = "flux-paths"
-description = "Where Flux keeps its files: the settings folder and the state folder"
+description = "Where Flux keeps its files: the settings, the state and the data folder"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

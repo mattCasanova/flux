@@ -58,7 +58,8 @@ impl Told {
         if self.facts.folder != was.folder && self.facts.folder.is_some() && self.folder().is_none()
         {
             log::error!(
-                "the shell of {:?} says it is in a folder that is not named from the root: the pane keeps the one it had",
+                "the shell of {:?} says it is in a folder that is not named from the root: \
+                 the pane keeps the one it had",
                 self.pane
             );
         }

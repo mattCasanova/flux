@@ -1,6 +1,7 @@
 use std::fmt::{self, Debug, Formatter};
 use std::path::PathBuf;
 
+use flux_history::History;
 use flux_input::{Composed, Composing, KeyInput, Modifiers};
 use flux_keys::Keyboard;
 use flux_paneframe::PaneFrame;
@@ -16,7 +17,8 @@ use flux_paneframe::PaneFrame;
 //
 // A key comes with what was held and with the keyboard it was typed
 // on: what it sends a program turns on all three, and only what
-// fills the pane knows what the program asked besides. Text an
+// fills the pane knows what the program asked besides. The commands run
+// before are lent with it, for a pane's box to walk through. Text an
 // input method made comes with neither: it is text, whatever was
 // held. What is pasted comes as it was copied, text or files: what
 // it is sent as turns on who takes it.
@@ -26,6 +28,7 @@ pub(crate) enum Typing<'a> {
         key: &'a KeyInput,
         held: Modifiers,
         keyboard: Keyboard,
+        history: &'a History,
     },
     Composed(&'a Composed),
     Composing(&'a Composing),
@@ -109,5 +112,28 @@ impl<New> Typed<New> {
             new: new(self.new),
             outcome: self.outcome,
         }
+    }
+}
+
+// What was sent took the box's line or its caret with it.
+pub(crate) fn with_the_box(typed: Typed<NewInPane>) -> Typed<NewInPane> {
+    typed.map(|new| NewInPane {
+        in_the_box: true,
+        ..new
+    })
+}
+
+// Typed in a pane's box, and no more than that.
+pub(crate) const fn in_the_box(edited: bool) -> Typed<NewInPane> {
+    Typed {
+        new: NewInPane {
+            frame: None,
+            in_the_box: edited,
+        },
+        outcome: if edited {
+            Outcome::Taken
+        } else {
+            Outcome::Nothing
+        },
     }
 }

@@ -13,7 +13,7 @@ use flux_shell::hand_back_bytes;
 use flux_testscene::{CELL, named, typed};
 
 use crate::drive::{WINDOW, every_pane, handed, start_with};
-use crate::fakes::{Board, Desk, DeskShells};
+use crate::fakes::{Board, Desk, DeskShells, Keeper};
 use crate::headers::{mark_saying, nonce};
 
 pub(crate) const ASKS_AFTER: Duration = Duration::from_millis(50);
@@ -23,6 +23,7 @@ pub(crate) struct Pane {
     pub(crate) router: Router,
     pub(crate) desk: Rc<Desk>,
     pub(crate) board: Rc<Board>,
+    pub(crate) keeper: Rc<Keeper>,
     pub(crate) id: PaneId,
     pub(crate) now: Instant,
 }
@@ -37,6 +38,11 @@ pub(crate) fn opens() -> String {
 
 pub(crate) fn runs() -> String {
     ["\r\n", &mark("C")].concat()
+}
+
+// The same of a command whose line the shell says, as a mark has it.
+pub(crate) fn runs_line(escaped: &str) -> String {
+    ["\r\n", &mark_saying("C", &format!("line={escaped};"))].concat()
 }
 
 pub(crate) fn ends() -> String {
@@ -78,13 +84,30 @@ pub(crate) const fn ctrl() -> Modifiers {
     }
 }
 
+pub(crate) fn text_of(line: &CellGrid) -> String {
+    let cells = line.rows.iter().flat_map(|row| &row.cells);
+    let mut text = String::new();
+    for cell in cells {
+        while text.chars().count() < usize::from(cell.column) {
+            text.push(' ');
+        }
+        match &cell.text {
+            CellText::Char(character) => text.push(*character),
+            CellText::Cluster(cluster) => text.push_str(cluster),
+        }
+    }
+    text
+}
+
 impl Pane {
     pub(crate) fn new() -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
         let board = Board::empty();
+        let keeper = Rc::<Keeper>::default();
         let sidebar = Config::default().sidebar;
         let start = StateStart {
             clipboard: board.stand_in(),
+            history: keeper.stand_in(),
             ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
         };
         let now = Instant::now();
@@ -94,6 +117,7 @@ impl Pane {
             router,
             desk,
             board,
+            keeper,
             id,
             now,
         }
@@ -151,6 +175,11 @@ impl Pane {
 
     // The box's line, as the last pane on screen draws it.
     pub(crate) fn line(&self) -> Option<CellGrid> {
+        self.lines().pop()
+    }
+
+    // Of each pane that has a box, left to right.
+    pub(crate) fn lines(&self) -> Vec<CellGrid> {
         let list = self.router.draw_list(handed(self.now));
         list.clipped()
             .filter_map(|(item, clip)| match item {
@@ -159,23 +188,11 @@ impl Pane {
                     .map(|_| grid.clone()),
                 Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })
-            .last()
+            .collect()
     }
 
     pub(crate) fn text(&self) -> String {
-        let line = self.line().expect("a box");
-        let cells = line.rows.iter().flat_map(|row| &row.cells);
-        let mut text = String::new();
-        for cell in cells {
-            while text.chars().count() < usize::from(cell.column) {
-                text.push(' ');
-            }
-            match &cell.text {
-                CellText::Char(character) => text.push(*character),
-                CellText::Cluster(cluster) => text.push_str(cluster),
-            }
-        }
-        text
+        text_of(&self.line().expect("a box"))
     }
 
     // The column it is in. None is none.

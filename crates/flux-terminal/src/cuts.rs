@@ -41,6 +41,7 @@ pub(crate) struct Cuts {
     box_has_room: BoxHasRoom,
     // Since the last take.
     replies: Vec<Reply>,
+    started: Vec<HiddenBytes>,
     // With the alternate screen in front the main one's rows are out
     // of reach, so what a mark would cut there waits until it is
     // back: a command's end, until the prompt after it.
@@ -80,12 +81,16 @@ impl Cuts {
         self.folder.as_ref()
     }
 
-    pub(crate) const fn has_replies(&self) -> bool {
-        !self.replies.is_empty()
+    pub(crate) const fn has_news(&self) -> bool {
+        !self.replies.is_empty() || !self.started.is_empty()
     }
 
     pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
         std::mem::take(&mut self.replies)
+    }
+
+    pub(crate) fn take_started(&mut self) -> Vec<HiddenBytes> {
+        std::mem::take(&mut self.started)
     }
 
     pub(crate) fn whole(
@@ -221,6 +226,9 @@ impl Cuts {
     ) {
         self.prompt_closes(feed, scrollback);
         self.titles.command_starts();
+        if let CommandLine::Said(line) = &line {
+            self.started.push(line.clone());
+        }
         self.cut(Cut::Start(line, self.folder.clone()), feed, scrollback);
     }
 

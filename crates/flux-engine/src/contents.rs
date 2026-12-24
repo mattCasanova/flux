@@ -13,6 +13,7 @@ use flux_terminal::TerminalSetup;
 use flux_views::{MainArea, PaneSize, TerminalStyle};
 
 use crate::branches::{BranchAsked, BranchRead};
+use crate::history::ForHistory;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Unfilled};
 use crate::pane_content::{PaneContent, Telling};
@@ -341,6 +342,17 @@ impl Contents {
         panes.filter_map(PaneContent::branch_to_ask).collect()
     }
 
+    // In the panes' order. What each has is given once.
+    pub(crate) fn for_history(&mut self, tabs: &Mux) -> ForHistory {
+        let mut asked = ForHistory::default();
+        for pane in tabs.tabs().iter().flat_map(Tab::pane_ids) {
+            if let Some(content) = self.panes.get_mut(&pane) {
+                content.for_history(&mut asked);
+            }
+        }
+        asked
+    }
+
     // A branch that was asked for. True when what is drawn changed. The
     // pane may have closed since.
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> bool {
@@ -495,6 +507,7 @@ mod tests {
                     key: &key,
                     held,
                     keyboard: KEYBOARD,
+                    history: &flux_history::History::new(),
                 },
             );
             let text = contents.type_in(stranger, Typing::Composed(&composed));

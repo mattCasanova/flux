@@ -4,6 +4,7 @@ use flux_mux::PaneId;
 use flux_views::Sidebar;
 
 use super::{State, actions};
+use crate::contents::Contents;
 use crate::handed::Handed;
 use crate::typing::{Outcome, Pasted, Typed, Typing};
 
@@ -21,13 +22,14 @@ pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool
         // again for it would reach a shell.
         KeyIs::RestOfChord => false,
         KeyIs::Typing => {
-            let (held, keyboard) = (state.modifiers, state.keyboard);
+            let typist = typist(state);
             let typed = Typing::Key {
                 key,
-                held,
-                keyboard,
+                held: state.modifiers,
+                keyboard: state.keyboard,
+                history: state.history.known(),
             };
-            typing(state, typed).new
+            hand(typist, &mut state.sidebar, &mut state.contents, typed).new
         }
     }
 }
@@ -61,6 +63,7 @@ pub(super) fn pick(state: &mut State, action: Action, handed: Handed<'_>) -> boo
 
 // It is worked out each time and never kept, so it cannot say a pane
 // that has closed or a sidebar that has let the keys go.
+#[derive(Clone, Copy)]
 enum Typist {
     Sidebar,
     Pane(PaneId),
@@ -99,9 +102,20 @@ pub(super) fn has_keyboard(state: &State) -> Option<PaneId> {
 // key. What becomes of it in a pane is not said here: what fills the
 // pane knows.
 fn typing(state: &mut State, typed: Typing<'_>) -> Typed<bool> {
-    match typist(state) {
-        Some(Typist::Sidebar) => in_the_sidebar(&mut state.sidebar, typed),
-        Some(Typist::Pane(pane)) => state.contents.type_in(pane, typed),
+    let typist = typist(state);
+    hand(typist, &mut state.sidebar, &mut state.contents, typed)
+}
+
+// The two places apart, as a key is lent a part of the state beside them.
+fn hand(
+    typist: Option<Typist>,
+    sidebar: &mut Sidebar,
+    contents: &mut Contents,
+    typed: Typing<'_>,
+) -> Typed<bool> {
+    match typist {
+        Some(Typist::Sidebar) => in_the_sidebar(sidebar, typed),
+        Some(Typist::Pane(pane)) => contents.type_in(pane, typed),
         None => Typed::nothing(),
     }
 }

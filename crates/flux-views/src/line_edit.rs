@@ -1,4 +1,6 @@
 use std::fmt::{self, Debug, Formatter};
+use std::mem;
+use std::ops::Range;
 
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 
@@ -35,10 +37,21 @@ impl Debug for LineEdit {
 // knows what Enter means, or where the keys go after Escape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
+    // Its text is another.
     Edited,
+    // Its text is as it was, and what is shown is not: the caret moved, or
+    // text half made was dropped.
+    Moved,
     Enter,
     Escape,
     Nothing,
+}
+
+// What a key does to a line, each true where it did anything.
+#[derive(Clone, Copy)]
+enum Does {
+    Edit(fn(&mut LineEdit) -> bool),
+    Move(fn(&mut LineEdit) -> bool),
 }
 
 impl LineEdit {
@@ -48,6 +61,16 @@ impl LineEdit {
             caret: 0,
             composing: Composition::none(),
         }
+    }
+
+    // With the caret at its end. None for a text that one line cannot hold
+    // as it is.
+    pub(crate) fn holding(text: &str) -> Option<Self> {
+        holds(text).then(|| Self {
+            text: text.to_owned(),
+            caret: text.len(),
+            composing: Composition::none(),
+        })
     }
 
     pub(crate) fn text(&self) -> &str {
@@ -97,26 +120,26 @@ impl LineEdit {
             return self.key_while_composing(key);
         }
         let chord = modifiers.super_key || modifiers.control;
-        let edit: fn(&mut Self) = match &key.logical {
+        let does = match &key.logical {
             Key::Named(NamedKey::Enter) => return Answer::Enter,
             Key::Named(NamedKey::Escape) => return Answer::Escape,
-            Key::Named(NamedKey::Backspace) if chord => Self::clear,
+            Key::Named(NamedKey::Backspace) if chord => Does::Edit(Self::clear),
             Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified if chord => {
                 match control_letter(key, modifiers) {
-                    Some('a') => Self::home,
-                    Some('e') => Self::end,
-                    Some('k') => Self::delete_to_end,
-                    Some('u') => Self::delete_to_start,
-                    Some('w') => Self::delete_word,
+                    Some('a') => Does::Move(Self::home),
+                    Some('e') => Does::Move(Self::end),
+                    Some('k') => Does::Edit(Self::delete_to_end),
+                    Some('u') => Does::Edit(Self::delete_to_start),
+                    Some('w') => Does::Edit(Self::delete_word),
                     _ => return Answer::Nothing,
                 }
             }
-            Key::Named(NamedKey::Backspace) => Self::backspace,
-            Key::Named(NamedKey::Delete) => Self::delete_forward,
-            Key::Named(NamedKey::ArrowLeft) => Self::move_left,
-            Key::Named(NamedKey::ArrowRight) => Self::move_right,
-            Key::Named(NamedKey::Home) => Self::home,
-            Key::Named(NamedKey::End) => Self::end,
+            Key::Named(NamedKey::Backspace) => Does::Edit(Self::backspace),
+            Key::Named(NamedKey::Delete) => Does::Edit(Self::delete_forward),
+            Key::Named(NamedKey::ArrowLeft) => Does::Move(Self::move_left),
+            Key::Named(NamedKey::ArrowRight) => Does::Move(Self::move_right),
+            Key::Named(NamedKey::Home) => Does::Move(Self::home),
+            Key::Named(NamedKey::End) => Does::Move(Self::end),
             Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified => {
                 let typed = key.text.as_deref().is_some_and(|text| self.insert(text));
                 return if typed {
@@ -126,12 +149,10 @@ impl LineEdit {
                 };
             }
         };
-        let before = (self.text.len(), self.caret);
-        edit(self);
-        if before == (self.text.len(), self.caret) {
-            Answer::Nothing
-        } else {
-            Answer::Edited
+        match does {
+            Does::Edit(edit) if edit(self) => Answer::Edited,
+            Does::Move(go) if go(self) => Answer::Moved,
+            Does::Edit(_) | Does::Move(_) => Answer::Nothing,
         }
     }
 
@@ -144,7 +165,7 @@ impl LineEdit {
     // keeps the keys, as on a Mac, so a second Escape is the owner's.
     fn key_while_composing(&mut self, key: &KeyInput) -> Answer {
         if key.logical == Key::Named(NamedKey::Escape) && self.composing.end() {
-            Answer::Edited
+            Answer::Moved
         } else {
             Answer::Nothing
         }
@@ -173,73 +194,80 @@ impl LineEdit {
         !kept.is_empty()
     }
 
-    pub(crate) fn backspace(&mut self) {
+    // Each edit is true where the text is another, and each move of the
+    // caret where that is.
+    pub(crate) fn backspace(&mut self) -> bool {
         self.settle();
-        if let Some(last) = self.before_caret().chars().next_back() {
-            self.delete_from(self.caret - last.len_utf8());
-        }
+        let last = self.before_caret().chars().next_back();
+        last.is_some_and(|last| self.delete_from(self.caret - last.len_utf8()))
     }
 
-    pub(crate) fn delete_forward(&mut self) {
+    pub(crate) fn delete_forward(&mut self) -> bool {
         self.settle();
-        if let Some(next) = self.at_caret().1.chars().next() {
-            self.text
-                .replace_range(self.caret..self.caret + next.len_utf8(), "");
-        }
+        let next = self.at_caret().1.chars().next();
+        next.is_some_and(|next| self.delete(self.caret..self.caret + next.len_utf8()))
     }
 
-    fn delete_to_end(&mut self) {
+    fn delete_to_end(&mut self) -> bool {
         self.settle();
-        self.text.truncate(self.caret);
+        self.delete(self.caret..self.text.len())
     }
 
-    fn delete_to_start(&mut self) {
+    fn delete_to_start(&mut self) -> bool {
         self.settle();
-        self.delete_from(0);
+        self.delete_from(0)
     }
 
     // Back over the blanks before the caret and the word before those, a
     // word being all between two blanks.
-    fn delete_word(&mut self) {
+    fn delete_word(&mut self) -> bool {
         self.settle();
         let word = self.before_caret().trim_end();
         let start = word
             .char_indices()
             .rfind(|(_, character)| character.is_whitespace())
             .map_or(0, |(at, blank)| at + blank.len_utf8());
-        self.delete_from(start);
+        self.delete_from(start)
     }
 
-    fn delete_from(&mut self, start: usize) {
-        self.text.replace_range(start..self.caret, "");
-        self.caret = start;
+    fn delete_from(&mut self, start: usize) -> bool {
+        let end = mem::replace(&mut self.caret, start);
+        self.delete(start..end)
     }
 
-    pub(crate) fn move_left(&mut self) {
+    fn delete(&mut self, range: Range<usize>) -> bool {
+        let holds_any = !range.is_empty();
+        self.text.replace_range(range, "");
+        holds_any
+    }
+
+    pub(crate) fn move_left(&mut self) -> bool {
         self.settle();
-        if let Some(last) = self.before_caret().chars().next_back() {
-            self.caret -= last.len_utf8();
-        }
+        let last = self.before_caret().chars().next_back();
+        last.is_some_and(|last| self.move_to(self.caret - last.len_utf8()))
     }
 
-    pub(crate) fn move_right(&mut self) {
+    pub(crate) fn move_right(&mut self) -> bool {
         self.settle();
-        if let Some(next) = self.at_caret().1.chars().next() {
-            self.caret += next.len_utf8();
-        }
+        let next = self.at_caret().1.chars().next();
+        next.is_some_and(|next| self.move_to(self.caret + next.len_utf8()))
     }
 
-    pub(crate) const fn home(&mut self) {
+    pub(crate) const fn home(&mut self) -> bool {
+        self.move_to(0)
+    }
+
+    pub(crate) const fn end(&mut self) -> bool {
+        self.move_to(self.text.len())
+    }
+
+    const fn move_to(&mut self, caret: usize) -> bool {
+        mem::replace(&mut self.caret, caret) != caret
+    }
+
+    pub(crate) fn clear(&mut self) -> bool {
         self.caret = 0;
-    }
-
-    pub(crate) const fn end(&mut self) {
-        self.caret = self.text.len();
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.text.clear();
-        self.caret = 0;
+        self.delete(0..self.text.len())
     }
 
     // The caret is always at the start of a character. Were it not (a
@@ -284,10 +312,18 @@ fn only_character(text: &str) -> Option<char> {
     characters.next().filter(|_| characters.next().is_none())
 }
 
+fn is_of_one_line(character: char) -> bool {
+    !character.is_control() && !LINE_BREAKS.contains(&character)
+}
+
+pub(crate) fn holds(text: &str) -> bool {
+    text.chars().all(is_of_one_line)
+}
+
 // What is typed or made is less what one line cannot hold.
 fn one_line(text: &str) -> String {
     text.chars()
-        .filter(|&character| !character.is_control() && !LINE_BREAKS.contains(&character))
+        .filter(|&typed| is_of_one_line(typed))
         .collect()
 }
 
@@ -404,13 +440,13 @@ mod tests {
     #[test]
     fn the_arrows_home_and_end_move_the_caret() {
         let mut edit = holding("abc");
-        assert_eq!(edit.key(&named(NamedKey::ArrowLeft), NONE), Answer::Edited);
+        assert_eq!(edit.key(&named(NamedKey::ArrowLeft), NONE), Answer::Moved);
         assert_eq!(shown(&edit), "ab|c");
-        assert_eq!(edit.key(&named(NamedKey::Home), NONE), Answer::Edited);
+        assert_eq!(edit.key(&named(NamedKey::Home), NONE), Answer::Moved);
         assert_eq!(shown(&edit), "|abc");
-        assert_eq!(edit.key(&named(NamedKey::ArrowRight), NONE), Answer::Edited);
+        assert_eq!(edit.key(&named(NamedKey::ArrowRight), NONE), Answer::Moved);
         assert_eq!(shown(&edit), "a|bc");
-        assert_eq!(edit.key(&named(NamedKey::End), NONE), Answer::Edited);
+        assert_eq!(edit.key(&named(NamedKey::End), NONE), Answer::Moved);
         assert_eq!(shown(&edit), "abc|");
     }
 
@@ -464,7 +500,8 @@ mod tests {
         let (before, lines) = logged(|| edit.before_caret().to_owned());
         assert_eq!(before, "é");
         assert_eq!(lines.len(), 1, "{lines:?}");
-        let ((), _) = logged(|| edit.backspace());
+        let (edited, _) = logged(|| edit.backspace());
+        assert!(edited);
         assert_eq!(shown(&edit), "|", "the whole character went");
     }
     // As a Mac says it, and by its letter alone.
@@ -496,8 +533,13 @@ mod tests {
                 for _ in 0..6_u8 {
                     edit.move_left();
                 }
-                let edited = edit.key(&key, CTRL) == Answer::Edited;
-                assert_eq!((shown(&edit).as_str(), edited), (after, letter != 'b'));
+                let did = match letter {
+                    'a' | 'e' => Answer::Moved,
+                    'b' => Answer::Nothing,
+                    _ => Answer::Edited,
+                };
+                assert_eq!(edit.key(&key, CTRL), did);
+                assert_eq!(shown(&edit), after);
                 let mut with_cmd = holding("one");
                 assert_eq!(with_cmd.key(&key, CMD), Answer::Nothing);
             }

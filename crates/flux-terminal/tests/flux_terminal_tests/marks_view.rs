@@ -43,6 +43,7 @@ impl Two {
         // But for what only marks tell.
         let marked = Latest {
             facts: Facts::NONE,
+            started: Vec::new(),
             ..self.marked.latest()
         };
         [marked, self.plain.latest()]

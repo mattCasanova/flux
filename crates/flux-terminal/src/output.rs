@@ -1,4 +1,4 @@
-use flux_blocks::{Block, BranchTold, Scrollback, ViewTop};
+use flux_blocks::{Block, BranchTold, HiddenBytes, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Modes, PaneFrame, Reply};
@@ -124,12 +124,17 @@ impl Output {
         }
     }
 
-    pub(crate) fn has_replies(&self) -> bool {
-        self.marks.as_ref().is_some_and(Marks::has_replies)
+    // What a take gives once, and none has yet.
+    pub(crate) fn has_news(&self) -> bool {
+        self.marks.as_ref().is_some_and(Marks::has_news)
     }
 
     pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
         self.marks.as_mut().map_or_default(Marks::take_replies)
+    }
+
+    pub(crate) fn take_started(&mut self) -> Vec<HiddenBytes> {
+        self.marks.as_mut().map_or_default(Marks::take_started)
     }
 
     pub(crate) fn branch_is(&mut self, told: BranchTold) -> bool {

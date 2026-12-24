@@ -16,6 +16,7 @@ mod replies;
 mod room;
 mod scrollback;
 mod scrolling;
+mod started;
 mod strips;
 mod terminal;
 mod titles;

@@ -73,6 +73,7 @@ fn what_a_shell_gives_back_holds_its_frame_or_none_where_nothing_is_new() {
         modes: Modes::default(),
         facts: Facts::NONE,
         replies: Vec::new(),
+        started: Vec::new(),
     };
     assert_eq!(latest.frame, Some(frame));
     let nothing_new = Latest {
@@ -81,6 +82,7 @@ fn what_a_shell_gives_back_holds_its_frame_or_none_where_nothing_is_new() {
         modes: Modes::default(),
         facts: Facts::NONE,
         replies: Vec::new(),
+        started: Vec::new(),
     };
     assert_ne!(latest, nothing_new);
     assert_eq!(nothing_new.frame, None);
@@ -94,6 +96,7 @@ fn what_a_shell_gives_back_says_whether_the_shell_has_ended() {
         modes: Modes::default(),
         facts: Facts::NONE,
         replies: Vec::new(),
+        started: Vec::new(),
     };
     let ended = Latest {
         frame: None,
@@ -101,6 +104,7 @@ fn what_a_shell_gives_back_says_whether_the_shell_has_ended() {
         modes: Modes::default(),
         facts: Facts::NONE,
         replies: Vec::new(),
+        started: Vec::new(),
     };
     assert_ne!(running, ended);
     assert!(ended.ended);
@@ -126,6 +130,7 @@ fn what_a_shell_gives_back_says_what_its_program_asked_for_with_a_frame_or_with_
         modes: Modes::default(),
         facts: Facts::NONE,
         replies: Vec::new(),
+        started: Vec::new(),
     };
     let asked = Latest {
         modes: Modes {

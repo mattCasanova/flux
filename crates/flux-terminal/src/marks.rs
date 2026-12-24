@@ -76,12 +76,16 @@ impl Marks {
         self.cuts.folder()
     }
 
-    pub(crate) const fn has_replies(&self) -> bool {
-        self.cuts.has_replies()
+    pub(crate) const fn has_news(&self) -> bool {
+        self.cuts.has_news()
     }
 
     pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
         self.cuts.take_replies()
+    }
+
+    pub(crate) fn take_started(&mut self) -> Vec<HiddenBytes> {
+        self.cuts.take_started()
     }
 
     pub(crate) fn shell_ended(&self) {

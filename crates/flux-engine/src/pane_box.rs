@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers};
 use flux_mux::PaneId;
 use flux_paneframe::{Facts, Reply};
@@ -115,8 +116,8 @@ impl PaneBox {
         }
     }
 
-    pub(crate) fn key(&mut self, key: &KeyInput, held: Modifiers) -> BoxKey {
-        self.input_box.key(key, held)
+    pub(crate) fn key(&mut self, key: &KeyInput, held: Modifiers, history: &History) -> BoxKey {
+        self.input_box.key(key, held, history)
     }
 
     pub(crate) fn compose(&mut self, composing: &Composing) -> bool {

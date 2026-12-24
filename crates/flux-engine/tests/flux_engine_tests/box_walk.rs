@@ -11,7 +11,7 @@ use flux_input::{Modifiers, NamedKey};
 use flux_math::Size;
 use flux_testscene::{named, typed};
 
-use crate::box_pane::{Pane, broken, ctrl, ends, mark, opens, replies, runs};
+use crate::box_pane::{Pane, broken, ctrl, ends, mark, opens, replies, runs_line};
 use crate::dice::Dice;
 use crate::drive::{WINDOW, handed};
 
@@ -20,6 +20,8 @@ const STEPS: usize = 200;
 // So few that a box shows all of its line.
 const MOST_WORDS_ABOUT: usize = 12;
 const LEAST_OF_EACH: usize = 20;
+// Only where a whole line was typed ahead. It is 12 times.
+const LEAST_LOOKING: usize = 5;
 // Too small for a box.
 const SMALL: Size = Size::new(1000.0, 34.0 + 50.0);
 
@@ -53,6 +55,10 @@ struct Wrongs {
     taken_and_broken: usize,
     behind_another: usize,
     typed_past: usize,
+    // Not wrong: walks back through the history, and how often one was still
+    // under way as the keys went to the shell.
+    looked_back: usize,
+    looking_as_the_keys_went: usize,
 }
 
 // As `flux-shell`'s script does it, by its own tests.
@@ -74,6 +80,8 @@ struct Walk {
     dice: Dice,
     is_well: bool,
     is_small: bool,
+    // The box shows a command run before, and what was typed is put away.
+    looks_back: bool,
     words: Vec<String>,
     given_up: Vec<String>,
     wrongs: Wrongs,
@@ -121,7 +129,7 @@ impl Shell {
         }
         self.ran.extend(words(line));
         self.runs = true;
-        self.said.push_str(&runs());
+        self.said.push_str(&runs_line(line));
     }
 
     // What is sent now lies behind a command, or a line typed ahead.
@@ -177,6 +185,7 @@ impl Walk {
             dice: Dice::new(seed),
             is_well: false,
             is_small: false,
+            looks_back: false,
             words: Vec::new(),
             given_up: Vec::new(),
             wrongs: Wrongs::default(),
@@ -383,6 +392,40 @@ impl Walk {
         }
     }
 
+    // Up some way, with what the shell wrote heard there or not.
+    fn looks_back(&mut self) {
+        if !self.box_has_the_keys() || self.shell.ran.is_empty() {
+            return;
+        }
+        let before = (self.pane.text(), self.pane.caret());
+        for _ in 0..=self.dice.below(4) {
+            self.looks_back |= self
+                .pane
+                .presses(named(NamedKey::ArrowUp), Modifiers::default());
+        }
+        self.wrongs.looked_back += usize::from(self.looks_back);
+        if self.dice.below(2) == 0 {
+            for _ in 0..=self.dice.below(12) {
+                self.reads();
+            }
+            self.is_heard();
+            self.wrongs.looking_as_the_keys_went += usize::from(!self.box_has_the_keys());
+        } else {
+            self.comes_back();
+            assert_eq!((self.pane.text(), self.pane.caret()), before);
+        }
+    }
+
+    // Down until there is no more of that.
+    fn comes_back(&mut self) {
+        while self
+            .pane
+            .presses(named(NamedKey::ArrowDown), Modifiers::default())
+        {}
+        self.looks_back = false;
+        assert_eq!(self.pane.sent(), [b""; 0], "a walk sends nothing");
+    }
+
     fn resizes(&mut self) {
         self.is_small = !self.is_small;
         let size = if self.is_small { SMALL } else { WINDOW.size };
@@ -391,7 +434,11 @@ impl Walk {
     }
 
     fn steps(&mut self) -> &'static str {
-        match self.dice.below(32) {
+        if self.looks_back && self.box_has_the_keys() {
+            self.comes_back();
+            return "back from the history";
+        }
+        match self.dice.below(36) {
             0..=3 | 26 => {
                 self.types_a_word();
                 "a word"
@@ -416,6 +463,10 @@ impl Walk {
                 self.shell.command_ends();
                 self.is_heard();
                 "a command's end"
+            }
+            32..=35 => {
+                self.looks_back();
+                "a look back"
             }
             13..=16 => {
                 self.is_heard();
@@ -452,7 +503,7 @@ impl Walk {
                 self.story
             );
         }
-        if self.pane.line().is_none() {
+        if self.pane.line().is_none() || self.looks_back {
             return;
         }
         let mut held = self.box_holds();
@@ -477,6 +528,9 @@ impl Walk {
         }
         for round in 0..9_u8 {
             self.settles();
+            if self.looks_back && self.box_has_the_keys() {
+                self.comes_back();
+            }
             self.check(&format!("round {round} of the end"));
             if self.box_has_the_keys() && self.shell.line.is_empty() {
                 break;
@@ -532,6 +586,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         all.taken_and_broken += walk.wrongs.taken_and_broken;
         all.behind_another += walk.wrongs.behind_another;
         all.typed_past += walk.wrongs.typed_past;
+        all.looked_back += walk.wrongs.looked_back;
+        all.looking_as_the_keys_went += walk.wrongs.looking_as_the_keys_went;
     }
     let Wrongs {
         cut,
@@ -540,6 +596,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         taken_and_broken,
         behind_another,
         typed_past,
+        looked_back,
+        looking_as_the_keys_went,
     } = all;
     for count in [
         cut,
@@ -548,7 +606,9 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         taken_and_broken,
         behind_another,
         typed_past,
+        looked_back,
     ] {
         assert!(count >= LEAST_OF_EACH, "{all:?}");
     }
+    assert!(looking_as_the_keys_went >= LEAST_LOOKING, "{all:?}");
 }

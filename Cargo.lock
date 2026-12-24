@@ -724,9 +724,11 @@ dependencies = [
  "flux-file",
  "flux-font",
  "flux-git",
+ "flux-history",
  "flux-input",
  "flux-keys",
  "flux-log",
+ "flux-lookup",
  "flux-marks",
  "flux-math",
  "flux-mux",
@@ -777,6 +779,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-history"
+version = "0.7.0"
+
+[[package]]
 name = "flux-input"
 version = "0.7.0"
 dependencies = [
@@ -798,6 +804,18 @@ name = "flux-log"
 version = "0.7.0"
 dependencies = [
  "flexi_logger",
+ "log",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "flux-lookup"
+version = "0.7.0"
+dependencies = [
+ "flux-file",
+ "flux-history",
+ "flux-testdir",
+ "flux-testlog",
  "log",
  "thiserror 2.0.18",
 ]
@@ -1006,6 +1024,7 @@ dependencies = [
  "flux-color",
  "flux-drawlist",
  "flux-font",
+ "flux-history",
  "flux-input",
  "flux-keys",
  "flux-math",

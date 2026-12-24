@@ -7,6 +7,7 @@ use flux_paneframe::PaneFrame;
 use flux_views::RowSays;
 
 use crate::branches::{BranchAsked, BranchRead};
+use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
@@ -69,6 +70,14 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.told_mut().branch_to_ask(),
             Self::Reason(_) => None,
+        }
+    }
+
+    // A reason runs nothing.
+    pub(crate) fn for_history(&mut self, asked: &mut ForHistory) {
+        match self {
+            Self::Shell(shell) => shell.for_history(asked),
+            Self::Reason(_) => {}
         }
     }
 

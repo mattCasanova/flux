@@ -4,7 +4,7 @@ use std::io;
 use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use flux_blocks::{CommandLine, End, Runs, Scrollback};
 use flux_cells::Row;
@@ -12,22 +12,23 @@ use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    BranchAsked, Clock, EngineBranches, EngineClipboard, EngineRenderer, EngineShell, EngineWindow,
-    MakeShell, NoShell, Sent, Settings, ShellStart, TestCards,
+    BranchAsked, Clock, EngineBranches, EngineClipboard, EngineHistory, EngineRenderer,
+    EngineShell, EngineWindow, MakeShell, NoShell, Sent, Settings, ShellStart, TestCards,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
+use flux_history::Entry;
 use flux_input::PointerShape;
 use flux_marks::Nonce;
 use flux_math::{PixelSize, Rect, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{
-    BoxRoom, BoxStands, BranchTold, Facts, Headed, Latest, PaneFrame, Replied, Reply,
+    BoxRoom, BoxStands, BranchTold, Facts, Headed, HiddenBytes, Latest, PaneFrame, Replied, Reply,
 };
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 use flux_views::Dot;
 
-use crate::drive::in_whole_rows;
+use crate::drive::{DATE, in_whole_rows};
 
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
@@ -196,6 +197,10 @@ impl Clock for FakeClock {
     fn now(&self) -> Instant {
         self.0.get()
     }
+
+    fn date(&self) -> SystemTime {
+        DATE
+    }
 }
 
 // Notes each width it is asked to save, and saves none.
@@ -246,6 +251,10 @@ pub(crate) struct ShellsRecord {
     // Only a store of blocks makes the name of one.
     commands: RefCell<HashMap<PaneId, Scrollback>>,
     said_commands: RefCell<HashMap<PaneId, SaidCommands>>,
+    // Of each command started, the line, until a take gives it; and all that
+    // takes gave, in the order they did.
+    started: RefCell<Vec<(PaneId, String)>>,
+    said_started: RefCell<Vec<String>>,
     // Every other shell made from now on has a box over its prompt.
     giving_boxes: Cell<bool>,
     boxes: RefCell<HashMap<PaneId, SaidBox>>,
@@ -453,6 +462,45 @@ impl EngineBranches for AskedOf {
     }
 }
 
+// What stands in for who has the history on the disk: it notes what it is
+// told to keep, and how often it is asked to read again.
+#[derive(Debug, Default)]
+pub(crate) struct Keeper {
+    kept: RefCell<Vec<Entry>>,
+    reads: Cell<usize>,
+}
+
+impl Keeper {
+    // Since the last look, in the order it was told.
+    pub(crate) fn kept(&self) -> Vec<(String, Option<u64>)> {
+        let kept = self.kept.take();
+        kept.iter()
+            .map(|entry| (entry.command().to_owned(), entry.at()))
+            .collect()
+    }
+
+    pub(crate) fn reads(&self) -> usize {
+        self.reads.take()
+    }
+
+    pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EngineHistory> {
+        Box::new(KeptBy(Rc::clone(self)))
+    }
+}
+
+#[derive(Debug)]
+struct KeptBy(Rc<Keeper>);
+
+impl EngineHistory for KeptBy {
+    fn keep(&mut self, entry: Entry) {
+        self.0.kept.borrow_mut().push(entry);
+    }
+
+    fn read_again(&mut self) {
+        self.0.reads.set(self.0.reads.get() + 1);
+    }
+}
+
 impl ShellsRecord {
     pub(crate) fn made(&self) -> Vec<Made> {
         self.made.borrow().clone()
@@ -509,10 +557,27 @@ impl ShellsRecord {
     // A pane's shell starts a command, or the one that runs there ends, as
     // its marks say: at every take from now on, and it tells nobody.
     pub(crate) fn start_command(&self, pane: PaneId, line: &str) {
+        self.started.borrow_mut().push((pane, line.to_owned()));
         let line = CommandLine::Said(line.as_bytes().to_vec().into());
         let mut commands = self.commands.borrow_mut();
         let kept = commands.entry(pane).or_insert_with(|| Scrollback::new(1));
         kept.start(&[], line, None);
+    }
+
+    // What takes gave since the last look.
+    pub(crate) fn said_started(&self) -> Vec<String> {
+        self.said_started.take()
+    }
+
+    fn say_started(&self, pane: PaneId) -> Vec<HiddenBytes> {
+        let mut started = self.started.borrow_mut();
+        let of_the_pane = started.extract_if(.., |(of, _)| *of == pane);
+        let lines: Vec<String> = of_the_pane.map(|(_, line)| line).collect();
+        self.said_started.borrow_mut().extend(lines.iter().cloned());
+        lines
+            .into_iter()
+            .map(|line| line.into_bytes().into())
+            .collect()
     }
 
     pub(crate) fn end_command(&self, pane: PaneId, exit_code: i32) {
@@ -763,6 +828,7 @@ impl EngineShell for NotedShell {
                 folder: folder.map(|folder| folder.as_bytes().to_vec().into()),
                 ..facts
             },
+            started: self.record.say_started(self.pane),
             ..self.card.latest()
         };
         let size = self.record.sizes.borrow()[&self.pane];

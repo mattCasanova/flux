@@ -17,6 +17,7 @@ mod focus_reports;
 mod folders;
 mod gaps;
 mod headers;
+mod history;
 mod input_box;
 mod keyboard;
 mod menu;

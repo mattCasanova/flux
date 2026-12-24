@@ -1,11 +1,11 @@
-use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::Arc;
 use std::thread;
 
 use flux_git::Unread;
+use flux_lookup::Questions;
 use flux_paneframe::{BranchTold, HiddenBytes};
 
 use crate::branches::{BranchAsked, BranchRead, EngineBranches};
@@ -19,22 +19,7 @@ use crate::news::News;
 // and nothing else in Flux waits on it. So it is never joined.
 #[derive(Debug)]
 pub struct BranchWorker {
-    questions: Arc<Questions>,
-}
-
-// What is yet to be looked up: for each pane its newest question and no
-// other, so what waits is bounded however long the thread is held up.
-#[derive(Debug, Default)]
-struct Questions {
-    waiting: Mutex<Waiting>,
-    asked: Condvar,
-}
-
-#[derive(Debug, Default)]
-struct Waiting {
-    questions: VecDeque<BranchAsked>,
-    // Nobody is left to ask, or to be told.
-    closed: bool,
+    questions: Arc<Questions<BranchAsked>>,
 }
 
 type Branch = Result<Option<Vec<u8>>, Unread>;
@@ -65,63 +50,29 @@ impl BranchWorker {
 
 impl EngineBranches for BranchWorker {
     fn ask(&mut self, asked: BranchAsked) {
-        self.questions.put(asked);
+        put(&self.questions, asked);
     }
 }
 
 impl Drop for BranchWorker {
     fn drop(&mut self) {
-        self.questions.close();
+        // Nobody is left to be told.
+        self.questions.close(|_| false);
     }
 }
 
-// The lock is held to put a question in or take one out, and never while
-// one is looked up. A panic with it held leaves branches unread from then
-// on, and nothing else.
-impl Questions {
-    // A pane's newer question takes the place of the one it has waiting,
-    // and so its turn.
-    fn put(&self, asked: BranchAsked) {
-        let Some(mut waiting) = whole(self.waiting.lock()) else {
-            return;
-        };
-        let mut questions = waiting.questions.iter_mut();
-        match questions.find(|older| older.pane == asked.pane) {
+// A pane's newer question takes the place of the one it has waiting, and so
+// its turn: for each pane there is its newest and no other.
+fn put(questions: &Questions<BranchAsked>, asked: BranchAsked) {
+    questions.change(
+        |waiting| match waiting.iter_mut().find(|older| older.pane == asked.pane) {
             Some(older) => *older = asked,
-            None => waiting.questions.push_back(asked),
-        }
-        drop(waiting);
-        self.asked.notify_one();
-    }
-
-    // Waits for one. None once closed, whatever waits.
-    fn next(&self) -> Option<BranchAsked> {
-        let waiting = whole(self.waiting.lock())?;
-        let is_idle = |left: &mut Waiting| left.questions.is_empty() && !left.closed;
-        let mut ready = whole(self.asked.wait_while(waiting, is_idle))?;
-        if ready.closed {
-            return None;
-        }
-        ready.questions.pop_front()
-    }
-
-    fn close(&self) {
-        if let Some(mut waiting) = whole(self.waiting.lock()) {
-            waiting.closed = true;
-            drop(waiting);
-            self.asked.notify_one();
-        }
-    }
+            None => waiting.push_back(asked),
+        },
+    );
 }
 
-fn whole<Guard>(locked: Result<Guard, PoisonError<Guard>>) -> Option<Guard> {
-    if locked.is_err() {
-        log::error!("a panic left the branches to look up half-changed: none are read any more");
-    }
-    locked.ok()
-}
-
-fn work<R>(questions: &Questions, messenger: &Messenger, read: R)
+fn work<R>(questions: &Questions<BranchAsked>, messenger: &Messenger, read: R)
 where
     R: Fn(&Path) -> Branch,
 {
@@ -161,13 +112,14 @@ mod tests {
 
     use flux_blocks::{BlockId, Scrollback};
     use flux_git::{Unread, What, Why};
+    use flux_lookup::Questions;
     use flux_math::{Rect, Size};
     use flux_mux::{Axis, Mux, PaneId};
     use flux_paneframe::HiddenBytes;
     use flux_testlog::{logged, logged_by};
     use log::Level;
 
-    use super::{Branch, BranchWorker, Questions, work};
+    use super::{Branch, BranchWorker, put, work};
     use crate::branches::{BranchAsked, BranchRead, EngineBranches as _};
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
@@ -304,14 +256,14 @@ mod tests {
         ];
         let questions = Questions::default();
         let left = std::cell::RefCell::new(faults.to_vec());
-        questions.put(asked(one, a, "/SECRET"));
+        put(&questions, asked(one, a, "/SECRET"));
         let ((), lines) = logged(|| {
             work(&questions, &messenger, |_| {
                 let (what, why) = left.borrow_mut().remove(0);
                 if left.borrow().is_empty() {
-                    questions.close();
+                    questions.close(|_| false);
                 } else {
-                    questions.put(asked(one, a, "/SECRET"));
+                    put(&questions, asked(one, a, "/SECRET"));
                 }
                 Err(Unread { what, why })
             });

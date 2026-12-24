@@ -43,7 +43,9 @@ program and, where it is not the one named, why (`NotNamed`:
 `SHELL` not set, not there, or not on the search path, with the
 value as it was, shown as `{:?}` shows it), for the
 caller to warn of once. Not ported yet: what the settings'
-`[shell]` says.
+`[shell]` says. `history_file` says where zsh keeps its history, the old
+Flux's rule: the exported `HISTFILE`, or `.zsh_history` at home. One set in
+a person's own files, and not exported, is not known.
 A shell's marks (`flux-marks`) are asked for by `Known`'s `marks`, a
 `Marks`: the nonce, the scripts, and the person's `ZDOTDIR`, which is
 zsh's alone (fish's step, which has a variable of its own to put back,
@@ -105,12 +107,9 @@ with a number and a count. The shell replies (`R`) to each, in order.
 - A marked paste can hold neither key. One not marked can.
 - 64 KiB takes 0.1 s, and all of escapes 0.9 s.
 Its public tests are `tests/flux_shell_tests.rs`, and `tests/pty/`,
-which start a real `/bin/zsh` on a PTY with a made-up home, the test's
-own environment and no history, and are skipped where there is no zsh.
-`screens.rs` is the proof the design of blocks stands on (T2c): the
-screen at each mark's own byte. `startup.rs` and much of `hooks.rs` run
-one session with the script and without, and hold what the person would
-see to be the same.
+which start a real `/bin/zsh` with a made-up home. `screens.rs` is the proof
+the design of blocks stands on (T2c). `startup.rs` and much of `hooks.rs` run
+one session with the script and without, and hold them to look the same.
 (Claude's, not yet read by Matt: how a script is loaded and named, that
 a `Marks` needs written files, where each mark is sent from, that they
 go to `/dev/tty`, how the prompt is emptied, `PROMPT_SP`, and the two keys.)

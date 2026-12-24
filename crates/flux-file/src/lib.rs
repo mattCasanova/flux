@@ -1,3 +1,4 @@
+mod append;
 mod constants;
 mod create;
 mod error;
@@ -8,6 +9,7 @@ mod write;
 mod write_error;
 mod writer;
 
+pub use append::{AppendError, append_private};
 pub use create::{CreateError, create};
 pub use error::FileError;
 pub use format::{Format, Migration};

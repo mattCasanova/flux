@@ -20,6 +20,10 @@ pub(crate) const ZSH_FILES: [(&str, &str); 2] = [
     ("marks.zsh", include_str!("../zsh/marks.zsh")),
 ];
 
+// Where zsh keeps its history, in the home folder, where nothing names
+// another file.
+pub(crate) const ZSH_HISTORY: &str = ".zsh_history";
+
 // The two keys the script binds in every keymap, for Flux alone to send.
 // Each is a CSI sequence of private parameters (`=`), which no terminal
 // ends with a `~`: no keyboard sends it and no answer of a terminal is it.

@@ -18,7 +18,7 @@ use flux_window::App as _;
 use log::Level;
 
 use crate::drive::{
-    Drive as _, WINDOW, any_moment, cells, every_pane, in_whole_rows, noting, start_with,
+    DATE, Drive as _, WINDOW, any_moment, cells, every_pane, in_whole_rows, noting, start_with,
 };
 use crate::engine::{SIZE, running_on};
 use crate::fakes::{NotingShells, ShellsRecord, cell_at, pixels_at};
@@ -54,6 +54,7 @@ fn on(cell: &WithPixels) -> Handed<'_> {
         text: &HalfItsSize,
         pixels: cell,
         now: Instant::now(),
+        date: DATE,
     }
 }
 
@@ -159,6 +160,7 @@ fn a_new_scale_that_changes_the_cells_too_tells_each_shell_both_at_once() {
         text: &larger,
         pixels: &WithPixels(cell),
         now: Instant::now(),
+        date: DATE,
     };
     assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     let told = TerminalSize {
@@ -344,6 +346,7 @@ fn a_telling_of_new_pixels_alone_changes_nothing_drawn() {
         text: &smaller,
         pixels: &retina,
         now: Instant::now(),
+        date: DATE,
     };
     assert!(
         router.hear(News::Shell(pane), other_cells),

@@ -299,6 +299,7 @@ impl Two {
         self.are_the_facts_sent(&marked.facts, &steps);
         let marked = Latest {
             facts: Facts::NONE,
+            started: Vec::new(),
             ..marked
         };
         assert_eq!(marked, plain, "{steps}");

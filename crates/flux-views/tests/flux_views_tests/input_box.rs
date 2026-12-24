@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use flux_cells::{Cell, CellKind, Cursor, CursorShape, Row};
 use flux_drawlist::{CellGrid, CellText, DrawList, Fill, FillKind, Item};
+use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::{GridSize, Padding, Rect, RowPart, RowsTall, Size};
 use flux_mux::{PaneId, Tab};
@@ -253,7 +254,11 @@ fn holding(text: &str, back: usize) -> InputBox {
     let mut input_box = InputBox::new(cells_of);
     assert_eq!(input_box.paste(text), !text.is_empty());
     for _ in 0..back {
-        let left = input_box.key(&named(NamedKey::ArrowLeft), Modifiers::default());
+        let left = input_box.key(
+            &named(NamedKey::ArrowLeft),
+            Modifiers::default(),
+            &History::new(),
+        );
         assert_eq!(left, BoxKey::Edited);
     }
     input_box
@@ -502,8 +507,16 @@ fn what_a_key_is_for_is_said_and_a_key_let_go_is_for_nothing() {
             press: Press::Released,
             ..key.clone()
         };
-        assert_eq!(input_box.key(&let_go, held), BoxKey::Nothing, "{key:?}");
-        assert_eq!(input_box.key(&key, held), is_for, "{key:?}");
+        assert_eq!(
+            input_box.key(&let_go, held, &History::new()),
+            BoxKey::Nothing,
+            "{key:?}"
+        );
+        assert_eq!(
+            input_box.key(&key, held, &History::new()),
+            is_for,
+            "{key:?}"
+        );
         assert_eq!(input_box.text(), text, "{key:?}");
     }
 }

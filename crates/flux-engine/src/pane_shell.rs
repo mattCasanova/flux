@@ -4,17 +4,18 @@ use std::time::Instant;
 use flux_keys::{KeyboardReport, key_bytes, keyboard_report_bytes, paste_bytes, paths_as_typed};
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
-use flux_paneframe::{Latest, Modes, PaneFrame};
+use flux_paneframe::{HiddenBytes, Latest, Modes, PaneFrame};
 use flux_views::BoxKey;
 
 use crate::asks::{Asks, WheelGoes, read};
 use crate::branches::BranchRead;
 use crate::handover::Sending;
+use crate::history::ForHistory;
 use crate::pane_box::{PaneBox, Ticked};
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
 use crate::told::Told;
-use crate::typing::{NewInPane, Outcome, Pasted, Typed, Typing};
+use crate::typing::{NewInPane, Outcome, Pasted, Typed, Typing, in_the_box, with_the_box};
 use crate::wheel_arrows::WheelArrows;
 
 // What only a pane with a shell has, as one value: the shell,
@@ -42,6 +43,9 @@ pub(crate) struct PaneShell {
     // more, which moves nothing.
     wheel_turned: bool,
     pane_box: PaneBox,
+    // For the history, until it is asked for.
+    started: Vec<HiddenBytes>,
+    walk_began: bool,
 }
 
 // A shell owes a frame at its first take and at the take after a
@@ -59,11 +63,14 @@ impl PaneShell {
             arrows: WheelArrows::default(),
             wheel_turned: false,
             pane_box: PaneBox::new(pane),
+            started: Vec::new(),
+            walk_began: false,
         };
         let first = started.take();
         if first.is_none() {
             log::error!(
-                "the shell made for {pane:?} gave no frame at its first take: the pane is drawn empty"
+                "the shell made for {pane:?} gave no frame at its first take: \
+                 the pane is drawn empty"
             );
         }
         (started, first)
@@ -80,7 +87,8 @@ impl PaneShell {
         let frame = self.take();
         if frame.is_none() && size.grid != was.grid {
             log::error!(
-                "the shell of {:?}, told it is {:?}, gave no frame at the take after: the pane keeps the frame it had",
+                "the shell of {:?}, told it is {:?}, gave no frame at the take after: \
+                 the pane keeps the frame it had",
                 self.pane,
                 size.grid
             );
@@ -105,6 +113,7 @@ impl PaneShell {
             modes,
             facts,
             replies,
+            started,
         } = self.shell.latest();
         if ended && !mem::replace(&mut self.ended, true) {
             self.shell_ended();
@@ -112,12 +121,18 @@ impl PaneShell {
         self.modes = modes;
         self.pane_box.learn(&facts, replies);
         self.told.learn(facts);
+        self.started.extend(started);
         frame
     }
 
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> Option<PaneFrame> {
         self.shell.branch_is(read.told);
         self.take()
+    }
+
+    pub(crate) fn for_history(&mut self, asked: &mut ForHistory) {
+        asked.started.append(&mut self.started);
+        asked.walk_began |= mem::take(&mut self.walk_began);
     }
 
     // Said once, by the pane's id and nothing of what it printed.
@@ -174,6 +189,7 @@ impl PaneShell {
                 key,
                 held,
                 keyboard,
+                ..
             } => match key_bytes(key, held, keyboard, read(self.modes).keys) {
                 Some(bytes) => self.typed(bytes),
                 None => Typed::nothing(),
@@ -192,9 +208,15 @@ impl PaneShell {
     // reads none now.
     fn type_in_the_box(&mut self, typing: Typing<'_>) -> Typed<NewInPane> {
         let edited = match typing {
-            Typing::Key { key, held, .. } => match self.pane_box.key(key, held) {
+            Typing::Key {
+                key, held, history, ..
+            } => match self.pane_box.key(key, held, history) {
                 BoxKey::Edited => true,
                 BoxKey::Nothing => false,
+                BoxKey::WalkBegins { is_edited } => {
+                    self.walk_began = true;
+                    is_edited
+                }
                 BoxKey::Submit => return self.submit(),
                 BoxKey::ToTheShell(byte) => {
                     return with_the_box(self.typed_by(|pane| pane.send(vec![byte])));
@@ -371,26 +393,5 @@ impl PaneShell {
     // itself.
     fn send(&mut self, bytes: Vec<u8>) -> Sent {
         self.shell.send(bytes)
-    }
-}
-
-fn with_the_box(typed: Typed<NewInPane>) -> Typed<NewInPane> {
-    typed.map(|new| NewInPane {
-        in_the_box: true,
-        ..new
-    })
-}
-
-const fn in_the_box(edited: bool) -> Typed<NewInPane> {
-    Typed {
-        new: NewInPane {
-            frame: None,
-            in_the_box: edited,
-        },
-        outcome: if edited {
-            Outcome::Taken
-        } else {
-            Outcome::Nothing
-        },
     }
 }

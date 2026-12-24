@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_blocks::{Run, Strip};
+use flux_blocks::{HiddenBytes, Run, Strip};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
@@ -211,4 +211,8 @@ pub struct Latest {
     // Each is given once, at the first take after it came, and in the
     // order they came: more than one may come between two takes.
     pub replies: Vec<Reply>,
+    // Each command its shell said it started, by its line, once and in the
+    // same way. The one that runs is among the facts too, but one that ended
+    // between two takes is here alone. One whose line was not said is not.
+    pub started: Vec<HiddenBytes>,
 }

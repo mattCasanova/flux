@@ -361,9 +361,9 @@ Whether the box is open, so who has the keys: the frame's is the same (`Laid`).
   goes with it. One set before is not, nor the same put back, as an
   editor does on leaving. A theme's hooks run before the start's mark
   and after the end's, so theirs never is.
-- A reply is no fact: `Latest`'s `replies` gives each once, in order, and
-  wakes a pane nobody sees. The engine has the numbers, and drops one to
-  what nobody sent. A broken one is none.
+- A reply is no fact, nor is a command's start: `Latest` gives each once, in
+  order (`replies`, `started`), and either wakes a pane nobody sees. A broken
+  reply is none, nor is a start whose line was not said.
 The reader says in the log what it could not read: a forged mark at
 debug, once a pane, and a broken one of the shell's own as a warning,
 once a pane for each kind and fault, as a fault of the script comes back

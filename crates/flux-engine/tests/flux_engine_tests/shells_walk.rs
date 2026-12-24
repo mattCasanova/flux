@@ -10,8 +10,10 @@ use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
 use flux_engine::{BranchRead, Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
+use flux_history::Entry;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
+use flux_lookup::Found;
 use flux_math::{
     PaneHeights, PixelSize, Point, Rect, RowPart, RowsTall, Scale, Size, TerminalSize,
 };
@@ -21,10 +23,10 @@ use flux_views::Dot;
 
 use crate::dice::Dice;
 use crate::drive::{
-    LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full, key_of,
-    noting_with, panes_room, places,
+    DATE, LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full,
+    key_of, noting_kept_by, panes_room, places,
 };
-use crate::fakes::{Board, ShellsRecord, is_a_submit, is_an_ask};
+use crate::fakes::{Board, Keeper, ShellsRecord, is_a_submit, is_an_ask};
 use crate::tab_rows::rows_drawn;
 
 const STEPS: usize = 2_500;
@@ -36,6 +38,9 @@ const FOLDERS: [&str; 5] = ["/a", "/a/b", "/", "/c", "/d d"];
 // the dice: with news of it at once every other time, as of a folder.
 const A_COMMAND_EVERY: usize = 5;
 const AN_ENTER_EVERY: usize = 20;
+// How often the box of the pane in focus, where it has the keys, is walked
+// back through the history and forward again, whatever the dice.
+const A_LOOK_BACK_EVERY: usize = 10;
 const COMMANDS: [&str; 3] = ["ls", "vi", "make"];
 const DOTS: [Dot; 3] = [Dot::Finished, Dot::Running, Dot::Failed];
 const EXIT_CODES: [i32; 4] = [0, 1, 0, 130];
@@ -148,7 +153,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // right, whatever the call was.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 3;
+const NEWS_KINDS: usize = 4;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -162,13 +167,15 @@ const LEAST_TEXTS_SENT: usize = 30;
 // to a pane's shell and 13, 12 and 16 times to the field.
 const LEAST_PASTES_TO_A_PANE: usize = 15;
 const LEAST_PASTES_TO_THE_FIELD: usize = 3;
-// And to boxes, as every other shell has one. The three walks type 148, 144
-// and 130 times to one, paste 9, 6 and 11 times, hand on 59, 41 and 51 lines,
+// And to boxes, as every other shell has one. The three walks type 272, 268
+// and 278 times to one, paste 9, 6 and 11 times, hand on 59, 41 and 51 lines,
 // and ask 35, 19 and 33 shells what lies on their line.
-const LEAST_TYPED_IN_BOXES: usize = 80;
+const LEAST_TYPED_IN_BOXES: usize = 180;
 const LEAST_PASTES_TO_A_BOX: usize = 4;
 const LEAST_LINES_SUBMITTED: usize = 25;
 const LEAST_ASKS: usize = 10;
+// The three walks look back in a box 31, 31 and 37 times.
+const LEAST_LOOKS_BACK: usize = 25;
 // A walk's shells end by themselves, and their ends are found both
 // ways there are: at news of the shell, and with that news still on
 // its way, by a take that follows a new size or a tab coming in
@@ -202,6 +209,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::NotSaved(_) => "NotSaved",
         News::Shell(_) => "Shell",
         News::Branch(_) => "Branch",
+        News::History(_) => "History",
     }
 }
 
@@ -224,6 +232,10 @@ const fn kind(input: &Input) -> &'static str {
         Input::Scale(_) => "Scale",
         Input::QuitRequested => "QuitRequested",
     }
+}
+
+fn entry(command: &str) -> Entry {
+    Entry::of(command.as_bytes().to_vec(), None).expect("one that is kept")
 }
 
 // Only a store of blocks makes the name of one.
@@ -252,6 +264,7 @@ struct BeforeAPaste {
 struct Walk {
     router: Router,
     shells: Rc<ShellsRecord>,
+    keeper: Rc<Keeper>,
     window: Size,
     screen: Screen,
     now: Instant,
@@ -265,6 +278,7 @@ struct Walk {
     lines_submitted: usize,
     asks: usize,
     pastes_to_a_box: usize,
+    looks_back: usize,
     // How often the window came to a screen where the cell is the
     // same points and other pixels.
     only_new_pixels: usize,
@@ -302,11 +316,14 @@ impl Walk {
     fn new(window: WindowShape, seed: u64) -> Self {
         let board = Board::holding(Held::Text(PASTED.to_owned()));
         let sidebar = Config::default().sidebar;
-        let (router, shells) = noting_with(window, sidebar, &WithCell(PLAIN.cell), &board);
+        let keeper = Rc::<Keeper>::default();
+        let text = WithCell(PLAIN.cell);
+        let (router, shells) = noting_kept_by(window, sidebar, &text, &board, &keeper);
         shells.give_boxes();
         Self {
             router,
             shells,
+            keeper,
             window: window.size,
             screen: PLAIN,
             now: Instant::now(),
@@ -320,6 +337,7 @@ impl Walk {
             lines_submitted: 0,
             asks: 0,
             pastes_to_a_box: 0,
+            looks_back: 0,
             only_new_pixels: 0,
             ends_found_at_news: 0,
             pointer: None,
@@ -349,6 +367,7 @@ impl Walk {
             text: &WithCell(self.screen.cell),
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
+            date: DATE,
         };
         let focus = self.router.tabs().current_tab().map(Tab::focus);
         let composed = matches!(input, Input::Composed(_));
@@ -500,6 +519,7 @@ impl Walk {
             text: &WithCell(self.screen.cell),
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
+            date: DATE,
         };
         let before = (action == Action::Paste).then(|| self.before_a_paste());
         self.router.run(action, handed);
@@ -514,6 +534,7 @@ impl Walk {
             text: &WithCell(self.screen.cell),
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
+            date: DATE,
         };
         let before = (action == Action::Paste).then(|| self.before_a_paste());
         let _changed = self.router.pick(action, handed);
@@ -529,10 +550,11 @@ impl Walk {
             text: &WithCell(self.screen.cell),
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
+            date: DATE,
         };
         let asked = match news {
             News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
-            News::Shell(_) | News::NotSaved(_) | News::Branch(_) => None,
+            News::Shell(_) | News::NotSaved(_) | News::Branch(_) | News::History(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -550,6 +572,7 @@ impl Walk {
             text: &WithCell(self.screen.cell),
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
+            date: DATE,
         })
     }
 
@@ -560,6 +583,7 @@ impl Walk {
             text: &WithCell(self.screen.cell),
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
+            date: DATE,
         };
         self.router.resize(size, handed);
     }
@@ -723,6 +747,31 @@ impl Walk {
         self.input(Input::Key(named(NamedKey::Enter)));
     }
 
+    // Not by the dice either. What the box then holds and draws is as it was,
+    // and its shell is sent nothing. The files are asked for once a walk.
+    fn a_look_back(&mut self) {
+        self.input(Input::Modifiers(Modifiers::default()));
+        let focus = self.router.tabs().current_tab().map(Tab::focus);
+        let has_keys = focus.filter(|_| !self.router.sidebar().has_keys());
+        if !has_keys.is_some_and(|pane| self.shells.has_a_box_with_the_keys(pane)) {
+            return;
+        }
+        let before = self.drawn();
+        let told = Found::New(vec![entry("elsewhere"), entry("too")]);
+        self.hear(News::History(told));
+        let _as_the_window_gained_the_keyboard = self.keeper.reads();
+        for _ in 0..2_u8 {
+            self.input(Input::Key(named(NamedKey::ArrowUp)));
+        }
+        assert_eq!(self.keeper.reads(), 1);
+        for _ in 0..2_u8 {
+            self.input(Input::Key(named(NamedKey::ArrowDown)));
+        }
+        assert_eq!(self.drawn(), before, "back at what was typed");
+        assert_eq!(self.keeper.reads(), 0, "once a walk");
+        self.looks_back += 1;
+    }
+
     // Not by the dice either. One that runs ends as often as another
     // starts.
     fn a_command_starts_or_ends(&mut self) {
@@ -750,6 +799,21 @@ impl Walk {
         }
         if count % 4 < 2 {
             self.hear(News::Shell(pane));
+        }
+    }
+
+    fn does_what_the_dice_do_not(&mut self, when: &str, step: usize) {
+        if step.is_multiple_of(A_COMMAND_EVERY) {
+            self.a_command_starts_or_ends();
+            self.check(&format!("{when}, a command"));
+        }
+        if step.is_multiple_of(AN_ENTER_EVERY) {
+            self.an_enter();
+            self.check(&format!("{when}, an Enter"));
+        }
+        if step.is_multiple_of(A_LOOK_BACK_EVERY) {
+            self.a_look_back();
+            self.check(&format!("{when}, a look back"));
         }
     }
 
@@ -948,6 +1012,7 @@ impl Walk {
             "after {after}: none is dropped twice"
         );
         self.check_what_shells_know(after);
+        self.check_what_is_kept(after);
         assert_eq!(
             self.shells.sent(),
             [],
@@ -1024,6 +1089,17 @@ impl Walk {
                 "after {after}: {pane:?}'s shell knows whether it is on screen"
             );
         }
+    }
+
+    // Each command a take gave, once, whichever take that was, and though its
+    // pane closed with it.
+    fn check_what_is_kept(&self, after: &str) {
+        let mut said = self.shells.said_started();
+        let kept = self.keeper.kept().into_iter();
+        let mut commands: Vec<String> = kept.map(|(command, _)| command).collect();
+        said.sort();
+        commands.sort();
+        assert_eq!(commands, said, "after {after}: what shells started is kept");
     }
 
     // Each pane is in the folder its shell said at its last take,
@@ -1136,6 +1212,7 @@ impl Walk {
             ("pasted", self.pastes_to_a_box, LEAST_PASTES_TO_A_BOX),
             ("handed on", self.lines_submitted, LEAST_LINES_SUBMITTED),
             ("asked", self.asks, LEAST_ASKS),
+            ("looked back", self.looks_back, LEAST_LOOKS_BACK),
         ] {
             assert!(count >= least, "{what}: {count}");
         }
@@ -1264,14 +1341,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                     "before step {step} of seed {seed}, a folder gone to"
                 ));
             }
-            if step % A_COMMAND_EVERY == 0 {
-                walk.a_command_starts_or_ends();
-                walk.check(&format!("before step {step} of seed {seed}, a command"));
-            }
-            if step % AN_ENTER_EVERY == 0 {
-                walk.an_enter();
-                walk.check(&format!("before step {step} of seed {seed}, an Enter"));
-            }
+            walk.does_what_the_dice_do_not(&format!("before step {step} of seed {seed}"), step);
             let did = walk.step();
             if let Some((pane, folder)) = not_told
                 && walk.shells.said_folder(pane) == Some(folder)

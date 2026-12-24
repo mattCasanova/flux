@@ -17,8 +17,10 @@ flux-clipboard = { workspace = true }
 flux-color = { workspace = true }
 flux-file = { workspace = true }
 flux-git = { workspace = true }
+flux-history = { workspace = true }
 flux-input = { workspace = true }
 flux-keys = { workspace = true }
+flux-lookup = { workspace = true }
 flux-marks = { workspace = true }
 flux-math = { workspace = true }
 flux-mux = { workspace = true }

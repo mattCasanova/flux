@@ -123,6 +123,7 @@ fn marks_change_nothing_a_pane_shows() {
     let _answers = with.feed(session().as_bytes());
     let _none = without.feed(b"> ls\r\nout\r\n");
     let shown = Latest {
+        started: Vec::new(),
         facts: Facts::NONE,
         ..with.latest()
     };

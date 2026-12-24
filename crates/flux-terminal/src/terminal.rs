@@ -158,11 +158,12 @@ impl Terminal {
         self.changed |= self.output.branch_is(told);
     }
 
-    // Whether the next take gives other facts than the last did, or a reply.
+    // Whether the next take gives other facts than the last did, a reply or a
+    // command started.
     // Whoever feeds a pane that nobody sees asks this, to say so.
     #[must_use]
     pub fn has_new_facts(&self) -> bool {
-        self.output.has_replies() || self.output.facts() != self.facts_taken
+        self.output.has_news() || self.output.facts() != self.facts_taken
     }
 
     // The shell's program has gone, and nothing more will be fed.
@@ -195,6 +196,7 @@ impl Terminal {
             modes: self.output.modes(),
             facts,
             replies: self.output.take_replies(),
+            started: self.output.take_started(),
         }
     }
 }

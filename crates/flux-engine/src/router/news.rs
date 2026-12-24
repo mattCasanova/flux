@@ -18,5 +18,9 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
         // pane, and closes that one.
         News::Shell(pane) => state.contents.take(pane),
         News::Branch(read) => state.contents.branch_is(read),
+        News::History(found) => {
+            state.history.hear(found);
+            false
+        }
     }
 }

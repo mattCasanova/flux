@@ -53,8 +53,8 @@ it asks `flux-font`'s two traits besides: `Measure`, and
 there is the `Clock`: the engine is the one thing in Flux that
 reads the time, and it hands the router (below) the moment
 with each input, each draw and each `before_sleep`, so no model
-or view asks the time and each is tested with made-up moments
-(the engine's own rules with a clock the test sets). At
+or view asks the time and each is tested with made-up moments.
+With it goes the calendar's `date`, for the history alone. At
 `before_sleep` it asks the router what the clock alone
 changed (`Router::tick`: a notice whose time is up, a rail that has
 moved on), asks for a frame if anything did, tells the window where
@@ -77,12 +77,12 @@ sleep, so that it never sleeps on news it has not looked at, it
 takes all that was told, hands each to `Router::hear` with the
 clock's moment, and asks for one frame if what is drawn changed.
 A wake does not end a resize, as an input does: it is not the
-person's doing. Three things are told today: a write to the
+person's doing. Four things are told today: a write to the
 settings file that was not made (`NotSaved`: the changes, and
-the `WriteError` as its cause), and a pane's shell with
+the `WriteError` as its cause), a pane's shell with
 something new (`News::Shell`: the pane's id alone: what is new is
-taken from the shell on the thread that draws), and a branch that was
-read (`News::Branch`).
+taken from the shell on the thread that draws), a branch that was
+read (`News::Branch`), and commands run before (`News::History`).
 It decides nothing. What does is split in two, the app's data and
 what routes each input to it, so that the compiler and not a test
 keeps what fills the panes in step (Matt, 2026-12-23). How that is
@@ -402,8 +402,8 @@ input method, the caret drawn and its place for the system all go by it.
   output. Typing waits for none of it. An Enter before that takes the ask
   along. What is sent past the box has the prompt asked again.
 - Ctrl+C, Ctrl+D on an empty box and Ctrl+L are sent the shell. A key the box
-  has no use for does nothing: until later steps that is Tab, the history's
-  arrows and Ctrl+R too.
+  has no use for does nothing: until later steps that is Tab and Ctrl+R too.
+- Up and Down walk through the history (below, "The history").
 - Typing in the box leaves a scrolled view where it is; what is sent rests it.
 A turn of the wheel (`Input::Wheel`) goes to what is under the
 pointer, by what the views say is there (`router/wheel.rs`,
@@ -669,13 +669,31 @@ once a prompt and a folder. Who looks it up is met at a trait (`branches.rs`,
 `EngineBranches`): it is asked, never waits, and answers as news, which
 goes to that prompt's block and no other; for a pane or a block that has
 gone, or a block drawn again in another folder, it is nothing. Flux's is `BranchWorker`, one thread that calls
-`flux-git`, with at most one question waiting for each pane, the newest.
-A folder that never answers holds that thread up: then no branch is read
-again until Flux is started anew, and nothing else waits. It is not
-joined, so Flux still quits. A file that cannot be read is a warning
+`flux-git`, with at most one question waiting for each pane, the newest
+(`flux-lookup`'s `Questions`).
+A folder that never answers holds that thread up for good, and nothing
+else: it is not joined. A file that cannot be read is a warning
 once a fault, naming no folder. The branch is read a moment after the
 prompt is drawn, so a command that changes it within that moment has the
 new one; a change made from elsewhere shows at the next prompt.
+The history (`history.rs`; what of it is not the design's is Claude's, not
+yet read by Matt). There is one for all panes, `State`'s `SharedHistory`: the
+`flux-history` `History`, lent to a pane's box with each key
+(`Typing::Key`), and who has it on the disk, met at a trait
+(`EngineHistory`), Flux's being `flux-lookup`'s `HistoryWorker`.
+- Each command a shell says it started goes in as it ran, in a tab behind
+  too, with the moment its take was. A pane notes them, and each `keep_once`
+  asks for them (`for_history`) before the next drops a pane that ended: so
+  an `exit` is kept. One started in a pane closed by hand before any take of
+  it is not, nor one whose line the shell could not say.
+- For Matt to rule on: Flux writes down a command that its zsh is told not to
+  keep (`HISTORY_IGNORE`, a `zshaddhistory` hook, no `HISTFILE`), as the old
+  Flux did. Only one that starts with a blank is left out.
+- The shell's file is asked for again as a walk begins, and as the window gains
+  the keyboard. A walk waits for nothing: what comes in it is below the
+  person's place, and Up has it from the next walk on.
+- Files read late go before what ran since, and move nobody. Which is the
+  shell's is worked out at start (`shells_history`). None of it is logged.
 `Contents::keep` is called from one function, `keep_once` in
 `router/panes.rs`, which only that file's `keep` calls, and
 `keep` is called by the door alone: when the
@@ -1097,9 +1115,8 @@ test of `Router` is public. Those left at the foot of
 `engine.rs` are
 of what is not public (of `keyboard.rs`: the keyboard made of
 each platform and each choice of the settings; of `run.rs`: the
-window's config made of the settings, and that a zsh is handed
-the environment's `ZDOTDIR`;
-of `engine.rs`: a pane's wake; of the real maker:
+window's config made of the settings, and what of the environment
+names a zsh's files; of `engine.rs`: what wakes the loop; of the real maker:
 the `Launch` it makes of a pane, the fall back to the home
 folder, and that a shell and its terminal are started with one
 nonce; of a shell's marks: each failure and what is said of it,
@@ -1109,27 +1126,13 @@ the settings file, and wait for it on a channel. What a shell
 is told of a cell's pixels is `pixels.rs`; a pane's cursor is
 `cursor.rs`, and what a program is told a color is is `colors.rs`, each
 through a real terminal behind `EngineShell`. What
-becomes of a pane whose shell ends is `shell_ends.rs`: which
-pane closes, where the focus goes (a split whose shell ended at
-once among them, where it goes on and not back), a tab's only
-pane and a tab behind, the last pane of all, an end found at
-each of the four takes and said once though its shell says it
-twice, and one found by the keep after a closing. A paste is
-`paste.rs`, with the stand-in clipboard: the text sent, files as their
-paths, a name that cannot be typed, a picture, nothing, a
-clipboard that cannot be read, the search field, files not
-taken there, a paste the shell did not take said on screen and
-a key not, files refused said as refused though a name was
-left out, the view put at rest, the chord and the menu's line each
-pasting once and one press as both pasting once, and that no
-line of the log at any level holds a marker that was pasted
-each of those ways, or its length. The reports of the keyboard
+becomes of a pane whose shell ends is `shell_ends.rs`, a paste
+`paste.rs`, with the stand-in clipboard, and the history
+`history.rs`, with a stand-in for the disk. The reports of the keyboard
 are `focus_reports.rs`, through real terminals. Those that start a real
-shell are `tests/pty.rs`, skipped where no PTY opens, as the session's
-are: a `Router` made with the real maker, whose program is a script that
-sets a made-up home and a fixed prompt and becomes `/bin/sh`, or a real
-zsh, where there is one, is handed each pane's news as it comes, up to a
-deadline.
+shell are `tests/pty.rs`, skipped where no PTY opens: a `Router` made with
+the real maker, whose program is a script that sets a made-up home and
+becomes `/bin/sh` or a real zsh.
 The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
 `branches.rs`, the folder a pane is in `folders.rs`, and a tab's row
 `tab_rows.rs`.
@@ -1138,18 +1141,15 @@ and `flux-testpty` are `[dev-dependencies]` entries for it: the
 first only to tell "no PTY opens here" from any other failure.
 The `picture` example (`examples/picture/`) draws the app
 itself to a PNG with no window, for seeing what Flux looks like
-where it cannot be run: it makes a `Router` as the engine
-does,
-but for its shells, takes
-it through a named scene's few steps (`scenes`) by its public
+where it cannot be run: it takes a `Router`
+through a named scene's few steps (`scenes`) by its public
 face, and draws its list with the headless renderer. Its
 `composing` scene hands in the inputs an input method would send,
 as none can be pressed there. It reads no
 file of the person's and nothing of their environment: the
 default settings, the built-in default theme, the platform's
-default keys, a made-up home folder, a clipboard of its own
-that holds nothing, and in every pane the test
-card's fixed screen. It starts no shell. One scene, `no-shell`,
+default keys, a made-up home folder, nothing copied or run before, and in
+every pane the test card's fixed screen. It starts no shell. One scene, `no-shell`,
 is handed a maker that starts none. `vim` is `flux-screenbuffer`'s
 recorded vim at rest, in a pane of its 80 columns and 24 rows.
 `scrollback` is lines that had left the screen, drawn above it once the

@@ -217,7 +217,7 @@ fn blur_drops_what_was_being_composed_and_keeps_what_was_typed() {
 fn escape_drops_what_was_being_composed_and_the_field_keeps_the_keys() {
     let mut field = holding("ab", 0);
     assert!(field.compose(&accent()));
-    assert_eq!(field.key(&named(NamedKey::Escape), NONE), Answer::Edited);
+    assert_eq!(field.key(&named(NamedKey::Escape), NONE), Answer::Moved);
     assert!(field.focused());
     assert_eq!(field.text(), "ab");
     assert_eq!(lines_under(&field), []);
