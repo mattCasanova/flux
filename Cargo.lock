@@ -885,6 +885,13 @@ dependencies = [
 name = "flux-shell"
 version = "0.7.0"
 dependencies = [
+ "flux-cells",
+ "flux-marks",
+ "flux-math",
+ "flux-pty",
+ "flux-screenbuffer",
+ "flux-testdir",
+ "flux-testpty",
  "thiserror 2.0.18",
 ]
 

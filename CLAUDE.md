@@ -1314,8 +1314,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   one at the foot of `wrap.rs` holds the two counts to `wrap`.
 - `flux-marks`: reads the marks a shell's script sends, pure. `read`
   is handed an OSC's payload and the pane's `Nonce`, and gives a
-  `ShellMark`, none, or a `MarkError`. No script sends them and
-  nothing reads them yet (the next step's, B1b). The grammar is
+  `ShellMark`, none, or a `MarkError`. `flux-shell`'s script for
+  zsh sends them, and nothing that ships reads them yet (the next
+  step's, B1b2). The grammar is
   written down in one place, at the top of `read.rs`:
   `133;KIND;flux=NONCE;what is said;COUNT`. `A` is a prompt's start
   and `B` its end, with nothing said. `C` is a command's start, with
@@ -1328,9 +1329,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   and a `;` are `%` and two hex digits, and any other byte may be:
   so both are any bytes at all, no part holds a `;`, and the parser
   drops none of it. zsh, bash 3.2 and fish can each write that with
-  builtins (fish's `string escape --style=url` is it): tried by
-  hand, over every byte, with no test here. B1b's tests run the real
-  script.
+  builtins (fish's `string escape --style=url` is it): zsh's real
+  script is run over every byte by `flux-shell`'s tests, and the
+  other two were tried by hand.
   `COUNT` is how many bytes of the payload are before it, `${#mark}`
   of a mark built so far. What a background job prints can land in
   the middle of a mark, and the parser hands that on as part of it,
@@ -1367,8 +1368,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   again and opening a folder use the bytes, never that copy, which
   may have lost some.
   How it grows: the script and the reader ship as one, a script's
-  file is named by its version, so two versions of Flux never share
-  one, and a far machine is sent this Flux's own. So the grammar may
+  folder is named by a hash of what is in it, so two versions of Flux
+  whose scripts differ never share one, and a far machine is sent this Flux's own. So the grammar may
   change. A key of another name (`flux2=`) would be no mark to an
   old reader. The line a shell has not run yet, handed back when
   asked for, will be a new kind.
@@ -1811,11 +1812,57 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program and, where it is not the one named, why (`NotNamed`:
   `SHELL` not set, not there, or not on the search path, with the
   value as it was, shown as `{:?}` shows it), for the
-  caller to warn of once. Not ported yet: the old Flux's kinds of
-  shell (which ones it knew how to hook) and what the settings'
-  `[shell]` says. The shell's script and marks are not here
-  either: `launch` is the one function they will go through. Its public tests are
-  `tests/flux_shell_tests.rs`.
+  caller to warn of once. Not ported yet: what the settings'
+  `[shell]` says.
+  A shell's marks (`flux-marks`) are asked for by `Known`'s `marks`,
+  a `Marks`: the nonce, the scripts, and the person's `ZDOTDIR`,
+  which is zsh's alone (fish's step, which has a variable of its own
+  to put back, changes that field). Which script a shell has is a
+  row in `constants.rs`, by its program's file name: zsh's today. A
+  shell with none is started as if no marks were asked for.
+  `Scripts::under` a folder says which files are to be there (`files`,
+  each a path and its contents), here or on another machine. This
+  crate writes none: `Scripts::write` is handed who does, and gives a
+  `WrittenScripts` once each file is written, which is the only way to
+  one, and `Marks` needs one. A zsh started by files that are not
+  there would read none of the person's own. The nonce goes in one
+  variable for every shell (`FLUX_NONCE`), whose value `Debug` of a
+  `Launch` hides. The engine asks for no marks yet (B1b2: it writes
+  the files off the thread that draws, and starts every pane plain
+  if it cannot).
+  zsh's two files are in `zsh/`. `zshenv` is what zsh reads first, as
+  `ZDOTDIR` names its folder: it takes the nonce out of the
+  environment, reads `marks.zsh`, puts `ZDOTDIR` back, and reads the
+  person's `.zshenv` last. zsh reads the rest itself, and nothing is
+  typed into it. `marks.zsh` holds the hooks; how they keep the
+  person's own prompt, hooks, options, `$?`, `$_` and `$pipestatus`
+  as they would be, and each limit (who can see the nonce among
+  them: a program `/etc/zshenv` runs, and `/proc` on Linux), is said
+  there.
+  What whoever reads the marks must know:
+  - Each prompt is, in order: the command's end (`D`), before any
+    `precmd` hook of the person's; the folder where it is new (`F`)
+    and the prompt's start (`A`), after all of them; the prompt, which
+    is still the person's; and where typing starts (`B`). A command's
+    start (`C`) comes after their `preexec` hooks.
+  - Ctrl+C, Enter on an empty line and a line that does not parse send
+    `A` and `B` alone. `exit` and `exec` send a `C` and no `D`.
+  - `A` comes after the prompt, straight before `B`, where a `precmd`
+    hook of theirs failed. With no line editor there is no `B`.
+  - A prompt drawn again (a job's notice, Ctrl+L, a new width, their
+    `zle reset-prompt`) sends nothing new.
+  - A program that dies on the alternate screen has its `D` there.
+  - The line said is the one typed: for `r`, that is `r`.
+  Its public tests are `tests/flux_shell_tests.rs`, and
+  `tests/pty/`, which start a real `/bin/zsh` on a PTY with a made-up
+  home, the test's own environment and no history, and are skipped
+  where there is no zsh. `screens.rs` is the proof the design of
+  blocks stands on (T2c): the screen at each mark's own byte.
+  `startup.rs` and much of `hooks.rs` run one session with the script
+  and without, and hold what the person would see to be the same.
+  (Claude's, not yet read by Matt: how a script is loaded and named,
+  that a `Marks` needs written files, where each mark is sent from,
+  and that marks go to `/dev/tty`.)
 - `flux-pty`: a PTY with a program on it. The only crate that names
   `pty-process` or `rustix`, and neither's types are in its public
   API; it names none of Flux's crates, so a size is plain numbers
@@ -2283,8 +2330,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `FLUX_REQUIRE_GPU=1`.
 - `flux-testpty`: for the tests that start a program on a PTY, as
   `flux-testgpu` is for pixels: `or_skip` is handed what a start
-  gave and who says whether an error is "no PTY opens here" (as in
-  Claude Code's sandbox). That one error skips the test, or fails
+  gave and who says whether an error is "this cannot run here" (no
+  PTY opens, as in Claude Code's sandbox, or the machine has no
+  zsh). Such an error skips the test and says why, or fails
   it where `FLUX_REQUIRE_PTY=1`; any other is handed back for the
   test to judge. It names neither the PTY's crate nor the
   session's, so both use it, and the engine. It keeps one thing
@@ -4459,7 +4507,7 @@ The pre-commit hook (`.githooks/pre-commit`, turned on with
 seconds. There the pixel tests pass without running when no GPU opens
 (as in Claude Code's sandbox); the full run sets `FLUX_REQUIRE_GPU=1`,
 so there they must run. The tests that start a shell on a PTY
-(`tests/pty.rs`) are the same: skipped where no PTY opens, and run
+(`tests/pty.rs`, and `flux-shell`'s `tests/pty/`) are the same: skipped where no PTY opens, and run
 by the full check with `FLUX_REQUIRE_PTY=1`. It also adds clippy for Linux, `cargo machete`
 (dependencies listed and never used) and `cargo deny` (`deny.toml`:
 allowed licenses, no crate with a known security advisory, crates.io

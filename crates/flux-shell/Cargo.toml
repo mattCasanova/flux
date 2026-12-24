@@ -10,5 +10,14 @@ publish.workspace = true
 [dependencies]
 thiserror = { workspace = true }
 
+[dev-dependencies]
+flux-cells = { workspace = true }
+flux-marks = { workspace = true }
+flux-math = { workspace = true }
+flux-pty = { workspace = true }
+flux-screenbuffer = { workspace = true }
+flux-testdir = { workspace = true }
+flux-testpty = { workspace = true }
+
 [lints]
 workspace = true

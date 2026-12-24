@@ -1,8 +1,12 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
-use crate::constants::{COLORTERM, LOGIN_MARK, TAKEN_OUT, TERM};
+use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, TAKEN_OUT, TERM};
 use crate::error::LaunchError;
+use crate::kind::Kind;
+use crate::scripts::WrittenScripts;
+use crate::zsh;
 
 // What is known when a pane's shell is to start. Nothing here is
 // read by this crate: whoever asks reads the environment and the
@@ -22,11 +26,38 @@ pub struct Known<'a> {
     // the screen's to know, so they are handed in.
     pub term: &'a str,
     pub colorterm: &'a str,
+    // None starts any shell as a plain one. A shell Flux has no
+    // script for is started so all the same.
+    pub marks: Option<Marks<'a>>,
+}
+
+// What a shell needs to say where each command begins and ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Marks<'a> {
+    // The secret this one shell signs its marks with, as it is to
+    // write it.
+    pub nonce: &'a str,
+    // Had only by writing them: a zsh whose files are not there reads
+    // none of the person's own either.
+    pub scripts: &'a WrittenScripts,
+    // zsh's `ZDOTDIR` as the person has it set, if they have.
+    pub zdotdir: Option<&'a OsStr>,
+}
+
+// The nonce is in no log.
+impl Debug for Marks<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Marks")
+            .field("nonce", &HIDDEN)
+            .field("scripts", &self.scripts)
+            .field("zdotdir", &self.zdotdir)
+            .finish()
+    }
 }
 
 // What to start, as plain values: whoever opens the PTY is handed
 // this and knows nothing of shells.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Launch {
     pub program: PathBuf,
     // The name the program is started under, where that is not its
@@ -41,6 +72,39 @@ pub struct Launch {
     pub folder: Option<PathBuf>,
 }
 
+// Every field but the nonce's value, which is among what is set.
+impl Debug for Launch {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            program,
+            arg0,
+            arguments,
+            set,
+            unset,
+            folder,
+        } = self;
+        let set: Vec<(&OsStr, &OsStr)> = set
+            .iter()
+            .map(|(name, value)| {
+                let shown = if name == NONCE {
+                    OsStr::new(HIDDEN)
+                } else {
+                    value.as_os_str()
+                };
+                (name.as_os_str(), shown)
+            })
+            .collect();
+        f.debug_struct("Launch")
+            .field("program", program)
+            .field("arg0", arg0)
+            .field("arguments", arguments)
+            .field("set", &set)
+            .field("unset", unset)
+            .field("folder", folder)
+            .finish()
+    }
+}
+
 // No shell needs an argument to be a login shell or to read from
 // its terminal, so none is passed.
 pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
@@ -49,7 +113,7 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
     } else {
         None
     };
-    Ok(Launch {
+    let plain = Launch {
         program: known.program.to_path_buf(),
         arg0,
         arguments: Vec::new(),
@@ -59,7 +123,17 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
         ],
         unset: TAKEN_OUT.map(OsString::from).to_vec(),
         folder: known.folder.map(Path::to_path_buf),
+    };
+    Ok(match (Kind::of(known.program), known.marks) {
+        (Kind::Zsh, Some(marks)) => zsh::with_marks(signing(plain, marks.nonce), marks),
+        (Kind::Zsh, None) | (Kind::Plain, _) => plain,
     })
+}
+
+// By one name for every shell, so `Debug` hides it for each.
+fn signing(mut launch: Launch, nonce: &str) -> Launch {
+    launch.set.push((NONCE.into(), nonce.into()));
+    launch
 }
 
 fn login_name(program: &Path) -> Result<OsString, LaunchError> {

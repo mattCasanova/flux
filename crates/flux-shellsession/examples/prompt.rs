@@ -72,6 +72,7 @@ fn show(folder: &Path) -> Result<(), String> {
         folder: Some(folder),
         term: TERM,
         colorterm: COLORTERM,
+        marks: None,
     })
     .map_err(|error| error.to_string())?;
     launch.set.extend([

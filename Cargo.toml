@@ -72,6 +72,7 @@ flux-paths = { path = "crates/flux-paths" }
 flux-views = { path = "crates/flux-views" }
 flux-cells = { path = "crates/flux-cells" }
 flux-blocks = { path = "crates/flux-blocks" }
+flux-marks = { path = "crates/flux-marks" }
 flux-paneframe = { path = "crates/flux-paneframe" }
 flux-screenbuffer = { path = "crates/flux-screenbuffer" }
 flux-terminal = { path = "crates/flux-terminal" }

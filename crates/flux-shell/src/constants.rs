@@ -1,3 +1,28 @@
+use crate::kind::Kind;
+
+// Each shell Flux has a script for, by its program's file name.
+pub(crate) const KINDS: [(&str, Kind); 1] = [(ZSH, Kind::Zsh)];
+pub(crate) const ZSH: &str = "zsh";
+
+// The variable every shell's script is handed its nonce in, and takes
+// out of the environment before anything else runs.
+pub(crate) const NONCE: &str = "FLUX_NONCE";
+
+// zsh's: the folder it reads a person's startup files in, where it is
+// not their home.
+pub(crate) const ZDOTDIR: &str = "ZDOTDIR";
+// The one the person had, where they had one, for Flux's first file to
+// put back.
+pub(crate) const ZSH_THEIR_ZDOTDIR: &str = "FLUX_ZDOTDIR";
+// By the names zsh and the first of the two look for.
+pub(crate) const ZSH_FILES: [(&str, &str); 2] = [
+    (".zshenv", include_str!("../zsh/zshenv")),
+    ("marks.zsh", include_str!("../zsh/marks.zsh")),
+];
+
+// What stands in a log for a value nobody may read there.
+pub(crate) const HIDDEN: &str = "hidden";
+
 // The variable a program reads to learn what terminal it is in, and
 // the one that says how many colors that terminal draws.
 pub(crate) const TERM: &str = "TERM";

@@ -1,0 +1,17 @@
+// Clippy counts only what is under `#[cfg(test)]` as test code:
+// without it, it refuses these tests and the panics they use.
+#![cfg(test)]
+
+// Every test here starts a real zsh on a real PTY, with none of the
+// person's own files: a made-up home, an environment that holds only
+// what the test sets, and no history file. The files in `/etc` are
+// the system's, and zsh reads those itself. Where no PTY opens they
+// are skipped (`flux-testpty`).
+
+mod commands;
+mod hooks;
+mod leaks;
+mod nested;
+mod running;
+mod screens;
+mod startup;

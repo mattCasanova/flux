@@ -10,41 +10,50 @@ pub use crate::constants::{
 
 // No crate ships this one: it is only ever a `[dev-dependencies]`
 // entry. It takes what starting on a PTY gave, and who says whether
-// an error is "no PTY opens here", so it names neither the PTY's
+// an error is "this cannot run here", so it names neither the PTY's
 // crate nor the shell session's, and each can use it in its own
 // tests.
 //
-// Where no PTY opens (Claude Code's sandbox) the test says SKIPPED
-// and passes, unless FLUX_REQUIRE_PTY=1. Only that one error skips:
+// Where no PTY opens (Claude Code's sandbox), or the shell a test is
+// about is not on the machine, the test says SKIPPED and why, and
+// passes, unless FLUX_REQUIRE_PTY=1. Only what the caller names skips:
 // a start that failed for any other reason is handed back with the
 // rest, for the test to judge, so a broken start never passes as a
 // skipped test.
 #[must_use]
-pub fn or_skip<T, E, N>(started: Result<T, E>, no_pty: N) -> Option<Result<T, E>>
+pub fn or_skip<T, E, N>(started: Result<T, E>, cannot_here: N) -> Option<Result<T, E>>
 where
     E: Error,
     N: Fn(&E) -> bool,
 {
-    or_skip_when(started, no_pty, env::var(REQUIRE_PTY).as_deref() == Ok("1"))
+    or_skip_when(
+        started,
+        cannot_here,
+        env::var(REQUIRE_PTY).as_deref() == Ok("1"),
+    )
 }
 
 #[expect(
     clippy::print_stderr,
     reason = "a skipped test says so where `cargo test` shows it"
 )]
-fn or_skip_when<T, E, N>(started: Result<T, E>, no_pty: N, required: bool) -> Option<Result<T, E>>
+fn or_skip_when<T, E, N>(
+    started: Result<T, E>,
+    cannot_here: N,
+    required: bool,
+) -> Option<Result<T, E>>
 where
     E: Error,
     N: Fn(&E) -> bool,
 {
     match started {
-        Err(error) if no_pty(&error) => {
+        Err(error) if cannot_here(&error) => {
             let why = chain(&error);
             assert!(
                 !required,
-                "{REQUIRE_PTY} is set, but no PTY could be opened: {why}"
+                "{REQUIRE_PTY} is set, but this cannot run here: {why}"
             );
-            eprintln!("SKIPPED: no PTY ({why})");
+            eprintln!("SKIPPED: it cannot run here: {why}");
             None
         }
         judged => Some(judged),
@@ -127,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "no PTY could be opened: no PTY: not permitted")]
+    #[should_panic(expected = "this cannot run here: no PTY: not permitted")]
     fn with_no_pty_where_one_is_required_the_test_fails_and_says_the_cause() {
         assert!(or_skip_when(Err::<u8, Failed>(Failed::NoPty), is_no_pty, true).is_none());
     }

@@ -48,6 +48,7 @@ impl ShellSessions {
             folder,
             term: TERM,
             colorterm: COLORTERM,
+            marks: None,
         })
         .map_err(NoShell::new)
     }

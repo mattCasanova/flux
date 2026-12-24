@@ -6,7 +6,12 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use flux_shell::{Chosen, Known, Launch, LaunchError, NotNamed, choose, launch};
+use std::convert::Infallible;
+
+use flux_shell::{
+    Chosen, Known, Launch, LaunchError, Marks, NotNamed, ScriptFile, Scripts, WrittenScripts,
+    choose, launch,
+};
 
 // Made up, so that a value read from the machine the tests run on
 // would not pass for one.
@@ -45,6 +50,7 @@ fn known(program: &str, login: bool) -> Known<'_> {
         folder: Some(Path::new(FOLDER)),
         term: TERM,
         colorterm: COLORTERM,
+        marks: None,
     }
 }
 
@@ -192,6 +198,119 @@ fn nothing_is_both_set_and_taken_out_and_nothing_is_taken_out_twice() {
     once.sort();
     once.dedup();
     assert_eq!(once.len(), launch.unset.len());
+}
+
+const NONCE: &str = "made-up-nonce";
+
+const UNDER: &str = "/made/up/state/shell";
+
+// As whoever wrote them would have it, with nothing written.
+fn scripts() -> WrittenScripts {
+    let written: Result<WrittenScripts, Infallible> =
+        Scripts::under(Path::new(UNDER)).write(|_| Ok(()));
+    written.expect("nothing to go wrong")
+}
+
+fn marked(program: &str, zdotdir: Option<&str>) -> Launch {
+    launch(Known {
+        marks: Some(Marks {
+            nonce: NONCE,
+            scripts: &scripts(),
+            zdotdir: zdotdir.map(OsStr::new),
+        }),
+        ..known(program, true)
+    })
+    .expect("a program with a name")
+}
+
+fn value_of<'a>(launch: &'a Launch, wanted: &str) -> Option<&'a OsStr> {
+    launch
+        .set
+        .iter()
+        .find(|(name, _)| name == wanted)
+        .map(|(_, value)| value.as_os_str())
+}
+
+#[test]
+fn a_shell_flux_has_no_script_for_is_started_the_same_with_marks_asked_for() {
+    for program in ["/bin/bash", "/bin/sh", "/usr/bin/fish"] {
+        assert_eq!(marked(program, Some("/theirs")), launched(program, true));
+    }
+}
+
+#[test]
+fn a_zsh_is_started_in_the_folder_its_first_file_is_in() {
+    let launch = marked("/bin/zsh", None);
+    let folder = Path::new(value_of(&launch, "ZDOTDIR").expect("a folder"));
+    assert_eq!(folder.parent(), Some(Path::new(UNDER)));
+    let scripts = Scripts::under(Path::new(UNDER));
+    let paths: Vec<&Path> = scripts
+        .files()
+        .iter()
+        .map(|file| file.path.as_path())
+        .collect();
+    assert_eq!(paths, [folder.join(".zshenv"), folder.join("marks.zsh")]);
+    assert!(scripts.files().iter().all(|file| !file.contents.is_empty()));
+    assert_eq!(value_of(&launch, "FLUX_NONCE"), Some(OsStr::new(NONCE)));
+    assert_eq!(launch.arguments, Vec::<OsString>::new());
+}
+
+#[test]
+fn scripts_are_written_once_each_is_and_not_where_one_could_not_be() {
+    let scripts = Scripts::under(Path::new(UNDER));
+    let mut asked: Vec<ScriptFile> = Vec::new();
+    let written: Result<WrittenScripts, Infallible> = scripts.clone().write(|file| {
+        asked.push(file.clone());
+        Ok(())
+    });
+    assert!(written.is_ok());
+    assert_eq!(asked, scripts.files());
+    let last = scripts.files().last().expect("a file").path.clone();
+    let refused = scripts.write(|file| {
+        if file.path == last {
+            Err("no room")
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(refused, Err("no room"));
+}
+
+// An empty one is not one that is not set: zsh reads `/.zshenv` for
+// the first and the home's for the second.
+#[test]
+fn a_zdotdir_of_the_persons_is_handed_on_as_it_is_and_none_is_said_by_nothing() {
+    for theirs in ["/theirs", "", "a b"] {
+        let launch = marked("/bin/zsh", Some(theirs));
+        assert_eq!(value_of(&launch, "FLUX_ZDOTDIR"), Some(OsStr::new(theirs)));
+    }
+    let none = marked("/bin/zsh", None);
+    assert_eq!(value_of(&none, "FLUX_ZDOTDIR"), None);
+    assert!(none.unset.contains(&OsString::from("FLUX_ZDOTDIR")));
+}
+
+#[test]
+fn a_zsh_no_marks_are_asked_of_is_started_with_nothing_of_fluxs() {
+    assert_eq!(launched("/bin/zsh", true).set.len(), 2);
+}
+
+#[test]
+fn the_nonce_is_printed_with_neither_what_is_known_nor_the_launch() {
+    let launch = marked("/bin/zsh", None);
+    let printed = format!("{launch:?} {launch:#?}");
+    assert!(!printed.contains(NONCE), "{printed}");
+    assert!(printed.contains("FLUX_NONCE"), "{printed}");
+    assert!(printed.contains(TERM), "the rest is there: {printed}");
+    let marks = Marks {
+        nonce: NONCE,
+        scripts: &scripts(),
+        zdotdir: None,
+    };
+    let known = Known {
+        marks: Some(marks),
+        ..known("/bin/zsh", true)
+    };
+    assert!(!format!("{known:?} {known:#?}").contains(NONCE));
 }
 
 #[test]
@@ -402,6 +521,7 @@ fn the_shell_crate_names_none_of_fluxs_crates_and_nothing_that_opens_a_pty() {
     let dependencies = manifest
         .split("[dependencies]")
         .nth(1)
+        .and_then(|after| after.split("[dev-dependencies]").next())
         .expect("a list of dependencies");
     for banned in ["flux-", "rustix", "pty-process", "winit", "wgpu"] {
         assert!(

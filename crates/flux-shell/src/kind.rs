@@ -1,0 +1,46 @@
+use std::path::Path;
+
+use crate::constants::KINDS;
+
+// Which shell a program is, by its file's name: what Flux knows how
+// to load its script into, and all the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Zsh,
+    // A shell Flux has no script for: a plain terminal.
+    Plain,
+}
+
+impl Kind {
+    pub(crate) fn of(program: &Path) -> Self {
+        KINDS
+            .iter()
+            .find(|(name, _)| program.file_name().is_some_and(|file| file == *name))
+            .map_or(Self::Plain, |(_, kind)| *kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::Kind;
+
+    #[test]
+    fn a_shells_kind_is_its_programs_file_name() {
+        for zsh in ["/bin/zsh", "/opt/homebrew/bin/zsh", "zsh"] {
+            assert_eq!(Kind::of(Path::new(zsh)), Kind::Zsh, "{zsh}");
+        }
+        for plain in [
+            "/bin/bash",
+            "/usr/bin/fish",
+            "/bin/sh",
+            "/zsh/nu",
+            "/bin/zsh-5.9",
+            "/",
+            "",
+        ] {
+            assert_eq!(Kind::of(Path::new(plain)), Kind::Plain, "{plain}");
+        }
+    }
+}

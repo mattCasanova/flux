@@ -269,6 +269,7 @@ fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
         folder: Some(home.path()),
         term: TERM,
         colorterm: COLORTERM,
+        marks: None,
     })
     .expect("a shell with a name");
     launch.set.extend([

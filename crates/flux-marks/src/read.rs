@@ -26,8 +26,8 @@
 // mark: missed, and never misread.
 //
 // How this grows: the script and this reader ship as one, and a
-// script's file is named by its version, so two versions of Flux
-// never share one. A far machine is sent this Flux's own. So the
+// script's folder is named by a hash of what is in it, so two versions
+// of Flux whose scripts differ never share one. A far machine is sent this Flux's own. So the
 // grammar may change with no word to anyone. Were an old reader ever
 // to meet a new script, a key of another name (`flux2=`) would be no
 // mark to it. The line a shell has not run yet, which it will hand

@@ -1,0 +1,50 @@
+# Flux's own .zshenv. zsh reads it in place of the person's, as Flux
+# starts it with ZDOTDIR at this folder. It takes what Flux handed
+# over out of the environment, before anything else runs, and puts
+# ZDOTDIR back as the person had it. zsh then finds each of their
+# later files by itself, and this one reads their .zshenv last.
+
+typeset -g +x -H __flux_nonce=${FLUX_NONCE-}
+unset FLUX_NONCE
+
+# The functions there keep these options wherever they are called,
+# from before their first command: a person's own options never reach
+# them, and `set -x` shows nothing of them.
+if [[ -o interactive && -n $__flux_nonce ]]; then
+  emulate zsh -o no_xtrace -o no_multibyte -o extended_glob -o local_traps \
+    -c 'builtin source "$ZDOTDIR/marks.zsh"'
+fi
+
+# Beside a zle-line-init of the person's, which must see the options
+# they set: so this one function is made here, and keeps none. The
+# braces keep it out of what `set -x` shows, but for the one call.
+# Theirs is called from an `if` for its `$?`, the last command's code,
+# which their `err_exit` must not take for a failure of now.
+__flux_line_init_beside() {
+  { local __flux_code=$? __flux_again=${__flux_inside-} __flux_inside=1 } 2>/dev/null
+  { if [[ -n $__flux_again ]]; then return 0; fi } 2>/dev/null
+  if { __flux_end_prompt $__flux_code } 2>/dev/null; then
+    builtin zle __flux_their_line_init -- "$@"
+  else
+    builtin zle __flux_their_line_init -- "$@"
+  fi
+}
+
+if [[ -n ${FLUX_ZDOTDIR+set} ]]; then
+  ZDOTDIR=$FLUX_ZDOTDIR
+  unset FLUX_ZDOTDIR
+else
+  unset ZDOTDIR
+fi
+
+# zsh loads this module just before a person's .zshenv, and it asks a
+# new user its questions where they have no startup file at all. It
+# has looked in this folder, and found this file: so it looks again.
+if [[ -o interactive ]] && builtin zmodload -s zsh/newuser; then
+  builtin zmodload -u zsh/newuser
+fi
+
+# Last, as an error in it ends this file too.
+if [[ -r ${ZDOTDIR-$HOME}/.zshenv || -r ${ZDOTDIR-$HOME}/.zshenv.zwc ]]; then
+  builtin source "${ZDOTDIR-$HOME}/.zshenv"
+fi
