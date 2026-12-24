@@ -62,6 +62,17 @@ impl Grid {
             bottom: top + self.cell_height,
         })
     }
+
+    // Cut at the sides alone: in a cell shorter than its text a wide
+    // character reaches past the top and the foot, as a letter does.
+    fn sides(self, column: u16, columns: u16) -> PixelRect {
+        let (left, _) = self.corner(column, 0);
+        PixelRect {
+            left,
+            right: f32::from(columns).mul_add(self.cell_width, left),
+            ..PixelRect::EVERYWHERE
+        }
+    }
 }
 
 // The fills under the text, in the grid's order, then every
@@ -91,6 +102,9 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
                 corner: cells.corner(cell.column, row.row),
                 cell: pixels,
                 text_size: grid.size,
+                shows_in: cell.within.map_or(PixelRect::EVERYWHERE, |columns| {
+                    cells.sides(cell.column, columns)
+                }),
             };
             add_cell(cell, at, to, out);
         }
@@ -104,6 +118,7 @@ struct At {
     corner: (f32, f32),
     cell: PixelSize,
     text_size: f32,
+    shows_in: PixelRect,
 }
 
 fn add_cell(cell: &Cell, at: At, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) {
@@ -123,7 +138,10 @@ fn add_cell(cell: &Cell, at: At, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) {
         };
         let glyphs = to.glyphs.cell(to.atlas, to.queue, &cell.text, look);
         let quads = glyphs.iter();
-        out.extend(quads.map(|glyph| glyph_quad(at.corner, *glyph, cell.color)));
+        out.extend(quads.map(|glyph| Quad {
+            clip: at.shows_in,
+            ..glyph_quad(at.corner, *glyph, cell.color)
+        }));
     }
 }
 
@@ -210,6 +228,18 @@ mod tests {
         let next = grid.span(2, &(20..21)).expect("a cell");
         let under = grid.span(3, &(10..20)).expect("ten cells");
         assert_eq!((next.left, under.top), (316.0, 131.0));
+    }
+
+    #[test]
+    fn the_sides_of_a_wide_character_are_whole_cells_and_it_has_no_top_and_no_foot() {
+        let grid = Grid::new(Point::new(37.0, 37.0), CELL, Scale(1.5));
+        let sides = |right| PixelRect {
+            left: 186.0,
+            right,
+            ..PixelRect::EVERYWHERE
+        };
+        assert_eq!(grid.sides(10, 2), sides(212.0));
+        assert_eq!(grid.sides(10, 1), sides(199.0));
     }
 
     #[test]

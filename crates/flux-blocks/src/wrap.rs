@@ -2,7 +2,7 @@ use std::mem;
 
 use flux_cells::{Cell, CellKind, Row};
 
-use crate::constants::{LEAST_WIDTH, WIDE_CELLS};
+use crate::constants::LEAST_WIDTH;
 use crate::line::{Line, Span};
 
 // A line as rows of a screen `width` cells wide, top first: every
@@ -19,6 +19,10 @@ use crate::line::{Line, Span};
 // width is gone (lines 136 to 143, and 300 to 312): a line holds
 // none (`Line`).
 //
+// A cut wide character takes one cell and asks for room for two, as
+// the library has it, but for one that was its row's last (`Takes`):
+// so at the width it was written at, every cell is where it was.
+//
 // A line that has ended gives a last row as long as what is left of
 // it, and one row of no cells where it is empty. An open line's
 // last row says that it goes on, as its rest is still to come.
@@ -30,7 +34,7 @@ pub fn wrap(line: &Line, width: u16) -> Vec<Row> {
     let mut rows = Vec::with_capacity(line.cells().div_ceil(width).max(1));
     let mut cells = Vec::with_capacity(width.min(line.cells()));
     for (character, span) in line.characters() {
-        if cells.len() + span.cells_each() > width {
+        if cells.len() + span.room_each() > width {
             if cells.len() < width {
                 cells.push(Cell::BLANK.of_kind(CellKind::EdgeSpacer));
             }
@@ -42,6 +46,8 @@ pub fn wrap(line: &Line, width: u16) -> Vec<Row> {
             cells.push(cell.of_kind(CellKind::Wide));
             let spacer = Cell::BLANK.styled(span.style());
             cells.push(spacer.of_kind(CellKind::WideSpacer));
+        } else if span.is_cut() {
+            cells.push(cell.of_kind(CellKind::Wide));
         } else {
             cells.push(cell);
         }
@@ -84,7 +90,7 @@ pub(crate) fn row_of(line: &Line, width: u16, cells: usize) -> usize {
         let in_span = span.characters() * span.cells_each();
         if cells < before + in_span {
             let character = (cells - before) / span.cells_each();
-            return row + rows_on(span.is_wide(), character, column, width);
+            return row + rows_on(*span, character, column, width);
         }
         let (more, at) = after(*span, column, width);
         row += more;
@@ -106,7 +112,7 @@ pub(crate) fn start_of(line: &Line, width: u16, row: usize) -> usize {
     for span in line.spans() {
         let (more, at) = after(*span, column, width);
         if row > at_row && row <= at_row + more {
-            let first = first_on(span.is_wide(), row - at_row, column, width);
+            let first = first_on(*span, row - at_row, column, width);
             return before + first * span.cells_each();
         }
         at_row += more;
@@ -116,61 +122,43 @@ pub(crate) fn start_of(line: &Line, width: u16, row: usize) -> usize {
     if row == 0 { 0 } else { before }
 }
 
+// How many of a span's characters go in so many columns of a row.
+// Where a wide one has one column left, that is the spacer's.
+const fn fit(span: Span, columns: usize) -> usize {
+    (columns + span.cells_each()).saturating_sub(span.room_each()) / span.cells_each()
+}
+
+// How many rows more a span takes from a column of a row, and the
+// column after its last character. A row that is full is left only
+// when one more character comes.
 const fn after(span: Span, column: usize, width: usize) -> (usize, usize) {
-    if span.is_wide() {
-        after_wide(span.characters(), column, width)
-    } else {
-        after_ordinary(span.characters(), column, width)
+    let here = fit(span, width - column);
+    if span.characters() <= here {
+        return (0, column + span.characters() * span.cells_each());
     }
+    let a_row = fit(span, width);
+    let rest = span.characters() - here;
+    let in_the_last = (rest - 1) % a_row + 1;
+    (rest.div_ceil(a_row), in_the_last * span.cells_each())
 }
 
 // How many rows on from the row a span starts in its character
 // `index` is, the span's first being nought, where the span starts
 // at `column` of its row.
-const fn rows_on(wide: bool, index: usize, column: usize, width: usize) -> usize {
-    if !wide {
-        return (column + index) / width;
-    }
-    let fit = (width - column) / WIDE_CELLS;
-    if index < fit {
+const fn rows_on(span: Span, index: usize, column: usize, width: usize) -> usize {
+    let here = fit(span, width - column);
+    if index < here {
         0
     } else {
-        1 + (index - fit) / (width / WIDE_CELLS)
+        1 + (index - here) / fit(span, width)
     }
 }
 
 // The other way: which of a span's characters is the first of the
 // row `rows` on from the row the span starts in, for one row on or
 // more that the span reaches.
-const fn first_on(wide: bool, rows: usize, column: usize, width: usize) -> usize {
-    if wide {
-        (width - column) / WIDE_CELLS + (rows - 1) * (width / WIDE_CELLS)
-    } else {
-        rows * width - column
-    }
-}
-
-// How many rows more a span of ordinary characters takes from a
-// column of a row, and the column after its last. A row that is
-// full is left only when one more character comes.
-const fn after_ordinary(characters: usize, column: usize, width: usize) -> (usize, usize) {
-    if characters == 0 {
-        return (0, column);
-    }
-    let last = column + characters - 1;
-    (last / width, last % width + 1)
-}
-
-// The same for wide characters: a row holds half its width of them,
-// and where one cell is left in a row, that cell is the spacer's.
-const fn after_wide(characters: usize, column: usize, width: usize) -> (usize, usize) {
-    let fit = (width - column) / WIDE_CELLS;
-    if characters <= fit {
-        return (0, column + characters * WIDE_CELLS);
-    }
-    let a_row = width / WIDE_CELLS;
-    let rest = characters - fit;
-    (rest.div_ceil(a_row), ((rest - 1) % a_row + 1) * WIDE_CELLS)
+const fn first_on(span: Span, rows: usize, column: usize, width: usize) -> usize {
+    fit(span, width - column) + (rows - 1) * fit(span, width)
 }
 
 #[cfg(test)]
@@ -182,8 +170,8 @@ mod tests {
     use crate::line::{Line, cells_in};
 
     // Runs of ordinary and of wide characters, of these lengths in
-    // turn, as one line.
-    fn line(runs: &[usize]) -> Line {
+    // turn, as one line. The wide ones are whole, or cut.
+    fn line_with(runs: &[usize], whole: bool) -> Line {
         let mut cells = Vec::new();
         for (index, characters) in runs.iter().enumerate() {
             for _ in 0..*characters {
@@ -191,13 +179,17 @@ mod tests {
                     cells.push(Cell::new('x'));
                 } else {
                     cells.push(Cell::new('\u{4e16}').of_kind(CellKind::Wide));
-                    cells.push(Cell::BLANK.of_kind(CellKind::WideSpacer));
+                    cells.extend(whole.then_some(Cell::BLANK.of_kind(CellKind::WideSpacer)));
                 }
             }
         }
         join(None, &[Row::new(cells)])
             .pop()
             .expect("a row is a line")
+    }
+
+    fn line(runs: &[usize]) -> Line {
+        line_with(runs, true)
     }
 
     // What is counted is what `wrap` makes: every row's start, and
@@ -212,6 +204,7 @@ mod tests {
             line(&[3, 2, 4, 3, 1]),
             line(&[1, 1, 1, 1, 6, 4]),
             line(&[12, 1, 12]),
+            line_with(&[3, 2, 4, 3, 1], false),
         ];
         for one in &lines {
             for width in 2..=9 {

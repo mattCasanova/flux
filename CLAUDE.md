@@ -449,8 +449,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   a cluster's `&str` and is regular and upright; `bold()` and
   `italic()` give the cell back changed. A cell is made that way
   and not field by field, so a field a later step adds (a line
-  under it, a span of two columns) changes no cell already
-  written. A `Fill` is a color on some columns of one row (a
+  under it) changes no cell already written. `within(columns)`
+  keeps its ink to that many columns from its own: two for a wide
+  character, one for a wide one that has lost its second cell. A
+  letter says nothing, and may lean past its cell (Claude's, not
+  yet read by Matt). A `Fill` is a color on some columns of one row (a
   cell's background, a cursor, later a selection), made by
   `Fill::new`. Which part of those columns it colors is its
   `FillKind`: all of them (`Whole`, what `Fill::new` makes), a
@@ -534,8 +537,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   when a line is wrapped at another width: the first goes with its
   character wherever that goes, and the second is the wrap's own
   and is at no other width. Neither is a character of its line's
-  text. A cell's kind changes nothing drawn: a spacer is the space
-  it holds, blank or not as any space is.
+  text. A spacer is the space it holds, blank or not as any space
+  is. A `Wide` with a `WideSpacer` after it is one whole character.
+  One whose second cell was erased, or pushed past the screen's
+  edge, is cut: it has its one cell. `wide.rs` is the one place
+  that says so, over a row's cells: `is_whole`, asked of the cells
+  from the character on, and `columns_of`, the columns of the
+  character over a column. `Row::trimmed`, the lines kept
+  (`flux-blocks`) and the views ask it. (That the rule's home is
+  here is Claude's, not yet read by Matt.)
   `Cell::BLANK` is the space. `is_blank` says a cell draws
   nothing: a space on the default background with no mark a space
   shows. A space with a background of its own is a part of a
@@ -1140,7 +1150,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   A `Line` (`line.rs`) is one line as a program wrote it, at no
   width, with private fields: its text (`text`); how the text
   looks, as spans (`spans`, each a `Span`: how many characters,
-  in one `flux-cells` `Style`, all wide or all not; the design's
+  in one `flux-cells` `Style`, all wide, all cut or neither; the
+  design's
   `Run` is a command's run, which comes with blocks); how many
   cells it takes on a screen wide enough for all of it (`cells`,
   a wide character two); and whether it is open (`is_open`), its
@@ -1163,7 +1174,17 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   wide character is one character of two cells, and its spacer
   (`CellKind::WideSpacer`) is no character. The spacer at a row's
   edge (`EdgeSpacer`) is dropped: it is one width's wrap and no
-  part of the line. A blank at the end of a row that wraps is a
+  part of the line. A wide character that is cut is one character
+  of one cell, so all after it stays in its column. It still asks a
+  row for two columns of room, as the library has it do, and with
+  one left goes to the next row; one that was the last of its row
+  asks for its one (`Takes`). So any line wrapped at the width it
+  was written at is the rows it was, with the one exception that
+  follows. (Claude's, not yet read by Matt.) Not solved: a wide
+  character that did not fit its row, and was then erased whole
+  from the start of the next, leaves its spacer at the edge; the
+  spacer is dropped, and what follows on the line is kept a column
+  to the left. A blank at the end of a row that wraps is a
   space in the middle of its line and is kept; the blanks a line
   ends in were trimmed by the screen. A spacer with no wide
   character before it, what an overwritten half leaves, is kept
@@ -1274,7 +1295,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   them (the design's, restated).
   Its public tests are `tests/flux_blocks_tests/`, a file for
   each subject: `join.rs`, `wrap.rs` (among them that any line
-  wrapped at any width and joined again is the line, with dice of
+  wrapped at any width and joined again is the line, and that any
+  rows of a screen, cut characters among them, joined and wrapped
+  at its own width are those rows, with dice of
   a fixed seed), `scrollback.rs`, `seam.rs` and `column.rs`: a
   line's number once older lines have gone, the floor after
   that, a place at a new width, the rows under the lines kept
@@ -1519,7 +1542,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   taller screen has empty rows to write on, so none comes in. A
   line that fills its row and ends on a blank is one row where
   the screen had two, the second a row of nothing: the screen
-  trims a row's blanks, and the line has no such row. And the
+  trims a row's blanks, and the line has no such row. A cut wide
+  character that ends its line, brought up by a wider screen to
+  where one column is left, goes to a row of its own in the library
+  and is its row's last here. And the
   library's own case of a cursor's row joined above the screen's
   first row (`flux-screenbuffer`, above): the screen is blank,
   and the joined row is kept with the blanks the library padded
@@ -1659,11 +1685,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   row at a time, and after every write and every new size the
   frame is held to the second screen's rows from that place,
   made tall enough: the same rows, the same part off the top,
-  and the cursor where its row is in view. It leaves out four
-  things, each the library's and each pinned in `library.rs`
-  (above): a wide character in a color, a background set, a
-  line ended on a blank, and a new size that would join the
-  cursor's row above the screen's first. It writes no line of a
+  and the cursor where its row is in view. The 300 are run once
+  more with wide characters cut among what is written. It leaves
+  out five things, each the library's and each pinned in
+  `library.rs` (above): a wide character in a color, a background
+  set, a line ended on a blank, a cut character that ends its line
+  (a wider library may leave it on a row of its own), and a new
+  size that would join the cursor's row above the screen's first.
+  It writes no line of a
   thousand rows, so the seam is `library.rs`' alone: the short
   row while the line's rest is on the screen, and the line whole
   once it has left. The few at the foot of `frame.rs` are the
@@ -2445,7 +2474,28 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   clear at the corners as along the sides. A part with no pixel in
   it makes no quad. A cell's glyphs are
   shaped alone, in a line box as tall as the cell, and placed from
-  the cell's top left, never by the font's advance.
+  the cell's top left, never by the font's advance. All text in the
+  terminal's face stands on one baseline, whatever font each
+  character comes from: that of one letter of the terminal's family
+  (`Glyphs::mono_baseline`), the old Flux's rule. The shaper gives
+  each font a baseline by its own height, and Menlo has no Chinese,
+  Japanese or Korean: on a Mac those came from four other fonts,
+  which stood up to three pixels apart at a scale of 2. A wide
+  character
+  starts at its first cell's left edge, as the old Flux had it, so
+  what room its font leaves of the two cells is on its right. A
+  cell that says `within` is cut at the sides of its columns and
+  not at its top or foot, by its quads' clip: half a character does
+  not lie over the next one, where the old Flux painted the next
+  cell over it. No glyph is made smaller to fit: every Chinese,
+  Japanese and Korean one measured fits two of Menlo's cells, and
+  an emoji, which may not, is its own step's. In a font whose cell
+  is under half its size a wide character is cut. A character the
+  terminal gives one cell, whose glyph in another font is wider,
+  says no `within` and lies over the next cell: that is the emoji
+  step's too. (The cut by a clip, that nothing is shrunk yet, and
+  that a plain line of `Text` in the terminal's face stands on that
+  one baseline as a cell does, are Claude's, not yet read by Matt.)
   `Glyphs::cell` keeps them (`cell_glyphs.rs`), as the old Flux's
   `joined` kept a cluster's: a character or a cluster is shaped the
   first time it is met at a size, weight, slant and scale, and
@@ -2585,7 +2635,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   unbroken ring, that a table with tees and a cross has no gap, that
   a part-clear color is one color on every pixel of every line, and
   that an arc is its square corner at the edges it runs to and shows
-  nothing past its cell, and, in
+  nothing past its cell, in `wide.rs`, at the same, that a wide
+  character's ink is in its two cells and nowhere else, that ink
+  wider than its two cells is cut at their edge, that the
+  letter after it is where it is after two letters, that a cut one
+  is its first half (those four skipped where no font on the
+  machine has `世`), and that a block of two cells is every pixel of
+  both, and, in
   `cell_pixels.rs`,
   that the cell in pixels is the cell in points times the scale,
   whole, at scales 1, 1.5 and 2, follows a new scale, and is the
@@ -2714,7 +2770,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program's cursor too, as one more fill of the same grid, in the
   theme's `cursor`, on the cursor's one cell and added after every
   row's own, so it is on its cell's pixels, over what is behind
-  that cell and cut by the pane's clip with the rest. It is a
+  that cell and cut by the pane's clip with the rest. On either
+  cell of a wide character it is on both, in every shape, and a bar
+  at the first one's left edge: the old Flux's rule. The frame's
+  row says which cells those are (`flux-cells`' `columns_of`), and the
+  frame's cursor stays a place. A wide character whose second cell
+  was erased, or is past the last column drawn, has one: the cursor
+  on it is one cell, and so is its ink (`wide.rs`, `shows_within`). It is a
   place and no cell of a row's: past a line's last character, on
   a row nothing is written on and on a screen with no row at all
   it is drawn all the same. `cursor.rs` says what is drawn, with
@@ -2759,9 +2821,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`typed_at`: the sidebar's `has_keys` is another thing, and
   does not count the window). No cursor blinks: a
   shape that was asked for as blinking is drawn steady. Not drawn
-  yet, each its own step's: text an input method is putting
-  together, at the cursor; the cursor on a wide character's second
-  cell, which is drawn one cell wide where it is. In a view
+  yet, its own step's: text an input method is putting
+  together, at the cursor. In a view
   scrolled the cursor is the frame's to say: it is drawn where
   the frame has one, on the row the frame says, and a frame of
   rows above the cursor's has none. `Root::caret_area` says
@@ -4061,6 +4122,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the second at 3, the one setting of a scene that is not the
   default. Two more, `boxes` and `boxes-tall`, are a framed table, a
   rounded box and the other strokes at the same two line heights.
+  One, `wide`, is Chinese, Japanese and Korean words in a framed
+  table, with the cursor on the second cell of a wide character and
+  a cut one after it.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -4228,7 +4292,8 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
                             # composing, vim, no-shell, scrollback,
-                            # scrolled, mascot, mascot-tall, boxes, boxes-tall
+                            # scrolled, mascot, mascot-tall, boxes, boxes-tall,
+                            # wide
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

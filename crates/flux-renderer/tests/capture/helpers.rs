@@ -199,6 +199,24 @@ pub(crate) fn drawn(
     Some((frame, pixels))
 }
 
+// Whether a font on this machine has `character`, which is two
+// cells wide: where none has, the box drawn for it is one.
+pub(crate) fn has_wide(character: char) -> bool {
+    let size = PixelSize {
+        width: 16,
+        height: 16,
+    };
+    let Some(renderer) = flux_testgpu::or_skip(Renderer::headless(size, Scale(2.0), MENLO)) else {
+        return false;
+    };
+    let wide = renderer.width(&character.to_string(), MENLO_FONT);
+    let has = wide > 1.25 * renderer.cell(MENLO_SIZE).width;
+    if !has {
+        eprintln!("skipped: no font on this machine has {character}");
+    }
+    has
+}
+
 pub(crate) fn row_of(row: u16, characters: &str, ink: Color) -> CellRow {
     CellRow {
         row,

@@ -2,7 +2,9 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_cells::{Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, Style};
+use flux_cells::{
+    Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, Style, columns_of, is_whole,
+};
 
 #[test]
 fn a_cell_holds_the_character_it_was_made_with() {
@@ -75,6 +77,67 @@ fn a_trimmed_row_keeps_the_spacer_of_the_wide_character_it_ends_in() {
         [wide.with_background(RED), red]
     );
     assert_eq!(Row::trimmed(&[wide, spacer]).cells(), [wide, spacer]);
+}
+
+#[test]
+fn a_wide_character_is_whole_only_with_its_own_second_cell_after_it() {
+    let wide = Cell::new('\u{6f22}').of_kind(CellKind::Wide);
+    let spacer = Cell::BLANK.of_kind(CellKind::WideSpacer);
+    let edge = Cell::BLANK.of_kind(CellKind::EdgeSpacer);
+    assert!(is_whole(&[wide, spacer]));
+    assert!(is_whole(&[wide, spacer, Cell::new('a')]));
+    for cut in [
+        &[][..],
+        &[wide],
+        &[wide, Cell::BLANK],
+        &[wide, edge],
+        &[wide, wide, spacer],
+        &[spacer, wide, spacer],
+        &[Cell::new('a'), spacer],
+    ] {
+        assert!(!is_whole(cut), "{cut:?}");
+    }
+}
+
+// A whole one at 1 and 2; one at 3 whose second cell was erased; a
+// spacer at 6 that is no wide character's; a whole one at 7 and 8;
+// and the blank at the row's edge.
+#[test]
+fn a_wide_character_s_columns_are_both_of_its_own_from_either() {
+    let wide = Cell::new('\u{6f22}').of_kind(CellKind::Wide);
+    let spacer = Cell::BLANK.of_kind(CellKind::WideSpacer);
+    let edge = Cell::BLANK.of_kind(CellKind::EdgeSpacer);
+    let x = Cell::new('x');
+    let row = [
+        x,
+        wide,
+        spacer,
+        wide,
+        Cell::BLANK,
+        x,
+        spacer,
+        wide,
+        spacer,
+        edge,
+    ];
+    let columns: Vec<_> = (0..11).map(|column| columns_of(&row, column)).collect();
+    assert_eq!(
+        columns,
+        [
+            0..1,
+            1..3,
+            1..3,
+            3..4,
+            4..5,
+            5..6,
+            6..7,
+            7..9,
+            7..9,
+            9..10,
+            10..11
+        ]
+    );
+    assert_eq!(columns_of(&[], 5), 5..6, "a row with nothing written");
 }
 
 // Only the one that follows what was written: a spacer further on,

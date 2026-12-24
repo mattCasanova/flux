@@ -2,13 +2,12 @@ use flux_cells::{Ansi, Cell, CellKind, Row};
 use flux_screenbuffer::ScreenBuffer;
 use flux_terminal::Terminal;
 
-use crate::helpers::{rows, shown, size, terminal, write};
+use crate::helpers::{CUT, WIDE, rows, shown, size, terminal, write};
 
 // Where the lines Flux keeps are not, row for row, what the
 // terminal's library would have kept: the cases the generated test
 // leaves out (`generated.rs`), each held here to what it is.
 
-const WIDE: char = '\u{6f22}';
 const BLUE: &[u8] = b"\x1b[44m";
 
 fn on_blue(character: char) -> Cell {
@@ -178,6 +177,43 @@ fn a_line_that_ended_on_a_blank_past_its_rows_edge_is_a_row_shorter_once_lifted(
         shown(&mut lifted),
         (rows(["abcde", "x", "y", "z", "", "", "", ""]), (1, 3))
     );
+}
+
+// A wide character whose second cell was erased, and with nothing
+// after it on its line. Where a wider screen brings it up to the row
+// before and one column is left there, the library leaves a spacer
+// in that column and the character on a row of its own, though it
+// has one cell. Where a narrower screen ends at that column the
+// library leaves it there. Flux has one rule for both widths: the
+// last of its row, it asks for the one cell it has.
+#[test]
+fn a_cut_character_that_ends_its_line_is_left_on_a_row_of_its_own_by_a_wider_library_alone() {
+    let written = "abcdef\u{6f22}\x1b[D\x1b[X\r\nx\r\ny\r\nz".as_bytes();
+    let mut whole: Vec<Cell> = "abcdef".chars().map(Cell::new).collect();
+    whole.push(CUT);
+    let whole = Row::new(whole);
+    let mut short: Vec<Cell> = "abcdef".chars().map(Cell::new).collect();
+    short.push(EDGE);
+
+    let mut wider = ScreenBuffer::new(size(5, 6));
+    write(&mut wider, written);
+    assert_eq!(wider.resize(size(7, 6)), []);
+    assert_eq!(
+        wider.rows()[..2],
+        [Row::new(short).wrapping(), Row::new(vec![CUT])]
+    );
+    let mut narrower = ScreenBuffer::new(size(9, 6));
+    write(&mut narrower, written);
+    assert_eq!(narrower.resize(size(7, 6)), []);
+    assert_eq!(narrower.rows()[..2], [whole.clone(), Row::from("x")]);
+
+    for columns in [5, 9] {
+        let mut lifted = terminal(size(columns, 2));
+        assert_eq!(lifted.feed(written), b"");
+        lifted.resize(size(7, 6));
+        let (drawn, _) = shown(&mut lifted);
+        assert_eq!(drawn[..2], [whole.clone(), Row::from("x")], "{columns}");
+    }
 }
 
 // Ten columns of it are a row, so this is 1,006 rows: on a screen

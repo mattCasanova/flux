@@ -1,4 +1,4 @@
-use flux_cells::Row;
+use flux_cells::{Row, is_whole};
 use flux_math::{GridSize, RowPart, RowsUp};
 use flux_paneframe::PaneFrame;
 use flux_screenbuffer::ScreenBuffer;
@@ -84,6 +84,7 @@ fn any_size(dice: &mut Dice) -> GridSize {
 // down from the column's first.
 const QUARTERS: usize = 4;
 const SCROLLS: u64 = 0x5c50_11ed;
+const CUTS: u64 = 0x0c07_0c07;
 
 #[derive(Debug)]
 struct Pair {
@@ -183,6 +184,24 @@ impl Pair {
         while feed.step().is_some() {}
     }
 
+    // A wide character, and then its second cell erased, with the
+    // cursor put back after it. Not where it met the screen's edge:
+    // the cursor is then on the second cell and not after it.
+    // Whether one was cut.
+    fn write_a_cut_character(&mut self) -> bool {
+        self.write(WIDE.as_bytes());
+        let cursor = self.never_lifted.cursor();
+        let row = &self.never_lifted.rows()[usize::from(cursor.row())];
+        let from = usize::from(cursor.column()).checked_sub(2);
+        let after_it = from
+            .and_then(|from| row.cells().get(from..))
+            .is_some_and(is_whole);
+        if after_it {
+            self.write(b"\x1b[D\x1b[X\x1b[C");
+        }
+        after_it
+    }
+
     fn resize(&mut self, size: GridSize) {
         self.size = size;
         self.lifts.resize(size);
@@ -250,12 +269,15 @@ impl Pair {
 
 // One run of the dice: writes and new sizes, and then both screens
 // made tall. Before that the terminal's frame at its last size is
-// held to be the foot of that same column.
-fn run(seed: u64) {
+// held to be the foot of that same column. Gives how many wide
+// characters it cut, which is none where it was not asked to.
+fn run(seed: u64, cuts: bool) -> usize {
     let mut dice = Dice::new(seed);
     // The view is scrolled by dice of its own, so what is written
     // and the sizes are the same run with it or without.
     let mut scrolls = Dice::new(seed ^ SCROLLS);
+    let mut cutting = Dice::new(seed ^ CUTS);
+    let mut cut = 0;
     let mut pair = Pair::new(any_size(&mut dice));
     let mut steps = Vec::new();
     for _ in 0..=dice.roll(14) {
@@ -274,6 +296,13 @@ fn run(seed: u64) {
             let text = written(&mut dice);
             pair.write(text.as_bytes());
             steps.push(format!("{text:?}"));
+            // With a letter after it: one that ends its line is the
+            // library's own case (`library.rs`).
+            if cuts && cutting.roll(2) == 0 && pair.write_a_cut_character() {
+                pair.write(b"c");
+                cut += 1;
+                steps.push("(one cut, and a c)".to_owned());
+            }
         }
         pair.view_is_alike(&steps.join(" "));
         if scrolls.roll(2) == 0 {
@@ -298,18 +327,26 @@ fn run(seed: u64) {
     let shown: Vec<Row> = before.rows().iter().take(foot.len()).cloned().collect();
     assert_eq!(shown, foot, "{said}: the frame at {size:?}");
     assert_eq!(before.rows().len(), rows, "{said}");
+    cut
 }
 
-#[test]
-fn the_lines_kept_and_wrapped_are_the_rows_a_screen_that_kept_its_own_shows() {
-    let ((), lines) = logged(|| {
-        for seed in 0..SEEDS {
-            run(seed);
-        }
-    });
+fn every_seed(cuts: bool) -> usize {
+    let (cut, lines) = logged(|| (0..SEEDS).map(|seed| run(seed, cuts)).sum());
     let errors: Vec<_> = lines
         .iter()
         .filter(|(level, _)| *level <= log::Level::Warn)
         .collect();
     assert!(errors.is_empty(), "{errors:?}");
+    cut
+}
+
+#[test]
+fn the_lines_kept_and_wrapped_are_the_rows_a_screen_that_kept_its_own_shows() {
+    assert_eq!(every_seed(false), 0);
+}
+
+#[test]
+fn so_they_are_with_wide_characters_cut_among_them() {
+    let cut = every_seed(true);
+    assert!(cut > 300, "{cut} cut");
 }

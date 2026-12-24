@@ -11,6 +11,7 @@ use crate::cursor::{DrawnCursor, DrawnIn};
 use crate::hit::Hit;
 use crate::look::{Look, Looks};
 use crate::view::{Context, View};
+use crate::wide::{in_view, shows_within};
 
 // One pane's shell, as its frame says it is: the frame's rows as one
 // grid of cells from the pane's top left, shown only inside the pane.
@@ -54,19 +55,18 @@ pub(crate) fn floor(cell: CellSize) -> Size {
 
 impl PaneView<'_> {
     // No cell past the rows and columns the frame says are drawn
-    // (`PaneFrame::drawn`), whatever rows it holds. The cursor is a fill of the grid's, added after every
-    // row's own, so it is on its cell's pixels and over what is
-    // behind that cell; a character under a block is drawn in the
-    // color that shows on it.
+    // (`PaneFrame::drawn`), whatever rows it holds. The cursor is a
+    // fill of the grid's, added after every row's own, so it is on
+    // its cell's pixels and over what is behind that cell; a
+    // character under a block is drawn in the color that shows on it.
     fn grid(self, bounds: Rect, context: Context<'_>) -> CellGrid {
         let size = self.frame.drawn();
         let looks = Looks::new(context);
         let font = context.terminal.font().size;
         let one_cell = context.text.cell(font);
         let cursor = DrawnCursor::of(
-            self.frame.cursor(),
+            self.frame,
             DrawnIn {
-                drawn: size,
                 cell: one_cell,
                 settings: context.terminal.cursor(),
                 typed_at: self.typed_at,
@@ -80,12 +80,15 @@ impl PaneView<'_> {
             fills: Vec::new(),
         };
         for (row, line) in (0..size.rows).zip(self.frame.rows()) {
-            let written = line.cells().iter().take(usize::from(size.columns));
+            let written = in_view(line, size.columns);
             let shown: Vec<Look> = (0..)
-                .zip(written.clone())
+                .zip(written)
                 .map(|(column, cell)| {
                     let look = looks.of(*cell);
-                    if cursor.is_some_and(|cursor| cursor.covers(column, row)) {
+                    if cursor
+                        .as_ref()
+                        .is_some_and(|cursor| cursor.covers(column, row))
+                    {
                         looks.under_a_block(look)
                     } else {
                         look
@@ -95,7 +98,13 @@ impl PaneView<'_> {
             let cells: Vec<Drawn> = (0..)
                 .zip(written)
                 .zip(&shown)
-                .filter_map(|((column, cell), look)| drawn(column, *cell, *look))
+                .filter_map(|((column, cell), look)| {
+                    let cell = drawn(column, *cell, *look)?;
+                    Some(match shows_within(written, column) {
+                        Some(columns) => cell.within(columns),
+                        None => cell,
+                    })
+                })
                 .collect();
             if !cells.is_empty() {
                 grid.rows.push(CellRow { row, cells });

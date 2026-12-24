@@ -109,8 +109,10 @@ fn a_cell_is_regular_and_upright_until_it_says_otherwise() {
             color: RED,
             weight: Weight::Regular,
             slant: Slant::Upright,
+            within: None,
         }
     );
+    assert_eq!(plain.clone().within(2).within, Some(2));
     let bold = plain.clone().bold();
     assert_eq!((bold.weight, bold.slant), (Weight::Bold, Slant::Upright));
     let italic = plain.clone().italic();

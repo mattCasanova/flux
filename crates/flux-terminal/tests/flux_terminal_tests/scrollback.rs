@@ -1,9 +1,9 @@
-use flux_cells::Row;
+use flux_cells::{Cell, Row};
 use flux_terminal::Terminal;
 use flux_testlog::logged_by;
 use log::Level;
 
-use crate::helpers::{rows, setup, shown, size, terminal};
+use crate::helpers::{CUT, rows, setup, shown, size, terminal};
 
 // Lines numbered from `from` up to `to`, each ended, as a program
 // prints them.
@@ -408,4 +408,31 @@ fn a_budget_of_no_lines_keeps_no_part_of_a_line_still_being_written() {
     let mut on_screen = vec![Row::from("x"); 39];
     on_screen.resize(80, Row::default());
     assert_eq!(after, on_screen);
+}
+
+// `CSI X` erases the second cell of the first wide character, and
+// `CSI @` pushes that of the other past the screen's edge.
+#[test]
+fn a_cut_wide_character_that_left_the_screen_is_drawn_as_it_was_and_so_is_all_after_it() {
+    let written = "a\u{6f22}\x1b[D\x1b[X\x1b[Cbc\u{6f22}\x1b[4G\x1b[@\r\nx\r\ny".as_bytes();
+    let was = Row::new(vec![
+        Cell::new('a'),
+        CUT,
+        Cell::BLANK,
+        Cell::BLANK,
+        Cell::new('b'),
+        Cell::new('c'),
+        CUT,
+    ]);
+    let mut on_screen = terminal(size(7, 3));
+    assert_eq!(on_screen.feed(written), b"");
+    assert_eq!(shown(&mut on_screen).0[0], was);
+
+    let mut kept = terminal(size(7, 2));
+    assert_eq!(kept.feed(written), b"");
+    assert_eq!(shown(&mut kept).0, rows(["x", "y"]));
+    kept.resize(size(7, 3));
+    let (drawn, cursor) = shown(&mut kept);
+    assert_eq!(drawn, [was, Row::from("x"), Row::from("y")]);
+    assert_eq!(cursor, (1, 2));
 }

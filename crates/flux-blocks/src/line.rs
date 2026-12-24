@@ -1,6 +1,6 @@
-use std::fmt;
+use std::{fmt, iter, mem};
 
-use flux_cells::{Cell, CellKind, Row, Style};
+use flux_cells::{Cell, CellKind, Row, Style, is_whole};
 
 use crate::constants::{ORDINARY_CELLS, WIDE_CELLS};
 
@@ -21,13 +21,44 @@ pub struct Line {
     open: bool,
 }
 
-// Characters side by side that look alike and are as wide as each
-// other.
+// Characters side by side that look alike and take their cells
+// alike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     characters: usize,
-    wide: bool,
+    takes: Takes,
     style: Style,
+}
+
+// What a character takes of a row, and what it asks of one. A cut
+// character is a wide one that has lost its second cell: it has one,
+// and what follows it stands in the next. It was written with room
+// for two, so it still asks for two, as the terminal's library has
+// it do: where one column is left in a row it goes to the next. One
+// that was the last of its row may have had no more room than its
+// one, and asks for no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    OneCell,
+    TwoCells,
+    OneOfItsTwo,
+    TheLastOfItsRow,
+}
+
+impl Takes {
+    const fn cells(self) -> usize {
+        match self {
+            Self::OneCell | Self::OneOfItsTwo | Self::TheLastOfItsRow => ORDINARY_CELLS,
+            Self::TwoCells => WIDE_CELLS,
+        }
+    }
+
+    const fn room(self) -> usize {
+        match self {
+            Self::OneCell | Self::TheLastOfItsRow => ORDINARY_CELLS,
+            Self::TwoCells | Self::OneOfItsTwo => WIDE_CELLS,
+        }
+    }
 }
 
 impl Span {
@@ -39,7 +70,14 @@ impl Span {
     // Whether each of its characters takes two cells.
     #[must_use]
     pub const fn is_wide(self) -> bool {
-        self.wide
+        matches!(self.takes, Takes::TwoCells)
+    }
+
+    // Whether each is a wide character with one cell, its second
+    // lost.
+    #[must_use]
+    pub const fn is_cut(self) -> bool {
+        matches!(self.takes, Takes::OneOfItsTwo | Takes::TheLastOfItsRow)
     }
 
     #[must_use]
@@ -48,11 +86,12 @@ impl Span {
     }
 
     pub(crate) const fn cells_each(self) -> usize {
-        if self.wide {
-            WIDE_CELLS
-        } else {
-            ORDINARY_CELLS
-        }
+        self.takes.cells()
+    }
+
+    // How many columns a row must have left for one of them.
+    pub(crate) const fn room_each(self) -> usize {
+        self.takes.room()
     }
 }
 
@@ -78,7 +117,7 @@ impl Line {
     }
 
     // How many cells wide it is on a screen wide enough for all of
-    // it: a wide character counts two.
+    // it: a wide character counts two, and a cut one its one.
     #[must_use]
     pub const fn cells(&self) -> usize {
         self.cells
@@ -95,23 +134,25 @@ impl Line {
         let spans = self
             .spans
             .iter()
-            .flat_map(|span| std::iter::repeat_n(*span, span.characters));
+            .flat_map(|span| iter::repeat_n(*span, span.characters));
         self.text.chars().zip(spans)
     }
 
     // The next row of it. A wide character is one character of two
     // cells, and the blank after it is its second cell and no
-    // character. The blank a screen left at a row's edge, where a
-    // wide character did not fit, is the wrap's own: it is at no
-    // other width, so it is no part of the line. The row says
-    // whether the line goes on after it.
+    // character. One that is cut is a character of one cell, and
+    // stays so: given its second back when the line is wrapped, it
+    // would move every cell after it a column on. The blank a screen
+    // left at a row's edge, where a wide character did not fit, is
+    // the wrap's own: it is at no other width, so it is no part of
+    // the line. The row says whether the line goes on after it.
     //
     // A spacer with nothing before it to be the spacer of is what
     // an overwritten half of a wide character leaves. It is kept as
     // the blank it is, so every cell after it stays in its column.
     pub(crate) fn take(&mut self, row: &Row) {
-        for (cell, wide) in own(row) {
-            self.push(cell, wide);
+        for (cell, takes) in own(row) {
+            self.push(cell, takes);
         }
         self.open = row.wraps();
         if !self.open {
@@ -120,47 +161,52 @@ impl Line {
         }
     }
 
-    fn push(&mut self, cell: Cell, wide: bool) {
+    fn push(&mut self, cell: Cell, takes: Takes) {
         self.text.push(cell.character());
         let style = cell.style();
         match self.spans.last_mut() {
-            Some(span) if span.wide == wide && span.style == style => span.characters += 1,
+            Some(span) if span.takes == takes && span.style == style => span.characters += 1,
             _ => self.spans.push(Span {
                 characters: 1,
-                wide,
+                takes,
                 style,
             }),
         }
-        self.cells += if wide { WIDE_CELLS } else { ORDINARY_CELLS };
+        self.cells += takes.cells();
     }
 }
 
-// The cells of a row that are its line's own, each with whether it
-// is a wide character: the rule `take` joins a row by, and the one
-// a row's place in its line is counted by, so the two agree.
-fn own(row: &Row) -> impl Iterator<Item = (Cell, bool)> {
-    let cells = match row.cells().split_last() {
-        Some((last, before)) if row.wraps() && last.kind() == CellKind::EdgeSpacer => before,
-        _ => row.cells(),
+// The cells of a row that are its line's own, each with what its
+// character takes of the row: the rule `take` joins a row by, and
+// the one a row's place in its line is counted by, so the two agree.
+fn own(row: &Row) -> impl Iterator<Item = (Cell, Takes)> {
+    let (mut left, to_the_edge) = match row.cells().split_last() {
+        Some((last, before)) if row.wraps() && last.kind() == CellKind::EdgeSpacer => {
+            (before, false)
+        }
+        _ => (row.cells(), true),
     };
-    let mut after_wide = false;
-    cells.iter().filter_map(move |cell| {
-        let wide = match cell.kind() {
-            CellKind::Wide => Some(true),
-            CellKind::WideSpacer if after_wide => None,
-            CellKind::Ordinary | CellKind::WideSpacer | CellKind::EdgeSpacer => Some(false),
+    let mut first = true;
+    iter::from_fn(move || {
+        let cell = left.first()?;
+        // One in the row's first column has another beside it.
+        let is_first = mem::replace(&mut first, false);
+        let is_last = left.len() == 1 && to_the_edge;
+        let takes = match cell.kind() {
+            CellKind::Wide if is_whole(left) => Takes::TwoCells,
+            CellKind::Wide if is_last && !is_first => Takes::TheLastOfItsRow,
+            CellKind::Wide => Takes::OneOfItsTwo,
+            CellKind::Ordinary | CellKind::WideSpacer | CellKind::EdgeSpacer => Takes::OneCell,
         };
-        after_wide = cell.kind() == CellKind::Wide;
-        wide.map(|wide| (*cell, wide))
+        left = left.get(takes.cells()..)?;
+        Some((*cell, takes))
     })
 }
 
 // How many of its line's cells a row holds, as `Line::cells` counts
 // them: how far into the line the row after it starts.
 pub(crate) fn cells_in(row: &Row) -> usize {
-    own(row)
-        .map(|(_, wide)| if wide { WIDE_CELLS } else { ORDINARY_CELLS })
-        .sum()
+    own(row).map(|(_, takes)| takes.cells()).sum()
 }
 
 // How long it is, and none of its text: a line is what a program

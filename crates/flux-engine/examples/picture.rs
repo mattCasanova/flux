@@ -108,6 +108,27 @@ const BOXES: &str = concat!(
     "┗━━━┻━━━┛ ╚═══╩═══╝ ╘═══╧═══╛ ┖───┸───┚ ┆ ┇\r\n",
     "$ ",
 );
+// Words of characters two cells wide among letters, in a frame
+// whose lines show where a column is off. The cursor is left on the
+// second cell of the last `世`, and the `界` after it has lost its
+// second to an erase.
+const WIDE_SCENE: &str = "wide";
+const WIDE_SIZE: GridSize = GridSize {
+    columns: 48,
+    rows: 12,
+};
+const WIDE: &str = concat!(
+    "$ ./hello\r\n",
+    "┌──────────┬────────────┬───────┐\r\n",
+    "│ language │ word       │ means │\r\n",
+    "├──────────┼────────────┼───────┤\r\n",
+    "│ Chinese  │ 世界，你好 │ hello │\r\n",
+    "│ Japanese │ こんにちは │ hello │\r\n",
+    "│ Korean   │ 안녕하세요 │ hello │\r\n",
+    "│ mixed    │ \x1b[44mgo 東京 go\x1b[m │ \x1b[1m大\x1b[m \x1b[3m小\x1b[m │\r\n",
+    "└──────────┴────────────┴───────┘\r\n",
+    "$ echo 世界go\x1b[3D\x1b[X\x1b[2D",
+);
 // What a Mac says once it has no PTY left to open.
 const NO_PTY_LEFT: &str = "no PTY could be opened: Device not configured (os error 6)";
 // A real vim, recorded: what it wrote from its start to its end.
@@ -124,6 +145,17 @@ const VIM_SIZE: GridSize = GridSize {
 const VIM_HIDES_THE_CURSOR: &[u8] = b"\x1b[?25l";
 // In the default window, with the sidebar as the settings start it.
 const ON_THE_SEARCH_FIELD: Point = Point::new(100.0, 51.0);
+
+// What each fills its pane with is all there is to see.
+const SCENES_WITH_NO_STEP: [&str; 6] = [
+    MASCOT_SCENE,
+    MASCOT_TALL_SCENE,
+    BOXES_SCENE,
+    BOXES_TALL_SCENE,
+    WIDE_SCENE,
+    // Vim with a file of four lines open, as a real one drew it.
+    VIM_SCENE,
+];
 
 enum Step {
     Run(Action),
@@ -272,8 +304,6 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 })),
             ],
         ),
-        // Vim with a file of four lines open, as a real one drew it.
-        (VIM_SCENE, vec![]),
         // No shell can be started: the one pane stays and says why,
         // and a split that then fails is closed, with a notice.
         (NO_SHELL_SCENE, vec![Step::Run(Action::SplitRight)]),
@@ -292,10 +322,6 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 Step::Give(Input::Wheel(SCROLLED_UP)),
             ],
         ),
-        (MASCOT_SCENE, vec![]),
-        (MASCOT_TALL_SCENE, vec![]),
-        (BOXES_SCENE, vec![]),
-        (BOXES_TALL_SCENE, vec![]),
     ]
 }
 
@@ -331,6 +357,9 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     }
     if scene == BOXES_SCENE || scene == BOXES_TALL_SCENE {
         return Ok(Fills::Fed(BOXES.as_bytes().to_vec(), BOXES_SIZE));
+    }
+    if scene == WIDE_SCENE {
+        return Ok(Fills::Fed(WIDE.as_bytes().to_vec(), WIDE_SIZE));
     }
     if scene != VIM_SCENE {
         return Ok(Fills::TestCards);
@@ -510,7 +539,8 @@ fn window_holding(
 }
 
 fn steps_of(scene: &str) -> Result<Vec<Step>, Box<dyn Error>> {
-    let scenes = scenes();
+    let mut scenes = scenes();
+    scenes.extend(SCENES_WITH_NO_STEP.map(|name| (name, vec![])));
     let known: Vec<&str> = scenes.iter().map(|&(name, _)| name).collect();
     scenes
         .into_iter()

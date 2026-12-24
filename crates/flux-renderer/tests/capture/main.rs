@@ -13,3 +13,4 @@ mod lines;
 mod rects;
 mod terminal_cell;
 mod text;
+mod wide;

@@ -68,6 +68,33 @@ fn a_wide_character_is_one_character_of_two_cells_and_its_spacer_is_none() {
     assert_eq!(spans, [(1, false), (1, true), (1, false)]);
 }
 
+// Its second cell was erased, or pushed past the row's edge.
+#[test]
+fn a_cut_wide_character_is_one_character_of_one_cell() {
+    let cut = Cell::new(WIDE).of_kind(CellKind::Wide);
+    let mut row = vec![Cell::new('a'), cut, Cell::BLANK, Cell::new('b')];
+    row.extend(wide(WIDE));
+    row.push(cut);
+    let lines = join(None, &[Row::new(row)]);
+    assert_eq!(texts(&lines), ["a\u{6f22} b\u{6f22}\u{6f22}"]);
+    assert_eq!(lines[0].cells(), 7);
+    let spans: Vec<(usize, bool, bool)> = lines[0]
+        .spans()
+        .iter()
+        .map(|span| (span.characters(), span.is_wide(), span.is_cut()))
+        .collect();
+    assert_eq!(
+        spans,
+        [
+            (1, false, false),
+            (1, false, true),
+            (2, false, false),
+            (1, true, false),
+            (1, false, true)
+        ]
+    );
+}
+
 // The blank a screen left in a row's last column, where a wide
 // character did not fit, belongs to that width's wrap and to no
 // line.

@@ -53,6 +53,8 @@ pub(crate) struct Glyphs {
     family: Option<String>,
     mono_family: String,
     mono_line_spacing: f32,
+    // The last asked for, with the text's size in pixels as its bits.
+    mono_baseline: Option<(u32, f32)>,
     // None: nothing to draw (a space), or no room in the atlas.
     regions: HashMap<CacheKey, Option<Region>>,
     // Both hold places in the atlas, so the two are one owner's, and
@@ -84,6 +86,7 @@ impl Glyphs {
             family,
             mono_family,
             mono_line_spacing: terminal.line_spacing,
+            mono_baseline: None,
             regions: HashMap::new(),
             cells: CellGlyphs::default(),
             no_font_said: false,
@@ -157,6 +160,7 @@ impl Glyphs {
     pub(crate) fn clear(&mut self) {
         self.regions.clear();
         self.cells.clear();
+        self.mono_baseline = None;
     }
 
     // In pixels, as wide as `line` draws it.
@@ -181,18 +185,37 @@ impl Glyphs {
     // In pixels and not rounded: how far the pen moves for one letter
     // of the terminal's family. None where no font shaped the letter.
     pub(crate) fn mono_advance(&mut self, size: f32, scale: Scale) -> Option<f32> {
+        let shaped = self.measured_letter(size, scale)?;
+        let letter = shaped.layout_runs().next()?.glyphs.first()?;
+        Some(letter.w)
+    }
+
+    // How far below its cell's top the terminal's text stands: one
+    // letter's baseline, for every character of any font, as the old
+    // Flux had it. The shaper puts each font in the middle of the
+    // line by that font's own height, so a cell shaped alone in
+    // another font (Menlo has no Chinese) would stand a pixel or two
+    // off the letters beside it. None where no font shaped the
+    // letter, which the cell's measuring says.
+    fn mono_baseline(&mut self, size: f32, scale: Scale) -> Option<f32> {
+        let asked = scale.pixels(size).to_bits();
+        if let Some((_, baseline)) = self.mono_baseline.filter(|&(last, _)| last == asked) {
+            return Some(baseline);
+        }
+        let shaped = self.measured_letter(size, scale)?;
+        let baseline = shaped.layout_runs().next()?.line_y;
+        self.mono_baseline = Some((asked, baseline));
+        Some(baseline)
+    }
+
+    fn measured_letter(&mut self, size: f32, scale: Scale) -> Option<Buffer> {
         let font = Font {
             face: Face::Mono,
             size,
             weight: Weight::Regular,
             slant: Slant::Upright,
         };
-        if !has_size(font, scale) {
-            return None;
-        }
-        let shaped = self.shaped(MEASURED_LETTER, font, scale);
-        let letter = shaped.layout_runs().next()?.glyphs.first()?;
-        Some(letter.w)
+        has_size(font, scale).then(|| self.shaped(MEASURED_LETTER, font, scale))
     }
 
     fn shaped(&mut self, content: &str, font: Font, scale: Scale) -> Buffer {
@@ -238,13 +261,18 @@ impl Glyphs {
         if content.is_empty() || !has_size(font, scale) {
             return Vec::new();
         }
+        let baseline = match font.face {
+            Face::Ui => None,
+            Face::Mono => self.mono_baseline(font.size, scale),
+        };
         let buffer = self.shaped(content, font, scale);
         let positions: Vec<(CacheKey, i32, i32)> =
             buffer.layout_runs().next().map_or_else(Vec::new, |run| {
+                let baseline = baseline.unwrap_or(run.line_y);
                 run.glyphs
                     .iter()
                     .map(|glyph| {
-                        let placed = glyph.physical((0.0, run.line_y), 1.0);
+                        let placed = glyph.physical((0.0, baseline), 1.0);
                         (placed.cache_key, placed.x, placed.y)
                     })
                     .collect()
@@ -482,6 +510,47 @@ mod tests {
             .metrics()
             .line_height;
         assert!((ui_line - 36.0).abs() < f32::EPSILON, "{ui_line}");
+    }
+
+    // Whatever font each comes from: on a Mac these are in four, and
+    // each has its own height. `世` alone in its line stood a pixel
+    // below the letters, and `한` one above them. The baseline they
+    // are held to is read from the shaper by glyphs that have kept
+    // none, as one kept from another scale would be wrong for all.
+    #[test]
+    fn a_character_of_any_font_stands_on_the_letters_baseline() {
+        for line_spacing in [1.2, 3.0] {
+            let mut glyphs = Glyphs::new(TerminalFace {
+                line_spacing,
+                ..MENLO
+            });
+            for scale in [ONE, Scale(1.5), Scale(2.0), ONE] {
+                let mut fresh = Glyphs::new(TerminalFace {
+                    line_spacing,
+                    ..MENLO
+                });
+                let letter = fresh.shaped("M", mono(14.0, Weight::Regular, Slant::Upright), scale);
+                let run = letter.layout_runs().next().expect("a line");
+                let letters = run.glyphs[0].physical((0.0, run.line_y), 1.0).y;
+                for (weight, slant) in [
+                    (Weight::Regular, Slant::Upright),
+                    (Weight::Bold, Slant::Italic),
+                ] {
+                    let font = mono(14.0, weight, slant);
+                    let mut baseline = |text: &str| {
+                        let shaped = glyphs.shape(text, font, scale);
+                        shaped.first().expect("a glyph, if only the empty box").2
+                    };
+                    for other in ["M", "世", "に", "한", "。"] {
+                        assert_eq!(
+                            baseline(other),
+                            letters,
+                            "{other} at {scale:?}, {weight:?} {slant:?}, lines {line_spacing}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

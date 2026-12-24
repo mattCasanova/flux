@@ -42,6 +42,9 @@ pub struct Cell {
     pub color: Color,
     pub weight: Weight,
     pub slant: Slant,
+    // How many columns, from its own, its ink shows in. None for a
+    // letter, which may lean past its cell as its font draws it.
+    pub within: Option<u16>,
 }
 
 impl Cell {
@@ -57,6 +60,18 @@ impl Cell {
             color,
             weight: Weight::Regular,
             slant: Slant::Upright,
+            within: None,
+        }
+    }
+
+    // A character two columns wide is within its two, and one that
+    // has lost its second is cut to its first: only whoever wrote
+    // the cell knows which.
+    #[must_use]
+    pub fn within(self, columns: u16) -> Self {
+        Self {
+            within: Some(columns),
+            ..self
         }
     }
 

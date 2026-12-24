@@ -71,6 +71,90 @@ fn a_wide_character_that_does_not_fit_leaves_a_spacer_at_the_edge() {
     );
 }
 
+// At its own width, five, one cut character has a blank after it
+// and the other is the first row's last cell: `CSI @` pushed its
+// second past the edge.
+#[test]
+fn a_line_with_cut_characters_wrapped_at_its_own_width_has_every_cell_where_it_was() {
+    let cut = Cell::new(WIDE).of_kind(CellKind::Wide);
+    let first = vec![cut, Cell::BLANK, Cell::new('a'), Cell::new('b'), cut];
+    let mut second = cells("cd");
+    second.push(cut);
+    let rows = [Row::new(first).wrapping(), Row::new(second)];
+    let line = one(&rows);
+    assert_eq!(wrap(&line, 5), rows);
+    assert_eq!(rows_at(&line, 5), 2);
+    assert_eq!(
+        wrap(&line, 4),
+        [
+            Row::new(vec![cut, Cell::BLANK, Cell::new('a'), Cell::new('b')]).wrapping(),
+            Row::new(vec![cut, Cell::new('c'), Cell::new('d'), cut]),
+        ],
+        "and at another it takes one cell still"
+    );
+}
+
+// It did not fit the row before, and its second cell was erased
+// after: one cell would fit there, and it does not go back.
+#[test]
+fn a_cut_character_that_started_a_row_after_a_spacer_starts_it_still() {
+    let cut = Cell::new(WIDE).of_kind(CellKind::Wide);
+    let mut first = cells("abcd");
+    first.push(EDGE);
+    for second in [vec![cut], vec![cut, Cell::BLANK, Cell::new('e')]] {
+        let rows = [Row::new(first.clone()).wrapping(), Row::new(second)];
+        let line = one(&rows);
+        assert_eq!(wrap(&line, 5), rows);
+        assert_eq!(rows_at(&line, 5), 2);
+    }
+}
+
+// Rows as a screen of a width may hold them, one line in all: each
+// but the last full, a wide character that met the edge at the next
+// row's start, and any of them cut, at the edge too.
+fn any_rows(dice: &mut Dice, width: usize) -> Vec<Row> {
+    let cut = Cell::new(WIDE).of_kind(CellKind::Wide);
+    let mut rows = Vec::new();
+    let mut row: Vec<Cell> = Vec::new();
+    for _ in 0..dice.roll(60) {
+        let left = width - row.len();
+        let next = match dice.roll(5) {
+            0 => wide(WIDE).to_vec(),
+            1 if left > 1 => vec![cut, Cell::BLANK],
+            1 | 2 if left == 1 => vec![cut],
+            _ => vec![Cell::new('x')],
+        };
+        if left < next.len() {
+            row.extend((left == 1).then_some(EDGE));
+            rows.push(Row::new(std::mem::take(&mut row)).wrapping());
+        }
+        let met_the_edge = left == 1 && next.len() == 2;
+        row.extend(next);
+        if met_the_edge && dice.roll(2) == 0 {
+            row[1] = Cell::BLANK;
+        }
+    }
+    if row.len() == width {
+        rows.push(Row::new(std::mem::take(&mut row)).wrapping());
+    }
+    row.push(Cell::new('.'));
+    rows.push(Row::new(row));
+    rows
+}
+
+#[test]
+fn any_rows_of_a_screen_joined_and_wrapped_at_its_own_width_are_those_rows() {
+    let mut dice = Dice::new(23);
+    for _ in 0_u16..1000 {
+        let width = 2 + dice.roll(20);
+        let rows = any_rows(&mut dice, width);
+        let line = one(&rows);
+        let width = u16::try_from(width).expect("a small width");
+        assert_eq!(wrap(&line, width), rows, "at {width}");
+        assert_eq!(rows_at(&line, width), rows.len(), "at {width}");
+    }
+}
+
 #[test]
 fn at_two_cells_a_wide_character_is_a_row() {
     let mut row = cells("a");
@@ -128,15 +212,16 @@ fn an_open_lines_last_row_says_that_it_goes_on() {
     assert_eq!(one(&wrap(&open, 4)), open, "joined again it is still open");
 }
 
-// A line of anything: plain and wide characters, blanks in its
-// middle, in a few looks, ended by something that is no blank, as
+// A line of anything: plain and wide characters, cut ones, blanks
+// in its middle, in a few looks, ended by something that is no blank, as
 // a screen trims the blanks a line ends in.
 fn any_line(dice: &mut Dice) -> Line {
     let mut row = Vec::new();
     for _ in 0..dice.roll(60) {
         let look = [Cell::new, red_bold, on_blue][dice.roll(3)];
-        match dice.roll(6) {
+        match dice.roll(7) {
             0 => row.extend(wide(WIDE).map(|cell| cell.styled(look('x').style()))),
+            6 => row.push(look(WIDE).of_kind(CellKind::Wide)),
             1 => row.push(look(' ')),
             _ => row.push(look('x')),
         }

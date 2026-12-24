@@ -15,6 +15,7 @@ mod text_field;
 mod title_bar;
 mod tooltip;
 mod view;
+mod wide;
 
 pub use frames::Frames;
 pub use hit::{Hit, SidebarHit};

@@ -1,4 +1,4 @@
-use flux_cells::{Ansi, Cell as Written, Cursor, CursorShape, Row};
+use flux_cells::{Ansi, Cell as Written, CellKind, Cursor, CursorShape, Row};
 use flux_color::Color;
 use flux_drawlist::{CellGrid, DrawList, Fill, FillKind, Item};
 use flux_font::CellSize;
@@ -419,4 +419,120 @@ fn the_cursor_is_in_its_pane_s_grid_and_so_is_shown_only_inside_the_pane() {
         .filter(|item| matches!(item, Item::Rect { color, .. } if *color == given.theme.ui.cursor))
         .count();
     assert_eq!(cursors_drawn_as_rects, 0, "never a rect of the view's");
+}
+
+const CUT: u16 = 4;
+const LAST: u16 = 79;
+
+// `a世x`, `世` in columns 1 and 2; `本` in column 4, whose second cell
+// was erased; and `語` in the last column, which has no room for one.
+fn wide_row() -> Row {
+    let wide = |character| Written::new(character).of_kind(CellKind::Wide);
+    let mut cells = vec![Written::BLANK; usize::from(SCREEN.columns)];
+    cells[0] = Written::new('a');
+    cells[1] = wide('世');
+    cells[2] = Written::BLANK.of_kind(CellKind::WideSpacer);
+    cells[3] = Written::new('x');
+    cells[usize::from(CUT)] = wide('本');
+    cells[usize::from(LAST)] = wide('語');
+    Row::new(cells)
+}
+
+fn on_the_wide_row(column: u16) -> Given {
+    showing(PaneFrame::new(SCREEN, vec![wide_row()]).with_cursor(Cursor::at(column, 0)))
+}
+
+#[test]
+fn a_cursor_on_either_cell_of_a_wide_character_is_on_both_in_every_shape() {
+    for (column, columns) in [
+        (0, 0..1),
+        (1, 1..3),
+        (2, 1..3),
+        (3, 3..4),
+        (CUT, 4..5),
+        (5, 5..6),
+        (LAST, 79..80),
+    ] {
+        let given = on_the_wide_row(column);
+        let block = Fill::new(0, columns, given.theme.ui.cursor);
+        for shape in SHAPES {
+            assert_eq!(
+                fills_with(with_style(&given, shape)),
+                [in_shape(block.clone(), shape)],
+                "{shape:?} on column {column}"
+            );
+        }
+        let without_the_keyboard = Context {
+            has_keyboard: None,
+            ..given.context(None)
+        };
+        assert_eq!(
+            fills_with(without_the_keyboard),
+            [block.of_kind(BORDER).over_text()],
+            "a border on column {column}"
+        );
+    }
+}
+
+// The blank a screen leaves in a row's last column, where a wide
+// character did not fit, is nobody's second cell: not even that of a
+// cut character before it.
+#[test]
+fn a_cursor_on_the_blank_at_a_wrapped_row_s_edge_is_one_cell() {
+    let mut cells = vec![Written::new('a'); usize::from(LAST)];
+    cells[usize::from(LAST) - 1] = Written::new('本').of_kind(CellKind::Wide);
+    cells.push(Written::BLANK.of_kind(CellKind::EdgeSpacer));
+    let row = Row::new(cells).wrapping();
+    for column in [LAST - 1, LAST] {
+        let cursor = Cursor::at(column, 0);
+        let given = showing(PaneFrame::new(SCREEN, vec![row.clone()]).with_cursor(cursor));
+        assert_eq!(fills(&given), [block(&given, column, 0)]);
+    }
+}
+
+#[test]
+fn a_wide_character_under_a_block_is_in_the_color_that_shows_on_it_from_either_cell() {
+    for (column, under) in [(0, 0), (1, 1), (2, 1), (3, 3), (CUT, CUT), (LAST, LAST)] {
+        let given = on_the_wide_row(column);
+        let (ink, on_it) = (given.theme.foreground, given.theme.ui.cursor_text);
+        let wanted = [0, 1, 3, CUT, LAST].map(|at| (at, if at == under { on_it } else { ink }));
+        assert_eq!(inks(given.context(None)), wanted, "on column {column}");
+    }
+}
+
+#[test]
+fn a_wide_character_is_kept_to_its_two_cells_and_a_cut_one_to_its_one() {
+    let given = on_the_wide_row(0);
+    let within: Vec<_> = grids(&drawn_with(given.context(None)))[0].0.rows[0]
+        .cells
+        .iter()
+        .map(|cell| (cell.column, cell.within))
+        .collect();
+    assert_eq!(
+        within,
+        [
+            (0, None),
+            (1, Some(2)),
+            (3, None),
+            (CUT, Some(1)),
+            (LAST, Some(1))
+        ]
+    );
+}
+
+#[test]
+fn a_background_behind_both_cells_of_a_wide_character_is_one_fill_under_its_cursor() {
+    let on_blue = |cell: Written| cell.with_background(Ansi::Blue.color());
+    let row = Row::new(vec![
+        on_blue(Written::new('世').of_kind(CellKind::Wide)),
+        on_blue(Written::BLANK.of_kind(CellKind::WideSpacer)),
+    ]);
+    let given = showing(PaneFrame::new(SCREEN, vec![row]).with_cursor(Cursor::at(1, 0)));
+    assert_eq!(
+        fills(&given),
+        [
+            Fill::new(0, 0..2, given.theme.indexed(4)),
+            Fill::new(0, 0..2, given.theme.ui.cursor)
+        ]
+    );
 }

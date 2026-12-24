@@ -44,13 +44,18 @@ fn cursors(router: &Router) -> Vec<Vec<Fill>> {
         .collect()
 }
 
-// The one pane's one cursor: its column, its row and its kind.
-fn cursor(router: &Router) -> (u16, u16, FillKind) {
+fn one_cursor(router: &Router) -> Fill {
     let cursors = cursors(router);
     assert_eq!(cursors.len(), 1, "one pane on screen");
     let [fill] = &*cursors[0] else {
         panic!("one cursor in the pane: {:?}", cursors[0]);
     };
+    fill.clone()
+}
+
+// The one pane's one cursor: its column, its row and its kind.
+fn cursor(router: &Router) -> (u16, u16, FillKind) {
+    let fill = one_cursor(router);
     assert_eq!(fill.columns.len(), 1, "a cursor is one cell wide");
     (fill.columns.start, fill.row, fill.kind)
 }
@@ -141,6 +146,28 @@ fn the_character_under_the_block_is_drawn_in_the_theme_s_cursor_text() {
             Drawn::new(1, 's', theme.ui.cursor_text)
         ]
     );
+}
+
+// `CSI D` moves by a column, whatever is there, and `CSI X` erases
+// one: the second of `界`, which leaves its first alone.
+#[test]
+fn a_cursor_moved_onto_a_wide_character_covers_both_its_cells_until_one_is_erased() {
+    let (mut router, desk) = on_a_desk();
+    let pane = every_pane(&router)[0];
+    for (written, columns) in [
+        ("$ 世界", 6..7),
+        ("\x1b[D", 4..6),
+        ("\x1b[D", 4..6),
+        ("\x1b[D", 2..4),
+        ("\x1b[2D", 1..2),
+        ("\x1b[4C\x1b[X", 5..6),
+        ("\x1b[D", 4..5),
+    ] {
+        desk.feed(pane, written.as_bytes());
+        assert!(told(&mut router, pane));
+        let cursor = Fill::new(0, columns, router.theme().ui.cursor);
+        assert_eq!(one_cursor(&router), cursor, "{written:?}");
+    }
 }
 
 #[test]

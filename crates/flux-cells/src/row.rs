@@ -1,5 +1,5 @@
 use crate::cell::Cell;
-use crate::kind::CellKind;
+use crate::wide::is_whole;
 
 // One row of a screen, left to right: the cell at `n` is column `n`.
 // A line of what a program wrote is one row, or several where the
@@ -49,14 +49,11 @@ impl Row {
             .iter()
             .rposition(|cell| !cell.is_blank())
             .map_or(0, |last| last + 1);
-        let ends_wide = written
+        let ends_whole = written
             .checked_sub(1)
-            .and_then(|last| cells.get(last))
-            .is_some_and(|last| last.kind() == CellKind::Wide);
-        let spacer = cells
-            .get(written)
-            .is_some_and(|after| after.kind() == CellKind::WideSpacer);
-        let kept = written + usize::from(ends_wide && spacer);
+            .and_then(|last| cells.get(last..))
+            .is_some_and(is_whole);
+        let kept = written + usize::from(ends_whole);
         Self::new(cells.iter().take(kept).copied().collect())
     }
 

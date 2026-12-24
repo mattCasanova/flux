@@ -1,30 +1,31 @@
-use flux_cells::{Cursor, CursorShape};
+use std::ops::Range;
+
+use flux_cells::{CursorShape, columns_of};
 use flux_color::Color;
 use flux_drawlist::{Fill, FillKind};
 use flux_font::CellSize;
-use flux_math::GridSize;
+use flux_paneframe::PaneFrame;
 
 use crate::constants::{CURSOR_BORDER, CURSOR_LINE_LEAST, CURSOR_LINE_PER_CELL};
+use crate::wide::in_view;
 
-// A pane's cursor as it is drawn: the cell it is on, and which part
-// of that cell is colored. It is a place and no cell of a row's: it
-// stands past a line's last character and on an empty row, where a
-// row holds nothing for it.
-#[derive(Clone, Copy, Debug)]
+// A pane's cursor as it is drawn: the cell it is on, both cells
+// where that is either one of a wide character's, and which part of
+// them is colored. It is a place and no cell of a row's: it stands
+// past a line's last character and on an empty row, where a row
+// holds nothing for it.
+#[derive(Clone, Debug)]
 pub(crate) struct DrawnCursor {
-    pub(crate) column: u16,
+    pub(crate) columns: Range<u16>,
     pub(crate) row: u16,
     pub(crate) kind: FillKind,
 }
 
-// What a pane's cursor is drawn from, besides the cursor: how many
-// columns and rows of its frame are drawn (`PaneFrame::drawn`: a
-// row more than the screen has, for a view between two rows) and
-// their cell, the settings' shape, and whether a key typed now
-// goes to this pane of a window that has the keyboard.
+// What a pane's cursor is drawn from, besides its frame: the size
+// of a cell, the settings' shape, and whether a key typed now goes
+// to this pane of a window that has the keyboard.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DrawnIn {
-    pub(crate) drawn: GridSize,
     pub(crate) cell: CellSize,
     pub(crate) settings: CursorShape,
     pub(crate) typed_at: bool,
@@ -40,10 +41,13 @@ impl DrawnCursor {
     // where a cursor is, and that typing does not go there. The old
     // Flux drew the settings' shape whatever a program asked, and
     // no cursor at all in a pane without the focus.
-    pub(crate) fn of(cursor: Option<Cursor>, pane: DrawnIn) -> Option<Self> {
-        let cursor = cursor.filter(|cursor| {
-            cursor.shown() && cursor.column() < pane.drawn.columns && cursor.row() < pane.drawn.rows
+    pub(crate) fn of(frame: &PaneFrame, pane: DrawnIn) -> Option<Self> {
+        let drawn = frame.drawn();
+        let cursor = frame.cursor().filter(|cursor| {
+            cursor.shown() && cursor.column() < drawn.columns && cursor.row() < drawn.rows
         })?;
+        let row = frame.rows().get(usize::from(cursor.row()));
+        let written = row.map_or_default(|row| in_view(row, drawn.columns));
         // How thick a line is, is a look, and so said here, in
         // points: it grows with the cell, and is the same on every
         // screen, where the old Flux's two pixels were half as
@@ -61,7 +65,7 @@ impl DrawnCursor {
             }
         };
         Some(Self {
-            column: cursor.column(),
+            columns: columns_of(written, cursor.column()),
             row: cursor.row(),
             kind,
         })
@@ -72,21 +76,18 @@ impl DrawnCursor {
     // over it: under a letter's tail it would be cut, and under a
     // full block, which leaves none of its cell clear, not seen.
     pub(crate) const fn fill(self, color: Color) -> Fill {
-        let fill = Fill::new(self.row, self.column..self.column + 1, color).of_kind(self.kind);
-        if self.is_a_block() {
-            fill
-        } else {
-            fill.over_text()
-        }
+        let is_a_block = self.is_a_block();
+        let fill = Fill::new(self.row, self.columns, color).of_kind(self.kind);
+        if is_a_block { fill } else { fill.over_text() }
     }
 
-    const fn is_a_block(self) -> bool {
+    const fn is_a_block(&self) -> bool {
         matches!(self.kind, FillKind::Whole)
     }
 
     // Whether the cell at `column` of `row` is under it whole: only
     // a block covers its character.
-    pub(crate) const fn covers(self, column: u16, row: u16) -> bool {
-        self.is_a_block() && self.column == column && self.row == row
+    pub(crate) fn covers(&self, column: u16, row: u16) -> bool {
+        self.is_a_block() && self.columns.contains(&column) && self.row == row
     }
 }

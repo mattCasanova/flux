@@ -1,4 +1,4 @@
-use flux_cells::Row;
+use flux_cells::{Cell, CellKind, Row};
 use flux_color::Color;
 use flux_math::GridSize;
 use flux_palette::Palette;
@@ -80,6 +80,11 @@ pub(crate) fn shown(terminal: &mut Terminal) -> (Vec<Row>, (u16, u16)) {
 pub(crate) fn rows<const N: usize>(texts: [&str; N]) -> Vec<Row> {
     texts.into_iter().map(Row::from).collect()
 }
+
+pub(crate) const WIDE: char = '\u{6f22}';
+
+// A wide character with one cell, its second erased.
+pub(crate) const CUT: Cell = Cell::new(WIDE).of_kind(CellKind::Wide);
 
 // A screen fed what a program wrote, with nobody told what happened
 // in it and nothing lifted from it.
