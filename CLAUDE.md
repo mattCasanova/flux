@@ -104,9 +104,10 @@ any level: an input is logged as its `Debug` text, which leaves it
 out (`flux-input`). Nor does one hold what a program printed. The
 terminal's library and its parser log that themselves, at debug and
 at trace (a title, a link's address, each OSC they have no use for),
-so the lines of `alacritty_terminal` and `vte` are written only as
-warnings and errors, whatever `RUST_LOG` asks for: `run` names the
-two in the `LogConfig` (`LOG_WARNINGS_ONLY`), and `flux-log` refuses
+and the library that shapes text logs what it shapes, so the lines of
+`alacritty_terminal`, `vte` and `cosmic_text` are written only as
+warnings and errors, whatever `RUST_LOG` asks for: `run` names them
+in the `LogConfig` (`LOG_WARNINGS_ONLY`), and `flux-log` refuses
 the rest. That the real logger refuses them is read, not run: only
 its rule is tested.
 
@@ -255,7 +256,8 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # composing, vim, no-shell, scrollback,
                             # rail, scrolled, mascot, mascot-tall, boxes, boxes-tall,
                             # wide, and header, header-running, header-scrolled,
-                            # header-panes, each also with -tall
+                            # header-panes, each also with -tall,
+                            # and rows, rows-rail, rows-opening
 cargo run -p flux-views --example rail -- target/pictures
                             # draws a rail closed, half open and open over a
                             # pane of text, with long titles: three PNGs

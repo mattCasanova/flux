@@ -9,9 +9,8 @@ use flux_font::{CellSize, Measure};
 use flux_keys::KeyboardReport;
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
-use flux_paneframe::PaneFrame;
 use flux_terminal::TerminalSetup;
-use flux_views::{Frames, MainArea, PaneSize, TerminalStyle};
+use flux_views::{MainArea, PaneSize, TerminalStyle};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::keep_with::KeepWith;
@@ -20,6 +19,8 @@ use crate::pane_content::{PaneContent, Telling};
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, ShellStart};
 use crate::typing::{Typed, Typing};
+
+mod frames;
 
 // What fills each pane, kept by the pane's id, outside the mux. How
 // the terminal's text is drawn is here too, the one value of it the
@@ -350,6 +351,14 @@ impl Contents {
         content.branch_is(read) && content.shown()
     }
 
+    // True when what a pane says in its tab's row is another than at the
+    // last look, whichever take found it. Each is asked, as each forgets
+    // it then.
+    pub(crate) fn rows_changed(&mut self) -> bool {
+        let changed = self.panes.values_mut().map(PaneContent::row_changed);
+        changed.filter(|changed| *changed).count() > 0
+    }
+
     // The next moment the time of a command in view reads another.
     pub(crate) fn next_tick(&self) -> Option<Instant> {
         self.panes.values().filter_map(PaneContent::next_tick).min()
@@ -359,25 +368,6 @@ impl Contents {
     pub(crate) fn tick(&mut self, now: Instant) -> bool {
         let ticks = self.panes.values_mut().map(|content| content.tick(now));
         ticks.filter(|ticked| *ticked).count() > 0
-    }
-}
-
-// `keep` gives every open pane its content before anything is drawn,
-// so a pane asked for with none is a way of changing the tabs that
-// did not end in `keep`.
-impl Frames for Contents {
-    fn frame(&self, pane: PaneId) -> Option<&PaneFrame> {
-        let content = self.panes.get(&pane);
-        if content.is_none() && self.missed.borrow_mut().insert(pane) {
-            log::error!(
-                "{pane:?} is drawn and nothing fills it: it is drawn empty, and this is said once"
-            );
-        }
-        content.map(PaneContent::frame)
-    }
-
-    fn running_since(&self, pane: PaneId) -> Option<Instant> {
-        self.panes.get(&pane)?.running_since()
     }
 }
 

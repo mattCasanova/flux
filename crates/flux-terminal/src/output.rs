@@ -110,6 +110,7 @@ impl Output {
             prompt: self.scrollback.newest_prompt(),
             running: self.scrollback.running(),
             last_ended: self.scrollback.last_ended(),
+            last_failed: self.scrollback.last_failed(),
         }
     }
 

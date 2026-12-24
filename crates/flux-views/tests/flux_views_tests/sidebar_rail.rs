@@ -16,9 +16,9 @@ const FULL_BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
 const RAIL: Sidebar = Sidebar::new(SidebarForm::Rail, 230.0);
 const FULL: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
 const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
-const FIRST_SLOT: Rect = Rect::new(6.0, 74.0, 36.0, 32.0);
-const SECOND_SLOT: Rect = Rect::new(6.0, 107.0, 36.0, 32.0);
-const THIRD_SLOT: Rect = Rect::new(6.0, 140.0, 36.0, 32.0);
+const FIRST_SLOT: Rect = Rect::new(6.0, 74.0, 36.0, 44.0);
+const SECOND_SLOT: Rect = Rect::new(6.0, 120.0, 36.0, 44.0);
+const THIRD_SLOT: Rect = Rect::new(6.0, 166.0, 36.0, 44.0);
 
 // Three tabs with the second in front.
 fn three() -> Given {
@@ -79,9 +79,9 @@ fn a_rail_draws_the_plus_and_an_icon_a_tab_and_no_words() {
         list.icons().collect::<Vec<_>>(),
         [
             (Icon::Plus, icon(43.0), ui.tab_text),
-            (Icon::SquareTerminal, icon(82.0), ui.tab_text),
-            (Icon::SquareTerminal, icon(115.0), ui.tab_focused_text),
-            (Icon::SquareTerminal, icon(148.0), ui.tab_text),
+            (Icon::SquareTerminal, icon(88.0), ui.tab_text),
+            (Icon::SquareTerminal, icon(134.0), ui.tab_focused_text),
+            (Icon::SquareTerminal, icon(180.0), ui.tab_text),
         ]
     );
     assert_eq!(list.texts().count(), 0);
@@ -109,7 +109,7 @@ fn a_point_on_a_slot_hits_its_tab_s_row() {
         );
     }
     assert_eq!(
-        hit(&given, Point::new(24.0, 190.0)),
+        hit(&given, Point::new(24.0, 211.0)),
         Some(Hit::Sidebar(SidebarHit::Ground)),
         "under the last"
     );

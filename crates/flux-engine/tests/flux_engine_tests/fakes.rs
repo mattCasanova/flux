@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
+use flux_blocks::{CommandLine, End, Runs, Scrollback};
 use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_drawlist::DrawList;
@@ -20,6 +21,7 @@ use flux_mux::PaneId;
 use flux_paneframe::{BranchTold, Facts, Latest};
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
+use flux_views::Dot;
 
 use crate::drive::in_whole_rows;
 
@@ -237,6 +239,19 @@ pub(crate) struct ShellsRecord {
     ending_at_once: Cell<bool>,
     folders: RefCell<HashMap<PaneId, &'static str>>,
     said_folders: RefCell<HashMap<PaneId, &'static str>>,
+    // Only a store of blocks makes the name of one.
+    commands: RefCell<HashMap<PaneId, Scrollback>>,
+    said_commands: RefCell<HashMap<PaneId, SaidCommands>>,
+}
+
+// What a shell has said of its commands, and the worst of what ended that
+// it said while its pane was not on screen: the least a row must say of it.
+#[derive(Clone, Debug, Default)]
+struct SaidCommands {
+    runs: Option<Runs>,
+    // The code of each that ended since the last take, however many.
+    codes_to_say: Vec<i32>,
+    unseen: Option<Dot>,
 }
 
 // What stands in for the system's clipboard, which no test reads:
@@ -371,6 +386,74 @@ impl ShellsRecord {
         self.said_folders.borrow().get(&pane).copied()
     }
 
+    // A pane's shell starts a command, or the one that runs there ends, as
+    // its marks say: at every take from now on, and it tells nobody.
+    pub(crate) fn start_command(&self, pane: PaneId, line: &str) {
+        let line = CommandLine::Said(line.as_bytes().to_vec().into());
+        let mut commands = self.commands.borrow_mut();
+        let kept = commands.entry(pane).or_insert_with(|| Scrollback::new(1));
+        kept.start(&[], line, None);
+    }
+
+    pub(crate) fn end_command(&self, pane: PaneId, exit_code: i32) {
+        if let Some(kept) = self.commands.borrow_mut().get_mut(&pane) {
+            let ran_for = None;
+            kept.end(&[], End::Known { exit_code, ran_for });
+            let mut said = self.said_commands.borrow_mut();
+            said.entry(pane).or_default().codes_to_say.push(exit_code);
+        }
+    }
+
+    pub(crate) fn runs_a_command(&self, pane: PaneId) -> bool {
+        let commands = self.commands.borrow();
+        commands.get(&pane).and_then(Scrollback::running).is_some()
+    }
+
+    // The command a pane's shell last said it runs, and the dot that and
+    // what ended off screen since come to.
+    pub(crate) fn said_of_commands(&self, pane: PaneId) -> (Option<String>, Option<Dot>) {
+        let said = self.said_commands.borrow();
+        let Some(SaidCommands { runs, unseen, .. }) = said.get(&pane) else {
+            return (None, None);
+        };
+        let line = runs.as_ref().map(|runs| match &runs.line {
+            CommandLine::Said(line) => String::from_utf8_lossy(line.as_bytes()).into_owned(),
+            other => panic!("{other:?} in a walk"),
+        });
+        let dot = match (unseen, runs) {
+            (Some(Dot::Failed), _) => Some(Dot::Failed),
+            (_, Some(_)) => Some(Dot::Running),
+            (unseen, None) => *unseen,
+        };
+        (line, dot)
+    }
+
+    fn say_commands(&self, pane: PaneId) -> Facts {
+        let commands = self.commands.borrow();
+        let Some(kept) = commands.get(&pane) else {
+            return Facts::NONE;
+        };
+        let facts = Facts {
+            running: kept.running(),
+            last_ended: kept.last_ended(),
+            last_failed: kept.last_failed(),
+            ..Facts::NONE
+        };
+        let mut said = self.said_commands.borrow_mut();
+        let said = said.entry(pane).or_default();
+        for code in said.codes_to_say.drain(..) {
+            if self.is_shown(pane) {
+                continue;
+            }
+            said.unseen = match code {
+                0_i32 => said.unseen.or(Some(Dot::Finished)),
+                _ => Some(Dot::Failed),
+            };
+        }
+        said.runs.clone_from(&facts.running);
+        facts
+    }
+
     // How many shells have said so.
     pub(crate) fn ends_said(&self) -> usize {
         self.said_ended.borrow().len()
@@ -496,6 +579,9 @@ impl EngineShell for NotedShell {
         self.record.shown.borrow_mut().push((self.pane, shown));
         if shown {
             self.record.hidden.borrow_mut().remove(&self.pane);
+            if let Some(said) = self.record.said_commands.borrow_mut().get_mut(&self.pane) {
+                said.unseen = None;
+            }
         } else {
             self.record.hidden.borrow_mut().insert(self.pane);
         }
@@ -512,11 +598,12 @@ impl EngineShell for NotedShell {
             let mut said = self.record.said_folders.borrow_mut();
             said.insert(self.pane, folder);
         }
+        let facts = self.record.say_commands(self.pane);
         Latest {
             ended,
             facts: Facts {
                 folder: folder.map(|folder| folder.as_bytes().to_vec().into()),
-                ..Facts::NONE
+                ..facts
             },
             ..self.card.latest()
         }

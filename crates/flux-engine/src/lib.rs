@@ -31,6 +31,7 @@ mod terminal_font;
 mod test_card;
 mod typing;
 mod wake;
+mod watched;
 mod wheel_arrows;
 
 pub use branch_worker::BranchWorker;

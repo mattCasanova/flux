@@ -8,6 +8,7 @@
 //     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 
 mod headers;
+mod rows;
 
 use std::cell::Cell;
 use std::error::Error;
@@ -28,6 +29,7 @@ use flux_input::{Button, Composing, Input, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
+use flux_mux::{PaneId, Tab};
 use flux_paneframe::{BranchTold, Latest};
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
@@ -163,6 +165,8 @@ enum Step {
     Run(Action),
     Give(Input),
     Tell(News),
+    // Every pane's shell has something new.
+    HearOfAll,
     // The window made the size whose one pane holds this.
     Hold(GridSize),
 }
@@ -178,7 +182,7 @@ enum Fills {
     Fed(Vec<u8>, GridSize),
     // The same for each pane in the order they are opened, in panes of
     // whatever size they are, by shells that send marks.
-    Sessions(Vec<Vec<headers::Piece>>),
+    Sessions(Vec<headers::Session>),
 }
 
 impl Fills {
@@ -195,21 +199,58 @@ impl Fills {
 // A shell with no thread and no lock: the terminal itself behind
 // what the engine asks of a shell.
 #[derive(Debug)]
-struct Threadless(Terminal);
+struct Threadless {
+    terminal: Terminal,
+    // What is written once its pane is no longer on screen.
+    behind: Vec<headers::Piece>,
+}
+
+impl Threadless {
+    const fn new(terminal: Terminal) -> Self {
+        Self {
+            terminal,
+            behind: Vec::new(),
+        }
+    }
+}
+
+// Each piece, and the branch of the prompt it left.
+fn write(terminal: &mut Terminal, pieces: Vec<headers::Piece>) {
+    for piece in pieces {
+        // No program is there to be answered.
+        let _answers = terminal.feed(piece.written.as_bytes());
+        let prompt = terminal.latest().facts.prompt;
+        if let Some((prompt, folder)) =
+            prompt.and_then(|prompt| Some((prompt.block, prompt.folder?)))
+        {
+            terminal.branch_is(BranchTold {
+                prompt,
+                folder,
+                branch: piece.branch.map(|name| name.as_bytes().to_vec().into()),
+            });
+        }
+    }
+    // The frame is the engine's to take.
+    let _answers = terminal.feed(b"\x1b[m");
+}
 
 impl EngineShell for Threadless {
     fn resize(&mut self, size: TerminalSize) {
-        self.0.resize_in_pane(size.grid, size.heights);
+        self.terminal.resize_in_pane(size.grid, size.heights);
     }
 
-    fn show(&mut self, _shown: bool) {}
+    fn show(&mut self, shown: bool) {
+        if !shown {
+            write(&mut self.terminal, std::mem::take(&mut self.behind));
+        }
+    }
 
     fn latest(&mut self) -> Latest {
-        self.0.latest()
+        self.terminal.latest()
     }
 
     fn branch_is(&mut self, told: BranchTold) {
-        self.0.branch_is(told);
+        self.terminal.branch_is(told);
     }
 
     // No program is there to read it.
@@ -218,11 +259,11 @@ impl EngineShell for Threadless {
     }
 
     fn scroll(&mut self, by: RowsUp) {
-        self.0.scroll(by);
+        self.terminal.scroll(by);
     }
 
     fn rest(&mut self) {
-        self.0.rest();
+        self.terminal.rest();
     }
 }
 
@@ -244,29 +285,20 @@ impl MakeShell for Shells {
                     Terminal::in_pane(start.size.grid, start.size.heights, start.setup.clone());
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
-                Ok(Box::new(Threadless(terminal)))
+                Ok(Box::new(Threadless::new(terminal)))
             }
             Fills::Sessions(written) => {
                 if written.is_empty() {
                     return Err(NoShell::new("the scene opens more panes than it fills"));
                 }
+                let session = written.remove(0);
                 let setup = start.setup.clone().with_nonce(headers::nonce());
                 let mut terminal = Terminal::in_pane(start.size.grid, start.size.heights, setup);
-                for piece in written.remove(0) {
-                    let _answers = terminal.feed(piece.written.as_bytes());
-                    if let Some(prompt) = terminal.latest().facts.prompt {
-                        terminal.branch_is(BranchTold {
-                            prompt: prompt.block,
-                            folder: prompt
-                                .folder
-                                .ok_or_else(|| NoShell::new("no folder is said"))?,
-                            branch: Some(piece.branch.as_bytes().to_vec().into()),
-                        });
-                    }
-                }
-                // Its first frame is the engine's to take.
-                let _answers = terminal.feed(b"\x1b[m");
-                Ok(Box::new(Threadless(terminal)))
+                write(&mut terminal, session.pieces);
+                Ok(Box::new(Threadless {
+                    terminal,
+                    behind: session.behind,
+                }))
             }
         }
     }
@@ -397,6 +429,9 @@ fn counted() -> Vec<u8> {
 }
 
 fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
+    if rows::SCENES.contains(&scene) {
+        return Ok(Fills::Sessions(rows::sessions()));
+    }
     if let Some(scene) = header_scene(scene) {
         return Ok(Fills::Sessions(headers::sessions(scene)));
     }
@@ -478,10 +513,12 @@ fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
     }
 }
 
-// The command of one scene has run for a while by then.
+// The command of one scene has run for a while by then, and the rail of
+// another is on its way open.
 fn drawn_at(scene: &str, now: Instant) -> Instant {
     match header_scene(scene) {
         Some(headers::RUNNING) => now + headers::RUNS_FOR,
+        _ if scene == rows::OPENING => now + rows::OPENS_FOR,
         _ => now,
     }
 }
@@ -531,6 +568,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
             Step::Tell(news) => {
                 let _changed = router.hear(news, handed(&renderer, now));
             }
+            Step::HearOfAll => hear_of_all(&mut router, handed(&renderer, now)),
             Step::Hold(wanted) => {
                 let holding = window_holding(wanted, &config, handed(&renderer, now))?;
                 renderer.resize(pixels_of(holding));
@@ -546,6 +584,14 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     }
     frame.write_png(path)?;
     Ok(())
+}
+
+fn hear_of_all(router: &mut Router, handed: Handed<'_>) {
+    let tabs = router.tabs().tabs().iter();
+    let panes: Vec<PaneId> = tabs.flat_map(Tab::pane_ids).collect();
+    for pane in panes {
+        let _changed = router.hear(News::Shell(pane), handed);
+    }
 }
 
 const fn pixels_of(size: Size) -> PixelSize {
@@ -611,8 +657,12 @@ fn steps_of(scene: &str, cell_height: f32) -> Result<Vec<Step>, Box<dyn Error>> 
     if let Some(scene) = header_scene(scene) {
         return Ok(headers::steps(scene, cell_height));
     }
+    if rows::SCENES.contains(&scene) {
+        return Ok(rows::steps(scene));
+    }
     let mut scenes = scenes();
     scenes.extend(headers::SCENES.map(|name| (name, vec![])));
+    scenes.extend(rows::SCENES.map(|name| (name, vec![])));
     scenes.extend(SCENES_WITH_NO_STEP.map(|name| (name, vec![])));
     let known: Vec<&str> = scenes.iter().map(|&(name, _)| name).collect();
     scenes

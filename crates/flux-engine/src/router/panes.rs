@@ -11,7 +11,7 @@ use crate::kept::{Kept, Round, Unfilled};
 // layout, and where a pane's shell has ended, or could not be
 // started, the mux is brought back in step with that. Then each pane is
 // put in the folder its shell says it is in. True when what is drawn
-// changed.
+// changed, a tab's row among it.
 //
 // The panes are kept, and most often that is all. Where the keep
 // hands panes back, each is acted on and the panes are kept again,
@@ -32,7 +32,8 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let shows_another = in_rounds(state, handed);
     let moved = folders_follow(state);
     ask_for_branches(state);
-    moved || shows_another
+    let rows_changed = state.contents.rows_changed();
+    moved || rows_changed || shows_another
 }
 
 fn in_rounds(state: &mut State, handed: Handed<'_>) -> bool {

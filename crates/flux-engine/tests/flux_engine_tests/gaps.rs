@@ -111,7 +111,7 @@ fn a_drag_ended_by_its_pane_closing_marks_what_the_pointer_comes_free_on() {
         moved_to(&mut router, ON_THE_FIRST_ROW),
         "the row's mark is new"
     );
-    assert_eq!(hovered(&router), [Rect::new(6.0, 74.0, 218.0, 32.0)]);
+    assert_eq!(hovered(&router), [Rect::new(6.0, 74.0, 218.0, 44.0)]);
     assert!(!moved_to(&mut router, ON_THE_FIRST_ROW), "and drawn once");
 }
 

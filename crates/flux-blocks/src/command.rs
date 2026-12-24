@@ -65,6 +65,17 @@ pub enum End {
     NotKnown,
 }
 
+impl End {
+    // One whose end was missed is not said to have.
+    #[must_use]
+    pub const fn has_failed(self) -> bool {
+        match self {
+            Self::Known { exit_code, .. } => exit_code != 0,
+            Self::NotKnown => false,
+        }
+    }
+}
+
 // What a person typed, or a folder of theirs: bytes and not text, as
 // neither need be UTF-8. A log is shown only how many there are.
 // Shared, as every command run in a folder holds the folder.

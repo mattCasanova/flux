@@ -7,7 +7,7 @@ mod modes;
 pub use facts::Facts;
 pub use flux_blocks::{
     BlockId, BranchTold, Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes, Run,
-    Strip,
+    Runs, Strip,
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use modes::{Modes, Screen};

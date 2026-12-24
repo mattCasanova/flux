@@ -92,7 +92,7 @@ fn the_sixty_fifth_tab_is_refused_and_the_log_says_why() {
     assert_eq!(ids(&router).len(), 64);
 }
 
-const ON_THE_SECOND_ROW: Point = Point::new(100.0, 110.0);
+const ON_THE_SECOND_ROW: Point = Point::new(100.0, 130.0);
 
 #[test]
 fn a_press_on_a_row_brings_its_tab_in_front() {
@@ -128,11 +128,11 @@ fn the_pointer_on_a_row_marks_it_and_the_next_row_takes_the_mark() {
     let mut router = with_tabs(3);
     assert_eq!(hovered(&router), []);
     assert!(router.given(Input::PointerMoved(ON_THE_FIRST_ROW)));
-    assert_eq!(hovered(&router), [Rect::new(6.0, 74.0, 218.0, 32.0)]);
+    assert_eq!(hovered(&router), [Rect::new(6.0, 74.0, 218.0, 44.0)]);
     let along_it = Point::new(150.0, 90.0);
     assert!(!router.given(Input::PointerMoved(along_it)), "the same row");
     assert!(router.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
-    assert_eq!(hovered(&router), [Rect::new(6.0, 107.0, 218.0, 32.0)]);
+    assert_eq!(hovered(&router), [Rect::new(6.0, 120.0, 218.0, 44.0)]);
     assert!(router.given(Input::PointerLeft));
     assert_eq!(hovered(&router), []);
 }
@@ -145,7 +145,7 @@ fn rows_that_slide_under_a_still_pointer_leave_the_mark_on_the_row_now_there() {
     router.act(Action::NextTab);
     assert_eq!(in_front(&router), [true, false, false]);
     let before = ids(&router);
-    let second_row = Rect::new(6.0, 107.0, 218.0, 32.0);
+    let second_row = Rect::new(6.0, 120.0, 218.0, 44.0);
     assert!(router.given(Input::PointerMoved(ON_THE_SECOND_ROW)));
     assert_eq!(hovered(&router), [second_row]);
     router.act(Action::CloseTab);

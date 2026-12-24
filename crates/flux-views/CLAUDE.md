@@ -144,14 +144,9 @@ program asked, and no cursor at all in a pane without the
 focus. That a program's shape wins over the settings', and
 that a cursor not typed at is a border and not nothing, are
 both Claude's, not yet read by Matt. How thick each line is,
-is said there too, in points, from three constants of the
-views: an underline is 0.12 of the cell's height, the old
-Flux's, and 2 points at least, which were its two pixels at a
-scale of 1. In points the line is as thick on every screen; the
-old Flux's two pixels at least were half as thick where a point
-is two pixels, which shows only under a font of 16 points or
-so. A bar, which the old Flux had none of, is as thick as an
-underline, and a border's side is one point. (Points for the
+is said there too, in points: an underline is 0.12 of the cell's
+height, the old Flux's, and 2 points at least; a bar is as thick, and a
+border's side is one point. (Points for the
 least, the bar's thickness and the border's are Claude's, not
 yet read by Matt.) The character under a block is drawn in the theme's
 `cursor_text`, the old Flux's rule, which is the theme's
@@ -184,9 +179,11 @@ column and row are whole, but for a view scrolled to between
 two rows. The views are
 handed frames as values and know no shell. They ask for one
 through a trait, `Frames` (`frames.rs`): `frame` gives a pane's
-`PaneFrame` by its id, or none, and `running_since` when its command
-was first seen to run, as `Measure` is all they ask of the renderer. Whoever keeps the shells implements it, and so does
-a plain `HashMap` of frames, which is what a test hands. A pane
+`PaneFrame` by its id, or none, `running_since` when its command
+was first seen to run, and `row` what a tab's row says (`RowSays`,
+below), as `Measure` is all they ask of the renderer. Whoever keeps the
+shells implements it, and so does a plain `HashMap` of frames, which is
+what a test hands, and has nothing to say in a row. A pane
 there is no frame for is drawn empty, and the view says nothing:
 whether that should ever be is its keeper's to know and to say,
 as a view built for one draw could only say it at every draw.
@@ -212,8 +209,8 @@ goes to what is under it. It has no shadow yet: the renderer
 draws none. Whatever cuts a line of text to the room it has
 (the pill, the text field) asks `fit.rs`: the longest start or
 end that fits, or the start with a mark after it. No view
-searches for the cut itself. The `Sidebar` (`sidebar.rs`, and
-`sidebar/draw.rs` for its drawing) holds which form it is in, how
+searches for the cut itself. The `Sidebar` (`sidebar.rs`; it is drawn
+by `sidebar/draw.rs`, its head, and `sidebar/rows.rs`) holds which form it is in, how
 wide it is in full and its search `TextField`, with private fields,
 and says what a press on one of its places does (`press`), what a
 key does (`key`) and whether typing is its own (`has_keys`,
@@ -271,12 +268,28 @@ at the right). The field is laid out as the open sidebar has it, and
 a rail uncovers it as it opens. The old Flux's plus was over the
 icons in both forms too, and its head had no band (the band in a rail
 is Claude's, not yet read by Matt). The rows are in the mux's order,
-each the old Flux's icon for a shell (`SquareTerminal`) and its title
-10 points after it, which fades in as a rail opens, at one height in
-both forms, 32 points and not the old rail's 46, so each icon is at
-the same place in both (the 32 in a rail is Claude's, not yet read
-by Matt), with the one in front marked and the row under the pointer
-marked fainter, down to the last row that fits whole. Any other
+the old Flux's 46 points apart in both forms, so each icon is at the
+same place in both, with the one in front marked and the row under the
+pointer marked fainter, down to the last row that fits whole. A row is
+an icon for a shell (`SquareTerminal`) with a dot on its corner, and
+after it the tab's name over a dim line, as in the old Flux; the words
+fade in as a rail opens, and the dot is there in a closed one. What the
+line and the dot say is a `RowSays` (`row_says.rs`), values asked for
+once a row at each draw: the sidebar knows no pane and no fact of a
+shell. The line (`sidebar/second_line.rs`) is the command that runs, as
+typed, and the branch, `cargo build · main`; either alone; or there is
+none, and the name is in the middle of the row. The old Flux had the
+program's name for the command. The `Dot` is `Running`, `Finished` or
+`Failed`, and the order of that enum alone says which of a tab's is
+shown: the bell, a program waiting for keys and one that asks for you go
+in there. No row has a time in it, so none is drawn again by the clock.
+(Claude's, not yet read by Matt: the command is cut first, down to a
+third of the line, and then the branch; a command of several lines is
+its first with anything on it; a rail's words are cut for the open panel,
+so nothing of them moves on the way.) A name, a branch, a folder and a
+command are made a line in one place, for a row and a header alike
+(`one_line.rs`): 500 characters at most, before anything is measured, and
+with a mark for what would not show as itself. Any other
 point on the panel is `SidebarHit::Ground`: it takes the keys from
 the field and does nothing else, and no press, wheel or pointer's
 shape there is the pane's beneath an open rail. The old Flux's shadow
@@ -354,27 +367,14 @@ bright, a block), and changed by a method for each thing set
 (`with_bold_is_bright`, `with_cursor`), as a `Cell` is. So one
 thing more the settings come to say of
 that text (a cursor's blink) is a field and a method there, and
-touches only who sets it. A test of the engine holds `new` to
-the default settings. It is the views' own type, as `Context`
-is: the views read it, the engine makes it, and nobody else
-names it. `flux-font` has the `Font` it holds, but the renderer
-names that crate too and is told nothing of how a program's
-colors are answered; `flux-theme` is colors and nothing else.
-So `flux-testscene`, which cannot name the views, has no style
-of its own: a test makes one of `TERMINAL_FONT`.
+touches only who sets it. It is the views' own type, as `Context`
+is: the views read it, the engine makes it, and nobody else names it.
 Everything is in points, so no view knows the scale. The views name
 neither winit nor wgpu. They do not depend on the renderer; a pixel
 test may, to read a frame back. They know nothing of the window.
-Its public tests are `tests/flux_views_tests/`, a file for each
-subject; one reads the source (`seam.rs`): no view names a pixel
-type (`PixelSize`, `PixelRect`, `TerminalSize`) or `CellPixels`,
-so the one pixel value that leaves the renderer goes round the
-views. The pixel tests are `tests/capture.rs`.
-The tests left at
-the foot of a file are of what is not public, the views built for
-one draw among them. Both kinds build their scene
-from `flux-testscene`, and each makes its own `Context` from a
-`Given` (`AsContext`, a trait of a dozen lines): at the foot of
-`view.rs` for the private tests and in `helpers.rs` for the public
-ones. That much is kept twice, as `flux-testscene` cannot name
-`Context`.
+Its public tests are `tests/flux_views_tests/`; one reads the source
+(`seam.rs`): no view names a pixel type or `CellPixels`, so the one
+pixel value that leaves the renderer goes round the views. The pixel
+tests are `tests/capture.rs`. The public tests and the private each make
+a `Context` of a `Given` by a trait of their own (`AsContext`), as
+`flux-testscene` cannot name `Context`.

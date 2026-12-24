@@ -15,14 +15,14 @@ use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, start_with, told}
 use crate::fakes::{Desk, DeskShells, Lookups};
 use crate::headers::{mark_saying, nonce};
 
-struct Panes {
-    router: Router,
+pub(crate) struct Panes {
+    pub(crate) router: Router,
     desk: Rc<Desk>,
     lookups: Rc<Lookups>,
 }
 
 impl Panes {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
         let lookups = Rc::<Lookups>::default();
         let sidebar = Config::default().sidebar;
@@ -37,13 +37,31 @@ impl Panes {
         }
     }
 
-    fn writes(&mut self, pane: PaneId, written: &str) {
+    // True when what is drawn changed.
+    pub(crate) fn wrote(&mut self, pane: PaneId, written: &str) -> bool {
+        self.feed(pane, written);
+        told(&mut self.router, pane)
+    }
+
+    // With no news of it.
+    pub(crate) fn feed(&self, pane: PaneId, written: &str) {
         self.desk.feed(pane, written.as_bytes());
-        let _drawn = told(&mut self.router, pane);
+    }
+
+    pub(crate) fn end(&self, pane: PaneId) {
+        self.desk.end(pane);
+    }
+
+    pub(crate) fn into_parts(self) -> (Router, Rc<Desk>) {
+        (self.router, self.desk)
+    }
+
+    fn writes(&mut self, pane: PaneId, written: &str) {
+        let _drawn = self.wrote(pane, written);
     }
 
     // The one question that writing this led to.
-    fn asked_by(&mut self, pane: PaneId, written: &str) -> BranchAsked {
+    pub(crate) fn asked_by(&mut self, pane: PaneId, written: &str) -> BranchAsked {
         self.writes(pane, written);
         let mut asked = self.lookups.asked();
         assert_eq!(asked.len(), 1, "{asked:?}");
@@ -51,7 +69,7 @@ impl Panes {
     }
 
     // True when what is drawn changed.
-    fn answered(&mut self, asked: &BranchAsked, branch: Option<&str>) -> bool {
+    pub(crate) fn answered(&mut self, asked: &BranchAsked, branch: Option<&str>) -> bool {
         let read = BranchRead {
             pane: asked.pane,
             told: BranchTold {
@@ -87,11 +105,11 @@ fn hidden(folder: &str) -> HiddenBytes {
     folder.as_bytes().to_vec().into()
 }
 
-fn in_folder(folder: &str) -> String {
+pub(crate) fn in_folder(folder: &str) -> String {
     mark_saying("F", &format!("folder={folder};"))
 }
 
-fn prompt() -> String {
+pub(crate) fn prompt() -> String {
     [mark_saying("A", ""), mark_saying("B", "")].concat()
 }
 
@@ -230,7 +248,8 @@ fn a_prompt_in_a_tab_behind_is_asked_for_and_has_its_branch_when_the_tab_is_in_f
     panes.router.act(Action::NewTab);
     let asked = panes.asked_by(behind, &[in_folder("/repo"), prompt()].concat());
     assert_eq!(asked.pane, behind);
-    assert!(!panes.answered(&asked, Some("main")), "nobody sees it");
+    assert!(panes.answered(&asked, Some("main")), "its row says it");
+    assert!(!panes.answered(&asked, Some("main")), "and had it");
     panes.router.act(Action::PrevTab);
     assert_eq!(panes.headers(), ["/repo git:(main)"]);
 }

@@ -3,6 +3,7 @@ use std::path::Path;
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
+use flux_views::RowSays;
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::pane_shell::PaneShell;
@@ -20,7 +21,7 @@ use crate::typing::{Typed, Typing};
 // else matches on what fills a pane.
 #[derive(Debug)]
 pub(crate) enum Fills {
-    Shell(PaneShell),
+    Shell(Box<PaneShell>),
     Reason(Reason),
 }
 
@@ -73,6 +74,21 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.branch_is(read),
             Self::Reason(_) => None,
+        }
+    }
+
+    // What the pane has its tab's row say. A reason has nothing for it.
+    pub(crate) fn says(&self) -> RowSays {
+        match self {
+            Self::Shell(shell) => shell.says(),
+            Self::Reason(_) => RowSays::default(),
+        }
+    }
+
+    pub(crate) const fn row_changed(&mut self) -> bool {
+        match self {
+            Self::Shell(shell) => shell.row_changed(),
+            Self::Reason(_) => false,
         }
     }
 

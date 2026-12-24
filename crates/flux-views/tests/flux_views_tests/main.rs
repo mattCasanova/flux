@@ -9,6 +9,7 @@ mod main_area;
 mod padding;
 mod pane;
 mod root;
+mod rows;
 mod seam;
 mod sidebar;
 mod sidebar_draw;

@@ -27,6 +27,12 @@ pub(crate) const NOTICE_PADDING: f32 = 14.0;
 pub(crate) const NOTICE_MARGIN: f32 = 8.0;
 pub(crate) const NOTICE_RADIUS: f32 = 7.0;
 pub(crate) const CUT_MARK: char = '…';
+// What stands for a character that would not show as itself, or is no text.
+pub(crate) const NO_TEXT: char = '\u{fffd}';
+// The most characters of a folder, a branch or a command that a line is
+// made of: more than fit a sidebar or a header of any screen, but one of
+// very narrow letters.
+pub(crate) const MOST_CHARACTERS: usize = 500;
 // The lines under the title bar and down the sidebar's edge, in the
 // gaps between panes and round the pane in focus.
 pub(crate) const LINE: f32 = 1.0;
@@ -61,8 +67,8 @@ pub(crate) const SIDEBAR_EDGE_REACH: f32 = 3.0;
 // the sidebar. The settings file may say less or more.
 pub(crate) const SIDEBAR_DRAG_WIDTHS: (f32, f32) = (120.0, 480.0);
 pub(crate) const SEARCH_PLACEHOLDER: &str = "Search tabs...";
-// The ends of a line that are not control characters, which a text
-// field keeps out already: it holds one line.
+// The ends of a line that are not control characters: what is one line
+// has neither.
 pub(crate) const LINE_BREAKS: [char; 2] = ['\u{2028}', '\u{2029}'];
 // A text field: between its icon and its words, and between it and
 // what is beside it.
@@ -107,9 +113,20 @@ pub(crate) const SECOND: u64 = 1;
 pub(crate) const MINUTE: u64 = 60 * SECOND;
 pub(crate) const HOUR: u64 = 60 * MINUTE;
 pub(crate) const DAY: u64 = 24 * HOUR;
-pub(crate) const ROW_HEIGHT: f32 = 32.0;
-// The old Flux's gap between two rows' highlights.
-pub(crate) const ROW_GAP: f32 = 1.0;
+// The old Flux's: a row 46 points tall for a name over a dim line, its
+// highlight a point short of it at the top and at the foot.
+pub(crate) const ROW_HEIGHT: f32 = 44.0;
+pub(crate) const ROW_GAP: f32 = 2.0;
+// The old Flux's dim line, and what it put between its two parts; and the
+// share of it a command is never cut under for a long branch.
+pub(crate) const SECOND_TEXT_SIZE: f32 = 11.5;
+pub(crate) const SECOND_LINE_BETWEEN: &str = " \u{b7} ";
+pub(crate) const COMMAND_SHARE: f32 = 1.0 / 3.0;
+// The old Flux's dot on the corner of a tab's icon: how wide it is, how
+// far past that corner it reaches, and the ring round it.
+pub(crate) const DOT: f32 = 8.0;
+pub(crate) const DOT_REACH: f32 = 3.0;
+pub(crate) const DOT_RING: f32 = 2.0;
 // The old Flux's: its rows' inset and padding, and its interface text.
 pub(crate) const ROW_INSET: f32 = 6.0;
 pub(crate) const ROW_PADDING: f32 = 10.0;

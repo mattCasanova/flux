@@ -257,7 +257,7 @@ fn a_prompt_drawn_again_keeps_its_branch_and_one_that_has_gone_takes_none() {
     assert_eq!((moved.block, moved.branch), (drawn, Some(hidden("main"))));
     let command = {
         kept.start(&[], line("a"), None);
-        kept.running().expect("it runs")
+        kept.running().expect("it runs").block
     };
     assert!(
         !kept.branch_is(told(command, "/a", Some("x"))),

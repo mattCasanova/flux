@@ -1,0 +1,28 @@
+use flux_paneframe::HiddenBytes;
+
+// What a tab's row says of what its shells do, besides the tab's name:
+// plain values, worked out by whoever keeps the shells each time a row is
+// drawn. All of it is none for a tab whose shells send no marks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RowSays {
+    // Of its pane in focus: the command that runs there, whole and as it
+    // was typed, and the branch of the folder it is in.
+    pub command: Option<HiddenBytes>,
+    pub branch: Option<HiddenBytes>,
+    // Of all its panes.
+    pub dot: Option<Dot>,
+}
+
+// The mark on a tab's icon. A tab shows the strongest of what its panes
+// say, and this order, the weakest first, is the only place that says
+// which that is. It is the old Flux's, which had three more: a program
+// waiting for keys, over `Finished`; the bell, over `Running`; and a
+// program that asks for you, over all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Dot {
+    // A command ended while its tab was not in front.
+    Finished,
+    Running,
+    // One ended so, with a code that is not 0.
+    Failed,
+}

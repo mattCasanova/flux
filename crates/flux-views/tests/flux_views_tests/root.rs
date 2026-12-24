@@ -44,7 +44,7 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             (Rect::new(0.0, 67.0, 230.0, 1.0), given.theme.ui.divider),
             (Rect::new(229.0, 34.0, 1.0, 566.0), given.theme.ui.divider),
             (
-                Rect::new(6.0, 74.0, 218.0, 32.0),
+                Rect::new(6.0, 74.0, 218.0, 44.0),
                 given.theme.ui.tab_focused_bg
             ),
         ]
@@ -70,7 +70,7 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             ),
             (
                 Icon::SquareTerminal,
-                Rect::new(16.0, 82.0, 16.0, 16.0),
+                Rect::new(16.0, 88.0, 16.0, 16.0),
                 given.theme.ui.tab_focused_text
             ),
         ]

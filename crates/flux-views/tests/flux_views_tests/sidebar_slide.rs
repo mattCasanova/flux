@@ -196,7 +196,7 @@ fn nothing_of_the_panel_shows_past_its_edge_however_long_a_title_is() {
             assert!(inside, "{item:?} shows in {clip:?}, past {panel:?}");
         }
         let title = of_the_panel.iter().find_map(|(item, clip)| match item {
-            Item::Text(text) if text.content == LONG => *clip,
+            Item::Text(text) if text.content.starts_with("a-folder") => *clip,
             _ => None,
         });
         let ends = title.map(Rect::right);

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use flux_blocks::{BlockId, CommandLine, End, Ended, HiddenBytes, Line, Run, Scrollback};
+use flux_blocks::{BlockId, CommandLine, End, Ended, HiddenBytes, Line, Run, Runs, Scrollback};
 use flux_cells::Row;
 use flux_math::RowsTall;
 
@@ -72,7 +72,11 @@ fn a_start_and_an_end_cut_the_lines_into_blocks() {
         said(&kept),
         [":$ls", "ls!:a,b", ":$cd", "cd!:", ":$vi", "vi*:c"]
     );
-    assert_eq!(kept.running(), ids(&kept).last().copied());
+    let vi = |block| Runs {
+        block,
+        line: CommandLine::Said(hidden("vi")),
+    };
+    assert_eq!(kept.running(), ids(&kept).last().copied().map(vi));
     let texts: Vec<&str> = kept.lines().map(Line::text).collect();
     assert_eq!(
         texts,
@@ -95,6 +99,12 @@ fn a_block_says_what_ran_where_and_how_it_ended() {
     assert_eq!(blocks[1].command(), None);
 }
 
+// The command that runs, once it has ended so.
+fn will_end(kept: &Scrollback, how: End) -> Option<Ended> {
+    let block = kept.running()?.block;
+    Some(Ended { block, how })
+}
+
 #[test]
 fn how_the_last_command_ended_is_known_after_its_block_has_gone_and_while_another_runs() {
     let mut kept = Scrollback::new(100);
@@ -102,22 +112,45 @@ fn how_the_last_command_ended_is_known_after_its_block_has_gone_and_while_anothe
     kept.end(&[], ENDED);
     assert_eq!(kept.last_ended(), None, "none ran");
     start(&mut kept, &[], "ls");
-    let ls = kept.running().map(|block| Ended { block, how: ENDED });
+    let ls = will_end(&kept, ENDED);
     kept.end(&rows(&["a"]), ENDED);
     start(&mut kept, &["$vi"], "vi");
     kept.set_budget(0);
     assert_eq!(said(&kept), ["vi*:"]);
     assert_eq!(kept.last_ended(), ls);
-    let vi = kept.running().map(|block| Ended {
-        block,
-        how: End::NotKnown,
-    });
+    let vi = will_end(&kept, End::NotKnown);
     start(&mut kept, &[], "w");
     assert_eq!(kept.last_ended(), vi, "its end was missed");
-    let w = kept.running().map(|block| Ended { block, how: ENDED });
+    let w = will_end(&kept, ENDED);
     kept.end(&[], ENDED);
     kept.wipe();
     assert_eq!((said(&kept), kept.last_ended()), (vec![], w));
+}
+
+#[test]
+fn the_last_that_failed_stands_while_others_end_well_or_are_missed_and_its_block_goes() {
+    let mut kept = Scrollback::new(0);
+    let mut ran = |how| {
+        start(&mut kept, &[], "x");
+        let block = kept.running().map(|runs| runs.block);
+        kept.end(&[], how);
+        assert_eq!(kept.last_ended().map(|ended| ended.block), block);
+        (block, kept.last_failed())
+    };
+    let ended_well = End::Known {
+        exit_code: 0_i32,
+        ran_for: None,
+    };
+    assert_eq!(ran(ended_well).1, None);
+    let (failed, last_failed) = ran(ENDED);
+    assert_eq!(last_failed, failed);
+    assert_eq!(ran(ended_well).1, failed);
+    assert_eq!(ran(End::NotKnown).1, failed);
+    let (again, then_failed) = ran(ENDED);
+    assert_eq!(then_failed, again);
+    assert_ne!(again, failed);
+    kept.wipe();
+    assert_eq!((said(&kept), kept.last_failed()), (vec![], again));
 }
 
 fn newest(kept: &Scrollback) -> Option<BlockId> {

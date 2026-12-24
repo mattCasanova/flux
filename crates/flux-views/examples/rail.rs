@@ -29,7 +29,7 @@ const SCALE: Scale = Scale(2.0);
 const BUTTONS_WIDTH: f32 = 78.0;
 const SIDEBAR_WIDTH: f32 = 230.0;
 const FOLDER: &str = "a-folder-with-a-name-longer-than-the-sidebar-is-wide";
-const ON_THE_THIRD_TAB: Point = Point::new(24.0, 155.0);
+const ON_THE_THIRD_TAB: Point = Point::new(24.0, 185.0);
 const TEXT: &str = "the quick brown fox jumps over the lazy dog, and then does it all again; ";
 // How long after the pointer came onto the rail each is drawn: it
 // sets off fast, and is half open a fifth of the way through its

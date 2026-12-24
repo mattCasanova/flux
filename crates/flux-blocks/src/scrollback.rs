@@ -3,7 +3,7 @@ use std::fmt;
 
 use flux_cells::Row;
 
-use crate::block::{Block, BlockId, Blocks, Ended, Prompted};
+use crate::block::{Block, BlockId, Blocks, Ended, Prompted, Runs};
 use crate::column::Column;
 use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
@@ -122,7 +122,7 @@ impl Scrollback {
 
     // The command that runs, if one does: there is no other.
     #[must_use]
-    pub fn running(&self) -> Option<BlockId> {
+    pub fn running(&self) -> Option<Runs> {
         self.blocks.running()
     }
 
@@ -130,6 +130,13 @@ impl Scrollback {
     #[must_use]
     pub const fn last_ended(&self) -> Option<Ended> {
         self.blocks.last_ended()
+    }
+
+    // The last that ended with a code other than 0, as lastingly. It is
+    // `last_ended`'s block where that one failed, and else an earlier one's.
+    #[must_use]
+    pub const fn last_failed(&self) -> Option<BlockId> {
+        self.blocks.last_failed()
     }
 
     // The prompt started last, of those not gone or erased since.

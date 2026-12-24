@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use flux_blocks::{BlockId, BranchTold, DrawnPrompt, End, Ended, HiddenBytes};
+use flux_blocks::{BlockId, BranchTold, CommandLine, DrawnPrompt, End, Ended, HiddenBytes, Runs};
 use flux_paneframe::Facts;
 use flux_terminal::Terminal;
 
@@ -39,6 +39,13 @@ fn newest(terminal: &Terminal, is_a_command: bool) -> Option<BlockId> {
         .filter(|block| block.command().is_some() == is_a_command)
         .last()
         .map(|block| block.id())
+}
+
+// Its line is not said by the mark of `start`.
+fn runs(command: Option<BlockId>) -> Option<Runs> {
+    let block = command?;
+    let line = CommandLine::NotKnown;
+    Some(Runs { block, line })
 }
 
 fn has_failed(command: Option<BlockId>) -> Option<Ended> {
@@ -81,13 +88,13 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         }
     );
 
-    let runs = after(&mut terminal, &["cmd\r\n", &start(), "1\r\n"].concat());
+    let while_it_runs = after(&mut terminal, &["cmd\r\n", &start(), "1\r\n"].concat());
     let running = newest(&terminal, true);
     assert!(running.is_some());
     assert_eq!(
-        runs,
+        while_it_runs,
         Facts {
-            running,
+            running: runs(running),
             ..at_a_prompt.clone()
         }
     );
@@ -97,6 +104,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         ended,
         Facts {
             last_ended: has_failed(running),
+            last_failed: running,
             ..at_a_prompt
         }
     );
@@ -114,6 +122,21 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
     );
 }
 
+// The same line typed twice is two commands.
+#[test]
+fn the_command_that_runs_is_its_line_as_typed_and_its_block() {
+    let mut terminal = marked();
+    let typed = ours("C", "line=make%20-j8;");
+    let first = after(&mut terminal, &[prompt(), typed.clone()].concat()).running;
+    let line = CommandLine::Said(b"make -j8".to_vec().into());
+    assert_eq!(first.as_ref().map(|runs| &runs.line), Some(&line));
+    let again = after(&mut terminal, &[failed(), prompt(), typed].concat()).running;
+    assert_eq!(again.as_ref().map(|runs| &runs.line), Some(&line));
+    assert_ne!(again, first);
+    let printed = format!("{again:?}");
+    assert!(!printed.contains("make"), "{printed}");
+}
+
 #[test]
 fn a_mark_that_was_missed_or_broken_leaves_the_fact_not_known() {
     let mut terminal = marked();
@@ -123,14 +146,20 @@ fn a_mark_that_was_missed_or_broken_leaves_the_fact_not_known() {
     assert_eq!(not_from_the_root.folder, None);
 
     let missed = after(&mut terminal, &[start(), prompt()].concat());
-    assert_eq!((missed.running, how(&missed)), (None, Some(End::NotKnown)));
+    assert_eq!(
+        (&missed.running, how(&missed)),
+        (&None, Some(End::NotKnown))
+    );
     let known = after(&mut terminal, &[start(), failed()].concat());
     assert_eq!(how(&known), Some(FAILED));
     let by_a_start = after(&mut terminal, &[start(), start()].concat());
     assert_eq!(how(&by_a_start), Some(End::NotKnown));
-    assert_eq!(by_a_start.running, newest(&terminal, true));
+    assert_eq!(by_a_start.running, runs(newest(&terminal, true)));
     let broken = after(&mut terminal, &ours("D;x", ""));
-    assert_eq!((broken.running, how(&broken)), (None, Some(End::NotKnown)));
+    assert_eq!(
+        (&broken.running, how(&broken)),
+        (&None, Some(End::NotKnown))
+    );
     let with_none_running = after(&mut terminal, &failed());
     assert_eq!(with_none_running, broken, "nothing ended");
 }
@@ -139,7 +168,8 @@ fn a_mark_that_was_missed_or_broken_leaves_the_fact_not_known() {
 fn a_command_that_ends_on_the_alternate_screen_runs_until_the_main_one_is_back() {
     let mut terminal = marked();
     let runs = after(&mut terminal, &[prompt(), start()].concat());
-    assert!(runs.running.is_some());
+    let command = runs.running.as_ref().map(|running| running.block);
+    assert!(command.is_some());
     assert_eq!(after(&mut terminal, ALTERNATE), runs);
     assert_eq!(after(&mut terminal, &failed()), runs);
     let back = after(&mut terminal, MAIN);
@@ -147,7 +177,8 @@ fn a_command_that_ends_on_the_alternate_screen_runs_until_the_main_one_is_back()
         back,
         Facts {
             running: None,
-            last_ended: has_failed(runs.running),
+            last_ended: has_failed(command),
+            last_failed: command,
             ..runs
         }
     );
@@ -219,10 +250,31 @@ fn a_command_that_ends_as_the_one_before_did_is_another_fact_though_no_take_saw_
     let second = terminal.latest().facts;
     let expected = Facts {
         last_ended: has_failed(newest(&terminal, true)),
+        last_failed: newest(&terminal, true),
         ..first.clone()
     };
     assert_eq!(second, expected);
     assert_ne!(second, first);
+}
+
+// Typed ahead: both end between two takes.
+#[test]
+fn a_failure_and_then_a_success_in_one_take_are_both_said() {
+    let mut terminal = marked();
+    let well = ours("D;0", "");
+    let both = after(&mut terminal, &[start(), failed(), start(), well].concat());
+    let commands: Vec<BlockId> = terminal
+        .blocks()
+        .filter(|block| block.command().is_some())
+        .map(|block| block.id())
+        .collect();
+    assert_eq!(both.last_failed, Some(commands[0]));
+    let last = both.last_ended.map(|ended| (ended.block, ended.how));
+    let ended_well = End::Known {
+        exit_code: 0_i32,
+        ran_for: None,
+    };
+    assert_eq!(last, Some((commands[1], ended_well)));
 }
 
 // The block of the one that ended goes past the budget meanwhile.

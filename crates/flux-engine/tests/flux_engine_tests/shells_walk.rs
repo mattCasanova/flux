@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::path::Path;
 use std::rc::Rc;
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use flux_blocks::{BlockId, BranchTold, Scrollback};
 use flux_clipboard::Held;
 use flux_config::{Config, FileError, WriteError};
-use flux_drawlist::Item;
+use flux_drawlist::{DrawList, Item};
 use flux_engine::{BranchRead, Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
@@ -17,18 +17,26 @@ use flux_math::{
 };
 use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
+use flux_views::Dot;
 
 use crate::drive::{
     LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full, key_of,
     noting_with, panes_room, places,
 };
 use crate::fakes::{Board, ShellsRecord};
+use crate::tab_rows::rows_drawn;
 
 const STEPS: usize = 2_500;
 // How often a shell goes to another folder, whatever the dice, and every
 // other time with news of it at once: else another take finds it.
 const TO_A_FOLDER_EVERY: usize = 25;
 const FOLDERS: [&str; 5] = ["/a", "/a/b", "/", "/c", "/d d"];
+// How often a shell starts a command, or ends the one it runs, whatever
+// the dice: with news of it at once every other time, as of a folder.
+const A_COMMAND_EVERY: usize = 5;
+const COMMANDS: [&str; 3] = ["ls", "vi", "make"];
+const DOTS: [Dot; 3] = [Dot::Finished, Dot::Running, Dot::Failed];
+const EXIT_CODES: [i32; 4] = [0, 1, 0, 130];
 // How long after the last each step of a walk comes, in turn: a rail
 // takes 170 milliseconds to open, so most steps find one on its way
 // where the pointer has just come onto it or left it. None is as
@@ -169,6 +177,10 @@ const LEAST_VIEWS_RESTED: usize = 3;
 // A shell goes to a folder 50 times with no news of it. In the three
 // walks another take finds 46, 38 and 45 of them within 25 steps.
 const LEAST_FOLDERS_FOUND_BY_ANOTHER_TAKE: usize = 30;
+// The three walks have the dot that is drawn least in a row after 101, 287
+// and 265 of their steps.
+const LEAST_STEPS_WITH_EACH_DOT: usize = 60;
+const LEAST_FAILURES_TYPED_PAST: usize = 20;
 // The three walks have a rail over the panes after 30, 39 and 42 of
 // their steps.
 const LEAST_RAILS_OVER_THE_PANES: usize = 20;
@@ -284,6 +296,11 @@ struct Walk {
     folders_gone_to: usize,
     // How many of those were first said at a take no news asked for.
     folders_found_by_another_take: usize,
+    commands_told_of: usize,
+    // How many failed with one after them that ended well in one take.
+    failures_typed_past: usize,
+    // After how many steps each dot was in a row.
+    dots_drawn: HashMap<Dot, usize>,
     steps: usize,
     // After how many steps a rail was open, or on its way: over the
     // panes, whose shells are told nothing of it.
@@ -318,6 +335,9 @@ impl Walk {
             pastes_to_the_field: 0,
             folders_gone_to: 0,
             folders_found_by_another_take: 0,
+            commands_told_of: 0,
+            failures_typed_past: 0,
+            dots_drawn: HashMap::new(),
             steps: 0,
             rails_over_the_panes: 0,
         }
@@ -501,10 +521,23 @@ impl Walk {
             News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
             News::Shell(_) | News::NotSaved(_) | News::Branch(_) => None,
         };
-        let _changed = self.router.hear(news, handed);
+        let rows = rows_drawn(&self.drawn(), self.router.theme());
+        let changed = self.router.hear(news, handed);
+        assert!(
+            changed || rows == rows_drawn(&self.drawn(), self.router.theme()),
+            "a row changed at news, and no frame was asked for"
+        );
         if asked.is_some_and(|pane| self.shells.said_ended(pane)) {
             self.ends_found_at_news += 1;
         }
+    }
+
+    fn drawn(&self) -> DrawList {
+        self.router.draw_list(Handed {
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
+            now: self.now,
+        })
     }
 
     fn resize(&mut self, size: Size) {
@@ -547,16 +580,10 @@ impl Walk {
         )
     }
 
-    // How wide the sidebar is drawn at the walk's moment.
-    fn panel_drawn(&self) -> f32 {
+    // How wide the sidebar is in what was drawn.
+    fn panel_in(&self, list: &DrawList) -> f32 {
         let panel = self.router.theme().ui.tab_bg;
-        self.router
-            .draw_list(Handed {
-                text: &WithCell(self.screen.cell),
-                pixels: &WithPixels(self.screen.pixels),
-                now: self.now,
-            })
-            .rects()
+        list.rects()
             .find(|&(_, color)| color == panel)
             .map_or(0.0, |(rect, _)| rect.size.width)
     }
@@ -671,6 +698,36 @@ impl Walk {
             return None;
         }
         Some((pane, folder))
+    }
+
+    // Not by the dice either. One that runs ends as often as another
+    // starts.
+    fn a_command_starts_or_ends(&mut self) {
+        let count = self.commands_told_of;
+        self.commands_told_of += 1;
+        let (busy, idle): (Vec<PaneId>, Vec<PaneId>) = self
+            .running()
+            .into_iter()
+            .partition(|pane| self.shells.runs_a_command(*pane));
+        let ends = !busy.is_empty() && (count.is_multiple_of(2) || idle.is_empty());
+        let among = if ends { &busy } else { &idle };
+        let pane = among[count % among.len()];
+        if ends {
+            let code = EXIT_CODES[count / 2 % EXIT_CODES.len()];
+            self.shells.end_command(pane, code);
+            // Typed ahead: another has run and ended well by the next take.
+            if count.is_multiple_of(3) {
+                self.shells.start_command(pane, "ls");
+                self.shells.end_command(pane, 0);
+                self.failures_typed_past += usize::from(code != 0_i32);
+            }
+        } else {
+            let line = COMMANDS[count % COMMANDS.len()];
+            self.shells.start_command(pane, line);
+        }
+        if count % 4 < 2 {
+            self.hear(News::Shell(pane));
+        }
     }
 
     // An action, by one of the three ways there are to run one. The
@@ -880,11 +937,8 @@ impl Walk {
         );
         let on_screen = places(&self.router, self.window);
         self.check_sizes(&on_screen, after);
-        let list = self.router.draw_list(Handed {
-            text: &WithCell(self.screen.cell),
-            pixels: &WithPixels(self.screen.pixels),
-            now: self.now,
-        });
+        let list = self.drawn();
+        self.check_the_rows(&list, after);
         let grids: Vec<(Point, Option<Rect>, usize)> = list
             .clipped()
             .filter_map(|(item, clip)| match item {
@@ -974,6 +1028,45 @@ impl Walk {
                 said.or(started_in),
                 "after {after}: {pane:?} is where its shell says"
             );
+        }
+    }
+
+    // Each row that has room says what its tab's shells last said, whichever
+    // takes those were: the dot in every form, the command where the panel
+    // is wide enough for one.
+    fn check_the_rows(&self, list: &DrawList, after: &str) {
+        let drawn = rows_drawn(list, self.router.theme());
+        let has_words = self.panel_in(list) >= 120.0;
+        for (tab, row) in self.router.tabs().tabs().iter().zip(drawn) {
+            let said = |pane| self.shells.said_of_commands(pane);
+            let dots = tab.pane_ids().into_iter().filter_map(|pane| said(pane).1);
+            assert_eq!(row.dot, dots.max(), "after {after}: {:?}'s dot", tab.id());
+            if has_words {
+                let command = said(tab.focus()).0.unwrap_or_default();
+                assert_eq!(row.under, command, "after {after}: {:?}", tab.id());
+            }
+        }
+    }
+
+    // What a step left drawn, for the walk's own counts.
+    fn count_what_is_drawn(&mut self) {
+        let list = self.drawn();
+        if self.panel_in(&list) > self.router.sidebar().room() {
+            self.rails_over_the_panes += 1;
+        }
+        let rows = rows_drawn(&list, self.router.theme());
+        for dot in DOTS {
+            if rows.iter().any(|row| row.dot == Some(dot)) {
+                *self.dots_drawn.entry(dot).or_default() += 1;
+            }
+        }
+    }
+
+    fn check_the_dots_were_drawn(&self) {
+        assert!(self.failures_typed_past > LEAST_FAILURES_TYPED_PAST);
+        for dot in DOTS {
+            let steps = self.dots_drawn.get(&dot).copied().unwrap_or_default();
+            assert!(steps > LEAST_STEPS_WITH_EACH_DOT, "{dot:?}: {steps}");
         }
     }
 
@@ -1112,6 +1205,10 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                     "before step {step} of seed {seed}, a folder gone to"
                 ));
             }
+            if step % A_COMMAND_EVERY == 0 {
+                walk.a_command_starts_or_ends();
+                walk.check(&format!("before step {step} of seed {seed}, a command"));
+            }
             let did = walk.step();
             if let Some((pane, folder)) = not_told
                 && walk.shells.said_folder(pane) == Some(folder)
@@ -1119,9 +1216,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                 walk.folders_found_by_another_take += 1;
                 not_told = None;
             }
-            if walk.panel_drawn() > walk.router.sidebar().room() {
-                walk.rails_over_the_panes += 1;
-            }
+            walk.count_what_is_drawn();
             assert!(!walk.router.quitting(), "the walk closes no last pane");
             walk.check(&format!("step {step} of seed {seed}, {did}"));
             most_panes = most_panes.max(every_pane(&walk.router).len());
@@ -1131,6 +1226,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
             "folders were found by a take no news asked for: {}",
             walk.folders_found_by_another_take
         );
+        walk.check_the_dots_were_drawn();
         assert!(most_panes > 8, "the walk opened panes: {most_panes}");
         assert!(
             walk.shells.dropped().len() > 20,

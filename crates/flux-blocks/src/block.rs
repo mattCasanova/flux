@@ -12,6 +12,14 @@ use crate::strip::{BranchTold, DrawnPrompt, Headed};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlockId(u64);
 
+// Which command runs, and what was typed for it: two in a row may be the
+// same line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Runs {
+    pub block: BlockId,
+    pub line: CommandLine,
+}
+
 // Which command ended, and how: two in a row may end the same way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ended {
@@ -136,8 +144,10 @@ impl Prompted<'_> {
 pub(crate) struct Blocks {
     kept: VecDeque<Kept>,
     made: u64,
-    // The command that ended last. Its block may have gone.
+    // The command that ended last, and the last that failed: the same one
+    // until another ends well. The block of either may have gone.
     last_ended: Option<Ended>,
+    last_failed: Option<BlockId>,
 }
 
 impl Blocks {
@@ -259,11 +269,18 @@ impl Blocks {
                 block: last.id,
                 how: end,
             });
+            if end.has_failed() {
+                self.last_failed = Some(last.id);
+            }
         }
     }
 
     pub(crate) const fn last_ended(&self) -> Option<Ended> {
         self.last_ended
+    }
+
+    pub(crate) const fn last_failed(&self) -> Option<BlockId> {
+        self.last_failed
     }
 
     fn newest(&self) -> Option<&Kept> {
@@ -290,9 +307,12 @@ impl Blocks {
             .is_some_and(|place| place.is_told(branch))
     }
 
-    pub(crate) fn running(&self) -> Option<BlockId> {
-        let last = self.kept.back()?;
-        last.is_running().then_some(last.id)
+    pub(crate) fn running(&self) -> Option<Runs> {
+        let last = self.kept.back().filter(|last| last.is_running())?;
+        last.command().map(|command| Runs {
+            block: last.id,
+            line: command.line().clone(),
+        })
     }
 
     // Every line before `gone` has gone, of those before `end`. A

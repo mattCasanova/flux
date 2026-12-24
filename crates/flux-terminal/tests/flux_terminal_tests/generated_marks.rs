@@ -33,6 +33,7 @@ struct Sent {
     started: usize,
     // Which of those started it was, and how it ended.
     last_ended: Option<(usize, End)>,
+    last_failed: Option<usize>,
     at_a_prompt: bool,
 }
 
@@ -66,6 +67,10 @@ impl Sent {
                 Some((self.started, how))
             } else {
                 self.last_ended
+            },
+            last_failed: match mark {
+                Mark::End(1..) if self.runs => Some(self.started),
+                _ => self.last_failed,
             },
             at_a_prompt: matches!(mark, Mark::Prompt),
         }
@@ -222,16 +227,22 @@ impl Two {
         let command = self.newest(true);
         let runs = command.filter(|_| self.sent.runs);
         assert_eq!(runs.is_some(), self.sent.runs, "{steps}");
-        assert_eq!(facts.running, runs, "{steps}");
-        let last_ended = self.sent.last_ended.map(|(count, how)| {
+        let running = facts.running.as_ref().map(|running| running.block);
+        assert_eq!(running, runs, "{steps}");
+        let command_of = |count: usize| {
             let mut commands = self
                 .marked
                 .blocks()
                 .filter(|block| block.command().is_some());
-            let block = commands.nth(count - 1).expect("none has gone").id();
+            commands.nth(count - 1).expect("none has gone").id()
+        };
+        let last_ended = self.sent.last_ended.map(|(count, how)| {
+            let block = command_of(count);
             Ended { block, how }
         });
         assert_eq!(facts.last_ended, last_ended, "{steps}");
+        let last_failed = self.sent.last_failed.map(command_of);
+        assert_eq!(facts.last_failed, last_failed, "{steps}");
         let folder = (self.folders > 0).then(|| self.folder().into_bytes().into());
         assert_eq!(facts.folder, folder, "{steps}");
         assert_eq!(facts.prompt.is_some(), self.prompted, "{steps}");

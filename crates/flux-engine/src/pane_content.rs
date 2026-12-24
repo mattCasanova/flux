@@ -5,6 +5,7 @@ use std::time::Instant;
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
+use flux_views::RowSays;
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::fills::Fills;
@@ -52,7 +53,7 @@ impl PaneContent {
     ) -> Result<Self, NoShell> {
         let (shell, first) = PaneShell::start(start.pane, maker.make(start)?);
         let mut content = Self {
-            fills: Fills::Shell(shell),
+            fills: Fills::Shell(Box::new(shell)),
             told: start.size,
             shown: true,
             // A shell that gave no first frame has said so itself:
@@ -153,6 +154,14 @@ impl PaneContent {
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> bool {
         let frame = self.fills.branch_is(read);
         self.keep(frame)
+    }
+
+    pub(crate) fn says(&self) -> RowSays {
+        self.fills.says()
+    }
+
+    pub(crate) const fn row_changed(&mut self) -> bool {
+        self.fills.row_changed()
     }
 
     // A command its shell was seen to run in this change began now.

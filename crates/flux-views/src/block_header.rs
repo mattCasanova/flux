@@ -17,6 +17,7 @@ use crate::constants::{
 };
 use crate::fit;
 use crate::hit::Hit;
+use crate::one_line::{as_a_line, path_in_a_line};
 use crate::took;
 use crate::view::{Context, View};
 
@@ -76,9 +77,9 @@ impl BlockHeader<'_> {
                     .since
                     .and_then(|since| took::running(now.saturating_duration_since(since))),
             },
-            Run::Ended(End::Known { exit_code, ran_for }) => Went {
+            Run::Ended(end @ End::Known { exit_code, ran_for }) => Went {
                 runs: false,
-                failed: (exit_code != 0).then(|| format!("\u{2718} {exit_code}")),
+                failed: end.has_failed().then(|| format!("\u{2718} {exit_code}")),
                 time: ran_for.map(took::took),
             },
             Run::Ended(End::NotKnown) => Went::default(),
@@ -132,7 +133,7 @@ impl BlockHeader<'_> {
         let least = measure.width(&fit::last_name(&folder), FONT);
         let branch = self.heads.prompt.branch.as_ref().and_then(|branch| {
             let left = all - least - HEADER_GAP;
-            let name = in_a_line(&String::from_utf8_lossy(branch.as_bytes()));
+            let name = as_a_line(branch);
             fit::cut_between(&name, HEADER_BRANCH, FONT, left, measure)
         });
         let taken = branch
@@ -185,12 +186,6 @@ fn middle(bounds: Rect, tall: f32) -> f32 {
     bounds.origin.y + (bounds.size.height - tall) / 2.0
 }
 
-// A folder's name may hold any byte, and a branch's: one that is no text,
-// or that would break the line, shows as a mark in its place.
-fn in_a_line(text: &str) -> String {
-    text.replace(char::is_control, "\u{fffd}")
-}
-
 fn folder_said(folder: &HiddenBytes, home: Option<&Path>) -> String {
     let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
     let under_home = home.and_then(|home| folder.strip_prefix(home).ok());
@@ -199,7 +194,7 @@ fn folder_said(folder: &HiddenBytes, home: Option<&Path>) -> String {
         Some(rest) => format!("~/{}", rest.to_string_lossy()),
         None => folder.to_string_lossy().into_owned(),
     };
-    in_a_line(&text)
+    path_in_a_line(&text)
 }
 
 // The old Flux's colors, by the theme's names for what has one and else
@@ -529,6 +524,7 @@ mod tests {
             ("/Users/someone-else", "/Users/someone-else"),
             ("/", "/"),
             ("/tmp/a\nb", "/tmp/a\u{fffd}b"),
+            ("/tmp/a\u{202e}b", "/tmp/a\u{fffd}b"),
         ] {
             assert_eq!(at(folder, Went::NotRun, 0, STRIP)[0].0, said);
         }

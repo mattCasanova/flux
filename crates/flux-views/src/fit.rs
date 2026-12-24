@@ -33,18 +33,23 @@ pub(crate) fn cut(text: &str, font: Font, room: f32, measure: &dyn Measure) -> O
 
 // A folder's path whole where it fits `room`; else as many of its last
 // names as fit after the mark, as those say more than its first; else as
-// much of the end of its last.
+// much of the end of its last. A path may be long, so the place to cut it
+// is halved to, as `cut_between`'s is.
 pub(crate) fn cut_path(path: &str, font: Font, room: f32, measure: &dyn Measure) -> Option<String> {
     if measure.width(path, font) <= room {
         return Some(path.to_owned());
     }
+    let cut_at = |start: usize| path.get(start..).map(|end| format!("{CUT_MARK}{end}"));
+    let too_wide =
+        |start: &usize| cut_at(*start).is_some_and(|cut| measure.width(&cut, font) > room);
+    let longest_of = |starts: Vec<usize>| {
+        let first = starts.partition_point(too_wide);
+        starts.get(first).and_then(|start| cut_at(*start))
+    };
     let ends = || path.char_indices().skip(1);
     let names = ends().filter(|(_, character)| *character == '/');
-    names
-        .chain(ends())
-        .filter_map(|(start, _)| path.get(start..))
-        .map(|end| format!("{CUT_MARK}{end}"))
-        .find(|cut| measure.width(cut, font) <= room)
+    longest_of(names.map(|(start, _)| start).collect())
+        .or_else(|| longest_of(ends().map(|(start, _)| start).collect()))
 }
 
 // The least of a path that says its last name whole, as `cut_path` cuts

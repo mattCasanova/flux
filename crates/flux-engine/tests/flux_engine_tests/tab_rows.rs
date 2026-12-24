@@ -1,0 +1,339 @@
+// What each tab's row says of its shells, and when a frame is asked for
+// it.
+
+use flux_drawlist::{DrawList, Icon};
+use flux_engine::{News, Router};
+use flux_input::Input;
+use flux_keys::Action;
+use flux_math::Rect;
+use flux_mux::PaneId;
+use flux_testlog::logged;
+use flux_theme::Theme;
+use flux_views::Dot;
+use flux_window::App as _;
+
+use crate::branches::{Panes, in_folder, prompt};
+use crate::drive::{
+    Drive as _, IN_THE_MAIN_AREA, ON_THE_FIRST_ROW, any_moment, click, every_pane, press,
+};
+use crate::engine::running_on;
+use crate::headers::mark_saying;
+
+// A row as it is drawn: its tab's name, the line under it and its dot.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RowDrawn {
+    pub(crate) name: String,
+    pub(crate) under: String,
+    pub(crate) dot: Option<Dot>,
+}
+
+fn row(name: &str, under: &str, dot: Option<Dot>) -> RowDrawn {
+    RowDrawn {
+        name: name.to_owned(),
+        under: under.to_owned(),
+        dot,
+    }
+}
+
+// Told by where each thing is: a row is 44 points about its icon, its
+// words start 42 points across and its dot is at the icon's corner.
+pub(crate) fn rows_drawn(list: &DrawList, theme: &Theme) -> Vec<RowDrawn> {
+    let ui = &theme.ui;
+    let of = |icon: Rect| {
+        let down = icon.origin.y - 14.0..icon.origin.y + 30.0;
+        let words = |size: f32| -> String {
+            list.texts()
+                .filter(|text| down.contains(&text.origin.y))
+                .filter(|text| (text.origin.x, text.font.size) == (42.0, size))
+                .map(|text| text.content.as_str())
+                .collect()
+        };
+        let at = Rect::new(27.0, icon.bottom() - 5.0, 8.0, 8.0);
+        let color = list.rects().find(|(rect, _)| *rect == at);
+        let dot = color.map(|(_, color)| match color {
+            color if color == ui.sidebar_running => Dot::Running,
+            color if color == ui.sidebar_finished => Dot::Finished,
+            color if color == ui.sidebar_failed => Dot::Failed,
+            other => panic!("a dot of {other:?}"),
+        });
+        RowDrawn {
+            name: words(13.0),
+            under: words(11.5),
+            dot,
+        }
+    };
+    list.icons()
+        .filter(|(icon, ..)| *icon == Icon::SquareTerminal)
+        .map(|(_, icon, _)| of(icon))
+        .collect()
+}
+
+fn rows(router: &Router) -> Vec<RowDrawn> {
+    rows_drawn(&router.drawn(), router.theme())
+}
+
+fn dots(router: &Router) -> Vec<Option<Dot>> {
+    rows(router).into_iter().map(|row| row.dot).collect()
+}
+
+fn starts(line: &str) -> String {
+    let escaped = line.replace(' ', "%20").replace('\n', "%0A");
+    mark_saying("C", &format!("line={escaped};"))
+}
+
+fn ends(code: u8) -> String {
+    [mark_saying(&format!("D;{code}"), ""), prompt()].concat()
+}
+
+// The first tab's one pane, at a prompt in `/repo` on `main`.
+fn on_main() -> (Panes, PaneId) {
+    let mut panes = Panes::new();
+    let pane = every_pane(&panes.router)[0];
+    let asked = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
+    assert!(panes.answered(&asked, Some("main")));
+    (panes, pane)
+}
+
+// The same, with a tab opened in front of it.
+fn on_main_behind() -> (Panes, PaneId) {
+    let (mut panes, pane) = on_main();
+    panes.router.act(Action::NewTab);
+    (panes, pane)
+}
+
+#[test]
+fn the_row_in_front_says_the_branch_at_a_prompt_and_what_runs_before_it_with_a_dot() {
+    let (mut panes, pane) = on_main();
+    assert_eq!(rows(&panes.router), [row("repo", "main", None)]);
+    assert!(panes.wrote(pane, &starts("cargo build")));
+    let running = row("repo", "cargo build \u{b7} main", Some(Dot::Running));
+    assert_eq!(rows(&panes.router), [running]);
+    for code in [0, 1] {
+        let asked = panes.asked_by(pane, &ends(code));
+        assert!(!panes.answered(&asked, Some("main")), "as was guessed");
+        let at_a_prompt = [row("repo", "main", None)];
+        assert_eq!(rows(&panes.router), at_a_prompt, "it was seen to end");
+        assert!(panes.wrote(pane, &starts("x")));
+    }
+}
+
+#[test]
+fn a_shell_that_sends_no_marks_has_its_folder_alone() {
+    let mut panes = Panes::new();
+    let pane = every_pane(&panes.router)[0];
+    let _drawn = panes.wrote(pane, "make\r\n");
+    assert_eq!(rows(&panes.router), [row("~", "", None)]);
+}
+
+#[test]
+fn a_command_of_several_lines_is_its_first_and_one_not_said_is_a_dot() {
+    let (mut panes, pane) = on_main();
+    assert!(panes.wrote(pane, &starts("for x in a\ndo x\ndone")));
+    assert_eq!(rows(&panes.router)[0].under, "for x in a \u{b7} main");
+    for not_said in ["", "line-too-long;"] {
+        assert!(panes.wrote(pane, &mark_saying("C", not_said)));
+        let expected = [row("repo", "main", Some(Dot::Running))];
+        assert_eq!(rows(&panes.router), expected);
+    }
+}
+
+// Until a prompt is drawn there and looked up.
+#[test]
+fn a_branch_is_not_said_of_another_folder_than_it_is_of() {
+    let (mut panes, pane) = on_main();
+    let elsewhere = [starts("cd /b"), in_folder("/b")].concat();
+    assert!(panes.wrote(pane, &elsewhere));
+    let there = row("b", "cd /b", Some(Dot::Running));
+    assert_eq!(rows(&panes.router), [there]);
+    let asked = panes.asked_by(pane, &ends(0));
+    assert_eq!(rows(&panes.router), [row("b", "", None)]);
+    assert!(panes.answered(&asked, Some("b-main")));
+    assert_eq!(rows(&panes.router), [row("b", "b-main", None)]);
+}
+
+#[test]
+fn a_command_behind_runs_and_ends_with_a_dot_that_goes_as_its_tab_comes_to_the_front() {
+    for (code, dot) in [(0, Dot::Finished), (3, Dot::Failed)] {
+        let (mut panes, pane) = on_main_behind();
+        assert!(panes.wrote(pane, &starts("make")));
+        let running = row("repo", "make \u{b7} main", Some(Dot::Running));
+        assert_eq!(rows(&panes.router)[0], running);
+        assert!(panes.wrote(pane, &ends(code)));
+        assert_eq!(rows(&panes.router)[0], row("repo", "main", Some(dot)));
+        assert_eq!(rows(&panes.router)[1].dot, None);
+        panes.router.act(Action::PrevTab);
+        assert_eq!(dots(&panes.router), [None, None]);
+        panes.router.act(Action::NextTab);
+        assert_eq!(dots(&panes.router), [None, None], "it was seen");
+    }
+}
+
+#[test]
+fn each_way_a_tab_comes_to_the_front_clears_its_dot() {
+    let by: [fn(&mut Router); 3] = [
+        |router| assert!(click(router, ON_THE_FIRST_ROW)),
+        |router| assert!(press(router, crate::drive::chord_of(Action::NextTab))),
+        // The tab in front closes, and its neighbor is shown.
+        |router| router.act(Action::CloseTab),
+    ];
+    for bring in by {
+        let (mut panes, pane) = on_main_behind();
+        assert!(panes.wrote(pane, &[starts("make"), ends(1)].concat()));
+        assert_eq!(dots(&panes.router), [Some(Dot::Failed), None]);
+        bring(&mut panes.router);
+        assert_eq!(dots(&panes.router)[0], None);
+    }
+}
+
+#[test]
+fn a_command_begun_in_front_and_ended_behind_is_not_seen_yet() {
+    let (mut panes, pane) = on_main();
+    assert!(panes.wrote(pane, &starts("make")));
+    panes.router.act(Action::NewTab);
+    assert_eq!(dots(&panes.router), [Some(Dot::Running), None]);
+    assert!(panes.wrote(pane, &ends(0)));
+    assert_eq!(dots(&panes.router), [Some(Dot::Finished), None]);
+}
+
+// All of each comes in one take, so none was seen to run.
+#[test]
+fn the_same_failure_twice_is_two_and_one_that_was_seen_is_not_told_again() {
+    let (mut panes, pane) = on_main_behind();
+    let fails = [starts("false"), ends(1)].concat();
+    assert!(panes.wrote(pane, &fails));
+    panes.router.act(Action::PrevTab);
+    panes.router.act(Action::NextTab);
+    assert!(!panes.wrote(pane, "output"), "the one it had");
+    assert_eq!(dots(&panes.router), [None, None]);
+    assert!(panes.wrote(pane, &fails), "another");
+    assert_eq!(dots(&panes.router), [Some(Dot::Failed), None]);
+}
+
+#[test]
+fn a_failure_shows_over_a_command_that_runs_and_one_that_then_went_well() {
+    let (mut panes, pane) = on_main_behind();
+    assert!(panes.wrote(pane, &[starts("a"), ends(1), starts("b")].concat()));
+    let runs = row("repo", "b \u{b7} main", Some(Dot::Failed));
+    assert_eq!(rows(&panes.router)[0], runs);
+    assert!(panes.wrote(pane, &ends(0)));
+    assert_eq!(dots(&panes.router)[0], Some(Dot::Failed));
+
+    let (mut well, its_pane) = on_main_behind();
+    assert!(well.wrote(its_pane, &[starts("a"), ends(0), starts("b")].concat()));
+    assert_eq!(dots(&well.router)[0], Some(Dot::Running), "over a finish");
+}
+
+// `make` and then `ls`, typed ahead of what runs: both end in one take.
+#[test]
+fn a_failure_behind_is_not_lost_to_a_success_in_the_same_take() {
+    let (mut panes, pane) = on_main_behind();
+    let both = [starts("make"), ends(2), starts("ls"), ends(0)].concat();
+    assert!(panes.wrote(pane, &both));
+    assert_eq!(dots(&panes.router), [Some(Dot::Failed), None]);
+    panes.router.act(Action::PrevTab);
+    panes.router.act(Action::NextTab);
+    assert!(panes.wrote(pane, &[starts("ls"), ends(0)].concat()));
+    assert_eq!(
+        dots(&panes.router),
+        [Some(Dot::Finished), None],
+        "it was seen"
+    );
+}
+
+#[test]
+fn a_pane_beside_the_one_in_focus_gives_the_tab_its_dot_and_not_its_words() {
+    let (mut panes, left) = on_main();
+    panes.router.act(Action::SplitRight);
+    let right = every_pane(&panes.router)[1];
+    assert!(panes.wrote(left, &starts("serve")));
+    let beside = row("repo", "", Some(Dot::Running));
+    assert_eq!(rows(&panes.router), [beside]);
+    assert!(panes.wrote(left, &ends(1)));
+    assert_eq!(dots(&panes.router), [None], "it is in front too");
+
+    assert!(panes.wrote(left, &starts("serve")));
+    panes.router.act(Action::NewTab);
+    assert!(panes.wrote(right, &[starts("test"), ends(1)].concat()));
+    assert_eq!(dots(&panes.router)[0], Some(Dot::Failed), "of the two");
+    panes.router.act(Action::PrevTab);
+    assert_eq!(dots(&panes.router)[0], Some(Dot::Running));
+    panes.router.act(Action::FocusPaneLeft);
+    let in_focus = row("repo", "serve \u{b7} main", Some(Dot::Running));
+    assert_eq!(rows(&panes.router)[0], in_focus);
+}
+
+#[test]
+fn a_pane_that_closes_takes_its_dot_with_it() {
+    let (mut panes, left) = on_main();
+    panes.router.act(Action::SplitRight);
+    let right = every_pane(&panes.router)[1];
+    assert!(panes.wrote(left, &starts("serve")));
+    panes.router.act(Action::NewTab);
+    assert!(panes.wrote(right, &[starts("test"), ends(1)].concat()));
+    assert_eq!(dots(&panes.router)[0], Some(Dot::Failed));
+    panes.end(right);
+    assert!(panes.router.hear(News::Shell(right), any_moment()));
+    assert_eq!(dots(&panes.router)[0], Some(Dot::Running));
+}
+
+// Its news is still on its way: the pointer over the pane beside asks the
+// shell, and the row changes all the same.
+#[test]
+fn a_row_follows_whichever_take_finds_the_change() {
+    let (mut panes, pane) = on_main();
+    panes.feed(pane, &starts("make"));
+    assert_eq!(dots(&panes.router), [None], "nothing is taken unasked");
+    let _moved = panes.router.given(Input::PointerMoved(IN_THE_MAIN_AREA));
+    let wheel = flux_input::Wheel::Lines { x: 0.0, y: 1.0 };
+    assert!(panes.router.given(Input::Wheel(wheel)));
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)]);
+
+    panes.router.act(Action::NewTab);
+    panes.feed(pane, &ends(1));
+    panes.router.act(Action::PrevTab);
+    assert_eq!(dots(&panes.router)[0], None, "found as it is shown");
+}
+
+#[test]
+fn a_frame_is_asked_for_when_a_row_behind_changes_and_never_for_output_there() {
+    let (panes, pane) = on_main_behind();
+    let (router, desk) = panes.into_parts();
+    let mut running = running_on(router);
+    let mut asks = |written: &str| {
+        let before = running.window.redraws_asked.get();
+        desk.feed(pane, written.as_bytes());
+        running.messenger.tell(News::Shell(pane));
+        running.engine.woken();
+        running.window.redraws_asked.get() - before
+    };
+    for (written, frames, why) in [
+        ("typed", 0, "output"),
+        (&*starts("make"), 1, "a command starts"),
+        ("one line\r\nand another\r\n", 0, "what it prints"),
+        (&*ends(0), 1, "it ends"),
+        (
+            &*[starts("make"), mark_saying("D;0", "")].concat(),
+            0,
+            "and again, unseen yet",
+        ),
+        (&*in_folder("/repo"), 0, "the folder it is in"),
+        (&*[in_folder("/c"), prompt()].concat(), 1, "another folder"),
+        ("\r\n", 0, "output"),
+    ] {
+        assert_eq!(asks(written), frames, "{why}");
+    }
+}
+
+#[test]
+fn no_line_of_the_log_holds_a_command() {
+    let ((), lines) = logged(|| {
+        let (mut panes, pane) = on_main_behind();
+        assert!(panes.wrote(pane, &starts("SECRET")));
+        assert_eq!(rows(&panes.router)[0].under, "SECRET \u{b7} main");
+        assert!(panes.wrote(pane, &ends(1)));
+        panes.router.act(Action::PrevTab);
+        panes.router.act(Action::CloseTab);
+    });
+    assert!(lines.len() > 3, "{lines:?}");
+    assert!(!format!("{lines:?}").contains("SECRET"), "{lines:?}");
+}

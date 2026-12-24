@@ -29,8 +29,7 @@ the frame it belongs to. Its frame is an `Option`: none says the
 screen shows what the last frame given did, so a shell with nothing
 new copies no rows. At every take it also says what the shell's marks
 tell of it (`facts`, a `Facts`; `flux-terminal`, "The facts"), as that
-may never be in a frame, and
-what the shell's program has asked for (`modes`, a `Modes`:
+may never be in a frame, and what the shell's program has asked for (`modes`, a `Modes`:
 `app_cursor`, the arrows in their application form; `in_front`,
 which `Screen` is in front, the crate's own enum; `mouse_reports`,
 whether it asked to be told of the mouse; `alternate_scroll`,

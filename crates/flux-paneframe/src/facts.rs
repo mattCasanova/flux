@@ -1,4 +1,4 @@
-use flux_blocks::{BlockId, DrawnPrompt, Ended, HiddenBytes};
+use flux_blocks::{BlockId, DrawnPrompt, Ended, HiddenBytes, Runs};
 
 // What a shell's own marks tell of it that a frame may never show, as it
 // stands at a take. A shell that sends none has none of these.
@@ -10,12 +10,16 @@ pub struct Facts {
     // The prompt drawn last. Its folder is the one above unless the
     // shell has said another since, and has yet to draw a prompt there.
     pub prompt: Option<DrawnPrompt>,
-    // The command that runs, by its block, as one may have ended and
-    // another begun since the last take. Who reads the clock stamps when
-    // it was first seen: no shell says when.
-    pub running: Option<BlockId>,
+    // The command that runs, its line and its block, as one may have
+    // ended and another begun since the last take. Who reads the clock
+    // stamps when it was first seen: no shell says when.
+    pub running: Option<Runs>,
     // The last command to end, and how it did. None where none has.
     pub last_ended: Option<Ended>,
+    // The last to end with a code other than 0. It is the one above where
+    // that one failed. Else it is an earlier one, which may have ended since
+    // the last take too, with only this to say so.
+    pub last_failed: Option<BlockId>,
 }
 
 impl Facts {
@@ -24,5 +28,6 @@ impl Facts {
         prompt: None,
         running: None,
         last_ended: None,
+        last_failed: None,
     };
 }

@@ -633,6 +633,21 @@ leaves its pane where it was. The disk is not asked whether the folder
 is there: a worker's answer would be old by the time a shell starts,
 so the start looks all the same, and falls back (`ShellSessions`,
 below).
+What a tab's row says (`PaneShell::says`, a `flux-views` `RowSays`; what
+of it is not the old Flux's is Claude's, not yet read by Matt). The words are those of the tab's pane in focus and
+the dot the strongest of all its panes (`contents/frames.rs`). The branch
+is the newest prompt's, and is left out while the shell is in another
+folder than that prompt was drawn in. What ended while its tab was not in
+front is kept by the pane's shell (`Watched`): a code that is not 0
+failed, any other end or one that was missed finished, and the worst
+stands until the tab comes to the front, by whichever way, or the pane
+closes. What ends in front, in a pane beside too, is seen. A take gives
+the last that ended and the last that failed, so no failure is lost to
+what ended after it before the take.
+A pane notes where a take, or being shown, changed what it says, and the
+end of `keep` in `router/panes.rs` asks each once (`rows_changed`): so a
+frame is asked for whichever take found it, in a tab behind too, and none
+for output there.
 Branches (all of it is Claude's, not yet read by Matt). As a take shows
 a prompt for the first time, in a tab behind too, the end of `keep` in
 `router/panes.rs` asks for the branch of the folder it was drawn in,
@@ -712,7 +727,8 @@ now and then a shell ends by itself, with news of it at once or
 with that news still on its way: after each call no pane is
 open whose shell has said it ended, and the walk counts the
 ends found each way, at news and by another take. Shells go to other
-folders the same two ways, and each pane is where its shell last said.
+folders the same two ways, and each pane is where its shell last said;
+and they start and end commands, and each row says what they last said.
 `Contents` is the views' `Frames`. As `keep` fills every pane
 before anything is drawn, a pane asked for that nothing fills is
 a way of changing the tabs that did not end in `keep`: it is an
@@ -1065,23 +1081,14 @@ key builders are `flux-testscene`'s. `router.rs` and the
 files under `router/` have no tests at their feet: every
 test of `Router` is public. Those left at the foot of
 `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
-`kept.rs`, `wheel_arrows.rs`, `scrolling.rs`, `branch_worker.rs`,
+`kept.rs`, `watched.rs`, `wheel_arrows.rs`, `scrolling.rs`, `branch_worker.rs`,
 `reason.rs`, `shell_sessions.rs`, `marked_shells.rs`,
 `shell_choice.rs`, `keyboard.rs`, `run.rs` and
 `engine.rs` are
 of what is not public (of `keyboard.rs`: the keyboard made of
 each platform and each choice of the settings; of `run.rs`: the
 window's config made of the settings, and that a zsh is handed
-the environment's `ZDOTDIR`; of `Contents`: a pane asked for or typed
-to that nothing fills, a pane of a tab behind, and where the
-person was, that a shell is started with the colors of the
-theme its keep was handed and the contents' count of lines;
-of `kept.rs`: what a round of closing came to,
-each line it logs among them; of `wheel_arrows.rs`: the part
-of a row carried, that it is forgotten when told, and the most
-arrows a turn is sent as; of `scrolling.rs`: a cell of no
-height, which no measurer of a public test has, and a turn of
-no rows;
+the environment's `ZDOTDIR`;
 of `engine.rs`: a pane's wake; of the real maker:
 the `Launch` it makes of a pane, the fall back to the home
 folder, and that a shell and its terminal are started with one
@@ -1098,11 +1105,7 @@ once among them, where it goes on and not back), a tab's only
 pane and a tab behind, the last pane of all, an end found at
 each of the four takes and said once though its shell says it
 twice, and one found by the keep after a closing. A paste is
-`paste.rs`, with the stand-in clipboard: the text sent, a
-return for each line end, to the pane in focus and no other,
-in marks where that pane's program asks, by what it asks at
-the moment with news of it still on its way, and with no
-escape and no Ctrl+C left in it, files as their
+`paste.rs`, with the stand-in clipboard: the text sent, files as their
 paths, a name that cannot be typed, a picture, nothing, a
 clipboard that cannot be read, the search field, files not
 taken there, a paste the shell did not take said on screen and
@@ -1111,20 +1114,15 @@ left out, the view put at rest, the chord and the menu's line each
 pasting once and one press as both pasting once, and that no
 line of the log at any level holds a marker that was pasted
 each of those ways, or its length. The reports of the keyboard
-are `focus_reports.rs`, through real terminals: told when
-asked and not when not, once for the same thing told twice,
-between two panes, with the window without the keyboard, the
-search field, a tab going behind, a pane closed, that a
-report rests no view, that a report goes by what the program
-asks at the moment, and that a shell found ended by the take
-before a report has its pane closed in that change. Those
+are `focus_reports.rs`, through real terminals. Those
 that start a real shell are `tests/pty.rs`, skipped where no PTY opens,
 as the session's are: a `Router` made with the real maker, whose
 program is a script that sets a made-up home and a fixed prompt
 and becomes `/bin/sh`, or a real zsh, where there is one, is handed
 each pane's news as it comes, up to a deadline.
 The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
-`branches.rs`, and the folder a pane is in `folders.rs`.
+`branches.rs`, the folder a pane is in `folders.rs`, and a tab's row
+`tab_rows.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the
 first only to tell "no PTY opens here" from any other failure.
@@ -1168,4 +1166,5 @@ table, with the cursor on the second cell of a wide character and
 a cut one after it. Four, `header` and `header-running`, `-scrolled`
 and `-panes`, are made-up sessions of a shell with marks
 (`headers.rs`), and each with `-tall` after its name at a line height
-of 3.
+of 3. Three, `rows`, `rows-rail` and `rows-opening`, are six tabs with
+such sessions, some of which go on once their tab is behind.

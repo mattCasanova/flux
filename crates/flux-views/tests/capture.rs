@@ -722,11 +722,11 @@ mod tests {
 
     #[test]
     fn the_row_under_the_pointer_is_halfway_to_the_mark_of_the_one_in_front() {
-        let Some(frame) = capture_with(&SHOWN, 2, Some(Point::new(120.0, 110.0))) else {
+        let Some(frame) = capture_with(&SHOWN, 2, Some(Point::new(120.0, 130.0))) else {
             return;
         };
         let in_front = frame.pixel(8, 78).expect("a pixel");
-        let hovered = frame.pixel(8, 112).expect("a pixel");
+        let hovered = frame.pixel(8, 130).expect("a pixel");
         assert_ne!(in_front, SIDEBAR);
         for channel in 0..3 {
             let halfway = u8::midpoint(in_front[channel], SIDEBAR[channel]);
@@ -736,11 +736,11 @@ mod tests {
                 "{hovered:?} against {in_front:?}"
             );
         }
-        assert_eq!(frame.pixel(8, 150), Some(SIDEBAR), "no third row");
+        assert_eq!(frame.pixel(8, 180), Some(SIDEBAR), "no third row");
         let Some(bare) = capture_with(&SHOWN, 2, None) else {
             return;
         };
-        assert_eq!(bare.pixel(8, 112), Some(SIDEBAR), "bare off the pointer");
+        assert_eq!(bare.pixel(8, 130), Some(SIDEBAR), "bare off the pointer");
     }
 
     // How many pixels of the search field's line of words, at the

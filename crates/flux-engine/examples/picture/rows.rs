@@ -1,0 +1,92 @@
+use std::time::Duration;
+
+use flux_input::Input;
+use flux_keys::Action;
+use flux_math::Point;
+
+use crate::Step;
+use crate::headers::{BUILD, FIX, LIST, LONG, MAIN, PROJECT, Ran, STATUS, Session, session, wrote};
+
+// The sidebar's rows, a tab for each thing a row says of its shell: made-up
+// sessions, of which some went on after their tab went behind.
+pub(crate) const ROWS: &str = "rows";
+pub(crate) const RAIL: &str = "rows-rail";
+// The rail with the pointer on it, a fifth of its way through the time it
+// takes to open: about half open.
+pub(crate) const OPENING: &str = "rows-opening";
+pub(crate) const SCENES: [&str; 3] = [ROWS, RAIL, OPENING];
+pub(crate) const OPENS_FOR: Duration = Duration::from_millis(35);
+
+const ON_THE_RAIL: Point = Point::new(24.0, 400.0);
+
+const SERVES: Ran = Ran {
+    line: "cargo run -- serve",
+    printed: &["listening on http://127.0.0.1:8080"],
+    ended: None,
+};
+const FAILS: Ran = Ran {
+    line: "npm test",
+    printed: &["2 passed, 1 failed"],
+    ended: Some((1, 3_200)),
+};
+const FINISHES: Ran = Ran {
+    line: "hugo --minify",
+    printed: &["Total in 412 ms"],
+    ended: Some((0, 412)),
+};
+const TESTS_LONG: Ran = Ran {
+    line: "cargo test --workspace --release integrators::symplectic -- --nocapture",
+    printed: &["running 212 tests"],
+    ended: None,
+};
+
+fn after(session: Session, behind: &'static Ran, branch: &'static str) -> Session {
+    Session {
+        behind: wrote(&[(behind, Some(branch))]),
+        ..session
+    }
+}
+
+// In the order their tabs are opened.
+pub(crate) fn sessions() -> Vec<Session> {
+    let at_a_prompt = |folder, branch| session(folder, &[(&LIST, branch)]);
+    vec![
+        session(PROJECT, &[(&STATUS, Some(MAIN)), (&BUILD, Some(MAIN))]),
+        session("/Users/someone/src/orbit-api", &[(&SERVES, Some(MAIN))]),
+        after(
+            at_a_prompt("/Users/someone/src/orbit-web", Some(FIX)),
+            &FAILS,
+            FIX,
+        ),
+        after(
+            at_a_prompt("/Users/someone/src/field-notes", Some(MAIN)),
+            &FINISHES,
+            MAIN,
+        ),
+        session(
+            "/Users/someone/src/orbit-simulation",
+            &[(&TESTS_LONG, Some(LONG))],
+        ),
+        at_a_prompt("/Users/someone/Downloads", None),
+        at_a_prompt(
+            "/Users/someone/src/orbit-notebooks-for-the-spring-workshop",
+            Some(MAIN),
+        ),
+    ]
+}
+
+// The tabs opened, and the first brought to the front again: then what the
+// rest came to behind it is heard of.
+pub(crate) fn steps(scene: &str) -> Vec<Step> {
+    let mut steps: Vec<Step> = (1..sessions().len())
+        .map(|_| Step::Run(Action::NewTab))
+        .chain([Step::Run(Action::NextTab), Step::HearOfAll])
+        .collect();
+    if scene != ROWS {
+        steps.push(Step::Run(Action::SidebarRail));
+    }
+    if scene == OPENING {
+        steps.push(Step::Give(Input::PointerMoved(ON_THE_RAIL)));
+    }
+    steps
+}

@@ -34,6 +34,7 @@ mod sidebar_edge;
 mod sidebar_rail;
 mod sidebar_slide;
 mod start;
+mod tab_rows;
 mod tabs;
 mod terminals;
 mod typing;

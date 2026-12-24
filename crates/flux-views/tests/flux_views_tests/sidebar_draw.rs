@@ -15,10 +15,10 @@ const GROUND: Option<Hit> = Some(Hit::Sidebar(SidebarHit::Ground));
 const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
 const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
-const ON_THE_SECOND_ROW: Point = Point::new(100.0, 110.0);
-const ON_THE_THIRD_ROW: Point = Point::new(100.0, 150.0);
-const SECOND_ROW: Rect = Rect::new(6.0, 107.0, 218.0, 32.0);
-const THIRD_ROW: Rect = Rect::new(6.0, 140.0, 218.0, 32.0);
+const ON_THE_SECOND_ROW: Point = Point::new(100.0, 130.0);
+const ON_THE_THIRD_ROW: Point = Point::new(100.0, 180.0);
+const SECOND_ROW: Rect = Rect::new(6.0, 120.0, 218.0, 44.0);
+const THIRD_ROW: Rect = Rect::new(6.0, 166.0, 218.0, 44.0);
 // The background, the head, its line and the edge line.
 const BEFORE_THE_MARKS: usize = 4;
 
@@ -111,8 +111,8 @@ fn a_point_off_the_rows_the_search_field_and_the_plus_hits_the_ground() {
         (Point::new(40.0, 51.0), "between the plus and the field"),
         (Point::new(225.0, 51.0), "right of the field"),
         (Point::new(100.0, 70.0), "between the head and the rows"),
-        (Point::new(100.0, 106.5), "in the gap between two rows"),
-        (Point::new(100.0, 176.0), "under the last row"),
+        (Point::new(100.0, 119.0), "in the gap between two rows"),
+        (Point::new(100.0, 211.0), "under the last row"),
         (Point::new(3.0, 80.0), "left of a row"),
         (Point::new(226.0, 80.0), "right of a row"),
     ] {
@@ -182,7 +182,7 @@ fn the_row_in_front_keeps_its_mark_under_the_pointer() {
 #[test]
 fn a_row_that_would_end_past_the_foot_is_neither_drawn_nor_hit() {
     // Room for the first row and all but a point of the second.
-    let short = Rect::new(0.0, 34.0, 230.0, 104.0);
+    let short = Rect::new(0.0, 34.0, 230.0, 129.0);
     let given = three();
     let mut list = DrawList::new();
     SIDEBAR.draw(short, given.context(None), &mut list);
@@ -208,7 +208,7 @@ fn a_title_is_drawn_in_the_middle_of_its_row() {
     );
     assert_eq!(title.origin.x, 42.0, "the icon, and 10 points after it");
     let middle = title.origin.y + HalfItsSize.line_height(title.font) / 2.0;
-    assert!((middle - (74.0 + 16.0)).abs() < 1e-4, "{middle}");
+    assert!((middle - (74.0 + 22.0)).abs() < 1e-4, "{middle}");
 }
 
 #[test]
@@ -237,8 +237,8 @@ fn each_tab_has_a_row_one_under_the_other_in_the_mux_s_order() {
         rows,
         [
             ("flux", first),
-            ("flux", first + 33.0),
-            ("flux", first + 66.0)
+            ("flux", first + 46.0),
+            ("flux", first + 92.0)
         ]
     );
 }

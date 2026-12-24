@@ -32,14 +32,14 @@ fn mark(before: &str, after: &str) -> String {
     format!("\x1b]{so_far}{}\x1b\\", so_far.len())
 }
 
-struct Ran {
-    line: &'static str,
-    printed: &'static [&'static str],
+pub(crate) struct Ran {
+    pub(crate) line: &'static str,
+    pub(crate) printed: &'static [&'static str],
     // None is one that runs still.
-    ended: Option<(u8, u32)>,
+    pub(crate) ended: Option<(u8, u32)>,
 }
 
-const STATUS: Ran = Ran {
+pub(crate) const STATUS: Ran = Ran {
     line: "git status -sb",
     printed: &[
         "## \x1b[32mmain\x1b[m...\x1b[31morigin/main\x1b[m [ahead 1]",
@@ -48,7 +48,7 @@ const STATUS: Ran = Ran {
     ],
     ended: Some((0, 38)),
 };
-const BUILD: Ran = Ran {
+pub(crate) const BUILD: Ran = Ran {
     line: "cargo build",
     printed: &[
         "\x1b[1;32m   Compiling\x1b[m orbit v0.3.1 (/Users/someone/src/orbit)",
@@ -79,7 +79,7 @@ const SERVES: Ran = Ran {
     ],
     ended: None,
 };
-const LIST: Ran = Ran {
+pub(crate) const LIST: Ran = Ran {
     line: "ls",
     printed: &[
         "body.rs     frame.rs    lib.rs",
@@ -97,7 +97,7 @@ const LOG: Ran = Ran {
     ended: Some((0, 21)),
 };
 
-const PROJECT: &str = "/Users/someone/src/orbit";
+pub(crate) const PROJECT: &str = "/Users/someone/src/orbit";
 const DEEP: &str = "/Users/someone/src/orbit/crates/orbit-simulation/src/integrators/symplectic/fourth-order/tests/regression";
 
 fn prompt() -> String {
@@ -109,39 +109,61 @@ fn prompt() -> String {
 #[derive(Clone, Debug)]
 pub(crate) struct Piece {
     pub(crate) written: String,
-    pub(crate) branch: &'static str,
+    // None in no repository.
+    pub(crate) branch: Option<&'static str>,
 }
 
-const MAIN: &str = "main";
-const FIX: &str = "fix/quotes";
-const LONG: &str = "feature/orbits-that-cross-are-found-before-they-are-drawn-and-not-after";
+// What ran and the branch its prompt was drawn on.
+type On = (&'static Ran, Option<&'static str>);
+
+// What one pane's shell wrote, and what it did once its tab was behind.
+#[derive(Clone, Debug)]
+pub(crate) struct Session {
+    pub(crate) pieces: Vec<Piece>,
+    pub(crate) behind: Vec<Piece>,
+}
+
+pub(crate) const MAIN: &str = "main";
+pub(crate) const FIX: &str = "fix/quotes";
+pub(crate) const LONG: &str =
+    "feature/orbits-that-cross-are-found-before-they-are-drawn-and-not-after";
 
 // What a shell in this folder wrote as these ran, each on its branch, and
 // its prompt after the last where that has ended.
-fn session(folder: &str, commands: &[(&Ran, &'static str)]) -> Vec<Piece> {
-    let mut pieces: Vec<Piece> = commands
-        .iter()
-        .map(|(ran, branch)| Piece {
-            written: written_by(ran),
-            branch,
-        })
-        .collect();
-    if let Some((_, branch)) = commands.last().filter(|(last, _)| last.ended.is_some()) {
-        pieces.push(Piece {
-            written: prompt(),
-            branch,
-        });
-    }
+pub(crate) fn session(folder: &str, commands: &[On]) -> Session {
+    let mut pieces = wrote(commands);
     if let Some(first) = pieces.first_mut() {
         first
             .written
             .insert_str(0, &mark("F", &format!("folder={folder};")));
     }
+    Session {
+        pieces,
+        behind: Vec::new(),
+    }
+}
+
+pub(crate) fn wrote(commands: &[On]) -> Vec<Piece> {
+    let mut pieces: Vec<Piece> = commands
+        .iter()
+        .map(|(ran, branch)| Piece {
+            written: written_by(ran),
+            branch: *branch,
+        })
+        .collect();
+    if let Some((_, branch)) = commands.last().filter(|(last, _)| last.ended.is_some()) {
+        pieces.push(Piece {
+            written: prompt(),
+            branch: *branch,
+        });
+    }
     pieces
 }
 
 fn written_by(ran: &Ran) -> String {
-    let mut written = [&prompt(), ran.line, "\r\n", &mark("C", "")].concat();
+    let line = ran.line.replace(' ', "%20");
+    let starts = mark("C", &format!("line={line};"));
+    let mut written = [&prompt(), ran.line, "\r\n", &starts].concat();
     for row in ran.printed {
         written += &[row, "\r\n"].concat();
     }
@@ -151,17 +173,17 @@ fn written_by(ran: &Ran) -> String {
     written
 }
 
-fn all_on<const N: usize>(
-    branch: &'static str,
-    ran: [&'static Ran; N],
-) -> Vec<(&'static Ran, &'static str)> {
-    ran.map(|ran| (ran, branch)).to_vec()
+fn all_on<const N: usize>(branch: &'static str, ran: [&'static Ran; N]) -> Vec<On> {
+    ran.map(|ran| (ran, Some(branch))).to_vec()
 }
 
 // What each pane's shell wrote, in the order the panes are opened.
-pub(crate) fn sessions(scene: &str) -> Vec<Vec<Piece>> {
+pub(crate) fn sessions(scene: &str) -> Vec<Session> {
     match scene {
-        RUNNING => vec![session(PROJECT, &[(&BUILD, FIX), (&SERVES, LONG)])],
+        RUNNING => vec![session(
+            PROJECT,
+            &[(&BUILD, Some(FIX)), (&SERVES, Some(LONG))],
+        )],
         SCROLLED => vec![session(
             PROJECT,
             &[
@@ -171,12 +193,16 @@ pub(crate) fn sessions(scene: &str) -> Vec<Vec<Piece>> {
             .concat(),
         )],
         PANES => vec![
-            session(PROJECT, &[(&LOG, MAIN), (&TEST, FIX)]),
-            session(DEEP, &[(&LIST, MAIN), (&STATUS, LONG)]),
+            session(PROJECT, &[(&LOG, Some(MAIN)), (&TEST, Some(FIX))]),
+            session(DEEP, &[(&LIST, Some(MAIN)), (&STATUS, Some(LONG))]),
         ],
         _ => vec![session(
             PROJECT,
-            &[(&STATUS, MAIN), (&BUILD, FIX), (&TEST, LONG)],
+            &[
+                (&STATUS, Some(MAIN)),
+                (&BUILD, Some(FIX)),
+                (&TEST, Some(LONG)),
+            ],
         )],
     }
 }
