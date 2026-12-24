@@ -85,6 +85,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         at_a_prompt,
         Facts {
             prompt: drawn_in(first, b"/a"),
+            prompt_is_open: true,
             ..in_a
         }
     );
@@ -96,6 +97,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         while_it_runs,
         Facts {
             running: runs(running),
+            prompt_is_open: false,
             ..at_a_prompt.clone()
         }
     );
@@ -106,6 +108,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         Facts {
             last_ended: has_failed(running),
             last_failed: running,
+            prompt_is_open: false,
             ..at_a_prompt
         }
     );
@@ -118,9 +121,58 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         Facts {
             folder: Some(b"/b".to_vec().into()),
             prompt: drawn_in(second, b"/b"),
+            prompt_is_open: true,
             ..ended
         }
     );
+}
+
+#[test]
+fn a_prompt_is_open_from_its_end_until_a_line_is_taken_at_it_on_the_main_screen() {
+    let mut terminal = marked();
+    let (drawing, drawn) = (ours("A", ""), ours("B", ""));
+    let (goes_on, taken) = (ours("S", ""), ours("R", "to=1;taken;"));
+    let refused = ours("R", "to=1;cut;");
+    for (written, open) in [
+        ("", false),
+        (&drawing, false),
+        ("> ", false),
+        (&drawn, true),
+        ("typed", true),
+        // A job's in the background.
+        (ALTERNATE, false),
+        (MAIN, true),
+        ("\x1b[H\x1b[2J", true),
+        (&drawing, false),
+        (&drawn, true),
+        (&start(), false),
+        ("out\r\n", false),
+        (&failed(), false),
+        // The rest of an unfinished line is read elsewhere.
+        (&prompt(), true),
+        (&goes_on, false),
+        ("more", false),
+        (&goes_on, false),
+        // An interrupt there.
+        (&prompt(), true),
+        (&refused, true),
+        (&taken, false),
+        ("line", false),
+        // It ran nothing.
+        (&prompt(), true),
+        (&ours("S;x", ""), false),
+        (&start(), false),
+        // What a command reads is no line of the shell's.
+        (&goes_on, false),
+        (&failed(), false),
+        // Its start was missed.
+        (&drawn, true),
+        // A command's was, and its end closes it all the same.
+        (&failed(), false),
+    ] {
+        let facts = after(&mut terminal, written);
+        assert_eq!(facts.prompt_is_open, open, "{written:?}");
+    }
 }
 
 // The same line typed twice is two commands.

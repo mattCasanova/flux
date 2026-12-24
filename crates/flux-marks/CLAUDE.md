@@ -13,6 +13,8 @@ not know its line (`CommandLine`: `Said`, `TooLong`, `NotSaid`).
 `D;CODE` is its end, the exit code before the signature, where
 every reader of 133 looks for it, and then `ms=TIME`, left out by
 a shell with no clock. `F` is the shell's folder, `folder=FOLDER`.
+`S` says that its line goes on at a second prompt. `R` replies to what Flux
+sent it: `to=NUMBER`, and what became of that (`Replied`).
 In a line and a folder a byte that is not printable ASCII, a `%`
 and a `;` are `%` and two hex digits, and any other byte may be:
 so both are any bytes at all, no part holds a `;`, and the parser
@@ -49,7 +51,8 @@ forged mark nothing more is told.
 A line past 64 KiB, as read (`MOST_BYTES`), is `TooLong`, and its
 command still started; a folder past it, or one not named from the
 root, is a fault. Every byte escaped, that is a tenth of the 2 MiB
-past which the screen hands on no OSC.
+past which the screen hands on no OSC. A line handed back past it with no
+word of that is a fault.
 A line and a folder are a person's: they are `ShellBytes`, bytes
 and not text, and `Debug` says only how many. A `Nonce`'s says
 nothing of it. Text to show is made of the bytes by one function,
@@ -60,15 +63,10 @@ How it grows: the script and the reader ship as one, a script's
 folder is named by a hash of what is in it, so two versions of Flux
 whose scripts differ never share one, and a far machine is sent this Flux's own. So the grammar may
 change. A key of another name (`flux2=`) would be no mark to an
-old reader. The line a shell has not run yet, handed back when
-asked for, will be a new kind.
+old reader.
 It names none of Flux's crates, and a test keeps it so. (The
-grammar, the letter `F`, the escapes, the bound, the count, the
+grammar, the letters `F`, `S` and `R`, the escapes, the bound, the count, the
 two errors and how each is logged, how it grows, and that a nonce
 is 16 bytes are Claude's, not yet read by Matt.)
-Its public tests are `tests/flux_marks_tests/`, a file for each
-subject, with the shell's side, which escapes and counts, in
-`helpers.rs`: every byte in a line and a folder, every shape of
-mark cut at every place and with text printed into it at every
-place, good marks under another nonce, foreign marks, and lines
-made with dice of a fixed seed.
+Its public tests are `tests/flux_marks_tests/`, with the shell's side,
+which escapes and counts, in `helpers.rs`.

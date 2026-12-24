@@ -35,6 +35,15 @@
 #   background) is shown until the next and kept no longer. One they
 #   made readonly stays, under the header. PROMPT2 and the rest stay as
 #   they are.
+# - Two keys that no keyboard has are bound in every keymap, for Flux to
+#   set the line and to ask for it. In a keymap where Escape began no other
+#   key (`command`, or one of theirs) it now waits KEYTIMEOUT for more.
+#   Where a key of theirs is half typed (Ctrl+X, Ctrl+V, `f`) it takes the
+#   first byte of one of Flux's, and the rest is typed on the line. In a
+#   widget of theirs that runs `zle recursive-edit` a line submitted ends
+#   that, is said to be taken, and is theirs to do with as they will.
+# - A line that is asked about before it runs (`setopt correct`) is not said
+#   to be: typed ahead, its prompt is taken to be open until it is answered.
 # - PROMPT_SP is off, whatever they set: zsh would write a `%` and
 #   blanks to the row's end after output that ends no line, before any
 #   hook runs, and so into the command's block. Flux puts what comes
@@ -227,6 +236,7 @@ __flux_start_prompt() {
     __flux_send F "folder=$REPLY;"
     __flux_folder=$PWD
   fi
+  __flux_asks=() __flux_handed=() __flux_stayed=
   __flux_send A
   __flux_prompted=1
 }
@@ -252,6 +262,7 @@ __flux_end_prompt() {
       __flux_keep_hooks
     fi
     __flux_prompted=
+    __flux_bind_keys
     # Text the line begins with is drawn already, and typing starts
     # before it.
     if [[ -n $BUFFER ]]; then
@@ -264,6 +275,9 @@ __flux_end_prompt() {
     else
       __flux_send B
     fi
+  elif [[ $CONTEXT == cont ]]; then
+    # The line is not whole, and the rest is read at PROMPT2.
+    __flux_send S
   fi
   return $code
 }
@@ -296,7 +310,155 @@ __flux_watch_line() {
   fi
 }
 
-typeset -g __flux_folder= __flux_hooks_run= __flux_prompted= __flux_runs= __flux_word=
+# The two keys only Flux sends (`flux-shell`, `line_keys.rs`), in every
+# keymap, as a line may begin in any and be left in another. Bound before
+# each prompt is said to have ended, and as widgets made anew, as a plugin
+# may have wrapped them. `.safe` is zsh's own, and takes none.
+#
+# After a `d` or its like vi's keys wait for a movement (`viopp`), take any
+# widget for one, and put the line back as it was; and where a widget's name
+# is being typed (`command`) no other is called. There each key first leaves
+# that by a third, and is then read again.
+__flux_bind_keys() {
+  local map
+  local -a maps=(main)
+  if [[ ${(t)keymaps} == array*special ]]; then
+    maps=(${keymaps:#.safe})
+  fi
+  builtin zle -N __flux_submit
+  builtin zle -N __flux_hand_back
+  for map in $maps; do
+    builtin bindkey -M $map '\e[=133;1~' __flux_submit '\e[=133;2~' __flux_hand_back
+  done
+  for map in viopp command; do
+    builtin bindkey -M $map '\e[=133;0~' send-break
+    builtin bindkey -M $map -s '\e[=133;1~' '\e[=133;0~\e[=133;1~' '\e[=133;2~' '\e[=133;0~\e[=133;2~'
+  done
+}
+
+# What a plugin shows after the line or colors in it was of the line that
+# was there.
+__flux_set_line() {
+  POSTDISPLAY=
+  region_highlight=()
+  REGION_ACTIVE=0
+  BUFFER=$1
+  CURSOR=${#1}
+}
+
+# What follows one of the two keys, into REPLY, and whether it is whole and
+# at a prompt for a command: else the reply says it is not, and nothing is
+# done. It is `NUMBER;` and for a submit more, each part with a `;` after it,
+# and then how many bytes that is, as a mark ends. $1 is what it looks like.
+#
+# zsh's own reader of pastes reads it, as none of it is a key. It gives up
+# after a pause of KEYTIMEOUT, which a person may have at a hundredth of a
+# second and which cannot be changed once the line editor has begun, and does
+# not say so: it is asked again until all is there, or nothing has come for a
+# second. A terminal drops what is over some thousand bytes while a command
+# runs, the end too. What was sent next is then read with it, and is given
+# back to be read by itself.
+__flux_receive() {
+  local key=$'\e[=133;' end=$'\e[201~' part number= why=
+  local -i quiet=0
+  REPLY=
+  while (( quiet < 100 )); do
+    part=
+    builtin zle .bracketed-paste part
+    REPLY+=$part
+    if [[ $REPLY == *"$key"* ]]; then
+      builtin zle -U "$key${REPLY#*"$key"}$end"
+      break
+    fi
+    REPLY=${REPLY%"$end"}
+    if __flux_is_whole "$1"; then
+      break
+    elif [[ -n $part ]]; then
+      quiet=0
+    else
+      (( quiet += KEYTIMEOUT > 0 ? KEYTIMEOUT : 100 ))
+    fi
+  done
+  REPLY=${REPLY%%$'\e'*}
+  if [[ $REPLY == <->\;* ]]; then
+    number=${REPLY%%;*}
+  fi
+  if ! __flux_is_whole "$1"; then
+    why=cut
+  elif [[ $CONTEXT != start ]]; then
+    why=not-at-a-prompt
+  else
+    REPLY=${REPLY%;*}
+    return 0
+  fi
+  __flux_send R "to=$number;$why;"
+  return 1
+}
+
+__flux_is_whole() {
+  local count=${REPLY##*;}
+  [[ $count == <-> && $REPLY == ${~1}$count ]] && (( count == ${#REPLY} - ${#count} ))
+}
+
+# The line is set and accepted by zsh itself, past every widget of theirs
+# but a zle-line-finish. It is said to be taken once it is accepted: after an
+# interrupt before that it is not run, and not said to be.
+__flux_submit() {
+  builtin trap - DEBUG
+  local REPLY front=
+  local -i i
+  __flux_receive '<->;(<->|);*;' || return 0
+  local number=${REPLY%%;*}
+  REPLY=${REPLY#*;}
+  local awaited=${REPLY%%;*}
+  # Split and joined, as a `//` for each escape takes seconds where a line
+  # has thousands.
+  local line=${(g::)${(j:\x:)"${(@s:%:)REPLY#*;}"}}
+  if [[ -n $awaited ]]; then
+    for (( i = 1; i <= ${#__flux_asks}; i++ )); do
+      if (( __flux_asks[i] >= awaited )); then
+        front+=$__flux_handed[i]
+      fi
+    done
+  fi
+  __flux_set_line "$front$line"
+  builtin zle .accept-line
+  __flux_send R "to=$number;taken;"
+}
+
+# The line is gone from the screen before the mark says what it was, so it
+# is never seen in two places. What was handed back is kept until the next
+# prompt: a submit may have been sent before the answer had come. A line past
+# `MOST_BYTES` of `flux-marks` stays where it is, and what is there at the
+# next ask is kept in its place.
+__flux_hand_back() {
+  builtin trap - DEBUG
+  local REPLY
+  __flux_receive '<->;' || return 0
+  local number=$REPLY line=$BUFFER
+  if [[ -n $__flux_stayed ]]; then
+    __flux_asks[-1]=() __flux_handed[-1]=()
+  fi
+  __flux_stayed=
+  __flux_asks+=($number)
+  __flux_handed+=("$line")
+  if (( ${#line} > 65536 )); then
+    __flux_stayed=1
+    __flux_send R "to=$number;line-too-long;"
+    return 0
+  fi
+  if [[ -n $line ]]; then
+    __flux_escape "$line"
+    __flux_set_line ''
+    builtin zle -R
+  else
+    REPLY=
+  fi
+  __flux_send R "to=$number;line=$REPLY;"
+}
+
+typeset -g __flux_folder= __flux_hooks_run= __flux_prompted= __flux_runs= __flux_word= __flux_stayed=
+typeset -ga __flux_asks=() __flux_handed=()
 typeset -g __flux_prompt_away= __flux_their_prompt= __flux_their_rprompt=
 typeset -gF __flux_started=0
 builtin zmodload -F -s zsh/datetime p:EPOCHREALTIME

@@ -6,6 +6,7 @@ use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
 use crate::facts::Facts;
 use crate::modes::Modes;
+use crate::reply::Reply;
 
 // What a pane shows of its shell at one moment, as plain values: a
 // view is handed this and never the shell. The rows are the pane's
@@ -178,4 +179,7 @@ pub struct Latest {
     pub modes: Modes,
     // What the shell's marks tell of it, at every take too.
     pub facts: Facts,
+    // Each is given once, at the first take after it came, and in the
+    // order they came: more than one may come between two takes.
+    pub replies: Vec<Reply>,
 }

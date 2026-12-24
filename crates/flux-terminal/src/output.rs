@@ -1,7 +1,7 @@
 use flux_blocks::{Block, BranchTold, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsTall, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Modes, PaneFrame};
+use flux_paneframe::{Facts, Modes, PaneFrame, Reply};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
 use crate::cuts::{Prompt, follow_the_prompt};
@@ -108,10 +108,19 @@ impl Output {
         Facts {
             folder: self.marks.as_ref().and_then(Marks::folder).cloned(),
             prompt: self.scrollback.newest_prompt(),
+            prompt_is_open: self.prompt() == Prompt::Open && self.screen.in_front() == Screen::Main,
             running: self.scrollback.running(),
             last_ended: self.scrollback.last_ended(),
             last_failed: self.scrollback.last_failed(),
         }
+    }
+
+    pub(crate) fn has_replies(&self) -> bool {
+        self.marks.as_ref().is_some_and(Marks::has_replies)
+    }
+
+    pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
+        self.marks.as_mut().map_or_default(Marks::take_replies)
     }
 
     pub(crate) fn branch_is(&mut self, told: BranchTold) -> bool {

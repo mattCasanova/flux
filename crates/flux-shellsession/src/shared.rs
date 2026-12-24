@@ -104,6 +104,7 @@ impl Shared {
                     ended: true,
                     modes: Modes::default(),
                     facts: Facts::NONE,
+                    replies: Vec::new(),
                 }
             }
         }

@@ -28,6 +28,7 @@ fn frame(rows: [&str; 3], (column, row): (u16, u16)) -> Latest {
         ended: false,
         modes: NOTHING_ASKED,
         facts: Facts::NONE,
+        replies: Vec::new(),
     }
 }
 
@@ -40,6 +41,7 @@ const NOTHING_NEW: Latest = Latest {
     ended: false,
     modes: NOTHING_ASKED,
     facts: Facts::NONE,
+    replies: Vec::new(),
 };
 
 #[test]
@@ -208,6 +210,7 @@ fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
             ended: true,
             modes: NOTHING_ASKED,
             facts: Facts::NONE,
+            replies: Vec::new(),
         }
     );
 }

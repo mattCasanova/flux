@@ -1,4 +1,4 @@
-use flux_marks::{CommandLine, Fault, MarkError, MarkKind, Nonce, ShellMark, read};
+use flux_marks::{CommandLine, Fault, MarkError, MarkKind, Nonce, Replied, Reply, ShellMark, read};
 
 // The bound as a script's writer is told it.
 pub(crate) const MOST_BYTES: usize = 64 * 1024;
@@ -38,7 +38,7 @@ pub(crate) fn signed(before: &str, after: impl AsRef<[u8]>) -> Vec<u8> {
 }
 
 // One of every shape there is, by its kind and its two sides.
-pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 8] = [
+pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 15] = [
     (MarkKind::PromptStart, "A", ""),
     (MarkKind::PromptEnd, "B", ""),
     (MarkKind::CommandStart, "C", ""),
@@ -47,10 +47,21 @@ pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 8] = [
     (MarkKind::CommandEnd, "D;1", ""),
     (MarkKind::CommandEnd, "D;127", "ms=1500"),
     (MarkKind::Folder, "F", "folder=/Users/me/a%20b"),
+    (MarkKind::LineGoesOn, "S", ""),
+    (MarkKind::Reply, "R", "to=7;line=git%20push%3B ls"),
+    (MarkKind::Reply, "R", "to=12;line-too-long"),
+    (MarkKind::Reply, "R", "to=1;taken"),
+    (MarkKind::Reply, "R", "to=2;cut"),
+    (MarkKind::Reply, "R", "to=;cut"),
+    (MarkKind::Reply, "R", "to=3;not-at-a-prompt"),
 ];
 
 pub(crate) fn with_line(escaped: &[u8]) -> Vec<u8> {
     signed("C", [b"line=", escaped].concat())
+}
+
+pub(crate) fn with_line_back(escaped: &[u8]) -> Vec<u8> {
+    signed("R", [b"to=1;line=", escaped].concat())
 }
 
 pub(crate) fn with_folder(escaped: &[u8]) -> Vec<u8> {
@@ -72,6 +83,16 @@ pub(crate) fn line_read(payload: &[u8]) -> Vec<u8> {
     match read_it(payload) {
         Ok(Some(ShellMark::CommandStart(CommandLine::Said(line)))) => line.into_bytes(),
         other => panic!("no line was read: {other:?}"),
+    }
+}
+
+pub(crate) fn line_back_read(payload: &[u8]) -> Vec<u8> {
+    match read_it(payload) {
+        Ok(Some(ShellMark::Reply(Reply {
+            to: Some(1),
+            said: Replied::Line(line),
+        }))) => line.into_bytes(),
+        other => panic!("no line handed back was read: {other:?}"),
     }
 }
 

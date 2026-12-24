@@ -10,6 +10,7 @@
 
 mod blocks;
 mod commands;
+mod hand_back;
 mod header;
 mod hooks;
 mod leaks;
@@ -17,5 +18,6 @@ mod nested;
 mod running;
 mod screens;
 mod startup;
+mod submit;
 mod titles;
 mod widths;

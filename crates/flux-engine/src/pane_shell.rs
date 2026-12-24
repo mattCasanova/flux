@@ -118,12 +118,21 @@ impl PaneShell {
             ended,
             modes,
             facts,
+            replies,
         } = self.shell.latest();
         if ended && !mem::replace(&mut self.ended, true) {
             self.shell_ended();
         }
         self.modes = modes;
         self.learn(facts);
+        // Nothing here submits a line or asks for one yet, so no reply is to
+        // anything sent.
+        for unasked in replies {
+            log::debug!(
+                "the shell of {:?} replies to what nobody sent, and it is dropped: {unasked:?}",
+                self.pane
+            );
+        }
         frame
     }
 

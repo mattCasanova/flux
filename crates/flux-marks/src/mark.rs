@@ -13,6 +13,11 @@ pub enum ShellMark {
     },
     // The folder the shell is in, from the root.
     Folder(ShellBytes),
+    // What became of a thing Flux sent it: each has one, in order.
+    Reply(Reply),
+    // The line it was given is not whole, and it reads the rest at a prompt
+    // of its own.
+    LineGoesOn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +27,8 @@ pub enum MarkKind {
     CommandStart,
     CommandEnd,
     Folder,
+    Reply,
+    LineGoesOn,
 }
 
 // The line a command was started by, as the shell read it.
@@ -32,6 +39,27 @@ pub enum CommandLine {
     // Bash cannot tell what it ran where the person keeps the line
     // out of its history.
     NotSaid,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reply {
+    // The number it was sent with. None only where it was cut short of that.
+    pub to: Option<u32>,
+    pub said: Replied,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Replied {
+    // To an ask: what lay on the shell's line, which is empty since.
+    Line(ShellBytes),
+    // It lies on the shell's line still.
+    LineTooLong,
+    // To a submit: the shell has the line, and reads it next.
+    Taken,
+    // To either: it did not come whole, and nothing was done.
+    Cut,
+    // The shell reads something else than a command, and nothing was done.
+    NotAtAPrompt,
 }
 
 // What a person typed, or a folder of theirs: bytes and not text, as

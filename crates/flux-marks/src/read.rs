@@ -9,12 +9,18 @@
 //   133;D;CODE;flux=NONCE;ms=TIME;COUNT       it ended
 //   133;D;CODE;flux=NONCE;COUNT               the shell has no clock
 //   133;F;flux=NONCE;folder=FOLDER;COUNT      the shell's folder
+//   133;S;flux=NONCE;COUNT                    its line goes on
+//   133;R;flux=NONCE;to=NUMBER;SAID;COUNT     a reply to what Flux sent
+//
+// SAID is `line=LINE` or `line-too-long` to an ask for its line, `taken` to
+// a submit, and to either `cut` or `not-at-a-prompt`.
 //
 // The parts come in this order and no other. In LINE and FOLDER a
 // byte that is not printable ASCII, a `%` and a `;` are each sent as
 // `%` and two hex digits, in either case; any other byte may be. CODE
 // is a whole number, which zsh lets be negative. TIME is whole
-// milliseconds.
+// milliseconds. NUMBER is the one a
+// submit or an ask came with, and is empty where it was cut short of that.
 //
 // COUNT is how many bytes of the payload are before it, from the
 // `133` to the last `;`, with no zero in front: `${#mark}` of a mark
@@ -30,19 +36,19 @@
 // of Flux whose scripts differ never share one. A far machine is sent this Flux's own. So the
 // grammar may change with no word to anyone. Were an old reader ever
 // to meet a new script, a key of another name (`flux2=`) would be no
-// mark to it. The line a shell has not run yet, which it will hand
-// back when asked, will be a new kind.
+// mark to it.
 
 use std::str::{self, FromStr};
 use std::time::Duration;
 
 use crate::constants::{
-    BETWEEN_PARTS, COMMAND_END, COMMAND_START, FOLDER, FOLDER_IS, LINE_IS, LINE_TOO_LONG,
-    MOST_BYTES, PROMPT_END, PROMPT_START, ROOT, RUN_TIME_IS, SHELL_MARK, SIGNATURE_IS,
+    BETWEEN_PARTS, COMMAND_END, COMMAND_START, CUT, FOLDER, FOLDER_IS, LINE_GOES_ON, LINE_IS,
+    LINE_TOO_LONG, MOST_BYTES, NOT_AT_A_PROMPT, PROMPT_END, PROMPT_START, REPLY, REPLY_TO, ROOT,
+    RUN_TIME_IS, SHELL_MARK, SIGNATURE_IS, TAKEN,
 };
 use crate::encoding::unescaped;
 use crate::error::{Fault, MarkError};
-use crate::mark::{CommandLine, MarkKind, ShellBytes, ShellMark};
+use crate::mark::{CommandLine, MarkKind, Replied, Reply, ShellBytes, ShellMark};
 use crate::nonce::Nonce;
 
 // None is an OSC that does not say it is Flux's: another OSC, or a
@@ -77,6 +83,8 @@ const fn kind_of(letter: &[u8]) -> Option<MarkKind> {
         COMMAND_START => Some(MarkKind::CommandStart),
         COMMAND_END => Some(MarkKind::CommandEnd),
         FOLDER => Some(MarkKind::Folder),
+        REPLY => Some(MarkKind::Reply),
+        LINE_GOES_ON => Some(MarkKind::LineGoesOn),
         _ => None,
     }
 }
@@ -102,12 +110,16 @@ fn signed_mark(
         (MarkKind::CommandStart, [_], _) => line(said).map(ShellMark::CommandStart),
         (MarkKind::CommandEnd, [_, exit_code], _) => command_end(exit_code, said),
         (MarkKind::Folder, [_], [part]) => folder(part).map(ShellMark::Folder),
+        (MarkKind::LineGoesOn, [_], []) => Ok(ShellMark::LineGoesOn),
+        (MarkKind::Reply, [_], [to, what]) => reply(to, what).map(ShellMark::Reply),
         (
             MarkKind::PromptStart
             | MarkKind::PromptEnd
             | MarkKind::CommandStart
             | MarkKind::CommandEnd
-            | MarkKind::Folder,
+            | MarkKind::Folder
+            | MarkKind::Reply
+            | MarkKind::LineGoesOn,
             _,
             _,
         ) => Err(Fault::WrongParts),
@@ -153,6 +165,32 @@ fn folder(part: &[u8]) -> Result<ShellBytes, Fault> {
         return Err(Fault::FolderTooLong);
     }
     Ok(ShellBytes::new(bytes))
+}
+
+fn reply(to: &[u8], what: &[u8]) -> Result<Reply, Fault> {
+    let to = to.strip_prefix(REPLY_TO).ok_or(Fault::WrongParts)?;
+    let said = match what {
+        LINE_TOO_LONG => Replied::LineTooLong,
+        TAKEN => Replied::Taken,
+        CUT => Replied::Cut,
+        NOT_AT_A_PROMPT => Replied::NotAtAPrompt,
+        _ => line_back(what)?,
+    };
+    if to.is_empty() && said == Replied::Cut {
+        return Ok(Reply { to: None, said });
+    }
+    let to = Some(number(to).ok_or(Fault::NoNumber)?);
+    Ok(Reply { to, said })
+}
+
+// The shell's line is empty once it is sent, so one past the bound is no
+// word that it lies there still.
+fn line_back(what: &[u8]) -> Result<Replied, Fault> {
+    let bytes = unescaped(what.strip_prefix(LINE_IS).ok_or(Fault::WrongParts)?)?;
+    if bytes.len() > MOST_BYTES {
+        return Err(Fault::LineTooLong);
+    }
+    Ok(Replied::Line(ShellBytes::new(bytes)))
 }
 
 // Rust reads a number with a plus before it, which no shell writes.

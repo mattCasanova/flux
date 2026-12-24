@@ -2,6 +2,8 @@
 
 use flux_marks::ShellMark;
 
+use flux_shell::submit_bytes;
+
 use crate::running::{HOW, How, PLAIN, Zsh, is_end, is_prompt_end, is_start};
 
 // Each prompt is numbered, so a shell with no marks can be waited for
@@ -50,7 +52,22 @@ fn until_prompt(zsh: &mut Zsh, number: usize, marked: bool, has_an_editor: bool)
     }
 }
 
+// As a person does, or as Flux's box.
+type Sent = fn(&str) -> Vec<u8>;
+
+fn typed(line: &str) -> Vec<u8> {
+    format!("{line}\r").into_bytes()
+}
+
+fn submitted(line: &str) -> Vec<u8> {
+    submit_bytes(0, line.as_bytes(), None)
+}
+
 fn ran(marked: bool, zshrc: &str, lines: &[&str]) -> Option<Ran> {
+    ran_by(marked, typed, zshrc, lines)
+}
+
+fn ran_by(marked: bool, sent: Sent, zshrc: &str, lines: &[&str]) -> Option<Ran> {
     let mut zsh = Zsh::start(&How {
         files: &[(".zshrc", &format!("{NUMBERED}{zshrc}"))],
         marked,
@@ -59,7 +76,7 @@ fn ran(marked: bool, zshrc: &str, lines: &[&str]) -> Option<Ran> {
     let has_an_editor = !zshrc.contains(NO_EDITOR);
     until_prompt(&mut zsh, 1, marked, has_an_editor);
     for (line, prompt) in lines.iter().zip(2..) {
-        zsh.send(format!("{line}\r"));
+        zsh.send(sent(line));
         until_prompt(&mut zsh, prompt, marked, has_an_editor);
     }
     // Read once the shell has ended: a prompt that is drawn may have
@@ -85,6 +102,15 @@ fn the_same_with_flux_and_without(zshrc: &str, lines: &[&str]) -> Option<Ran> {
     let without = ran(false, zshrc, lines)?;
     assert_eq!(with.log, without.log);
     assert_eq!(with.rows, without.rows);
+    // With no line editor there is none to take a submit.
+    if !zshrc.contains(NO_EDITOR) {
+        let by_submits = ran_by(true, submitted, zshrc, lines)?;
+        assert_eq!(by_submits.log, without.log, "submitted");
+        assert_eq!(by_submits.rows, without.rows, "submitted");
+        let mut told = by_submits.told;
+        told.retain(|word| word != "R 0 taken");
+        assert_eq!(told, with.told, "submitted");
+    }
     Some(with)
 }
 
@@ -228,7 +254,10 @@ precmd_functions+=(theme)
                 assert_ne!(moment.screen[moment.row - 1], "from the theme", "{place}");
             }
             ShellMark::PromptEnd => assert_eq!(moment.column, 0, "{place}"),
-            ShellMark::CommandStart(_) | ShellMark::Folder(_) => {}
+            ShellMark::CommandStart(_)
+            | ShellMark::Folder(_)
+            | ShellMark::LineGoesOn
+            | ShellMark::Reply(_) => {}
         }
     }
     assert_eq!(zsh.told_since(3).len(), 9, "{zsh}");

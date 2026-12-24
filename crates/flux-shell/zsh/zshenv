@@ -28,6 +28,8 @@ __flux_line_init_beside() {
   else
     builtin zle __flux_their_line_init -- "$@"
   fi
+  # Theirs may have set the keys anew.
+  { __flux_bind_keys } 2>/dev/null
 }
 
 if [[ -n ${FLUX_ZDOTDIR+set} ]]; then

@@ -8,20 +8,26 @@ pub(crate) const BETWEEN_PARTS: u8 = b';';
 pub(crate) const SHELL_MARK: &[u8] = b"133;";
 
 // The kinds. The first four are the letters every terminal uses.
-// The last is Flux's own: no other terminal's marks have it.
+// The last three are Flux's own: no other terminal's marks have them.
 pub(crate) const PROMPT_START: &[u8] = b"A";
 pub(crate) const PROMPT_END: &[u8] = b"B";
 pub(crate) const COMMAND_START: &[u8] = b"C";
 pub(crate) const COMMAND_END: &[u8] = b"D";
 pub(crate) const FOLDER: &[u8] = b"F";
+pub(crate) const REPLY: &[u8] = b"R";
+pub(crate) const LINE_GOES_ON: &[u8] = b"S";
 
-// What each part begins with, and the one that is whole as it
-// stands.
+// What each part begins with, and those that are whole as they
+// stand.
 pub(crate) const SIGNATURE_IS: &[u8] = b"flux=";
 pub(crate) const LINE_IS: &[u8] = b"line=";
 pub(crate) const LINE_TOO_LONG: &[u8] = b"line-too-long";
 pub(crate) const RUN_TIME_IS: &[u8] = b"ms=";
 pub(crate) const FOLDER_IS: &[u8] = b"folder=";
+pub(crate) const REPLY_TO: &[u8] = b"to=";
+pub(crate) const TAKEN: &[u8] = b"taken";
+pub(crate) const CUT: &[u8] = b"cut";
+pub(crate) const NOT_AT_A_PROMPT: &[u8] = b"not-at-a-prompt";
 
 pub(crate) const ESCAPE: u8 = b'%';
 

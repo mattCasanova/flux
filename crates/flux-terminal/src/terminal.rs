@@ -158,11 +158,11 @@ impl Terminal {
         self.changed |= self.output.branch_is(told);
     }
 
-    // Whether the next take gives other facts than the last did. Whoever
-    // feeds a pane that nobody sees asks this, to say so.
+    // Whether the next take gives other facts than the last did, or a reply.
+    // Whoever feeds a pane that nobody sees asks this, to say so.
     #[must_use]
     pub fn has_new_facts(&self) -> bool {
-        self.output.facts() != self.facts_taken
+        self.output.has_replies() || self.output.facts() != self.facts_taken
     }
 
     // The shell's program has gone, and nothing more will be fed.
@@ -178,7 +178,9 @@ impl Terminal {
     // change, and a take with nothing fed and no new size since the
     // last gives none. That the shell has ended is said at the take
     // after its end and at every take after that one, and what its
-    // program has asked for and the facts of it at every take.
+    // program has asked for and the facts of it at every take. Each
+    // reply is given once, whether or not it is to anything sent: whoever
+    // sends has the numbers.
     //
     // A frame is made only here, and only where something changed:
     // a row is kept only inside a feed or a new size, so that is
@@ -192,6 +194,7 @@ impl Terminal {
             ended: self.ended,
             modes: self.output.modes(),
             facts,
+            replies: self.output.take_replies(),
         }
     }
 }

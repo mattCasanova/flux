@@ -20,6 +20,22 @@ pub(crate) const ZSH_FILES: [(&str, &str); 2] = [
     ("marks.zsh", include_str!("../zsh/marks.zsh")),
 ];
 
+// The two keys the script binds in every keymap, for Flux alone to send.
+// Each is a CSI sequence of private parameters (`=`), which no terminal
+// ends with a `~`: no keyboard sends it and no answer of a terminal is it.
+pub(crate) const SUBMIT: &[u8] = b"\x1b[=133;1~";
+pub(crate) const HAND_BACK: &[u8] = b"\x1b[=133;2~";
+// After either comes what goes with it, and then this. It is a paste's
+// end, as zsh reads up to that by itself, and a script cannot read keys as
+// fast.
+pub(crate) const ENDS_WHAT_IS_SENT: &[u8] = b"\x1b[201~";
+// Of the printable, what a line is not sent with as it is: the escape, what
+// a mark's parts are joined by, and what the script's decoding would read.
+pub(crate) const ESCAPED_IN_A_LINE: [u8; 3] = *b"%;\\";
+
+// After each part of what goes with a key, as in a mark.
+pub(crate) const ENDS_A_PART: u8 = b';';
+
 // What stands in a log for a value nobody may read there.
 pub(crate) const HIDDEN: &str = "hidden";
 

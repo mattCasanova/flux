@@ -13,6 +13,11 @@ fn a_line_and_a_folder_are_printed_as_their_kind_and_length_alone() {
             "Ok(Some(CommandStart(Said(hidden, 14 bytes))))",
         ),
         ("F", "folder=/secret", "Ok(Some(Folder(hidden, 7 bytes)))"),
+        (
+            "R",
+            "to=3;line=mysql -psecret",
+            "Ok(Some(Reply(Reply { to: Some(3), said: Line(hidden, 14 bytes) })))",
+        ),
     ] {
         assert_eq!(format!("{:?}", read_it(&signed(before, after))), printed);
     }
@@ -56,6 +61,10 @@ fn no_error_holds_anything_of_its_payload() {
         (
             signed("F", "folder=secret"),
             broken(MarkKind::Folder, Fault::NotFromTheRoot),
+        ),
+        (
+            signed("R", "to=secret;line=secret"),
+            broken(MarkKind::Reply, Fault::NoNumber),
         ),
     ] {
         let read = read_it(&payload);

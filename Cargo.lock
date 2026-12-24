@@ -901,6 +901,7 @@ dependencies = [
  "flux-blocks",
  "flux-cells",
  "flux-color",
+ "flux-keys",
  "flux-marks",
  "flux-math",
  "flux-palette",

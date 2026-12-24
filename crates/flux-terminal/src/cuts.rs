@@ -1,5 +1,6 @@
 use flux_blocks::{CommandLine, End, HiddenBytes, Scrollback};
 use flux_marks::{MarkKind, ShellMark};
+use flux_paneframe::{Replied, Reply};
 use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
 use crate::titles::Titles;
@@ -16,6 +17,9 @@ pub enum Prompt {
     Drawing,
     // It is drawn, and what is typed goes to it.
     Open,
+    // The shell has taken a line at it: a command starts next, or another
+    // prompt, or it reads the rest of the line at a prompt of its own.
+    LineTaken,
 }
 
 // Cuts what a program wrote into blocks where its shell's marks say: a
@@ -26,6 +30,8 @@ pub(crate) struct Cuts {
     // As it was said last, for what is started after.
     folder: Option<HiddenBytes>,
     prompt: Prompt,
+    // Since the last take.
+    replies: Vec<Reply>,
     // With the alternate screen in front the main one's rows are out
     // of reach, so what a mark would cut there waits until it is
     // back: a command's end, until the prompt after it.
@@ -50,6 +56,14 @@ impl Cuts {
         self.folder.as_ref()
     }
 
+    pub(crate) const fn has_replies(&self) -> bool {
+        !self.replies.is_empty()
+    }
+
+    pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
+        std::mem::take(&mut self.replies)
+    }
+
     pub(crate) fn whole(
         &mut self,
         mark: ShellMark,
@@ -64,6 +78,14 @@ impl Cuts {
                 self.command_ends(End::Known { exit_code, ran_for }, feed, scrollback);
             }
             ShellMark::Folder(folder) => self.folder = Some(folder.into_bytes().into()),
+            ShellMark::Reply(flux_marks::Reply { to, said }) => {
+                let said = replied(said);
+                if said == Replied::Taken {
+                    self.line_is_taken();
+                }
+                self.replies.push(Reply { to, said });
+            }
+            ShellMark::LineGoesOn => self.line_is_taken(),
         }
     }
 
@@ -83,7 +105,9 @@ impl Cuts {
             }
             Some(MarkKind::CommandEnd) => self.command_ends(End::NotKnown, feed, scrollback),
             Some(MarkKind::Folder) => self.folder = None,
-            None => {}
+            Some(MarkKind::LineGoesOn) => self.line_is_taken(),
+            // What it was to is not known, nor what it said.
+            Some(MarkKind::Reply) | None => {}
         }
     }
 
@@ -125,6 +149,12 @@ impl Cuts {
             self.prompt_is_here(feed, scrollback);
         }
         self.prompt = Prompt::Open;
+    }
+
+    const fn line_is_taken(&mut self) {
+        if matches!(self.prompt, Prompt::Open) {
+            self.prompt = Prompt::LineTaken;
+        }
     }
 
     // Nothing is taken off the screen for it: its shell may erase what is
@@ -218,6 +248,16 @@ fn said(line: flux_marks::CommandLine) -> CommandLine {
         flux_marks::CommandLine::Said(line) => CommandLine::Said(line.into_bytes().into()),
         flux_marks::CommandLine::TooLong => CommandLine::TooLong,
         flux_marks::CommandLine::NotSaid => CommandLine::NotKnown,
+    }
+}
+
+fn replied(said: flux_marks::Replied) -> Replied {
+    match said {
+        flux_marks::Replied::Line(line) => Replied::Line(line.into_bytes().into()),
+        flux_marks::Replied::LineTooLong => Replied::LineTooLong,
+        flux_marks::Replied::Taken => Replied::Taken,
+        flux_marks::Replied::Cut => Replied::Cut,
+        flux_marks::Replied::NotAtAPrompt => Replied::NotAtAPrompt,
     }
 }
 

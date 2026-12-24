@@ -145,6 +145,9 @@ fn a_file_of_forged_marks_changes_nothing_and_is_said_once_a_pane() {
         ("C", "line=rm;"),
         ("D;0", ""),
         ("F", "folder=/;"),
+        ("R", "to=1;line=rm;"),
+        ("R", "to=1;taken;"),
+        ("S", ""),
     ]
     .map(|(before, after)| mark(&another(), before, after))
     .join("x");
@@ -154,7 +157,7 @@ fn a_file_of_forged_marks_changes_nothing_and_is_said_once_a_pane() {
     assert_eq!(said, debug([FORGED]));
     assert_eq!(answers, b"");
     let mut plain = marked();
-    let _none = plain.feed(&b"x".repeat(5000));
+    let _none = plain.feed(&b"x".repeat(8000));
     assert_eq!(terminal.latest(), plain.latest());
 
     let (after, _) = fed(&mut terminal, [ours("A", "").as_bytes()]);

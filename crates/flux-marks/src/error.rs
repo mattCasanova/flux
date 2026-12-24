@@ -41,6 +41,10 @@ pub enum Fault {
     NotFromTheRoot,
     #[error("its folder is too long")]
     FolderTooLong,
+    #[error("the number of what it replies to is no number")]
+    NoNumber,
+    #[error("the line it hands back is too long, and it does not say so")]
+    LineTooLong,
 }
 
 const fn called(kind: Option<MarkKind>) -> &'static str {
@@ -50,6 +54,8 @@ const fn called(kind: Option<MarkKind>) -> &'static str {
         Some(MarkKind::CommandStart) => "the shell's mark of a command's start",
         Some(MarkKind::CommandEnd) => "the shell's mark of a command's end",
         Some(MarkKind::Folder) => "the shell's mark of its folder",
+        Some(MarkKind::Reply) => "the shell's mark of a reply",
+        Some(MarkKind::LineGoesOn) => "the shell's mark of a line that goes on",
         None => "a mark of the shell's, of a kind not known,",
     }
 }

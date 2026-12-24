@@ -20,7 +20,7 @@ const PROBE: &str = concat!(
     "print -rl -- ${(ok)functions}; trap; umask } > $HOME/probe; exit\r"
 );
 
-// Beside its own names, what the script leaves to be seen: the clock's
+// Beside its own names, two of them in the list of keys, what the script leaves to be seen: the clock's
 // parameter, which it loads, the lists of hooks, and the option that has
 // zsh write a `%` after output that ends no line.
 const FLUXS_OWN: [&str; 4] = [
@@ -45,9 +45,7 @@ fn seen(how: &How<'_>) -> Option<Seen> {
     let probe = zsh
         .read_home("probe")
         .lines()
-        .filter(|line| {
-            !line.is_empty() && !line.starts_with("__flux_") && !FLUXS_OWN.contains(line)
-        })
+        .filter(|line| !line.is_empty() && !line.contains("__flux_") && !FLUXS_OWN.contains(line))
         .map(str::to_owned)
         .collect();
     Some(Seen {

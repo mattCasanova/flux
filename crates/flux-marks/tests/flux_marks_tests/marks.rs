@@ -1,8 +1,11 @@
 use std::time::Duration;
 
-use flux_marks::{CommandLine, Nonce, ShellMark};
+use flux_marks::{CommandLine, Nonce, Replied, Reply, ShellMark};
 
-use crate::helpers::{NONCE, folder_read, line_read, nonce, read_it, signed, with_folder};
+use crate::helpers::{
+    NONCE, folder_read, line_back_read, line_read, nonce, read_it, signed, with_folder,
+    with_line_back,
+};
 
 #[test]
 fn a_nonce_is_written_as_its_bytes_in_hex_none_left_out() {
@@ -47,6 +50,7 @@ fn each_kind_of_mark_is_read() {
     for (before, after, mark) in [
         ("A", "", ShellMark::PromptStart),
         ("B", "", ShellMark::PromptEnd),
+        ("S", "", ShellMark::LineGoesOn),
         ("C", "", starts(CommandLine::NotSaid)),
         ("C", "line-too-long", starts(CommandLine::TooLong)),
         ("D;0", "", ended(0)),
@@ -76,16 +80,53 @@ fn a_line_and_a_folder_are_read() {
     assert_eq!(folder_read(&with_folder(b"/")), b"/");
 }
 
+#[test]
+fn a_reply_is_read_with_the_number_of_what_it_is_to() {
+    assert_eq!(line_back_read(&with_line_back(b"ls%0Aa%3Bb")), b"ls\na;b");
+    for (what, said) in [
+        ("line-too-long", Replied::LineTooLong),
+        ("taken", Replied::Taken),
+        ("cut", Replied::Cut),
+        ("not-at-a-prompt", Replied::NotAtAPrompt),
+    ] {
+        for number in [0, 41, u32::MAX] {
+            let reply = Reply {
+                to: Some(number),
+                said: said.clone(),
+            };
+            let sent = signed("R", format!("to={number};{what}"));
+            assert_eq!(read_it(&sent), Ok(Some(ShellMark::Reply(reply))));
+        }
+    }
+    let of_what = Reply {
+        to: None,
+        said: Replied::Cut,
+    };
+    let sent = signed("R", "to=;cut");
+    assert_eq!(read_it(&sent), Ok(Some(ShellMark::Reply(of_what))));
+}
+
 // It is said, and is nothing: not the same as a line not said.
 #[test]
 fn an_empty_line_is_a_line() {
     assert_eq!(line_read(&signed("C", "line=")), b"");
+    assert_eq!(line_back_read(&with_line_back(b"")), b"");
 }
 
 #[test]
 fn a_line_may_be_any_word_of_the_grammar() {
-    for word in ["line-too-long", "line=", "ms=0", "flux=0", "44"] {
+    for word in [
+        "line-too-long",
+        "line=",
+        "to=1",
+        "taken",
+        "ms=0",
+        "flux=0",
+        "44",
+    ] {
         let payload = signed("C", format!("line={word}"));
         assert_eq!(line_read(&payload), word.as_bytes(), "{word}");
+        let back = with_line_back(word.as_bytes());
+        assert_eq!(line_back_read(&back), word.as_bytes(), "{word}");
     }
 }

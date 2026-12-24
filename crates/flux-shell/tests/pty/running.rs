@@ -11,13 +11,15 @@ use std::time::{Duration, Instant};
 
 use flux_cells::Row;
 use flux_color::Color;
-use flux_marks::{CommandLine, Nonce, ShellMark, read};
+use flux_marks::{CommandLine, Nonce, Replied, Reply, ShellMark, read};
 use flux_math::{GridSize, PaneHeights, RowsTall};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, Started, start};
 use flux_screenbuffer::{Batch, Cleared, Happened, Screen, ScreenBuffer, Title};
-use flux_shell::{Known, Launch, Marks, Scripts, WrittenScripts, launch};
+use flux_shell::{
+    Known, Launch, Marks, Scripts, WrittenScripts, hand_back_bytes, launch, submit_bytes,
+};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testdir::Scratch;
 use flux_testpty::or_skip;
@@ -303,6 +305,29 @@ impl Zsh {
         self.until_prompts(prompts + 1);
     }
 
+    // One line as Flux's box hands it over, and all until the prompt after.
+    // That it is taken is the first thing said, and is not kept.
+    pub(crate) fn submit(&mut self, line: &str) {
+        let (marks, prompts) = (self.moments.len(), self.prompts());
+        self.send(submit_bytes(0, line.as_bytes(), None));
+        self.until_prompts(prompts + 1);
+        assert_eq!(word(&self.moments.remove(marks).mark), "R 0 taken");
+    }
+
+    // The shell is asked for its line, and replies.
+    pub(crate) fn ask(&mut self, number: u32) {
+        self.send(hand_back_bytes(number));
+        self.until_replied(number);
+    }
+
+    pub(crate) fn until_replied(&mut self, number: u32) {
+        self.until("a reply", |zsh| {
+            zsh.moments.iter().any(
+                |moment| matches!(moment.mark, ShellMark::Reply(Reply { to: Some(to), .. }) if to == number),
+            )
+        });
+    }
+
     // As a terminal pastes to a program that asked to be told of it.
     pub(crate) fn paste(&mut self, text: &str) {
         self.send(format!("\x1b[200~{text}\x1b[201~"));
@@ -316,7 +341,7 @@ impl Zsh {
         pty.resize(pty_size(size)).expect("a shell is told a size");
     }
 
-    fn prompts(&self) -> usize {
+    pub(crate) fn prompts(&self) -> usize {
         self.moments
             .iter()
             .filter(|moment| moment.mark == ShellMark::PromptEnd)
@@ -519,6 +544,19 @@ fn word(mark: &ShellMark) -> String {
         ShellMark::CommandStart(CommandLine::NotSaid) => "C not said".to_owned(),
         ShellMark::CommandEnd { exit_code, .. } => format!("D {exit_code}"),
         ShellMark::Folder(folder) => format!("F {}", String::from_utf8_lossy(folder.as_bytes())),
+        ShellMark::LineGoesOn => "S".to_owned(),
+        ShellMark::Reply(Reply { to, said }) => {
+            let to = to.map_or_else(|| "?".to_owned(), |to| to.to_string());
+            match said {
+                Replied::Line(line) => {
+                    format!("R {to} line {}", String::from_utf8_lossy(line.as_bytes()))
+                }
+                Replied::LineTooLong => format!("R {to} too long"),
+                Replied::Taken => format!("R {to} taken"),
+                Replied::Cut => format!("R {to} cut"),
+                Replied::NotAtAPrompt => format!("R {to} not at a prompt"),
+            }
+        }
     }
 }
 

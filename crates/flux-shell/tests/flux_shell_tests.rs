@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 
 use std::convert::Infallible;
 
+use flux_keys::paste_bytes;
 use flux_shell::{
     Chosen, Known, Launch, LaunchError, Marks, NotNamed, ScriptFile, Scripts, WrittenScripts,
-    choose, launch, sends_marks,
+    choose, hand_back_bytes, launch, sends_marks, submit_bytes,
 };
 
 // Made up, so that a value read from the machine the tests run on
@@ -481,6 +482,86 @@ fn on_a_machine_with_no_zsh_the_last_resort_is_sh() {
         choose(Some(OsStr::new("/usr/bin/nu")), &[], nothing_is_there),
         instead("/bin/sh", NotNamed::NotThere("/usr/bin/nu".into()))
     );
+}
+
+const SUBMIT: &str = "\x1b[=133;1~";
+const HAND_BACK: &str = "\x1b[=133;2~";
+const END: &str = "\x1b[201~";
+
+fn submitted(line: &str, awaited: Option<u32>) -> String {
+    let sent = submit_bytes(7, line.as_bytes(), awaited);
+    String::from_utf8(sent).expect("printable, but for its escapes")
+}
+
+// Each count worked out by hand.
+#[test]
+fn a_submit_is_its_key_its_number_the_ask_awaited_the_line_a_count_and_an_end() {
+    for (line, awaited, between) in [
+        ("ls -l", None, "7;;ls -l;9"),
+        ("", None, "7;;;4"),
+        ("ls", Some(0), "7;0;ls;7"),
+        ("ls", Some(u32::MAX), "7;4294967295;ls;16"),
+        (
+            "a;b 100% \\n\t\n\u{e9}",
+            None,
+            "7;;a%3Bb 100%25 %5Cn%09%0A%C3%A9;33",
+        ),
+    ] {
+        let expected = [SUBMIT, between, END].concat();
+        assert_eq!(submitted(line, awaited), expected, "{line:?}");
+    }
+    assert_eq!(
+        hand_back_bytes(41),
+        [HAND_BACK, "41;3", END].concat().as_bytes()
+    );
+}
+
+// Bytes and no text, and the keys and the end themselves: none can end a
+// submit early, nor is one a key.
+#[test]
+fn no_byte_of_a_line_is_a_key() {
+    let every: Vec<u8> = (0..=u8::MAX).collect();
+    let keys = [SUBMIT, HAND_BACK, END].concat().into_bytes();
+    let sent = submit_bytes(7, &[every, keys].concat(), None);
+    let body = sent
+        .strip_prefix(SUBMIT.as_bytes())
+        .and_then(|rest| rest.strip_suffix(END.as_bytes()))
+        .expect("a key, what goes with it and an end");
+    assert!(body.iter().all(|byte| matches!(byte, b' '..=b'~')));
+    let parts = body.split(|byte| *byte == b';').count();
+    assert_eq!(parts, 4, "a number, an ask, the line and the count");
+}
+
+// One that no program asked to have marked goes as it is, its Enters too:
+// such a paste runs what is in it by itself.
+#[test]
+fn no_marked_paste_holds_either_key() {
+    let ask = String::from_utf8(hand_back_bytes(1)).expect("printable, but for its escapes");
+    for key in [submitted("rm x", None), submitted("", Some(1)), ask] {
+        for text in [
+            key.clone(),
+            key.replace('\x1b', "\x1b\x1b"),
+            key.replace("\x1b[", "\u{9b}"),
+            key.replace("\x1b[", "\x1b\x1b[201~["),
+        ] {
+            let pasted = paste_bytes(&text, true);
+            let escapes = pasted.iter().filter(|byte| **byte == b'\x1b');
+            assert_eq!(escapes.count(), 2, "its own two marks: {text:?}");
+        }
+    }
+}
+
+// Written once here and once in the script, which nothing else would hold
+// alike where no shell can be started.
+#[test]
+fn the_script_binds_each_key_that_is_sent_to_its_own_widget() {
+    let scripts = Scripts::under(Path::new("/flux"));
+    let script = scripts.files().iter().map(|file| file.contents);
+    let script: String = script.collect();
+    for (key, widget) in [(SUBMIT, "__flux_submit"), (HAND_BACK, "__flux_hand_back")] {
+        let bound = format!("'{}' {widget}", key.replace('\x1b', "\\e"));
+        assert!(script.contains(&bound), "{bound}");
+    }
 }
 
 fn sources() -> Vec<PathBuf> {

@@ -72,11 +72,12 @@ and not again until a frame is taken. A step and a take each settle
 that under the lock, so a take owes no wake for what it took; one
 already due may still be called just after it. A session not shown is
 woken for its shell's end and for a step that leaves its facts others
-than the last take gave (`Terminal::has_new_facts`), and for no other:
-a flood in it wakes nobody. (Claude's, not yet read by Matt.) Shown
+than the last take gave, or a reply
+(`Terminal::has_new_facts`), and for no other:
+a flood wakes nobody. (Claude's, not yet read by Matt.) Shown
 again it is woken once if its screen changed meanwhile, or if a wake was out
 when it was hidden and no frame was taken since: whoever was woken
-may have taken none, and would never come. One wake too many is
+may have taken none. One wake too many is
 a take that finds nothing; one too few is a stale screen. The
 contract: a wake is answered by a take, whether or not the pane
 is shown, and whoever takes keeps the frame, as a take while

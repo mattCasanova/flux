@@ -186,6 +186,7 @@ fn a_command_of_several_lines_is_one_command_typed_or_pasted() {
     assert_eq!(
         zsh.told_since(count),
         [
+            "S",
             "C for i in 1\ndo true; done",
             "D 0",
             "A",

@@ -84,6 +84,26 @@ What whoever reads the marks must know:
 - A program that dies on the alternate screen has its `D` there. The `A`
   after it says it is gone: no shell inside one has the nonce to sign.
 - The line said is the one typed: for `r`, that is `r`.
+- The rest of an unfinished line, read at zsh's own next prompt, is said once
+  for each row of it (`S`).
+Two keys no keyboard has are bound in every keymap before each prompt, for
+Flux alone to send at an open prompt (`line_keys.rs`), each in one write
+with a number and a count. The shell replies (`R`) to each, in order.
+- `submit_bytes`: this line, and nothing that lay there, is run, past every
+  widget of theirs but a `zle-line-finish`. `taken` is the word that the shell
+  has it: a `C` never comes for an empty line or one that does not parse, and
+  the next `A` may be of a line typed ahead. Until then whoever sent it keeps
+  the text.
+- `hand_back_bytes`: the line is said and emptied. One past 64 KiB stays.
+- A submit sent before the reply to an ask names it: the shell puts what it
+  handed back since in front. It keeps that until the next prompt.
+- One that came `cut`, or `not-at-a-prompt`, did nothing. A terminal keeps
+  some 1,000 bytes for a shell that is not reading, and shows them. A cut one
+  is told after a second with no more of it.
+- No reply comes to one whose key was lost: cut within it, or after half a
+  key of theirs (Ctrl+X). A reply to a later number says so.
+- A marked paste can hold neither key. One not marked can.
+- 64 KiB takes 0.1 s, and all of escapes 0.9 s.
 Its public tests are `tests/flux_shell_tests.rs`, and `tests/pty/`,
 which start a real `/bin/zsh` on a PTY with a made-up home, the test's
 own environment and no history, and are skipped where there is no zsh.
@@ -93,4 +113,4 @@ one session with the script and without, and hold what the person would
 see to be the same.
 (Claude's, not yet read by Matt: how a script is loaded and named, that
 a `Marks` needs written files, where each mark is sent from, that they
-go to `/dev/tty`, how the prompt is emptied, and `PROMPT_SP`.)
+go to `/dev/tty`, how the prompt is emptied, `PROMPT_SP`, and the two keys.)

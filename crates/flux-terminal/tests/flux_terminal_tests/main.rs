@@ -11,6 +11,7 @@ mod helpers;
 mod library;
 mod marks;
 mod marks_view;
+mod replies;
 mod room;
 mod scrollback;
 mod scrolling;

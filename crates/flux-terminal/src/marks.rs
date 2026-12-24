@@ -1,5 +1,6 @@
 use flux_blocks::{HiddenBytes, Scrollback};
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
+use flux_paneframe::Reply;
 use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
 use crate::cuts::{Cuts, Prompt};
@@ -55,6 +56,14 @@ impl Marks {
 
     pub(crate) const fn folder(&self) -> Option<&HiddenBytes> {
         self.cuts.folder()
+    }
+
+    pub(crate) const fn has_replies(&self) -> bool {
+        self.cuts.has_replies()
+    }
+
+    pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
+        self.cuts.take_replies()
     }
 
     pub(crate) fn shell_ended(&self) {

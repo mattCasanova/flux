@@ -24,12 +24,14 @@ Matt.) It also holds the program's cursor (`cursor`, a `flux-cells`
 `with_cursor` gives it back with one. A `Latest` is what a shell gives
 each time it is asked, one value: the frame, and whether the shell has
 ended (`ended`, true at every take after its end), so that what happened
-since the last asking comes with
-the frame it belongs to. Its frame is an `Option`: none says the
+since comes with its frame. Its frame is an `Option`: none says the
 screen shows what the last frame given did, so a shell with nothing
 new copies no rows. At every take it also says what the shell's marks
 tell of it (`facts`, a `Facts`; `flux-terminal`, "The facts"), as that
-may never be in a frame, and what the shell's program has asked for (`modes`, a `Modes`:
+may never be in a frame. Its shell's replies to what
+it was sent (`replies`) are given once, each with a number for whoever
+sent it to match (Claude's, not yet read by Matt). It says what the shell's
+program has asked for (`modes`, a `Modes`:
 `app_cursor`, the arrows in their application form; `in_front`,
 which `Screen` is in front, the crate's own enum; `mouse_reports`,
 whether it asked to be told of the mouse; `alternate_scroll`,
@@ -40,9 +42,7 @@ gained and lost), at
 every take, with a frame or with none: whoever holds the pane
 keeps the last and turns a key into bytes by it, and says where
 a turn of the wheel goes, with nothing asked of the shell.
-`Modes::default()` is what a new screen has, the wheel as arrows on.
-`Modes` is this crate's own type and not the encoder's `Asked`, so this
-crate names no `flux-keys`, and not the screen's, so the views name
+`Modes` is this crate's own type, so it names no `flux-keys` and the views
 no screen. Of Flux's crates
 it names only `flux-blocks`, `flux-cells` and `flux-math`, and a test keeps it
 from naming the window, the GPU, the views or the engine

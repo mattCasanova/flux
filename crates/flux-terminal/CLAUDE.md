@@ -241,13 +241,11 @@ A program's question about a color is answered here
 as the screen tells it. Four are answered: the default
 foreground (`OSC 10 ; ?`), the default background
 (`OSC 11 ; ?`), the cursor's color (`OSC 12 ; ?`) and one of the
-256 by its number (`OSC 4 ; n ; ?`). The old Flux answered none:
-it left the library's event unanswered, and a program went
-without. So the form is xterm's, which is also what the library
-would have its holder say: the question's OSC with the color in
+256 by its number (`OSC 4 ; n ; ?`). The form is xterm's: the
+question's OSC with the color in
 the place of its `?`, as `rgb:rrrr/gggg/bbbb`, each channel four
-hex digits, a byte said twice (ff is `ffff`, 80 is `8080`),
-ended as the question was, by a bell or by ST (`OscEnd`). Which
+hex digits, a byte said twice, ended as the question was, by a
+bell or by ST (`OscEnd`). Which
 parts of an OSC ask are the library's rules too, read from its
 source (`vte/src/ansi.rs`). `OSC 4` holds pairs, a number and
 what is asked of it, each read by itself: several are each
@@ -296,9 +294,8 @@ gives back `Answer`s alone. So what a later step reads of an OSC cannot
 be put among the answers by a slip.
 An OSC that names no color is read no
 further than its first part: it is split into parts only where
-that part names one, as a title or a copy may be megabytes. The
-number answered is the one read, so `4 ; 007 ; ?` is answered
-as 7. A part that asks nothing is answered nothing and said at
+that part names one, as a title or a copy may be megabytes. A
+part that asks nothing is answered nothing and said at
 debug, by its kind alone (`Unanswered`): no `?` in a color's
 place, a color to set among them; no number from 0 to 255,
 which is digits and nothing else, no sign and no space; numbers
@@ -306,11 +303,9 @@ and questions not in pairs; or a part past the cursor's color.
 An OSC that names no color Flux has says nothing. Not answered,
 and not read: `OSC 13` to `19`, the resets (`OSC 104`, `110`,
 `111`, `112`), the light-or-dark report (`CSI ? 996 n`) and
-XTGETTCAP. The old Flux answered none of those either. One
-thing is the parser's: a question cut short by a cancel, or by
+XTGETTCAP. One thing is the parser's: a question cut short by a cancel, or by
 the escape of another sequence, is told as one ended by ST, and
-is answered so. (That such a question is answered all the same
-is Claude's, not yet read by Matt.)
+is answered so (Claude's, not yet read by Matt).
 The marks (`marks.rs` reads them, `cuts.rs` cuts by them; all of it
 is Claude's, not yet read by Matt, where it is not the design's). A
 terminal made with a nonce acts on each mark at the mark's own byte;
@@ -356,7 +351,9 @@ The facts (`Latest`'s `facts`; all of it is Claude's, not yet read by
 Matt): the folder said last, the newest prompt (its block, folder and
 branch, which `branch_is` is told), the command that runs, its block,
 line and title, the last that ended, its block and how, and the last
-that failed, its block.
+that failed, its block. Whether the newest prompt is open: from its end until its
+shell says it took a line, or a command or a prompt starts, with the main
+screen in front.
 - Only signed marks tell them: a pane with no marks has none.
 - A folder is not known after a broken mark of one, nor how a command
   ended whose end was missed. A Ctrl+C or an empty line ends nothing.
@@ -366,6 +363,9 @@ that failed, its block.
   goes with it. One set before is not, nor the same put back, as an
   editor does on leaving. A theme's hooks run before the start's mark
   and after the end's, so theirs never is.
+- A reply is no fact: `Latest`'s `replies` gives each once, in order, and
+  wakes a pane nobody sees. The engine has the numbers, and drops one to
+  what nobody sent. A broken one is none.
 The reader says in the log what it could not read: a forged mark at
 debug, once a pane, and a broken one of the shell's own as a warning,
 once a pane for each kind and fault, as a fault of the script comes back
@@ -380,8 +380,6 @@ test keeps it from naming the window, the GPU, the views, the engine, a
 theme or the library. Its public tests are `tests/flux_terminal_tests/`.
 Two are proofs, with dice of 300 fixed seeds. `generated.rs` holds the
 frame, at rest and scrolled, to the rows of a second screen never lifted
-from,
-through writes and new sizes. It leaves out five things, each the
-library's and each pinned in `library.rs` (above). `generated_marks.rs`
+from, but for the five things pinned in `library.rs` (above). `generated_marks.rs`
 holds each take of a pane with marks to that of one fed the same bytes
 with no nonce, and its facts to the marks sent.

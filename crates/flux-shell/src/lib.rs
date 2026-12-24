@@ -3,6 +3,7 @@ mod constants;
 mod error;
 mod kind;
 mod launch;
+mod line_keys;
 mod scripts;
 mod zsh;
 
@@ -10,4 +11,5 @@ pub use choose::{Chosen, NotNamed, choose};
 pub use error::LaunchError;
 pub use kind::sends_marks;
 pub use launch::{Known, Launch, Marks, launch};
+pub use line_keys::{hand_back_bytes, submit_bytes};
 pub use scripts::{ScriptFile, Scripts, WrittenScripts};

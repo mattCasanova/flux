@@ -39,6 +39,8 @@ struct Sent {
     last_ended: Option<(usize, End)>,
     last_failed: Option<usize>,
     at_a_prompt: bool,
+    // The shell has said that it took a line there.
+    line_taken: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -86,6 +88,7 @@ impl Sent {
                 _ => self.last_failed,
             },
             at_a_prompt: matches!(mark, Mark::Prompt),
+            line_taken: false,
         }
     }
 }
@@ -278,6 +281,8 @@ impl Two {
         let folder = (self.folders > 0).then(|| self.folder().into_bytes().into());
         assert_eq!(facts.folder, folder, "{steps}");
         assert_eq!(facts.prompt.is_some(), self.prompted, "{steps}");
+        let open = self.sent.at_a_prompt && !self.sent.line_taken && !self.behind;
+        assert_eq!(facts.prompt_is_open, open, "{steps}");
         // A job's notice may be newer, and is no command's either.
         let prompt = facts.prompt.as_ref().map(|prompt| prompt.block);
         assert!(prompt <= self.newest(false), "{steps}");
@@ -332,6 +337,15 @@ fn next_command(two: &mut Two, dice: &mut Dice) {
         0 => two.prompt(["\r\n", &prompt].concat().as_bytes()),
         1 => two.write([CLEAR, "> typed"].concat().as_bytes()),
         2 => two.resize(any_size(dice)),
+        // By a job in the background.
+        3 => {
+            two.alternate();
+            two.main();
+        }
+        4 => {
+            two.sent.line_taken = true;
+            two.write(ours("S", "").as_bytes());
+        }
         _ => {}
     }
     let typed = TYPED[dice.roll(TYPED.len())];

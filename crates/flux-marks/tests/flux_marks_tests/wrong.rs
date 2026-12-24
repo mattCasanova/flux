@@ -4,7 +4,7 @@ use crate::helpers::{NONCE, broken, counted, read_it, signed};
 
 #[test]
 fn parts_that_are_not_the_kinds_own_in_their_order_are_a_fault() {
-    use MarkKind::{CommandEnd, CommandStart, Folder, PromptEnd, PromptStart};
+    use MarkKind::{CommandEnd, CommandStart, Folder, LineGoesOn, PromptEnd, PromptStart, Reply};
     for (kind, before, after) in [
         (PromptStart, "A", "ms=0"),
         (PromptStart, "A", ";"),
@@ -26,6 +26,16 @@ fn parts_that_are_not_the_kinds_own_in_their_order_are_a_fault() {
         (Folder, "F", "line=/tmp"),
         (Folder, "F", "folder=/tmp;folder=/tmp"),
         (Folder, "F;0", "folder=/tmp"),
+        (LineGoesOn, "S", "line=ls"),
+        (Reply, "R", ""),
+        (Reply, "R", "to=1"),
+        (Reply, "R", "taken"),
+        (Reply, "R", "taken;to=1"),
+        (Reply, "R", "to=1;folder=/tmp"),
+        (Reply, "R", "to=1;taken;taken"),
+        (Reply, "R", "to=1;taken so"),
+        (Reply, "R", "to=1;line=ls; ls"),
+        (Reply, "R;1", "to=1;line=ls"),
     ] {
         assert_eq!(
             read_it(&signed(before, after)),
@@ -99,6 +109,28 @@ fn an_exit_code_or_a_run_time_that_is_no_number_is_a_fault() {
         read_it(&signed("D;0", b"ms=\xff")),
         broken(MarkKind::CommandEnd, Fault::NoRunTime)
     );
+}
+
+// Only one cut short may have none.
+#[test]
+fn a_reply_to_no_number_is_a_fault() {
+    for number in ["", "x", "+1", "-1", " 1", "1.0", "4294967296"] {
+        for said in [
+            "line=ls",
+            "line-too-long",
+            "taken",
+            "cut",
+            "not-at-a-prompt",
+        ] {
+            if (number, said) != ("", "cut") {
+                assert_eq!(
+                    read_it(&signed("R", format!("to={number};{said}"))),
+                    broken(MarkKind::Reply, Fault::NoNumber),
+                    "{number} {said}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

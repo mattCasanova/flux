@@ -2,7 +2,7 @@ use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, 
 use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
-use flux_paneframe::{BranchTold, Facts, Latest, Modes, Screen};
+use flux_paneframe::{BranchTold, Facts, Latest, Modes, Replied, Reply, Screen};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -23,6 +23,7 @@ const NOTHING_NEW: Latest = Latest {
         focus_reports: false,
     },
     facts: Facts::NONE,
+    replies: Vec::new(),
 };
 
 // A shell with no thread and no lock: the terminal itself behind
@@ -345,9 +346,10 @@ fn a_shell_with_no_frame_at_its_first_take_is_drawn_empty_and_is_an_error_in_the
     assert_eq!(lines(&router.drawn()), []);
 }
 
-// A frame at its first take and never again, whatever it is told.
+// A frame at its first take and never again, whatever it is told, and a
+// reply to what nobody sent.
 #[derive(Debug)]
-struct OneFrame(Terminal);
+struct OneFrame(Terminal, Vec<Reply>);
 
 impl EngineShell for OneFrame {
     fn resize(&mut self, _: TerminalSize) {}
@@ -355,7 +357,10 @@ impl EngineShell for OneFrame {
     fn show(&mut self, _: bool) {}
 
     fn latest(&mut self) -> Latest {
-        self.0.latest()
+        Latest {
+            replies: std::mem::take(&mut self.1),
+            ..self.0.latest()
+        }
     }
 
     fn branch_is(&mut self, _: BranchTold) {}
@@ -377,8 +382,26 @@ impl MakeShell for OneFrameEach {
         let mut terminal =
             Terminal::in_pane(start.size.grid, start.size.heights, start.setup.clone());
         let _answers = terminal.feed(b"kept");
-        Ok(Box::new(OneFrame(terminal)))
+        let said = Replied::Line(b"secret".to_vec().into());
+        Ok(Box::new(OneFrame(
+            terminal,
+            vec![Reply { to: Some(1), said }],
+        )))
     }
+}
+
+#[test]
+fn a_reply_to_what_nobody_sent_is_dropped_and_only_the_log_says_so() {
+    let (router, logged) = logged(|| router_of(Box::new(OneFrameEach)));
+    let pane = every_pane(&router)[0];
+    let said = format!(
+        "the shell of {pane:?} replies to what nobody sent, and it is dropped: Reply {{ to: Some(1), said: Line(hidden, 6 bytes) }}"
+    );
+    assert!(
+        at(&logged, Level::Debug).contains(&said.as_str()),
+        "{logged:?}"
+    );
+    assert_eq!(lines(&router.drawn()), [line(0, "kept")]);
 }
 
 // A shell owes a frame at the take after a new size too.

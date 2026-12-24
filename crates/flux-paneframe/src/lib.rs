@@ -1,6 +1,7 @@
 mod facts;
 mod frame;
 mod modes;
+mod reply;
 
 // What a strip says is these, so whoever draws one names only this
 // crate.
@@ -11,3 +12,4 @@ pub use flux_blocks::{
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use modes::{Modes, Screen};
+pub use reply::{Replied, Reply};

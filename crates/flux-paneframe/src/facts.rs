@@ -10,6 +10,11 @@ pub struct Facts {
     // The prompt drawn last. Its folder is the one above unless the
     // shell has said another since, and has yet to draw a prompt there.
     pub prompt: Option<DrawnPrompt>,
+    // Whether a line may be typed at it: it is drawn, its shell has taken no
+    // line there that it said so of, nothing runs, and the main screen is in
+    // front. One typed ahead is not said to be taken until its command
+    // starts, or it goes on at a second prompt.
+    pub prompt_is_open: bool,
     // The command that runs, its line, its title and its block, as one may
     // have ended and another begun since the last take. Who reads the
     // clock stamps when it was first seen: no shell says when.
@@ -26,6 +31,7 @@ impl Facts {
     pub const NONE: Self = Self {
         folder: None,
         prompt: None,
+        prompt_is_open: false,
         running: None,
         last_ended: None,
         last_failed: None,
