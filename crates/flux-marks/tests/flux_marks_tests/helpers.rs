@@ -48,12 +48,12 @@ pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 15] = [
     (MarkKind::CommandEnd, "D;127", "ms=1500"),
     (MarkKind::Folder, "F", "folder=/Users/me/a%20b"),
     (MarkKind::LineGoesOn, "S", ""),
-    (MarkKind::Reply, "R", "to=7;line=git%20push%3B ls"),
-    (MarkKind::Reply, "R", "to=12;line-too-long"),
-    (MarkKind::Reply, "R", "to=1;taken"),
-    (MarkKind::Reply, "R", "to=2;cut"),
-    (MarkKind::Reply, "R", "to=;cut"),
-    (MarkKind::Reply, "R", "to=3;not-at-a-prompt"),
+    (MarkKind::Reply, "R", "to=7;last=;line=git%20push%3B ls"),
+    (MarkKind::Reply, "R", "to=12;last=3;line-too-long"),
+    (MarkKind::Reply, "R", "to=1;last=1;taken"),
+    (MarkKind::Reply, "R", "to=2;last=1;cut"),
+    (MarkKind::Reply, "R", "to=;last=1;cut"),
+    (MarkKind::Reply, "R", "to=3;last=;not-at-a-prompt"),
 ];
 
 pub(crate) fn with_line(escaped: &[u8]) -> Vec<u8> {
@@ -61,7 +61,7 @@ pub(crate) fn with_line(escaped: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) fn with_line_back(escaped: &[u8]) -> Vec<u8> {
-    signed("R", [b"to=1;line=", escaped].concat())
+    signed("R", [b"to=1;last=;line=", escaped].concat())
 }
 
 pub(crate) fn with_folder(escaped: &[u8]) -> Vec<u8> {
@@ -90,6 +90,7 @@ pub(crate) fn line_back_read(payload: &[u8]) -> Vec<u8> {
     match read_it(payload) {
         Ok(Some(ShellMark::Reply(Reply {
             to: Some(1),
+            last: None,
             said: Replied::Line(line),
         }))) => line.into_bytes(),
         other => panic!("no line handed back was read: {other:?}"),

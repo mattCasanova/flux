@@ -13,7 +13,9 @@ use flux_math::{Point, Rect};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
 use flux_testscene::{Given, HOME, HalfItsSize, given_tabs};
-use flux_views::{Context, Dot, Frames, Hit, RowSays, Sidebar, SidebarForm, SidebarHit, View as _};
+use flux_views::{
+    BoxShown, Context, Dot, Frames, Hit, RowSays, Sidebar, SidebarForm, SidebarHit, View as _,
+};
 
 use crate::helpers::AsContext as _;
 
@@ -35,6 +37,10 @@ struct Said {
 }
 
 impl Frames for Said {
+    fn input_box(&self, _: PaneId) -> Option<BoxShown<'_>> {
+        None
+    }
+
     fn frame(&self, _: PaneId) -> Option<&PaneFrame> {
         None
     }

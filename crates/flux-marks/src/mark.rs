@@ -45,6 +45,9 @@ pub enum CommandLine {
 pub struct Reply {
     // The number it was sent with. None only where it was cut short of that.
     pub to: Option<u32>,
+    // The submit the shell took last, this one or one before. None is that
+    // it has taken none.
+    pub last: Option<u32>,
     pub said: Replied,
 }
 

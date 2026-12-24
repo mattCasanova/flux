@@ -495,7 +495,7 @@ fn submitted(line: &str, awaited: Option<u32>) -> String {
 
 // Each count worked out by hand.
 #[test]
-fn a_submit_is_its_key_its_number_the_ask_awaited_the_line_a_count_and_an_end() {
+fn each_is_its_key_its_number_the_ask_awaited_the_line_if_any_a_count_and_an_end() {
     for (line, awaited, between) in [
         ("ls -l", None, "7;;ls -l;9"),
         ("", None, "7;;;4"),
@@ -510,10 +510,12 @@ fn a_submit_is_its_key_its_number_the_ask_awaited_the_line_a_count_and_an_end() 
         let expected = [SUBMIT, between, END].concat();
         assert_eq!(submitted(line, awaited), expected, "{line:?}");
     }
-    assert_eq!(
-        hand_back_bytes(41),
-        [HAND_BACK, "41;3", END].concat().as_bytes()
-    );
+    for (awaited, between) in [(None, "41;;4"), (Some(7), "41;7;5")] {
+        assert_eq!(
+            hand_back_bytes(41, awaited),
+            [HAND_BACK, between, END].concat().as_bytes()
+        );
+    }
 }
 
 // Bytes and no text, and the keys and the end themselves: none can end a
@@ -536,7 +538,8 @@ fn no_byte_of_a_line_is_a_key() {
 // such a paste runs what is in it by itself.
 #[test]
 fn no_marked_paste_holds_either_key() {
-    let ask = String::from_utf8(hand_back_bytes(1)).expect("printable, but for its escapes");
+    let ask =
+        String::from_utf8(hand_back_bytes(1, Some(1))).expect("printable, but for its escapes");
     for key in [submitted("rm x", None), submitted("", Some(1)), ask] {
         for text in [
             key.clone(),

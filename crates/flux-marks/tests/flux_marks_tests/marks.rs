@@ -81,7 +81,7 @@ fn a_line_and_a_folder_are_read() {
 }
 
 #[test]
-fn a_reply_is_read_with_the_number_of_what_it_is_to() {
+fn a_reply_is_read_with_the_number_of_what_it_is_to_and_of_the_last_submit() {
     assert_eq!(line_back_read(&with_line_back(b"ls%0Aa%3Bb")), b"ls\na;b");
     for (what, said) in [
         ("line-too-long", Replied::LineTooLong),
@@ -89,20 +89,26 @@ fn a_reply_is_read_with_the_number_of_what_it_is_to() {
         ("cut", Replied::Cut),
         ("not-at-a-prompt", Replied::NotAtAPrompt),
     ] {
-        for number in [0, 41, u32::MAX] {
+        for (number, last, last_said) in [
+            (0, None, ""),
+            (41, Some(40), "40"),
+            (u32::MAX, Some(u32::MAX), "4294967295"),
+        ] {
             let reply = Reply {
                 to: Some(number),
+                last,
                 said: said.clone(),
             };
-            let sent = signed("R", format!("to={number};{what}"));
+            let sent = signed("R", format!("to={number};last={last_said};{what}"));
             assert_eq!(read_it(&sent), Ok(Some(ShellMark::Reply(reply))));
         }
     }
     let of_what = Reply {
         to: None,
+        last: Some(7),
         said: Replied::Cut,
     };
-    let sent = signed("R", "to=;cut");
+    let sent = signed("R", "to=;last=7;cut");
     assert_eq!(read_it(&sent), Ok(Some(ShellMark::Reply(of_what))));
 }
 
@@ -119,6 +125,7 @@ fn a_line_may_be_any_word_of_the_grammar() {
         "line-too-long",
         "line=",
         "to=1",
+        "last=1",
         "taken",
         "ms=0",
         "flux=0",

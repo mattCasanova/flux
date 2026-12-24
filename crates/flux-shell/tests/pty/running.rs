@@ -327,7 +327,7 @@ impl Zsh {
 
     // The shell is asked for its line, and replies.
     pub(crate) fn ask(&mut self, number: u32) {
-        self.send(hand_back_bytes(number));
+        self.send(hand_back_bytes(number, None));
         self.until_replied(number);
     }
 
@@ -556,7 +556,10 @@ fn word(mark: &ShellMark) -> String {
         ShellMark::CommandEnd { exit_code, .. } => format!("D {exit_code}"),
         ShellMark::Folder(folder) => format!("F {}", String::from_utf8_lossy(folder.as_bytes())),
         ShellMark::LineGoesOn => "S".to_owned(),
-        ShellMark::Reply(Reply { to, said }) => {
+        ShellMark::Reply(Reply { to, last, said }) => {
+            if *said == Replied::Taken {
+                assert_eq!(to, last, "the one taken is the last taken");
+            }
             let to = to.map_or_else(|| "?".to_owned(), |to| to.to_string());
             match said {
                 Replied::Line(line) => {

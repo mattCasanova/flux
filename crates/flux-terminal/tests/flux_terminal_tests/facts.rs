@@ -85,6 +85,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         at_a_prompt,
         Facts {
             prompt: drawn_in(first, b"/a"),
+            prompts_opened: 1,
             ..in_a
         }
     );
@@ -118,9 +119,26 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
         Facts {
             folder: Some(b"/b".to_vec().into()),
             prompt: drawn_in(second, b"/b"),
+            prompts_opened: 2,
             ..ended
         }
     );
+}
+
+// As where a hook of the person's clears the screen after an empty line.
+#[test]
+fn a_prompt_that_opens_where_nothing_was_written_since_the_last_is_counted() {
+    let mut terminal = marked();
+    let opens = [ours("A", ""), ours("B", "")].concat();
+    let first = after(&mut terminal, &opens);
+    let second = after(&mut terminal, &opens);
+    assert_eq!(second.prompt, first.prompt, "one block for both");
+    assert_eq!((first.prompts_opened, second.prompts_opened), (1, 2));
+    // Drawn again with no mark, it is the same prompt.
+    let cleared = after(&mut terminal, "\x1b[H\x1b[2J");
+    assert_eq!(cleared.prompts_opened, 2);
+    let its_start_missed = after(&mut terminal, &[start(), failed(), ours("B", "")].concat());
+    assert_eq!(its_start_missed.prompts_opened, 3);
 }
 
 // The same line typed twice is two commands.

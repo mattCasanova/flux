@@ -80,6 +80,15 @@ impl MainArea {
             .collect()
     }
 
+    // Where the caret of the pane that has the keyboard is, where that is in
+    // its box: where a program has its own is not said.
+    pub(crate) fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        let typed_at = context.has_keyboard?;
+        let places = context.tabs.current_tab()?.places(self.panes_room(bounds));
+        let (id, place) = places.into_iter().find(|(id, _)| *id == typed_at)?;
+        pane_view(id, context)?.caret_area(place, context)
+    }
+
     pub const fn take_hold(&mut self, gap: Divider) {
         self.held = Some(gap);
     }
@@ -123,6 +132,16 @@ impl MainArea {
     }
 }
 
+fn pane_view(id: PaneId, context: Context<'_>) -> Option<PaneView<'_>> {
+    let frame = context.frames.frame(id)?;
+    Some(PaneView {
+        frame,
+        typed_at: context.has_keyboard == Some(id),
+        running_since: context.frames.running_since(id),
+        input_box: context.frames.input_box(id),
+    })
+}
+
 impl View for MainArea {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         list.rect(bounds, context.theme.background);
@@ -133,14 +152,8 @@ impl View for MainArea {
         for (id, place) in tab.places(room) {
             // A pane there is no frame for is left empty: `Frames`
             // says whose that is to report.
-            if let Some(frame) = context.frames.frame(id) {
-                let typed_at = context.has_keyboard == Some(id);
-                PaneView {
-                    frame,
-                    typed_at,
-                    running_since: context.frames.running_since(id),
-                }
-                .draw(place, context, list);
+            if let Some(pane) = pane_view(id, context) {
+                pane.draw(place, context, list);
             }
         }
         let gaps = tab.gaps(room);

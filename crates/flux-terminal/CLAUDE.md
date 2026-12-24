@@ -350,8 +350,8 @@ The facts (`Latest`'s `facts`; all of it is Claude's, not yet read by
 Matt): the folder said last, the newest prompt (its block, folder and
 branch, which `branch_is` is told), the command that runs, its block,
 line and title, the last that ended, its block and how, and the last
-that failed, its block. Whether the box is open (`box_is_open`), which is who has
-the keys: the frame's box, for who draws, is of the same answer (`Laid`).
+that failed, its block. How many prompts have opened, as two may be one block.
+Whether the box is open, so who has the keys: the frame's is the same (`Laid`).
 - Only signed marks tell them: a pane with no marks has none.
 - A folder is not known after a broken mark of one, nor how a command
   ended whose end was missed. A Ctrl+C or an empty line ends nothing.

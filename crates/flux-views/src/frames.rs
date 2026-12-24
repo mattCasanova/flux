@@ -6,6 +6,7 @@ use std::time::Instant;
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
 
+use crate::input_box::InputBox;
 use crate::row_says::RowSays;
 
 // What each pane's shell shows, by the pane's id, and what a tab's shells
@@ -15,6 +16,8 @@ use crate::row_says::RowSays;
 // to say: a view is built for one draw and could only say it at every one.
 pub trait Frames: fmt::Debug {
     fn frame(&self, pane: PaneId) -> Option<&PaneFrame>;
+    // What is typed at a pane's foot, where its frame has room for it.
+    fn input_box(&self, pane: PaneId) -> Option<BoxShown<'_>>;
     // When the command that runs in a pane was first seen to. A shell
     // does not say, so it is no part of its frame.
     fn running_since(&self, pane: PaneId) -> Option<Instant>;
@@ -22,10 +25,27 @@ pub trait Frames: fmt::Debug {
     fn row(&self, tab: &Tab) -> RowSays;
 }
 
+// A pane's box and how its keeper has it drawn.
+#[derive(Clone, Copy, Debug)]
+pub struct BoxShown<'a> {
+    pub input_box: &'a InputBox,
+    // Whether what is typed in the pane goes to it, and not to the shell's
+    // program: then it has a caret.
+    pub has_keys: bool,
+    // A moment after it has lost them, so that a quick command changes no
+    // color.
+    pub is_dim: bool,
+}
+
 // Frames made by hand, as a test's are.
 impl<S: BuildHasher> Frames for HashMap<PaneId, PaneFrame, S> {
     fn frame(&self, pane: PaneId) -> Option<&PaneFrame> {
         self.get(&pane)
+    }
+
+    // As its frame's room has it, and empty.
+    fn input_box(&self, _: PaneId) -> Option<BoxShown<'_>> {
+        None
     }
 
     fn running_since(&self, _: PaneId) -> Option<Instant> {

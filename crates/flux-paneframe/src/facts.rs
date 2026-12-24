@@ -16,6 +16,9 @@ pub struct Facts {
     // is in view. A line typed ahead does not close it until its command
     // starts, or it goes on at a second prompt.
     pub box_is_open: bool,
+    // How many prompts have been open, the last of them still or no more. No
+    // block says that: two have one where nothing was written between them.
+    pub prompts_opened: usize,
     // The command that runs, its line, its title and its block, as one may
     // have ended and another begun since the last take. Who reads the
     // clock stamps when it was first seen: no shell says when.
@@ -33,6 +36,7 @@ impl Facts {
         folder: None,
         prompt: None,
         box_is_open: false,
+        prompts_opened: 0,
         running: None,
         last_ended: None,
         last_failed: None,

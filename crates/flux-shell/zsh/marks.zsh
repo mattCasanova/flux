@@ -236,7 +236,7 @@ __flux_start_prompt() {
     __flux_send F "folder=$REPLY;"
     __flux_folder=$PWD
   fi
-  __flux_asks=() __flux_handed=() __flux_stayed=
+  __flux_stayed=
   __flux_send A
   __flux_prompted=1
 }
@@ -391,8 +391,24 @@ __flux_receive() {
     REPLY=${REPLY%;*}
     return 0
   fi
-  __flux_send R "to=$number;$why;"
+  __flux_reply "$number" $why
   return 1
+}
+
+# Each says which submit was taken last, as the word of that one may have been
+# broken on its way by what a job printed.
+__flux_reply() {
+  __flux_send R "to=$1;last=$__flux_taken;$2;"
+}
+
+# What was handed back is kept until it is known to have come, over any
+# number of prompts. $1 is the first ask whose text has not, if one has not:
+# what was handed to those before it is let go, and the rest is put in REPLY.
+__flux_let_go() {
+  while (( ${#__flux_asks} )) && [[ -z $1 || $__flux_asks[1] -lt $1 ]]; do
+    __flux_asks[1]=() __flux_handed[1]=()
+  done
+  REPLY=${(j::)__flux_handed}
 }
 
 __flux_is_whole() {
@@ -405,8 +421,7 @@ __flux_is_whole() {
 # interrupt before that it is not run, and not said to be.
 __flux_submit() {
   builtin trap - DEBUG
-  local REPLY front=
-  local -i i
+  local REPLY
   __flux_receive '<->;(<->|);*;' || return 0
   local number=${REPLY%%;*}
   REPLY=${REPLY#*;}
@@ -414,50 +429,54 @@ __flux_submit() {
   # Split and joined, as a `//` for each escape takes seconds where a line
   # has thousands.
   local line=${(g::)${(j:\x:)"${(@s:%:)REPLY#*;}"}}
-  if [[ -n $awaited ]]; then
-    for (( i = 1; i <= ${#__flux_asks}; i++ )); do
-      if (( __flux_asks[i] >= awaited )); then
-        front+=$__flux_handed[i]
-      fi
-    done
+  __flux_let_go "$awaited"
+  if [[ -n $awaited && -n $__flux_stayed ]]; then
+    REPLY+=$BUFFER
   fi
-  __flux_set_line "$front$line"
+  __flux_set_line "$REPLY$line"
   builtin zle .accept-line
-  __flux_send R "to=$number;taken;"
+  __flux_let_go ''
+  __flux_stayed=
+  __flux_taken=$number
+  __flux_reply $number taken
 }
 
 # The line is gone from the screen before the mark says what it was, so it
-# is never seen in two places. What was handed back is kept until the next
-# prompt: a submit may have been sent before the answer had come. A line past
-# `MOST_BYTES` of `flux-marks` stays where it is, and what is there at the
-# next ask is kept in its place.
+# is never seen in two places. One that would be past `MOST_BYTES` of
+# `flux-marks` with what was kept stays where it is, as does one whose ask was
+# cut: a submit that names an ask then runs it from there.
 __flux_hand_back() {
   builtin trap - DEBUG
   local REPLY
-  __flux_receive '<->;' || return 0
-  local number=$REPLY line=$BUFFER
-  if [[ -n $__flux_stayed ]]; then
-    __flux_asks[-1]=() __flux_handed[-1]=()
+  if ! __flux_receive '<->;(<->|);'; then
+    if [[ $CONTEXT == start ]]; then
+      __flux_stayed=1
+    fi
+    return 0
   fi
-  __flux_stayed=
-  __flux_asks+=($number)
-  __flux_handed+=("$line")
+  local number=${REPLY%%;*}
+  __flux_let_go "${REPLY#*;}"
+  local line=$REPLY$BUFFER
   if (( ${#line} > 65536 )); then
     __flux_stayed=1
-    __flux_send R "to=$number;line-too-long;"
+    __flux_reply $number line-too-long
     return 0
+  fi
+  __flux_stayed=
+  REPLY=
+  if [[ -n $BUFFER ]]; then
+    __flux_asks+=($number)
+    __flux_handed+=("$BUFFER")
+    __flux_set_line ''
+    builtin zle -R
   fi
   if [[ -n $line ]]; then
     __flux_escape "$line"
-    __flux_set_line ''
-    builtin zle -R
-  else
-    REPLY=
   fi
-  __flux_send R "to=$number;line=$REPLY;"
+  __flux_reply $number "line=$REPLY"
 }
 
-typeset -g __flux_folder= __flux_hooks_run= __flux_prompted= __flux_runs= __flux_word= __flux_stayed=
+typeset -g __flux_folder= __flux_hooks_run= __flux_prompted= __flux_runs= __flux_word= __flux_stayed= __flux_taken=
 typeset -ga __flux_asks=() __flux_handed=()
 typeset -g __flux_prompt_away= __flux_their_prompt= __flux_their_rprompt=
 typeset -gF __flux_started=0

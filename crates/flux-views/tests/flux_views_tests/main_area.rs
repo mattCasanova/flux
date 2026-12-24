@@ -229,9 +229,9 @@ fn widths(given: &Given) -> Vec<f32> {
     })
 }
 
-// The made-up cell is 8 by 16, so a pane's floor is 164 by 40.
+// The made-up cell is 8 by 16, so a pane's floor is 164 by 86.
 // BOUNDS is 1014 by 614: across, halves of 500, 243, then 114.5;
-// down, of 300, 143, 64.5, then 25.25.
+// down, of 300, 143, then 64.5.
 #[test]
 fn a_split_that_would_leave_panes_under_the_floor_is_refused() {
     let mut across = given();
@@ -245,7 +245,6 @@ fn a_split_that_would_leave_panes_under_the_floor_is_refused() {
     let mut down = given();
     split(&mut down, Axis::Down);
     split(&mut down, Axis::Down);
-    split(&mut down, Axis::Down);
     assert_eq!(
         MainArea::split(Axis::Down, BOUNDS, CELL, &mut down.tabs),
         Err(NoSplit::TooSmall)
@@ -257,8 +256,9 @@ fn a_split_that_would_leave_panes_under_the_floor_is_refused() {
 }
 
 // A half is the room less the 14 points of the gap, halved, and the
-// floor is 20.5 cells across and 2.5 down: with a cell 8 by 16, 164
-// by 40, and with one 10 by 22, 205 by 55. Each room here leaves
+// floor is 20.5 cells across and 2.5 and the box down, which is a cell and
+// 30 points: with a cell 8 by 16, 164 by 86, and with one 10 by 22, 205 by
+// 107. Each room here leaves
 // halves of exactly the floor one way; a tenth of a point less, and
 // they are under it.
 #[test]
@@ -267,7 +267,7 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
         width: 10.0,
         height: 22.0,
     };
-    for (cell, wide, tall) in [(CELL, 342.0, 94.0), (larger, 424.0, 124.0)] {
+    for (cell, wide, tall) in [(CELL, 342.0, 186.0), (larger, 424.0, 228.0)] {
         for (axis, at_the_floor, under_it) in [
             (
                 Axis::Across,
@@ -297,7 +297,7 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
 // a large one: the floor is the cell's, not a number of points.
 #[test]
 fn the_floor_grows_with_the_cell() {
-    let room = Rect::new(0.0, 0.0, 400.0, 100.0);
+    let room = Rect::new(0.0, 0.0, 400.0, 200.0);
     let larger = CellSize {
         width: 10.0,
         height: 22.0,

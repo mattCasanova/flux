@@ -7,7 +7,8 @@ use flux_mux::Mux;
 
 use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
 use crate::hit::{Hit, SidebarHit};
-use crate::text_field::{Answer, TextField};
+use crate::line_edit::Answer;
+use crate::text_field::TextField;
 use crate::view::Context;
 
 use self::form::Form;

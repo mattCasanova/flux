@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Instant;
 
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
@@ -6,11 +7,12 @@ use flux_paneframe::PaneFrame;
 use flux_views::RowSays;
 
 use crate::branches::{BranchAsked, BranchRead};
+use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
-use crate::typing::{Typed, Typing};
+use crate::typing::{NewInPane, Typed, Typing};
 
 // A pane holds a shell, or, where none could be started and the pane
 // stays open all the same, the reason. It is closed as any pane is:
@@ -57,7 +59,7 @@ impl Fills {
     // Where the pane's shell says it is, if it says so.
     pub(crate) fn folder(&self) -> Option<&Path> {
         match self {
-            Self::Shell(shell) => shell.folder(),
+            Self::Shell(shell) => shell.told().folder(),
             Self::Reason(_) => None,
         }
     }
@@ -65,7 +67,7 @@ impl Fills {
     // A reason has no prompt.
     pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
         match self {
-            Self::Shell(shell) => shell.branch_to_ask(),
+            Self::Shell(shell) => shell.told_mut().branch_to_ask(),
             Self::Reason(_) => None,
         }
     }
@@ -80,14 +82,14 @@ impl Fills {
     // What the pane has its tab's row say. A reason has nothing for it.
     pub(crate) fn says(&self) -> RowSays {
         match self {
-            Self::Shell(shell) => shell.says(),
+            Self::Shell(shell) => shell.told().says(),
             Self::Reason(_) => RowSays::default(),
         }
     }
 
     pub(crate) const fn row_changed(&mut self) -> bool {
         match self {
-            Self::Shell(shell) => shell.row_changed(),
+            Self::Shell(shell) => shell.told_mut().row_changed(),
             Self::Reason(_) => false,
         }
     }
@@ -95,15 +97,37 @@ impl Fills {
     // A reason runs no command.
     pub(crate) const fn run_time(&self) -> Option<&RunTime> {
         match self {
-            Self::Shell(shell) => Some(shell.run_time()),
+            Self::Shell(shell) => Some(&shell.told().run_time),
             Self::Reason(_) => None,
         }
     }
 
     pub(crate) const fn run_time_mut(&mut self) -> Option<&mut RunTime> {
         match self {
-            Self::Shell(shell) => Some(shell.run_time_mut()),
+            Self::Shell(shell) => Some(&mut shell.told_mut().run_time),
             Self::Reason(_) => None,
+        }
+    }
+
+    // A reason has nothing to type a line for.
+    pub(crate) const fn pane_box(&self) -> Option<&PaneBox> {
+        match self {
+            Self::Shell(shell) => Some(shell.pane_box()),
+            Self::Reason(_) => None,
+        }
+    }
+
+    pub(crate) fn stamp(&mut self, now: Instant) {
+        match self {
+            Self::Shell(shell) => shell.stamp(now),
+            Self::Reason(_) => {}
+        }
+    }
+
+    pub(crate) fn tick_the_box(&mut self, now: Instant) -> bool {
+        match self {
+            Self::Shell(shell) => shell.tick_the_box(now),
+            Self::Reason(_) => false,
         }
     }
 
@@ -119,7 +143,7 @@ impl Fills {
     // The frame the pane then shows, where typing changed it. A
     // reason takes nothing typed and says nothing: there is no
     // program to type to, and what it shows stays as it is.
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<Option<PaneFrame>> {
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<NewInPane> {
         match self {
             Self::Shell(shell) => shell.type_in(typing),
             Self::Reason(_) => Typed::nothing(),

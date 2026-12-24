@@ -12,8 +12,9 @@ use crate::constants::{
     PANE_FLOOR_SLACK,
 };
 use crate::cursor::{DrawnCursor, DrawnIn};
+use crate::frames::BoxShown;
 use crate::hit::Hit;
-use crate::input_box::BoxView;
+use crate::input_box::{BoxView, input_box_height, points_tall};
 use crate::look::{Look, Looks};
 use crate::view::{Context, View};
 use crate::wide::{in_view, shows_within};
@@ -29,13 +30,14 @@ use crate::wide::{in_view, shows_within};
 // the grid then starts that part of a cell above the pane,
 // in points, and is cut to the pane as ever, so a row slides in at
 // the pane's foot as one slides out at its top.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct PaneView<'a> {
     pub(crate) frame: &'a PaneFrame,
     // Whether a key typed now goes to this pane, of a window that
     // has the keyboard: its cursor is drawn by it.
     pub(crate) typed_at: bool,
     pub(crate) running_since: Option<Instant>,
+    pub(crate) input_box: Option<BoxShown<'a>>,
 }
 
 // How many cells a pane in `place` holds: the whole pane's, as its
@@ -55,21 +57,21 @@ pub(crate) fn grid_size(place: Rect, cell: CellSize) -> GridSize {
 
 // What its place has past its whole rows, which is none where a room a
 // hair short, or shorter than a row, was given one all the same; and how
-// much of it a command's header takes.
+// much of it a command's header takes, and the box.
 pub(crate) fn heights(place: Rect, cell: CellSize) -> PaneHeights {
     let whole = f32::from(grid_size(place, cell).rows);
     PaneHeights {
         over: RowPart::new(place.size.height / cell.height - whole),
         strip: RowsTall::new(HEADER_HEIGHT / cell.height),
-        // It is told once keys go to it: until then none is there.
-        input_box: RowsTall::NONE,
+        input_box: input_box_height(cell),
     }
 }
 
+// The old Flux's: so many rows over the box.
 pub(crate) fn floor(cell: CellSize) -> Size {
     Size::new(
         (f32::from(LEAST_PANE_COLUMNS) + PANE_FLOOR_SLACK) * cell.width,
-        (f32::from(LEAST_PANE_ROWS) + PANE_FLOOR_SLACK) * cell.height,
+        (f32::from(LEAST_PANE_ROWS) + PANE_FLOOR_SLACK) * cell.height + points_tall(cell),
     )
 }
 
@@ -140,6 +142,7 @@ impl<'a> PaneView<'a> {
             room,
             columns: self.frame.size().columns,
             typed_at: self.typed_at,
+            shown: self.input_box,
         };
         (
             Rect::new(origin.x, origin.y, size.width, above),
@@ -148,6 +151,12 @@ impl<'a> PaneView<'a> {
                 Rect::new(origin.x, origin.y + above, size.width, tall),
             )),
         )
+    }
+
+    pub(crate) fn caret_area(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        let (_, input_box) = self.parted(bounds, context);
+        let (view, place) = input_box?;
+        view.caret_area(place, context)
     }
 
     // In the room the frame leaves above each prompt in view, as tall as
@@ -258,6 +267,7 @@ mod tests {
     use flux_math::{GridSize, Point, Rect, Size};
 
     use super::{fills, floor, grid_size};
+    use crate::input_box::points_tall;
     use crate::look::Look;
 
     const RED: Color = Color::from_rgb(200, 0, 0);
@@ -380,13 +390,13 @@ mod tests {
     }
 
     #[test]
-    fn the_floor_is_twenty_columns_and_two_rows_and_half_a_cell_of_each() {
-        assert_eq!(floor(CELL), Size::new(164.0, 40.0));
+    fn the_floor_is_twenty_columns_and_two_rows_and_half_a_cell_of_each_over_the_box() {
+        assert_eq!(floor(CELL), Size::new(164.0, 86.0));
         let larger = CellSize {
             width: 10.0,
             height: 22.0,
         };
-        assert_eq!(floor(larger), Size::new(205.0, 55.0));
+        assert_eq!(floor(larger), Size::new(205.0, 107.0));
     }
 
     // The reason for the slack: a pane at its floor holds its least
@@ -408,14 +418,9 @@ mod tests {
                 origin: Point::new(0.0, 0.0),
                 size: floor(cell),
             };
-            assert_eq!(
-                grid_size(place, cell),
-                GridSize {
-                    columns: 20,
-                    rows: 2
-                },
-                "{cell:?}"
-            );
+            assert_eq!(grid_size(place, cell).columns, 20, "{cell:?}");
+            let above = place.size.height - points_tall(cell);
+            assert_eq!(cell.fit(Size::new(0.0, above)).rows, 2, "{cell:?}");
         }
     }
 }

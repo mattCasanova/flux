@@ -29,13 +29,18 @@ fn parts_that_are_not_the_kinds_own_in_their_order_are_a_fault() {
         (LineGoesOn, "S", "line=ls"),
         (Reply, "R", ""),
         (Reply, "R", "to=1"),
+        (Reply, "R", "to=1;last="),
+        (Reply, "R", "to=1;last=;last=;taken"),
+        (Reply, "R", "to=1;taken"),
+        (Reply, "R", "last=;to=1;taken"),
+        (Reply, "R", "to=1;to=;taken"),
         (Reply, "R", "taken"),
-        (Reply, "R", "taken;to=1"),
-        (Reply, "R", "to=1;folder=/tmp"),
-        (Reply, "R", "to=1;taken;taken"),
-        (Reply, "R", "to=1;taken so"),
-        (Reply, "R", "to=1;line=ls; ls"),
-        (Reply, "R;1", "to=1;line=ls"),
+        (Reply, "R", "taken;to=1;last="),
+        (Reply, "R", "to=1;last=;folder=/tmp"),
+        (Reply, "R", "to=1;last=;taken;taken"),
+        (Reply, "R", "to=1;last=;taken so"),
+        (Reply, "R", "to=1;last=;line=ls; ls"),
+        (Reply, "R;1", "to=1;last=;line=ls"),
     ] {
         assert_eq!(
             read_it(&signed(before, after)),
@@ -124,11 +129,24 @@ fn a_reply_to_no_number_is_a_fault() {
         ] {
             if (number, said) != ("", "cut") {
                 assert_eq!(
-                    read_it(&signed("R", format!("to={number};{said}"))),
+                    read_it(&signed("R", format!("to={number};last=;{said}"))),
                     broken(MarkKind::Reply, Fault::NoNumber),
                     "{number} {said}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn a_last_submit_that_is_no_number_is_a_fault() {
+    for number in ["x", "+1", "-1", " 1", "1.0", "4294967296"] {
+        for (to, said) in [("1", "taken"), ("1", "line="), ("", "cut")] {
+            assert_eq!(
+                read_it(&signed("R", format!("to={to};last={number};{said}"))),
+                broken(MarkKind::Reply, Fault::NoNumber),
+                "{number} {said}"
+            );
         }
     }
 }

@@ -39,8 +39,7 @@ pub(crate) const LINE: f32 = 1.0;
 // The least a pane may be, in the terminal's cells: a drag of a gap
 // leaves it this, and no split makes one smaller. The old Flux's
 // (`PaneFloor`): 20 columns of the shell's text, and 2 rows of
-// output. Its 2 rows stood over its input box, whose height joins
-// this floor in the step that draws the box.
+// output over the box.
 pub(crate) const LEAST_PANE_COLUMNS: u16 = 20;
 pub(crate) const LEAST_PANE_ROWS: u16 = 2;
 // The old Flux's half a cell over the least: a split's ratio is kept
@@ -103,6 +102,10 @@ pub(crate) const HEADER_TEXT_SIZE: f32 = 12.0;
 pub(crate) const HEADER_GAP: f32 = 8.0;
 pub(crate) const HEADER_DOT: f32 = 6.0;
 pub(crate) const HEADER_MENU_ROOM: f32 = 22.0;
+// What a terminal sends a shell for each.
+pub(crate) const CTRL_C: u8 = 0x03;
+pub(crate) const CTRL_D: u8 = 0x04;
+pub(crate) const CTRL_L: u8 = 0x0c;
 // The old Flux's, of the room under the line of its input bar.
 pub(crate) const INPUT_BOX_FOOT: f32 = 8.0;
 // What the old Flux put round a branch, as zsh's best known theme does.

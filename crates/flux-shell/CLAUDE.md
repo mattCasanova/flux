@@ -95,13 +95,13 @@ with a number and a count. The shell replies (`R`) to each, in order.
   the next `A` may be of a line typed ahead. Until then whoever sent it keeps
   the text.
 - `hand_back_bytes`: the line is said and emptied. One past 64 KiB stays.
-- A submit sent before the reply to an ask names it: the shell puts what it
-  handed back since in front. It keeps that until the next prompt.
+- Each names the first ask whose text has not come: what was handed back since
+  goes in front, and is kept until then.
 - One that came `cut`, or `not-at-a-prompt`, did nothing. A terminal keeps
   some 1,000 bytes for a shell that is not reading, and shows them. A cut one
   is told after a second with no more of it.
 - No reply comes to one whose key was lost: cut within it, or after half a
-  key of theirs (Ctrl+X). A reply to a later number says so.
+  key of theirs (Ctrl+X). Each reply says which submit was taken last.
 - A marked paste can hold neither key. One not marked can.
 - 64 KiB takes 0.1 s, and all of escapes 0.9 s.
 Its public tests are `tests/flux_shell_tests.rs`, and `tests/pty/`,

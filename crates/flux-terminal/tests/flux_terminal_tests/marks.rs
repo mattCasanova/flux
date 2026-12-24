@@ -145,8 +145,8 @@ fn a_file_of_forged_marks_changes_nothing_and_is_said_once_a_pane() {
         ("C", "line=rm;"),
         ("D;0", ""),
         ("F", "folder=/;"),
-        ("R", "to=1;line=rm;"),
-        ("R", "to=1;taken;"),
+        ("R", "to=1;last=;line=rm;"),
+        ("R", "to=1;last=1;taken;"),
         ("S", ""),
     ]
     .map(|(before, after)| mark(&another(), before, after))

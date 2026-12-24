@@ -14,7 +14,7 @@ not know its line (`CommandLine`: `Said`, `TooLong`, `NotSaid`).
 every reader of 133 looks for it, and then `ms=TIME`, left out by
 a shell with no clock. `F` is the shell's folder, `folder=FOLDER`.
 `S` says that its line goes on at a second prompt. `R` replies to what Flux
-sent it: `to=NUMBER`, and what became of that (`Replied`).
+sent: `to=NUMBER`, `last=` the last submit taken, `Replied`.
 In a line and a folder a byte that is not printable ASCII, a `%`
 and a `;` are `%` and two hex digits, and any other byte may be:
 so both are any bytes at all, no part holds a `;`, and the parser

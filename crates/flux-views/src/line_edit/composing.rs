@@ -1,23 +1,32 @@
+use std::fmt::{self, Debug, Formatter};
+
 use flux_input::Composing;
 
-use super::fits_a_line;
+use super::one_line;
 
-// What an input method is putting together in a field, as the field
+// What an input method is putting together in a line, as the line
 // shows it: split where its marked part is when it comes, so nothing
-// later cuts it. None of it is the field's text until it is
+// later cuts it. None of it is the line's text until it is
 // composed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Composition(Option<Parts>);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Parts {
-    pub(super) before: String,
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Parts {
+    pub(crate) before: String,
     // Empty where the input method marks only its caret, or nothing.
-    pub(super) marked: String,
-    pub(super) after: String,
+    pub(crate) marked: String,
+    pub(crate) after: String,
     // Whether the input method has a caret, after `marked`: it has
     // none while it marks a part, and may say it shows none.
-    pub(super) caret: bool,
+    pub(crate) caret: bool,
+}
+
+// As what is typed, it is not printed.
+impl Debug for Parts {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("hidden")
+    }
 }
 
 impl Composition {
@@ -76,11 +85,6 @@ fn split(text: &str, start: usize, end: usize) -> Option<(&str, &str, &str, bool
         text.get(end..)?,
         start == end,
     ))
-}
-
-// A field holds one line, whatever an input method sends.
-fn one_line(text: &str) -> String {
-    text.chars().filter(|&c| fits_a_line(c)).collect()
 }
 
 #[cfg(test)]

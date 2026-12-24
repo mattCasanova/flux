@@ -385,7 +385,11 @@ impl MakeShell for OneFrameEach {
         let said = Replied::Line(b"secret".to_vec().into());
         Ok(Box::new(OneFrame(
             terminal,
-            vec![Reply { to: Some(1), said }],
+            vec![Reply {
+                to: Some(1),
+                last: None,
+                said,
+            }],
         )))
     }
 }
@@ -394,9 +398,7 @@ impl MakeShell for OneFrameEach {
 fn a_reply_to_what_nobody_sent_is_dropped_and_only_the_log_says_so() {
     let (router, logged) = logged(|| router_of(Box::new(OneFrameEach)));
     let pane = every_pane(&router)[0];
-    let said = format!(
-        "the shell of {pane:?} replies to what nobody sent, and it is dropped: Reply {{ to: Some(1), said: Line(hidden, 6 bytes) }}"
-    );
+    let said = format!("the shell of {pane:?} replies to what was not sent, and it is dropped");
     assert!(
         at(&logged, Level::Debug).contains(&said.as_str()),
         "{logged:?}"

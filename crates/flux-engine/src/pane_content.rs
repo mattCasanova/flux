@@ -5,16 +5,17 @@ use std::time::Instant;
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
-use flux_views::RowSays;
+use flux_views::{BoxShown, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::fills::Fills;
+use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, NoShell, ShellStart};
-use crate::typing::{Typed, Typing};
+use crate::typing::{NewInPane, Typed, Typing};
 
 // What fills one pane: what it holds (a shell, or why it has none),
 // the size that was last told, its cells and a cell's pixels,
@@ -116,7 +117,9 @@ impl PaneContent {
     // What the pane shows is new where typing changed it: typing
     // puts a view that was scrolled back at rest.
     pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<bool> {
-        self.fills.type_in(typing).map(|frame| self.keep(frame))
+        self.fills
+            .type_in(typing)
+            .map(|NewInPane { frame, in_the_box }| self.keep(frame) || in_the_box)
     }
 
     // True when what the pane shows changed: its shell is asked
@@ -164,11 +167,20 @@ impl PaneContent {
         self.fills.row_changed()
     }
 
-    // A command its shell was seen to run in this change began now.
+    // A command its shell was seen to run in this change began now, and its
+    // box lost the keys now where it did in this change.
     pub(crate) fn stamp(&mut self, now: Instant) {
-        if let Some(run_time) = self.fills.run_time_mut() {
-            run_time.stamp(now);
-        }
+        self.fills.stamp(now);
+    }
+
+    // None where its frame has no room for one.
+    pub(crate) fn input_box(&self) -> Option<BoxShown<'_>> {
+        let _room = self.frame.input_box()?;
+        self.fills.pane_box().map(PaneBox::shown)
+    }
+
+    const fn shows_a_box(&self) -> bool {
+        self.shown && self.frame.input_box().is_some()
     }
 
     pub(crate) fn running_since(&self) -> Option<Instant> {
@@ -182,18 +194,22 @@ impl PaneContent {
     }
 
     pub(crate) fn next_tick(&self) -> Option<Instant> {
-        self.fills
-            .run_time()
-            .filter(|_| self.shows_a_time())
-            .and_then(RunTime::next_tick)
+        let run_time = self.fills.run_time().filter(|_| self.shows_a_time());
+        let pane_box = self.fills.pane_box().filter(|_| self.shows_a_box());
+        let ticks = [
+            run_time.and_then(RunTime::next_tick),
+            pane_box.and_then(PaneBox::next_tick),
+        ];
+        ticks.into_iter().flatten().min()
     }
 
+    // Both are asked, as each keeps its own.
     pub(crate) fn tick(&mut self, now: Instant) -> bool {
-        self.shows_a_time()
-            && self
-                .fills
-                .run_time_mut()
-                .is_some_and(|run_time| run_time.tick(now))
+        let (shows_a_time, shows_a_box) = (self.shows_a_time(), self.shows_a_box());
+        let run_time = self.fills.run_time_mut().filter(|_| shows_a_time);
+        let ticked = run_time.is_some_and(|run_time| run_time.tick(now));
+        let dimmed = shows_a_box && self.fills.tick_the_box(now);
+        ticked || dimmed
     }
 
     pub(crate) const fn ended(&self) -> bool {

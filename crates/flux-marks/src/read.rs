@@ -10,7 +10,8 @@
 //   133;D;CODE;flux=NONCE;COUNT               the shell has no clock
 //   133;F;flux=NONCE;folder=FOLDER;COUNT      the shell's folder
 //   133;S;flux=NONCE;COUNT                    its line goes on
-//   133;R;flux=NONCE;to=NUMBER;SAID;COUNT     a reply to what Flux sent
+//   133;R;flux=NONCE;to=NUMBER;last=NUMBER;SAID;COUNT
+//                                             a reply to what Flux sent
 //
 // SAID is `line=LINE` or `line-too-long` to an ask for its line, `taken` to
 // a submit, and to either `cut` or `not-at-a-prompt`.
@@ -19,8 +20,10 @@
 // byte that is not printable ASCII, a `%` and a `;` are each sent as
 // `%` and two hex digits, in either case; any other byte may be. CODE
 // is a whole number, which zsh lets be negative. TIME is whole
-// milliseconds. NUMBER is the one a
-// submit or an ask came with, and is empty where it was cut short of that.
+// milliseconds. The first NUMBER is the
+// one a submit or an ask came with, and is empty where it was cut short of
+// that. The second is that of the submit the shell took last, and is empty
+// where it has taken none.
 //
 // COUNT is how many bytes of the payload are before it, from the
 // `133` to the last `;`, with no zero in front: `${#mark}` of a mark
@@ -42,9 +45,9 @@ use std::str::{self, FromStr};
 use std::time::Duration;
 
 use crate::constants::{
-    BETWEEN_PARTS, COMMAND_END, COMMAND_START, CUT, FOLDER, FOLDER_IS, LINE_GOES_ON, LINE_IS,
-    LINE_TOO_LONG, MOST_BYTES, NOT_AT_A_PROMPT, PROMPT_END, PROMPT_START, REPLY, REPLY_TO, ROOT,
-    RUN_TIME_IS, SHELL_MARK, SIGNATURE_IS, TAKEN,
+    BETWEEN_PARTS, COMMAND_END, COMMAND_START, CUT, FOLDER, FOLDER_IS, LAST_TAKEN_IS, LINE_GOES_ON,
+    LINE_IS, LINE_TOO_LONG, MOST_BYTES, NOT_AT_A_PROMPT, PROMPT_END, PROMPT_START, REPLY, REPLY_TO,
+    ROOT, RUN_TIME_IS, SHELL_MARK, SIGNATURE_IS, TAKEN,
 };
 use crate::encoding::unescaped;
 use crate::error::{Fault, MarkError};
@@ -111,7 +114,7 @@ fn signed_mark(
         (MarkKind::CommandEnd, [_, exit_code], _) => command_end(exit_code, said),
         (MarkKind::Folder, [_], [part]) => folder(part).map(ShellMark::Folder),
         (MarkKind::LineGoesOn, [_], []) => Ok(ShellMark::LineGoesOn),
-        (MarkKind::Reply, [_], [to, what]) => reply(to, what).map(ShellMark::Reply),
+        (MarkKind::Reply, [_], [to, last, what]) => reply(to, last, what).map(ShellMark::Reply),
         (
             MarkKind::PromptStart
             | MarkKind::PromptEnd
@@ -167,8 +170,9 @@ fn folder(part: &[u8]) -> Result<ShellBytes, Fault> {
     Ok(ShellBytes::new(bytes))
 }
 
-fn reply(to: &[u8], what: &[u8]) -> Result<Reply, Fault> {
+fn reply(to: &[u8], last: &[u8], what: &[u8]) -> Result<Reply, Fault> {
     let to = to.strip_prefix(REPLY_TO).ok_or(Fault::WrongParts)?;
+    let last = last.strip_prefix(LAST_TAKEN_IS).ok_or(Fault::WrongParts)?;
     let said = match what {
         LINE_TOO_LONG => Replied::LineTooLong,
         TAKEN => Replied::Taken,
@@ -177,10 +181,24 @@ fn reply(to: &[u8], what: &[u8]) -> Result<Reply, Fault> {
         _ => line_back(what)?,
     };
     if to.is_empty() && said == Replied::Cut {
-        return Ok(Reply { to: None, said });
+        return Ok(Reply {
+            to: None,
+            last: number_if_any(last)?,
+            said,
+        });
     }
-    let to = Some(number(to).ok_or(Fault::NoNumber)?);
-    Ok(Reply { to, said })
+    Ok(Reply {
+        to: Some(number(to).ok_or(Fault::NoNumber)?),
+        last: number_if_any(last)?,
+        said,
+    })
+}
+
+fn number_if_any(written: &[u8]) -> Result<Option<u32>, Fault> {
+    if written.is_empty() {
+        return Ok(None);
+    }
+    number(written).map(Some).ok_or(Fault::NoNumber)
 }
 
 // The shell's line is empty once it is sent, so one past the bound is no

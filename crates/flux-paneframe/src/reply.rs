@@ -9,6 +9,9 @@ pub struct Reply {
     // The number it was sent with. Whoever sent it knows that, and drops a
     // reply to any other. None where it was cut short of its number.
     pub to: Option<u32>,
+    // The number of the line the shell took last. None where it has taken
+    // none. It settles a line whose own reply never came.
+    pub last: Option<u32>,
     pub said: Replied,
 }
 

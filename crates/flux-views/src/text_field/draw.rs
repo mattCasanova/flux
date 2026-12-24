@@ -49,19 +49,19 @@ struct Span {
 fn line(field: &TextField, words: Rect, context: Context<'_>) -> Line {
     let ui = &context.theme.ui;
     let width = |text: &str| context.text.width(text, FONT);
-    let parts = field.composing.parts();
+    let parts = field.line.composing();
     let (lead, rest, rest_color) = match parts {
         Some(parts) => (
-            [field.before_caret(), &parts.before, &parts.marked].concat(),
-            [&parts.after, field.after_caret()].concat(),
+            [field.line.before_caret(), &parts.before, &parts.marked].concat(),
+            [&parts.after, field.line.after_caret()].concat(),
             ui.input_text,
         ),
         None if field.text().is_empty() => {
             (String::new(), field.placeholder.to_owned(), ui.input_dim)
         }
         None => (
-            field.before_caret().to_owned(),
-            field.after_caret().to_owned(),
+            field.line.before_caret().to_owned(),
+            field.line.after_caret().to_owned(),
             ui.input_text,
         ),
     };

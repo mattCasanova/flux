@@ -308,8 +308,7 @@ empty, and after a new size it keeps the frame it had.
 So a pane that has content has a frame, there is no second map to keep
 in step with the first, and what a pane comes to have besides is a field
 of `PaneShell` (a program's title is among its facts); where its view is
-scrolled to is its shell's own, in its terminal, and no field here; its
-input box will be a type of its own that `PaneShell` owns. A `Latest` is
+scrolled to is its shell's own, in its terminal, and no field here. A `Latest` is
 taken apart in one function, `PaneShell::take`, which names every field:
 one it gains stops the build there, so nothing a shell gives once is
 dropped unseen.
@@ -341,8 +340,9 @@ what is drawn changed, and what became of what was typed
 (`Outcome`, below, "Paste"), which only a paste's
 sender reads. `Contents` says no itself only for a pane nothing
 fills. The router knows no key's bytes, not Enter's.
-`PaneShell::type_in` matches on the message with every kind
-named. A key asks `flux-keys`' `key_bytes` with the keyboard
+`PaneShell::type_in` hands it to the pane's box while that has the keys
+("The box", below), and else matches on the message with every kind named.
+A key asks `flux-keys`' `key_bytes` with the keyboard
 that came with it and what the program asked
 (`read` in `asks.rs`, which names every field of `Modes`, makes of them
 what a key is turned into bytes by, where the wheel goes,
@@ -359,12 +359,9 @@ an input method made
 goes as its UTF-8, and is never Alt, whatever is held. A paste
 first asks the shell what it has, then asks `flux-keys`'
 `paste_bytes` with whether the program asks for marks, and is
-one send (below, "Paste"). Text still being composed is not a
-pane's to show yet and sends nothing: its arm there
-is where the step that draws it at a pane's cursor will. No
-state is kept of it, so a method that never says it has ended
-cannot leave a pane deaf; that a key the method took is not
-also a key input is the window's contract (`flux-window`). A
+one send (below, "Paste"). Text still being composed is not shown at
+a program's cursor yet, and sends nothing. That a key the method took is
+not also a key input is the window's contract (`flux-window`). A
 reason takes no key, and says nothing. A shell that has ended is
 not held back from: its pane is closed in the change that
 learns of the end, so nothing is typed to it after, and what a
@@ -373,10 +370,8 @@ Nothing on this path is in the log,
 at any level, not a count. A key sent changes nothing drawn by
 itself: the shell's echo comes back as news. One thing typed
 does: whatever is sent a program as typed finds its pane's
-view at rest, as in the old Flux, where typing went back to
-the newest line (`PaneShell::typed`: a key that sends bytes,
-text an input method made, and a paste; what sends nothing
-leaves the view where it is). So where the wheel has turned the view
+view at rest, as in the old Flux (`PaneShell::typed`; what sends nothing leaves the
+view where it is). So where the wheel has turned the view
 since it was last put at rest, the shell is told to rest
 before the bytes are sent, and then asked what it has, and
 `type_in` gives back the frame, one method a layer as the
@@ -386,12 +381,30 @@ its shell nothing, as before: `PaneShell` keeps that one fact
 (`wheel_turned`), which is not whether the view is away from
 its rest, as only the shell knows that; a view the wheel
 brought back down is told to rest once more, which moves
-nothing. (That any typing rests the view is the old Flux's
-rule, ported; that it is kept as a flag and not asked of the
-shell at every key is Claude's, not yet read by Matt.) A pane
+nothing. (The flag is Claude's, not yet read by Matt.) A pane
 typed to
 that nothing fills is an error in the log, once a pane, without
 what was typed.
+The box (`pane_box.rs`, `PaneBox`; the design's, each choice under it
+Claude's, not yet read by Matt) holds the views' `InputBox`, what passes
+between that and the shell (`handover.rs`, `Handover`), and who has the
+keys. `PaneBox::has_keys` is the one answer to that: a key, a paste, an
+input method, the caret drawn and its place for the system all go by it.
+- Enter hands the shell the line. The caret goes and the keys are the
+  program's at once; the text stays until the shell says it has it, and is
+  then in the column. After 150 ms without the keys the box looks dim.
+- A line cut on its way or refused is there to edit, with no word on screen.
+- With no word of it the text stays, dim, and the keys are the program's,
+  Ctrl+C and a second Enter too. The ask at the next prompt settles whether it
+  ran, or one at a later: that is never guessed, and no other line is sent.
+- A prompt open for 50 ms is asked what lies on its line, which goes in front
+  of the box's text. Sooner, a command typed ahead would have the ask in its
+  output. Typing waits for none of it. An Enter before that takes the ask
+  along. What is sent past the box has the prompt asked again.
+- Ctrl+C, Ctrl+D on an empty box and Ctrl+L are sent the shell. A key the box
+  has no use for does nothing: until later steps that is Tab, the history's
+  arrows and Ctrl+R too.
+- Typing in the box leaves a scrolled view where it is; what is sent rests it.
 A turn of the wheel (`Input::Wheel`) goes to what is under the
 pointer, by what the views say is there (`router/wheel.rs`,
 `turned`, a match on the `Hit` with every kind named): a pane
@@ -965,9 +978,8 @@ press on anything else goes to its part (`press` in
 `pointer.rs`). A key
 goes to the keymap first: a chord's action runs whatever has the
 keys, and only a key that is no chord's is typing, which goes to the
-sidebar's search field while it has them, and else to the shell
-of the pane in focus, as in a plain terminal, until a pane has
-an input box. A press on the field
+sidebar's search field while it has them, and else to the pane in
+focus: its box, or its shell. A press on the field
 gives it the keys; Escape, a press anywhere else, hiding the
 sidebar or making it a rail takes them away, and what was typed stays. Nothing is
 searched yet: that waits for groups.
@@ -1138,31 +1150,14 @@ default settings, the built-in default theme, the platform's
 default keys, a made-up home folder, a clipboard of its own
 that holds nothing, and in every pane the test
 card's fixed screen. It starts no shell. One scene, `no-shell`,
-is handed a maker that starts none: its one pane shows why, and
-a split is closed again with a notice. One scene, `vim`, fills its pane with a
-terminal fed `flux-screenbuffer`'s recorded vim, up to where vim
-is at rest, in a window made as large as puts 80 columns and 24
-rows in the pane. vim with no settings of its own colors one
-thing, the tildes past the file's end, in bright blue, and the
-picture shows them so. One scene, `scrollback`, fills a pane of
-80 columns by 12 rows with a terminal fed a prompt, 30 numbered
-lines (one red, one longer than the pane is wide) and the
-prompt again, and then makes the window tall enough for 30
-rows (`Step::Hold`): the lines that had left the screen are
-drawn above it, from what the terminal keeps. One scene,
-`scrolled`, fills the same pane with the same lines and hands
-in a wheel turned five rows and a half up over it: the pane
-draws lines that had left the screen, the first of them half
-off its top. Two scenes, `mascot` and `mascot-tall`, fill a pane
-with a terminal fed Claude Code's mascot on a background of its
-own and a run of shades: the first at the default line height,
-the second at 3, the one setting of a scene that is not the
-default. Two more, `boxes` and `boxes-tall`, are a framed table, a
-rounded box and the other strokes at the same two line heights.
-One, `wide`, is Chinese, Japanese and Korean words in a framed
-table, with the cursor on the second cell of a wide character and
-a cut one after it. Four, `header` and `header-running`, `-scrolled`
-and `-panes`, are made-up sessions of a shell with marks
-(`headers.rs`), and each with `-tall` after its name at a line height
-of 3. Three, `rows`, `rows-rail` and `rows-opening`, are six tabs with
+is handed a maker that starts none. `vim` is `flux-screenbuffer`'s
+recorded vim at rest, in a pane of its 80 columns and 24 rows.
+`scrollback` is lines that had left the screen, drawn above it once the
+window is taller (`Step::Hold`), and `scrolled` the wheel turned five rows
+and a half up over them. `mascot` and `boxes` are block elements and
+the borders programs draw, and `wide` words of two cells a
+character. `header`, `header-running`, `-scrolled` and `-panes`, and `box`,
+`box-empty`, `-running`, `-long` and `-panes`, are made-up sessions of a shell
+with marks (`headers.rs`), the last with a line typed. A name with `-tall`
+after it is the same at a line height of 3. Three, `rows`, `rows-rail` and `rows-opening`, are six tabs with
 such sessions, some of which go on once their tab is behind.

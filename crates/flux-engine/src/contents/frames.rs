@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
-use flux_views::{Frames, RowSays};
+use flux_views::{BoxShown, Frames, RowSays};
 
 use super::Contents;
 use crate::pane_content::PaneContent;
@@ -23,6 +23,10 @@ fn drawn(contents: &Contents, pane: PaneId) -> Option<&PaneContent> {
 impl Frames for Contents {
     fn frame(&self, pane: PaneId) -> Option<&PaneFrame> {
         drawn(self, pane).map(PaneContent::frame)
+    }
+
+    fn input_box(&self, pane: PaneId) -> Option<BoxShown<'_>> {
+        self.panes.get(&pane)?.input_box()
     }
 
     fn running_since(&self, pane: PaneId) -> Option<Instant> {

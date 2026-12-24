@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use flux_input::{Composed, Composing, KeyInput, Modifiers};
 use flux_keys::Keyboard;
+use flux_paneframe::PaneFrame;
 
 // What is typed to a pane, as one message: it is handed down, a
 // method a layer, to whatever fills the pane, which alone knows
@@ -33,9 +34,8 @@ pub(crate) enum Typing<'a> {
 
 // What was pasted, as it came off the clipboard: text, or files.
 // Files travel as files, and are written as text only by whoever
-// takes them: how a path is typed turns on the taker (a program is
-// typed a path with no quote open; an input box will quote one by
-// the quote open at its cursor), and some take none.
+// takes them: how a path is typed turns on the taker, and some take
+// none.
 //
 // It is what a person copied, so it is printed no more than what
 // they typed is, and less: not its length, as a password is copied
@@ -65,6 +65,14 @@ impl Debug for Pasted<'_> {
 pub(crate) struct Typed<New> {
     pub(crate) new: New,
     pub(crate) outcome: Outcome,
+}
+
+// What a pane then shows, where typing changed it: another frame, or another
+// line in its box.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct NewInPane {
+    pub(crate) frame: Option<PaneFrame>,
+    pub(crate) in_the_box: bool,
 }
 
 // One answer, the worst of what happened: files with a name left

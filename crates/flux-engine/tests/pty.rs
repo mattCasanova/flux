@@ -39,7 +39,7 @@ use flux_engine::{
     MarkedShells, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake,
     WindowShape,
 };
-use flux_input::{Input, Key, KeyInput, NamedKey, Press, Wheel};
+use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
@@ -51,7 +51,7 @@ use flux_testpty::{
     BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip,
 };
 use flux_testscene::{
-    HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
+    CELL, HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
 };
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
@@ -433,9 +433,10 @@ fn panes(router: &Router) -> Vec<PaneId> {
 
 fn type_a_line(router: &mut Router, line: &str) {
     for input in keys_for(line) {
-        assert!(!router.input(input, handed()), "a key sent draws nothing");
+        // Drawn at once in a zsh's box, and else once the shell echoes it.
+        let _drawn = router.input(input, handed());
     }
-    assert!(!router.input(Input::Key(named(NamedKey::Enter)), handed()));
+    let _drawn = router.input(Input::Key(named(NamedKey::Enter)), handed());
 }
 
 // Two real shells side by side, the second in focus. `exit` is typed
@@ -852,6 +853,22 @@ fn headers(router: &Router) -> Vec<String> {
         .collect()
 }
 
+// Whether the box of the last pane drawn has a caret: its prompt is open, and
+// no line is on its way.
+fn has_an_open_box(router: &Router) -> bool {
+    let list = router.draw_list(handed());
+    let line_typed = list.items().iter().rev().find_map(|item| match item {
+        Item::CellGrid(grid) => Some(grid),
+        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+    });
+    line_typed.is_some_and(|line| !line.fills.is_empty())
+}
+
+// At an open prompt, with so many headers: the box's own is the last.
+fn is_at_prompt(router: &Router, headers_said: &[&str]) -> bool {
+    has_an_open_box(router) && headers(router) == headers_said
+}
+
 // A command and then `exit`, typed as keys to a real zsh: what
 // Flux's own code logged on the shell's thread meanwhile.
 fn logged_of_a_command_and_an_exit(
@@ -861,22 +878,14 @@ fn logged_of_a_command_and_an_exit(
     let (lines, on_this_thread) = logged_by(|| {
         let (mut router, news, said) = with_a_real_zsh(test, after_the_scripts_are_written)?;
         let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
-            headers(router) == ["~"]
+            is_at_prompt(router, &["~"])
         });
         type_a_line(&mut router, COMMAND);
         let _at_the_next = until(&mut router, &news, handed(), "the next header", |router| {
-            headers(router) == ["~", "~"]
+            is_at_prompt(router, &["~", "~"])
         });
-        // Keys that come before zsh's line editor reads them are echoed
-        // once by the system too, as in any terminal.
         let drawn = rows(&router.draw_list(handed()));
-        let (printed, above) = drawn.split_last().expect("rows are drawn");
-        assert_eq!(printed, PRINTED);
-        assert!(!above.is_empty(), "{drawn:?}");
-        assert!(
-            above.iter().all(|row| row == COMMAND),
-            "nothing of their prompt: {drawn:?}"
-        );
+        assert_eq!(drawn, [COMMAND, PRINTED], "nothing of their prompt");
         type_a_line(&mut router, "exit");
         let _ended = until(&mut router, &news, handed(), "the end", Router::quitting);
         drop(router);
@@ -898,7 +907,7 @@ fn logged_of_a_command_and_an_exit(
 // Which marks were read, in order, by their kinds. How many bytes
 // the folder has, and how long the command took, are the machine's.
 //
-// The mark of `exit` itself may come after the last wake, so it is
+// The marks of `exit` itself may come after the last wake, so they are
 // not asked for. All before it are handed on by the wake of its echo:
 // the prompt it was typed at had been taken, so that one is due.
 fn assert_each_mark_was_read(lines: &[Line]) {
@@ -916,6 +925,9 @@ fn assert_each_mark_was_read(lines: &[Line]) {
             "Folder",
             "PromptStart",
             "PromptEnd",
+            // To the ask that went out with the line, and to the line.
+            "Reply",
+            "Reply",
             "CommandStart",
             "CommandEnd",
             "PromptStart",
@@ -924,7 +936,7 @@ fn assert_each_mark_was_read(lines: &[Line]) {
         .as_slice(),
     );
     assert!(
-        matches!(of_exit, Some([] | ["CommandStart"])),
+        of_exit.is_some_and(|rest| ["Reply", "Reply", "CommandStart"].starts_with(rest)),
         "a prompt, a command and a prompt: {kinds:?}"
     );
     for line in lines {
@@ -956,11 +968,11 @@ fn a_split_after_cd_through_a_link_in_a_real_zsh_starts_a_shell_that_says_the_li
     let (_ran, _lines) = logged_by(|| {
         let (mut router, news, _said) = with_a_real_zsh(test.path(), |_| {})?;
         let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
-            headers(router) == ["~"]
+            is_at_prompt(router, &["~"])
         });
         type_a_line(&mut router, "cd link");
         let _moved = until(&mut router, &news, handed(), "the folder", |router| {
-            headers(router) == ["~", "~/link"]
+            is_at_prompt(router, &["~", "~/link"])
         });
         router.run(Action::SplitRight, handed());
         let _another = until(&mut router, &news, handed(), "the split's own", |router| {
@@ -1036,7 +1048,7 @@ fn a_command_that_changes_the_branch_in_a_real_zsh_keeps_its_own_and_the_next_pr
                 type_a_line(&mut router, line);
             }
             let _news = until(&mut router, &news, handed(), "a prompt", |router| {
-                headers(router).len() == prompts
+                has_an_open_box(router) && headers(router).len() == prompts
             });
             for read in reads.try_iter() {
                 let _drawn = router.hear(News::Branch(read), handed());
@@ -1060,4 +1072,205 @@ fn a_real_zsh_whose_scripts_were_removed_since_the_start_has_them_and_its_own_fi
     if let Some(lines) = lines {
         assert_each_mark_was_read(&lines);
     }
+}
+
+// A real zsh and the box over it, with the clock going as the engine has it
+// go: an ask goes out by it.
+struct Road {
+    router: Router,
+    news: Receiver<PaneId>,
+}
+
+impl Road {
+    fn until(&mut self, waited_for: &str, done: impl Fn(&Self) -> bool) {
+        let began = Instant::now();
+        while !done(self) {
+            assert!(
+                began.elapsed() < DEADLINE,
+                "{waited_for} never came: over the box {:#?}, in it {:?}",
+                self.above(),
+                self.in_the_box()
+            );
+            if let Ok(pane) = self.news.recv_timeout(Duration::from_millis(5)) {
+                let _drawn = self.router.hear(News::Shell(pane), handed());
+            }
+            let _drawn = self.router.tick(Instant::now());
+        }
+    }
+
+    fn types(&mut self, text: &str) {
+        for input in keys_for(text) {
+            let _drawn = self.router.input(input, handed());
+        }
+    }
+
+    fn enters(&mut self, line: &str) {
+        type_a_line(&mut self.router, line);
+    }
+
+    fn holds_ctrl_and_types(&mut self, letter: &str) {
+        let held = |control| {
+            Input::Modifiers(Modifiers {
+                control,
+                ..Modifiers::default()
+            })
+        };
+        for input in [held(true), Input::Key(typed(letter)), held(false)] {
+            let _drawn = self.router.input(input, handed());
+        }
+    }
+
+    fn is_open(&self) -> bool {
+        has_an_open_box(&self.router) && self.has_a_box()
+    }
+
+    // The box is the one line drawn under a header with no row over it.
+    fn has_a_box(&self) -> bool {
+        self.router
+            .draw_list(handed())
+            .clipped()
+            .any(|(item, clip)| {
+                matches!(item, Item::CellGrid(_))
+                    && clip.is_some_and(|clip| clip.size.height <= CELL.height)
+            })
+    }
+
+    fn split(&self) -> (Vec<String>, Option<String>) {
+        let mut grids = grids(&self.router.draw_list(handed()));
+        let line = if self.has_a_box() { grids.pop() } else { None };
+        let rows = grids.into_iter().flatten().collect();
+        (rows, line.map(|line| line.concat()))
+    }
+
+    fn above(&self) -> Vec<String> {
+        self.split().0
+    }
+
+    fn in_the_box(&self) -> Option<String> {
+        self.split().1
+    }
+
+    fn last_above(&self) -> String {
+        self.above().pop().unwrap_or_default()
+    }
+
+    // A command, and all until the prompt after it, under which this is the
+    // last thing printed.
+    fn runs(&mut self, line: &str, printed: &str) {
+        self.enters(line);
+        self.until(printed, |road| {
+            road.is_open() && road.last_above() == printed
+        });
+        assert_eq!(self.in_the_box().as_deref(), Some(""), "after {line}");
+    }
+
+    // A command that waits for a key, once it does.
+    fn starts(&mut self, line: &str, shown: &str) {
+        self.enters(line);
+        self.until(shown, |road| {
+            !road.is_open() && road.above().iter().any(|row| row == shown)
+        });
+    }
+}
+
+// As a person has it, from the first key to `exit`.
+#[test]
+fn a_box_over_a_real_zsh_takes_lines_and_gives_the_keys_to_whatever_else_reads_them() {
+    let test = Scratch::for_this_test(&[]);
+    let (said, lines) = logged_by(|| {
+        let (router, news, said) = with_a_real_zsh(test.path(), |_| {})?;
+        let mut road = Road { router, news };
+        road.until("an open box", Road::is_open);
+
+        road.types("echo one");
+        assert_eq!(road.in_the_box().as_deref(), Some("echo one"));
+        assert_eq!(road.above(), [""; 0], "and no echo of it");
+        road.enters("");
+        road.until("one", |road| road.is_open() && road.last_above() == "one");
+        assert_eq!(road.above(), ["echo one", "one"]);
+        road.runs("echo two", "two");
+
+        typed_ahead(&mut road);
+
+        road.types("echo junk");
+        let prompts = headers(&road.router).len();
+        road.holds_ctrl_and_types("c");
+        assert_eq!(road.in_the_box().as_deref(), Some(""));
+        road.until("another prompt", |road| {
+            road.is_open() && headers(&road.router).len() > prompts
+        });
+        assert!(!road.above().iter().any(|row| row.contains("junk")));
+
+        other_readers(&mut road);
+
+        road.enters("exit");
+        road.until("the end", |road| road.router.quitting());
+        drop(road.router);
+        until_the_shell_is_gone(&road.news);
+        Some(said.iter().flatten().collect::<Vec<Line>>())
+    });
+    for line in lines.iter().chain(&said.unwrap_or_default()) {
+        if line.target.starts_with("flux") {
+            for unsaid in ["echo", "junk", "ahead", "vared"] {
+                assert!(!line.text.contains(unsaid), "{line:?}");
+            }
+        }
+    }
+}
+
+// What is typed while a command runs goes to it, and what none read is in
+// the box, before what was typed there since. A whole line among it ran.
+fn typed_ahead(road: &mut Road) {
+    road.enters("sleep 0.3");
+    road.until("the command", |road| !road.is_open());
+    road.types("echo ahead");
+    road.until("the box", Road::is_open);
+    road.types(" more");
+    road.until("what was typed ahead", |road| {
+        road.in_the_box().as_deref() == Some("echo ahead more")
+    });
+    road.runs("", "ahead more");
+
+    road.enters("sleep 0.3");
+    road.enters("echo first");
+    road.types("echo second");
+    road.until("the first and the second line", |road| {
+        road.is_open()
+            && road.last_above() == "first"
+            && road.in_the_box().as_deref() == Some("echo second")
+    });
+    road.runs("", "second");
+    let above = road.above();
+    assert!(
+        !above.iter().any(|row| row.contains("133;")),
+        "what Flux sends is not shown: {above:#?}"
+    );
+}
+
+fn other_readers(road: &mut Road) {
+    road.starts("v=old; vared -p 'edit ' v; echo is $v", "edit old");
+    assert!(road.has_a_box());
+    road.types("er");
+    road.runs("", "is older");
+
+    road.starts("for i in a b", "for>");
+    road.types("do echo got-$i; done");
+    road.runs("", "got-b");
+
+    let alternate = r"printf '\e[?1049h\e[Halternate'; read -k1 -s; printf '\e[?1049l'; echo back";
+    road.starts(alternate, "alternate");
+    assert_eq!((road.above().len(), road.has_a_box()), (1, false));
+    road.types("q");
+    road.until("the main screen", |road| {
+        road.is_open() && road.last_above() == "back"
+    });
+
+    road.starts(
+        "for i in {1..60}; do echo row-$i; done; read -k1 -s",
+        "row-60",
+    );
+    assert!(!road.has_a_box(), "the listing has the whole pane");
+    road.types("q");
+    road.until("the box again", Road::is_open);
+    assert_eq!(road.last_above(), "row-60");
 }

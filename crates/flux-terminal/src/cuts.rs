@@ -37,6 +37,7 @@ pub(crate) struct Cuts {
     // As it was said last, for what is started after.
     folder: Option<HiddenBytes>,
     prompt: Prompt,
+    prompts_opened: usize,
     box_has_room: BoxHasRoom,
     // Since the last take.
     replies: Vec<Reply>,
@@ -58,6 +59,10 @@ enum Cut {
 impl Cuts {
     pub(crate) const fn prompt(&self) -> Prompt {
         self.prompt
+    }
+
+    pub(crate) const fn prompts_opened(&self) -> usize {
+        self.prompts_opened
     }
 
     pub(crate) const fn box_has_room(&self) -> BoxHasRoom {
@@ -97,12 +102,12 @@ impl Cuts {
                 self.command_ends(End::Known { exit_code, ran_for }, feed, scrollback);
             }
             ShellMark::Folder(folder) => self.folder = Some(folder.into_bytes().into()),
-            ShellMark::Reply(flux_marks::Reply { to, said }) => {
+            ShellMark::Reply(flux_marks::Reply { to, last, said }) => {
                 let said = replied(said);
                 if said == Replied::Taken {
                     self.line_is_taken();
                 }
-                self.replies.push(Reply { to, said });
+                self.replies.push(Reply { to, last, said });
             }
             ShellMark::LineGoesOn => self.line_is_taken(),
         }
@@ -168,6 +173,7 @@ impl Cuts {
             self.prompt_is_here(feed, scrollback);
         }
         self.prompt = Prompt::Open;
+        self.prompts_opened += 1;
     }
 
     const fn line_is_taken(&mut self) {

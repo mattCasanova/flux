@@ -1,28 +1,27 @@
-use std::ffi::OsStr;
 use std::mem;
-use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
+use std::time::Instant;
 
 use flux_keys::{KeyboardReport, key_bytes, keyboard_report_bytes, paste_bytes, paths_as_typed};
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
-use flux_paneframe::{BlockId, CommandLine, Facts, HiddenBytes, Latest, Modes, PaneFrame};
-use flux_views::{Dot, RowSays};
+use flux_paneframe::{Latest, Modes, PaneFrame};
+use flux_views::BoxKey;
 
 use crate::asks::{Asks, WheelGoes, read};
-use crate::branches::{BranchAsked, BranchRead};
-use crate::run_time::RunTime;
+use crate::branches::BranchRead;
+use crate::handover::Sending;
+use crate::pane_box::{PaneBox, Ticked};
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
-use crate::typing::{Outcome, Pasted, Typed, Typing};
-use crate::watched::Watched;
+use crate::told::Told;
+use crate::typing::{NewInPane, Outcome, Pasted, Typed, Typing};
 use crate::wheel_arrows::WheelArrows;
 
 // What only a pane with a shell has, as one value: the shell,
 // whether it has ended, what its program last asked for and what its
 // marks last told of it, a program's title among that. What such a pane
-// comes to have besides is a field here. Its input box will not be: that
-// is a type of its own, with its own state, which this one owns.
+// comes to have besides is a field here, and a thing with a state of its
+// own a type of its own, as the box is.
 #[derive(Debug)]
 pub(crate) struct PaneShell {
     pane: PaneId,
@@ -31,15 +30,7 @@ pub(crate) struct PaneShell {
     // As the last take gave it: a key is turned into bytes by this,
     // with nothing asked of the shell, which may be busy.
     modes: Modes,
-    // As the last take gave them.
-    facts: Facts,
-    // What ended while the pane's tab was not in front.
-    watched: Watched,
-    // Whether its tab's row says another thing of it than at the last
-    // look.
-    row_changed: bool,
-    // The prompt a branch was last asked for, and the folder it was in.
-    branch_asked: Option<(BlockId, HiddenBytes)>,
+    told: Told,
     // The wheel as arrows, for a program on the alternate screen.
     arrows: WheelArrows,
     // Whether the wheel has turned the view since it was last put
@@ -50,7 +41,7 @@ pub(crate) struct PaneShell {
     // down, or its lines wiped), and is then told to rest once
     // more, which moves nothing.
     wheel_turned: bool,
-    run_time: RunTime,
+    pane_box: PaneBox,
 }
 
 // A shell owes a frame at its first take and at the take after a
@@ -64,13 +55,10 @@ impl PaneShell {
             shell,
             ended: false,
             modes: Modes::default(),
-            facts: Facts::NONE,
-            watched: Watched::default(),
-            row_changed: false,
-            branch_asked: None,
+            told: Told::nothing(pane),
             arrows: WheelArrows::default(),
             wheel_turned: false,
-            run_time: RunTime::default(),
+            pane_box: PaneBox::new(pane),
         };
         let first = started.take();
         if first.is_none() {
@@ -101,10 +89,8 @@ impl PaneShell {
     }
 
     pub(crate) fn show(&mut self, shown: bool) {
-        let said = self.says();
-        self.watched.show(shown);
+        self.told.show(shown);
         self.shell.show(shown);
-        self.row_changed |= self.says() != said;
     }
 
     // The one place a `Latest` is taken apart, with every field
@@ -124,86 +110,9 @@ impl PaneShell {
             self.shell_ended();
         }
         self.modes = modes;
-        self.learn(facts);
-        // Nothing here submits a line or asks for one yet, so no reply is to
-        // anything sent.
-        for unasked in replies {
-            log::debug!(
-                "the shell of {:?} replies to what nobody sent, and it is dropped: {unasked:?}",
-                self.pane
-            );
-        }
+        self.pane_box.learn(&facts, replies);
+        self.told.learn(facts);
         frame
-    }
-
-    fn learn(&mut self, facts: Facts) {
-        let said = self.says();
-        self.run_time
-            .seen(facts.running.as_ref().map(|runs| runs.block));
-        let was = mem::replace(&mut self.facts, facts);
-        self.watched.learn(&was, &self.facts);
-        self.row_changed |= self.says() != said;
-        // `flux-marks` reads no such folder. None is not one: the shell
-        // has said none, or its mark was broken, which the log has.
-        if self.facts.folder != was.folder && self.facts.folder.is_some() && self.folder().is_none()
-        {
-            log::error!(
-                "the shell of {:?} says it is in a folder that is not named from the root: the pane keeps the one it had",
-                self.pane
-            );
-        }
-    }
-
-    // What its tab's row says of it. The branch is the newest prompt's,
-    // and is not said once the shell has gone on to another folder: the row
-    // names that one, and what branch it is on is not known until a prompt
-    // is drawn there.
-    pub(crate) fn says(&self) -> RowSays {
-        let runs = self.facts.running.as_ref();
-        let prompt = self.facts.prompt.as_ref();
-        RowSays {
-            title: runs.and_then(|runs| runs.title.clone()),
-            command: runs.and_then(|runs| match &runs.line {
-                CommandLine::Said(line) => Some(line.clone()),
-                CommandLine::TooLong | CommandLine::NotKnown => None,
-            }),
-            branch: prompt
-                .filter(|prompt| prompt.folder == self.facts.folder)
-                .and_then(|prompt| prompt.branch.clone()),
-            dot: runs.map(|_| Dot::Running).max(self.watched.unseen()),
-        }
-    }
-
-    // True once for each time that changed, or for several at once.
-    pub(crate) const fn row_changed(&mut self) -> bool {
-        mem::replace(&mut self.row_changed, false)
-    }
-
-    // Where the shell last said it is. The disk is asked nothing, and the
-    // folder may have gone since: a shell started in it then starts in
-    // the home folder (`shell_sessions.rs`).
-    pub(crate) fn folder(&self) -> Option<&Path> {
-        self.facts.folder.as_ref().and_then(from_the_root)
-    }
-
-    // The newest prompt's branch is to be looked up, once a prompt and a
-    // folder, as one drawn again may be in another: as it is drawn, which
-    // is as near as Flux comes to the branch its command will run on. It is
-    // asked for in the prompt's own folder, as the shell may have gone on
-    // to another.
-    pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
-        let prompt = self.facts.prompt.as_ref()?;
-        let folder = prompt.folder.as_ref()?;
-        let this = Some((prompt.block, folder.clone()));
-        if self.branch_asked == this || from_the_root(folder).is_none() {
-            return None;
-        }
-        self.branch_asked = this;
-        Some(BranchAsked {
-            pane: self.pane,
-            prompt: prompt.block,
-            folder: folder.clone(),
-        })
     }
 
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> Option<PaneFrame> {
@@ -219,12 +128,30 @@ impl PaneShell {
         log::info!("the shell of {:?} has ended", self.pane);
     }
 
-    pub(crate) const fn run_time(&self) -> &RunTime {
-        &self.run_time
+    pub(crate) const fn told(&self) -> &Told {
+        &self.told
     }
 
-    pub(crate) const fn run_time_mut(&mut self) -> &mut RunTime {
-        &mut self.run_time
+    pub(crate) const fn told_mut(&mut self) -> &mut Told {
+        &mut self.told
+    }
+
+    pub(crate) const fn pane_box(&self) -> &PaneBox {
+        &self.pane_box
+    }
+
+    pub(crate) fn stamp(&mut self, now: Instant) {
+        self.told.run_time.stamp(now);
+        self.pane_box.stamp(now);
+    }
+
+    // True when the box is drawn another way.
+    pub(crate) fn tick_the_box(&mut self, now: Instant) -> bool {
+        let Ticked { ask, dims } = self.pane_box.tick(now);
+        if let Some(ask) = ask {
+            let _said_in_the_log = self.hand_over(ask);
+        }
+        dims
     }
 
     // As the last take said. A shell that has ended stays so.
@@ -232,12 +159,14 @@ impl PaneShell {
         self.ended
     }
 
-    // What is typed is sent the shell's program, and the frame
-    // given back is what the pane then shows, where that is new:
-    // typing puts the view at rest. What the shell echoes comes
-    // back as news of it, and is no part of this.
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<Option<PaneFrame>> {
+    // What is typed goes to the pane's box while that has the keys, and else
+    // is sent the shell's program. What is given back is what the pane then
+    // shows, where that is new: what is sent puts the view at rest. What the
+    // shell echoes comes back as news of it, and is no part of this.
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<NewInPane> {
         match typing {
+            Typing::Paste(pasted) => self.paste(pasted),
+            _ if self.pane_box.has_keys() => self.type_in_the_box(typing),
             // What a key sends is the encoder's to say, by what the
             // program asked: nothing above this knows what Enter
             // sends.
@@ -250,15 +179,46 @@ impl PaneShell {
                 None => Typed::nothing(),
             },
             Typing::Composed(composed) => self.typed(composed.text.as_bytes().to_vec()),
-            Typing::Paste(pasted) => self.paste(pasted),
-            // Text still being put together is not a pane's to show
-            // yet, and none of it is its shell's: the method sends
+            // Text still being put together is not shown at a program's
+            // cursor yet, and none of it is its shell's: the method sends
             // what it made as text composed, and the keys it took
-            // are not sent as keys at all. The step that draws a
-            // pane's cursor draws this text at it, from here, and
-            // says then that what is drawn changed.
+            // are not sent as keys at all.
             Typing::Composing(_) => Typed::nothing(),
         }
+    }
+
+    // An Enter hands the shell the line, and the keys are the program's from
+    // then on. What the box has no use for is no key of the program's: it
+    // reads none now.
+    fn type_in_the_box(&mut self, typing: Typing<'_>) -> Typed<NewInPane> {
+        let edited = match typing {
+            Typing::Key { key, held, .. } => match self.pane_box.key(key, held) {
+                BoxKey::Edited => true,
+                BoxKey::Nothing => false,
+                BoxKey::Submit => return self.submit(),
+                BoxKey::ToTheShell(byte) => {
+                    return with_the_box(self.typed_by(|pane| pane.send(vec![byte])));
+                }
+            },
+            Typing::Composing(composing) => self.pane_box.compose(composing),
+            Typing::Composed(composed) => self.pane_box.composed(&composed.text),
+            Typing::Paste(pasted) => return self.paste(pasted),
+        };
+        in_the_box(edited)
+    }
+
+    fn submit(&mut self) -> Typed<NewInPane> {
+        let line = self.pane_box.submit();
+        // Its caret goes.
+        with_the_box(self.typed_by(|pane| pane.hand_over(line)))
+    }
+
+    fn hand_over(&mut self, sending: Sending) -> Sent {
+        let sent = self.send(sending.bytes);
+        if sent == Sent::Taken {
+            self.pane_box.is_sent(sending.then);
+        }
+        sent
     }
 
     // What a paste sends is the encoder's to say, as a key's is:
@@ -273,24 +233,31 @@ impl PaneShell {
     // Files are written here, as paths typed to a program: a shell
     // or a program whose own line cannot be seen, so each path is
     // spelled for no quote open (`paths_as_typed`). The paths go in
-    // the marks too.
-    fn paste(&mut self, pasted: Pasted<'_>) -> Typed<Option<PaneFrame>> {
+    // the marks too, and in the box as they are.
+    fn paste(&mut self, pasted: Pasted<'_>) -> Typed<NewInPane> {
         let written = self.take();
-        let marked = read(self.modes).marked_paste;
-        let typed = match pasted {
-            Pasted::Text(text) => self.typed(paste_bytes(text, marked)),
+        let (text, left_out) = match pasted {
+            Pasted::Text(text) => (text.to_owned(), 0),
             Pasted::Files(files) => {
                 let paths = paths_as_typed(files);
-                let typed = self.typed(paste_bytes(&paths.text, marked));
-                let outcome = match typed.outcome {
-                    Outcome::Refused => Outcome::Refused,
-                    _ if paths.left_out > 0 => Outcome::NamesLeftOut,
-                    other => other,
-                };
-                Typed { outcome, ..typed }
+                (paths.text, paths.left_out)
             }
         };
-        typed.map(|rested| rested.or(written))
+        let typed = if self.pane_box.has_keys() {
+            in_the_box(self.pane_box.paste(&text))
+        } else {
+            let marked = read(self.modes).marked_paste;
+            self.typed(paste_bytes(&text, marked))
+        };
+        let outcome = match typed.outcome {
+            Outcome::Refused => Outcome::Refused,
+            _ if left_out > 0 => Outcome::NamesLeftOut,
+            other => other,
+        };
+        Typed { outcome, ..typed }.map(|new| NewInPane {
+            frame: new.frame.or(written),
+            ..new
+        })
     }
 
     // The keyboard gained or lost is told the shell's program where
@@ -302,8 +269,11 @@ impl PaneShell {
     // tell: its pane is closed by the keep this is part of.
     pub(crate) fn report_keyboard(&mut self, report: KeyboardReport) -> Option<PaneFrame> {
         let written = self.take();
+        if report == KeyboardReport::Lost {
+            self.pane_box.stop_composing();
+        }
         if read(self.modes).focus_reports && !self.ended {
-            let _said_in_the_log = self.send(keyboard_report_bytes(report).to_vec());
+            let _said_in_the_log = self.send_past_the_box(keyboard_report_bytes(report).to_vec());
         }
         written
     }
@@ -319,20 +289,27 @@ impl PaneShell {
     //
     // What became of the send comes back with the frame: a paste
     // refused is said on screen by whoever pasted.
-    fn typed(&mut self, bytes: Vec<u8>) -> Typed<Option<PaneFrame>> {
+    fn typed(&mut self, bytes: Vec<u8>) -> Typed<NewInPane> {
         if bytes.is_empty() {
             return Typed::nothing();
         }
+        self.typed_by(|pane| pane.send_past_the_box(bytes))
+    }
+
+    fn typed_by(&mut self, send: impl FnOnce(&mut Self) -> Sent) -> Typed<NewInPane> {
         let rested = mem::take(&mut self.wheel_turned);
         if rested {
             self.shell.rest();
         }
-        let outcome = match self.send(bytes) {
+        let outcome = match send(self) {
             Sent::Taken => Outcome::Taken,
             Sent::Refused => Outcome::Refused,
         };
         Typed {
-            new: if rested { self.take() } else { None },
+            new: NewInPane {
+                frame: if rested { self.take() } else { None },
+                in_the_box: false,
+            },
             outcome,
         }
     }
@@ -370,12 +347,20 @@ impl PaneShell {
             WheelGoes::ToTheProgramAsArrows => {
                 let bytes = self.arrows.bytes(scrolling, keys);
                 if !bytes.is_empty() {
-                    let _said_in_the_log = self.send(bytes);
+                    let _said_in_the_log = self.send_past_the_box(bytes);
                 }
                 None
             }
         };
         moved.or(written)
+    }
+
+    fn send_past_the_box(&mut self, bytes: Vec<u8>) -> Sent {
+        let sent = self.send(bytes);
+        if sent == Sent::Taken {
+            self.pane_box.is_typed_past();
+        }
+        sent
     }
 
     // Nothing is said of what is sent, at any level: it is what the
@@ -389,7 +374,23 @@ impl PaneShell {
     }
 }
 
-fn from_the_root(folder: &HiddenBytes) -> Option<&Path> {
-    let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
-    folder.is_absolute().then_some(folder)
+fn with_the_box(typed: Typed<NewInPane>) -> Typed<NewInPane> {
+    typed.map(|new| NewInPane {
+        in_the_box: true,
+        ..new
+    })
+}
+
+const fn in_the_box(edited: bool) -> Typed<NewInPane> {
+    Typed {
+        new: NewInPane {
+            frame: None,
+            in_the_box: edited,
+        },
+        outcome: if edited {
+            Outcome::Taken
+        } else {
+            Outcome::Nothing
+        },
+    }
 }

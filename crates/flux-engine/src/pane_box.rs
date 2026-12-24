@@ -1,0 +1,203 @@
+use std::time::Instant;
+
+use flux_input::{Composing, KeyInput, Modifiers};
+use flux_mux::PaneId;
+use flux_paneframe::{Facts, Reply};
+use flux_terminal::cells_of;
+use flux_views::{BoxKey, BoxShown, InputBox};
+
+use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
+use crate::handover::{Handover, Sending};
+
+// A pane's box as its shell has it: what is typed in it (`InputBox`), what
+// passed between the two (`Handover`), and who has the keys.
+#[derive(Debug)]
+pub(crate) struct PaneBox {
+    pane: PaneId,
+    input_box: InputBox,
+    handover: Handover,
+    // As the last take said.
+    is_open: bool,
+    keys: Keys,
+    ask: Ask,
+}
+
+// Whether the box has the keys, and since when it has not. Only the engine
+// reads the clock, so that is stamped at the end of the change it was
+// learned in, as a command's start is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keys {
+    Here,
+    JustGone,
+    GoneSince(Instant),
+    // For so long that it shows.
+    Dim,
+}
+
+// When an ask is to go out, where one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    None,
+    Wanted,
+    DueAt(Instant),
+}
+
+// What the clock alone did.
+#[derive(Debug)]
+pub(crate) struct Ticked {
+    pub(crate) ask: Option<Sending>,
+    pub(crate) dims: bool,
+}
+
+impl PaneBox {
+    pub(crate) fn new(pane: PaneId) -> Self {
+        Self {
+            pane,
+            input_box: InputBox::new(cells_of),
+            handover: Handover::default(),
+            is_open: false,
+            keys: Keys::JustGone,
+            ask: Ask::None,
+        }
+    }
+
+    // Who a key, a paste and an input method are for, whose the caret is and
+    // where it is: all ask this. It is the shell's program at once from an
+    // Enter on, whatever was said of the box last.
+    pub(crate) const fn has_keys(&self) -> bool {
+        self.is_open && !self.handover.waits()
+    }
+
+    // As a take said.
+    pub(crate) fn learn(&mut self, facts: &Facts, replies: Vec<Reply>) {
+        for reply in replies {
+            self.hears(&reply);
+        }
+        self.is_open = facts.box_is_open;
+        // Of a line typed ahead at a prompt nobody saw, the command has only
+        // now begun, and an ask due at the last prompt is not due at this.
+        if self.handover.is_at(facts.prompts_opened) {
+            self.keys = Keys::JustGone;
+            self.ask = Ask::None;
+        }
+        self.note_who_has_the_keys();
+        if !self.is_open || !self.handover.is_to_ask() {
+            self.ask = Ask::None;
+        } else if self.ask == Ask::None {
+            self.ask = Ask::Wanted;
+        } else {
+            // It is due already.
+        }
+    }
+
+    fn hears(&mut self, reply: &Reply) {
+        let Some(came) = self.handover.replied(reply) else {
+            log::debug!(
+                "the shell of {:?} replies to what was not sent, and it is dropped",
+                self.pane
+            );
+            return;
+        };
+        if came.is_taken {
+            self.input_box.clear();
+        }
+        let _changed = self.input_box.put_in_front(&came.in_front);
+    }
+
+    fn note_who_has_the_keys(&mut self) {
+        if self.has_keys() {
+            self.keys = Keys::Here;
+            return;
+        }
+        self.stop_composing();
+        if self.keys == Keys::Here {
+            self.keys = Keys::JustGone;
+        }
+    }
+
+    pub(crate) fn key(&mut self, key: &KeyInput, held: Modifiers) -> BoxKey {
+        self.input_box.key(key, held)
+    }
+
+    pub(crate) fn compose(&mut self, composing: &Composing) -> bool {
+        self.input_box.compose(composing)
+    }
+
+    pub(crate) fn composed(&mut self, text: &str) -> bool {
+        self.input_box.composed(text)
+    }
+
+    pub(crate) fn paste(&mut self, text: &str) -> bool {
+        self.input_box.paste(text)
+    }
+
+    pub(crate) fn stop_composing(&mut self) {
+        let _dropped = self.input_box.stop_composing();
+    }
+
+    // Its line, for the shell. The text stays until the shell has it.
+    pub(crate) fn submit(&self) -> Sending {
+        self.handover.submit(self.input_box.text())
+    }
+
+    // The shell took what the box had for it.
+    pub(crate) fn is_sent(&mut self, then: Handover) {
+        self.handover = then;
+        self.ask = Ask::None;
+        self.note_who_has_the_keys();
+    }
+
+    pub(crate) const fn is_typed_past(&mut self) {
+        self.handover.is_typed_past();
+    }
+
+    pub(crate) fn shown(&self) -> BoxShown<'_> {
+        BoxShown {
+            input_box: &self.input_box,
+            has_keys: self.has_keys(),
+            is_dim: self.keys == Keys::Dim,
+        }
+    }
+
+    pub(crate) fn stamp(&mut self, now: Instant) {
+        if self.keys == Keys::JustGone {
+            self.keys = Keys::GoneSince(now);
+        }
+        if self.ask == Ask::Wanted {
+            self.ask = Ask::DueAt(now + ASK_AFTER);
+        }
+    }
+
+    pub(crate) fn next_tick(&self) -> Option<Instant> {
+        [self.dims_at(), self.asks_at()].into_iter().flatten().min()
+    }
+
+    fn dims_at(&self) -> Option<Instant> {
+        match self.keys {
+            Keys::GoneSince(since) => Some(since + BOX_DIMS_AFTER),
+            Keys::Here | Keys::JustGone | Keys::Dim => None,
+        }
+    }
+
+    const fn asks_at(&self) -> Option<Instant> {
+        match self.ask {
+            Ask::DueAt(due) => Some(due),
+            Ask::None | Ask::Wanted => None,
+        }
+    }
+
+    pub(crate) fn tick(&mut self, now: Instant) -> Ticked {
+        let is_due = |at: Option<Instant>| at.is_some_and(|due| now >= due);
+        let dims = is_due(self.dims_at());
+        if dims {
+            self.keys = Keys::Dim;
+        }
+        let ask = if is_due(self.asks_at()) {
+            self.ask = Ask::None;
+            self.handover.ask()
+        } else {
+            None
+        };
+        Ticked { ask, dims }
+    }
+}

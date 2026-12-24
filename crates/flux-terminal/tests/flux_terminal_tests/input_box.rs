@@ -66,7 +66,7 @@ fn a_box_is_there_from_the_first_prompt_open_until_a_line_is_taken_and_dim_until
         (&*folder, None, at([("hello", 0.0)])),
         (&*ours("A", ""), DIM, at([("hello", 0.0)])),
         (&*ours("B", ""), OPEN, at([("hello", 0.0)])),
-        (&*ours("R", "to=1;taken;"), DIM, at([("-", 0.0)])),
+        (&*ours("R", "to=1;last=1;taken;"), DIM, at([("-", 0.0)])),
         // The box takes no row of the shell's own.
         ("ls\r\n", DIM, at([("-", -1.0), ("ls", 0.5)])),
         (&*start(), DIM, at([("-", -1.0), ("ls", 0.5)])),
@@ -95,8 +95,8 @@ fn a_box_is_there_from_the_first_prompt_open_until_a_line_is_taken_and_dim_until
 fn the_box_has_the_keys_from_a_prompts_end_until_a_line_is_taken_there_on_the_main_screen() {
     let mut terminal = pane();
     let (drawing, drawn) = (ours("A", ""), ours("B", ""));
-    let (goes_on, taken) = (ours("S", ""), ours("R", "to=1;taken;"));
-    let refused = ours("R", "to=1;cut;");
+    let (goes_on, taken) = (ours("S", ""), ours("R", "to=1;last=1;taken;"));
+    let refused = ours("R", "to=1;last=;cut;");
     for (written, open) in [
         ("", false),
         (&*drawing, false),
@@ -443,7 +443,7 @@ fn a_long_line_and_what_is_above_it_never_cost_a_command_the_box() {
     let _open = after(&mut terminal, &[&*above, &opens()].concat());
     let long = "0123456789".repeat(4);
     for written in [
-        &*ours("R", "to=1;taken;"),
+        &*ours("R", "to=1;last=1;taken;"),
         "\r\n[1] done\r\n",
         &long,
         "\r\n",

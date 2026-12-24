@@ -1,0 +1,123 @@
+use std::ffi::OsStr;
+use std::mem;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::Path;
+
+use flux_mux::PaneId;
+use flux_paneframe::{BlockId, CommandLine, Facts, HiddenBytes};
+use flux_views::{Dot, RowSays};
+
+use crate::branches::BranchAsked;
+use crate::run_time::RunTime;
+use crate::watched::Watched;
+
+// What a shell's marks told of it at the last take, and what comes of that:
+// what its tab's row says, how long its command has run, and which branch is
+// to be looked up.
+#[derive(Debug)]
+pub(crate) struct Told {
+    pane: PaneId,
+    facts: Facts,
+    // What ended while the pane's tab was not in front.
+    watched: Watched,
+    // Whether its tab's row says another thing of it than at the last
+    // look.
+    row_changed: bool,
+    // The prompt a branch was last asked for, and the folder it was in.
+    branch_asked: Option<(BlockId, HiddenBytes)>,
+    pub(crate) run_time: RunTime,
+}
+
+impl Told {
+    pub(crate) fn nothing(pane: PaneId) -> Self {
+        Self {
+            pane,
+            facts: Facts::NONE,
+            watched: Watched::default(),
+            row_changed: false,
+            branch_asked: None,
+            run_time: RunTime::default(),
+        }
+    }
+
+    pub(crate) fn show(&mut self, shown: bool) {
+        let said = self.says();
+        self.watched.show(shown);
+        self.row_changed |= self.says() != said;
+    }
+
+    pub(crate) fn learn(&mut self, facts: Facts) {
+        let said = self.says();
+        self.run_time
+            .seen(facts.running.as_ref().map(|runs| runs.block));
+        let was = mem::replace(&mut self.facts, facts);
+        self.watched.learn(&was, &self.facts);
+        self.row_changed |= self.says() != said;
+        // `flux-marks` reads no such folder. None is not one: the shell
+        // has said none, or its mark was broken, which the log has.
+        if self.facts.folder != was.folder && self.facts.folder.is_some() && self.folder().is_none()
+        {
+            log::error!(
+                "the shell of {:?} says it is in a folder that is not named from the root: the pane keeps the one it had",
+                self.pane
+            );
+        }
+    }
+
+    // What its tab's row says of it. The branch is the newest prompt's,
+    // and is not said once the shell has gone on to another folder: the row
+    // names that one, and what branch it is on is not known until a prompt
+    // is drawn there.
+    pub(crate) fn says(&self) -> RowSays {
+        let runs = self.facts.running.as_ref();
+        let prompt = self.facts.prompt.as_ref();
+        RowSays {
+            title: runs.and_then(|runs| runs.title.clone()),
+            command: runs.and_then(|runs| match &runs.line {
+                CommandLine::Said(line) => Some(line.clone()),
+                CommandLine::TooLong | CommandLine::NotKnown => None,
+            }),
+            branch: prompt
+                .filter(|prompt| prompt.folder == self.facts.folder)
+                .and_then(|prompt| prompt.branch.clone()),
+            dot: runs.map(|_| Dot::Running).max(self.watched.unseen()),
+        }
+    }
+
+    // True once for each time that changed, or for several at once.
+    pub(crate) const fn row_changed(&mut self) -> bool {
+        mem::replace(&mut self.row_changed, false)
+    }
+
+    // Where the shell last said it is. The disk is asked nothing, and the
+    // folder may have gone since: a shell started in it then starts in
+    // the home folder (`shell_sessions.rs`).
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.facts.folder.as_ref().and_then(from_the_root)
+    }
+
+    // The newest prompt's branch is to be looked up, once a prompt and a
+    // folder, as one drawn again may be in another: as it is drawn, which
+    // is as near as Flux comes to the branch its command will run on. It is
+    // asked for in the prompt's own folder, as the shell may have gone on
+    // to another.
+    pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
+        let prompt = self.facts.prompt.as_ref()?;
+        let folder = prompt.folder.as_ref()?;
+        let this = Some((prompt.block, folder.clone()));
+        if self.branch_asked == this || from_the_root(folder).is_none() {
+            return None;
+        }
+        self.branch_asked = this;
+        Some(BranchAsked {
+            pane: self.pane,
+            prompt: prompt.block,
+            folder: folder.clone(),
+        })
+    }
+}
+
+fn from_the_root(folder: &HiddenBytes) -> Option<&Path> {
+    let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
+    folder.is_absolute().then_some(folder)
+}

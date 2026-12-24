@@ -1,11 +1,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::io;
+use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
 use flux_blocks::{CommandLine, End, Runs, Scrollback};
+use flux_cells::Row;
 use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_drawlist::DrawList;
@@ -16,9 +18,11 @@ use flux_engine::{
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_input::PointerShape;
 use flux_marks::Nonce;
-use flux_math::{PixelSize, Rect, RowsUp, Scale, Size, TerminalSize};
+use flux_math::{PixelSize, Rect, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, Facts, Latest};
+use flux_paneframe::{
+    BoxRoom, BoxStands, BranchTold, Facts, Headed, Latest, PaneFrame, Replied, Reply,
+};
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 use flux_views::Dot;
@@ -242,6 +246,122 @@ pub(crate) struct ShellsRecord {
     // Only a store of blocks makes the name of one.
     commands: RefCell<HashMap<PaneId, Scrollback>>,
     said_commands: RefCell<HashMap<PaneId, SaidCommands>>,
+    // Every other shell made from now on has a box over its prompt.
+    giving_boxes: Cell<bool>,
+    boxes: RefCell<HashMap<PaneId, SaidBox>>,
+}
+
+// A shell with a box, as its marks would have it said: a prompt that is open
+// while no command runs, a reply to all that Flux sends by its two private
+// keys, and another prompt after each line taken.
+#[derive(Debug)]
+struct SaidBox {
+    prompts: Scrollback,
+    opened: usize,
+    // Whether its prompt was open at the last take.
+    is_open: bool,
+    replies: Vec<Reply>,
+    last_taken: Option<u32>,
+    ran: bool,
+    card: Option<PaneFrame>,
+}
+
+impl SaidBox {
+    fn new() -> Self {
+        let mut said = Self {
+            prompts: Scrollback::new(9),
+            opened: 1,
+            is_open: false,
+            replies: Vec::new(),
+            last_taken: None,
+            ran: false,
+            card: None,
+        };
+        said.prompts.start_prompt(0, None);
+        said
+    }
+
+    fn another_prompt(&mut self) {
+        self.opened += 1;
+        self.prompts.keep(&[Row::default()]);
+        self.prompts.start_prompt(0, None);
+    }
+
+    fn room(&self, size: TerminalSize) -> Option<BoxRoom> {
+        let tall = size.heights.input_box;
+        let above = size.grid.room(size.heights.over).less(tall);
+        (above >= RowsTall::ROW).then(|| BoxRoom {
+            stands: BoxStands::Open,
+            tall,
+            heads: Headed {
+                prompt: self.prompts.newest_prompt().expect("it has one"),
+                command: None,
+            },
+        })
+    }
+
+    // The frame is another where the box came or went.
+    fn latest(&mut self, card: Latest, runs: bool, size: TerminalSize) -> Latest {
+        let replies = mem::take(&mut self.replies);
+        let was_taken = replies.iter().any(|reply| reply.said == Replied::Taken);
+        if mem::replace(&mut self.ran, runs || was_taken) && !runs && !was_taken {
+            self.another_prompt();
+        }
+        let room = self.room(size).filter(|_| !runs && !was_taken);
+        let changed = mem::replace(&mut self.is_open, room.is_some()) != room.is_some();
+        let is_new = card.frame.is_some() || changed;
+        if card.frame.is_some() {
+            self.card = card.frame;
+        }
+        let frame = self.card.clone().filter(|_| is_new);
+        Latest {
+            frame: frame.map(|frame| match &room {
+                Some(room) => frame
+                    .with_over(size.heights.over)
+                    .with_input_box(room.clone()),
+                None => frame,
+            }),
+            facts: Facts {
+                prompt: self.prompts.newest_prompt(),
+                box_is_open: room.is_some(),
+                prompts_opened: self.opened,
+                ..card.facts
+            },
+            replies,
+            ..card
+        }
+    }
+
+    // Each thing sent by a private key is its number, up to the first `;`.
+    fn is_sent(&mut self, bytes: &[u8]) {
+        let text = String::from_utf8_lossy(bytes);
+        for (key, said) in [
+            (ASK_KEY, Replied::Line(Vec::new().into())),
+            (SUBMIT_KEY, Replied::Taken),
+        ] {
+            if let Some((_, after)) = text.split_once(key) {
+                let number = after.split(';').next().and_then(|to| to.parse().ok());
+                let to = Some(number.expect("a number"));
+                if said == Replied::Taken {
+                    self.last_taken = to;
+                }
+                let last = self.last_taken;
+                self.replies.push(Reply { to, last, said });
+            }
+        }
+    }
+}
+
+const SUBMIT_KEY: &str = "\x1b[=133;1~";
+const ASK_KEY: &str = "\x1b[=133;2~";
+
+// What only Flux sends a shell, and no key a person pressed.
+pub(crate) fn is_a_submit(bytes: &[u8]) -> bool {
+    String::from_utf8_lossy(bytes).contains(SUBMIT_KEY)
+}
+
+pub(crate) fn is_an_ask(bytes: &[u8]) -> bool {
+    bytes.starts_with(ASK_KEY.as_bytes()) && !is_a_submit(bytes)
 }
 
 // What a shell has said of its commands, and the worst of what ended that
@@ -454,6 +574,39 @@ impl ShellsRecord {
         facts
     }
 
+    pub(crate) fn give_boxes(&self) {
+        self.giving_boxes.set(true);
+    }
+
+    // Whether a pane's box had its prompt open at the last take, and has
+    // been sent no line since.
+    pub(crate) fn has_a_box_with_the_keys(&self, pane: PaneId) -> bool {
+        let boxes = self.boxes.borrow();
+        boxes.get(&pane).is_some_and(|said| {
+            let mut replies = said.replies.iter();
+            said.is_open && replies.all(|reply| reply.said != Replied::Taken)
+        })
+    }
+
+    // Whether it would say so at a take now, which is what a paste goes by.
+    pub(crate) fn would_have_the_keys(&self, pane: PaneId) -> bool {
+        let boxes = self.boxes.borrow();
+        let size = self.sizes.borrow().get(&pane).copied();
+        let (Some(said), Some(size)) = (boxes.get(&pane), size) else {
+            return false;
+        };
+        let mut replies = said.replies.iter();
+        !self.runs_a_command(pane)
+            && replies.all(|reply| reply.said != Replied::Taken)
+            && said.room(size).is_some()
+    }
+
+    // Whether the last frame it gave has room for one.
+    pub(crate) fn shows_a_box(&self, pane: PaneId) -> bool {
+        let boxes = self.boxes.borrow();
+        boxes.get(&pane).is_some_and(|said| said.is_open)
+    }
+
     // How many shells have said so.
     pub(crate) fn ends_said(&self) -> usize {
         self.said_ended.borrow().len()
@@ -550,6 +703,11 @@ impl MakeShell for NotingShells {
             size: in_whole_rows(start.size),
         });
         self.0.sizes.borrow_mut().insert(start.pane, start.size);
+        let is_even = self.0.made.borrow().len().is_multiple_of(2);
+        if self.0.giving_boxes.get() && is_even {
+            let mut boxes = self.0.boxes.borrow_mut();
+            boxes.insert(start.pane, SaidBox::new());
+        }
         if self.0.ending_at_once.get() {
             self.0.end(start.pane);
         }
@@ -599,13 +757,19 @@ impl EngineShell for NotedShell {
             said.insert(self.pane, folder);
         }
         let facts = self.record.say_commands(self.pane);
-        Latest {
+        let latest = Latest {
             ended,
             facts: Facts {
                 folder: folder.map(|folder| folder.as_bytes().to_vec().into()),
                 ..facts
             },
             ..self.card.latest()
+        };
+        let size = self.record.sizes.borrow()[&self.pane];
+        let runs = latest.facts.running.is_some();
+        match self.record.boxes.borrow_mut().get_mut(&self.pane) {
+            Some(said) => said.latest(latest, runs, size),
+            None => latest,
         }
     }
 
@@ -613,6 +777,9 @@ impl EngineShell for NotedShell {
     fn branch_is(&mut self, _: BranchTold) {}
 
     fn send(&mut self, bytes: Vec<u8>) -> Sent {
+        if let Some(said) = self.record.boxes.borrow_mut().get_mut(&self.pane) {
+            said.is_sent(&bytes);
+        }
         self.record.sent.borrow_mut().push((self.pane, bytes));
         Sent::Taken
     }

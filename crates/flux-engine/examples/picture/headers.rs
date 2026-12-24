@@ -4,6 +4,7 @@ use flux_input::{Input, Wheel};
 use flux_keys::Action;
 use flux_marks::Nonce;
 use flux_math::Point;
+use flux_testscene::typed;
 
 use crate::Step;
 
@@ -16,13 +17,16 @@ pub(crate) const RUNNING: &str = "header-running";
 pub(crate) const SCROLLED: &str = "header-scrolled";
 pub(crate) const PANES: &str = "header-panes";
 pub(crate) const TALL: &str = "-tall";
-// The same with the box a line is typed in at each pane's foot, which the
-// engine tells no shell of yet.
+// What the box at a pane's foot has in it: a line half typed, nothing, a line
+// under way, and one wider than the pane; and two, one with the keyboard.
 const BOX: &str = "box";
 const BOX_EMPTY: &str = "box-empty";
-const BOX_RUNNING: &str = "box-running";
+pub(crate) const BOX_RUNNING: &str = "box-running";
+const BOX_LONG: &str = "box-long";
 const BOX_PANES: &str = "box-panes";
-pub(crate) const SCENES: [&str; 8] = [
+const HALF_TYPED: &str = "git commit -m \"fix: a qu";
+const LONG_LINE: &str = "cargo run --release -- simulate --bodies 9 --from 2026-12-24 --to 2036-12-24 --step 60s --integrator fourth-order --output /tmp/orbits.csv --quiet";
+pub(crate) const SCENES: [&str; 9] = [
     HEADER,
     RUNNING,
     SCROLLED,
@@ -30,12 +34,9 @@ pub(crate) const SCENES: [&str; 8] = [
     BOX,
     BOX_EMPTY,
     BOX_RUNNING,
+    BOX_LONG,
     BOX_PANES,
 ];
-
-pub(crate) fn has_a_box(scene: &str) -> bool {
-    [BOX, BOX_EMPTY, BOX_RUNNING, BOX_PANES].contains(&scene)
-}
 
 // How long the command of the running scene has, by the time it is drawn.
 pub(crate) const RUNS_FOR: Duration = Duration::from_secs(72);
@@ -221,7 +222,7 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
                 behind: Vec::new(),
             }]
         }
-        BOX => vec![session(
+        BOX | BOX_LONG => vec![session(
             PROJECT,
             &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
         )],
@@ -256,6 +257,15 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
             wheel(-(HEADER_HEIGHT + above * cell_height + HEADER_HEIGHT / 2.0)),
         ],
         PANES | BOX_PANES => vec![Step::Run(Action::SplitRight)],
+        BOX => keys_of(HALF_TYPED),
+        BOX_LONG => keys_of(LONG_LINE),
         _ => vec![],
     }
+}
+
+fn keys_of(line: &str) -> Vec<Step> {
+    let characters = line.chars().map(|character| character.to_string());
+    characters
+        .map(|character| Step::Give(Input::Key(typed(&character))))
+        .collect()
 }

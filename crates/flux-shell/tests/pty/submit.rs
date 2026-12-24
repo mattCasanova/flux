@@ -6,7 +6,7 @@ use std::time::Duration;
 use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_terminal::Prompt;
 
-use crate::running::{HOW, How, PLAIN, Zsh};
+use crate::running::{HOW, How, PLAIN, Zsh, is_start};
 
 // What is on the prompt's rows as each command starts: the last blocks of
 // no command that hold anything.
@@ -204,8 +204,8 @@ fn a_key_left_half_typed_spoils_the_ask_after_it_and_not_the_submit_after_that()
     };
     for before in ["ab\x18", "ab\x16"] {
         let count = zsh.moments.len();
-        zsh.send([before.as_bytes(), &hand_back_bytes(1)].concat());
-        zsh.until_shown("[=133;2~1;2");
+        zsh.send([before.as_bytes(), &hand_back_bytes(1, None)].concat());
+        zsh.until_shown("[=133;2~1;;3");
         zsh.send(submit_bytes(2, b"print it", Some(1)));
         let prompts = zsh.prompts();
         zsh.until_prompts(prompts + 1);
@@ -340,7 +340,7 @@ fn a_line_that_strays_to_what_a_command_reads_is_refused() {
         let count = zsh.moments.len();
         zsh.send(submit_bytes(9, b"rm x", None));
         zsh.until_replied(9);
-        zsh.send(hand_back_bytes(10));
+        zsh.send(hand_back_bytes(10, None));
         zsh.until_replied(10);
         zsh.send(typed);
         zsh.until_prompts(prompts + 1);
@@ -464,7 +464,7 @@ fn what_follows_a_cut_line_in_one_write_is_read_as_if_it_had_not_been_cut() {
     for (named, cut, said) in cut_ones() {
         zsh.moments.clear();
         zsh.send("lay");
-        zsh.send([&*cut, &cut, &hand_back_bytes(9)].concat());
+        zsh.send([&*cut, &cut, &hand_back_bytes(9, None)].concat());
         zsh.until_replied(9);
         assert_eq!(zsh.told(), [said, said, "R 9 line lay"], "{named}");
 
@@ -484,7 +484,7 @@ fn an_ask_that_is_cut_empties_nothing() {
     let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
         return;
     };
-    let ask = hand_back_bytes(123);
+    let ask = hand_back_bytes(123, None);
     let end = ask.len() - END;
     let without = |from: usize, to: usize| [&ask[..from], &ask[to..]].concat();
     zsh.send("lay");
@@ -493,7 +493,7 @@ fn an_ask_that_is_cut_empties_nothing() {
         (ask[..end - 1].to_vec(), "R 123 cut"),
         (ask[..end - 3].to_vec(), "R ? cut"),
         // Its number is another by then.
-        (without(end - 4, end - 3), "R 13 cut"),
+        (without(end - 5, end - 4), "R 13 cut"),
     ] {
         zsh.moments.clear();
         zsh.send(cut);
@@ -544,6 +544,47 @@ fn a_long_line_sent_while_a_command_runs_is_cut_and_does_not_run() {
     zsh.moments.clear();
     zsh.submit(&long);
     assert_eq!(zsh.told()[0], format!("C {long}"));
+}
+
+// The word of a submit may have been lost on its way, and the submit too.
+#[test]
+fn every_reply_says_which_submit_was_taken_last() {
+    let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
+        return;
+    };
+    let long = submit_bytes(7, b"rm x", None);
+    let cut = long
+        .strip_suffix(b"8\x1b[201~")
+        .expect("a count and an end");
+    zsh.ask(1);
+    zsh.send(submit_bytes(2, b"", None));
+    zsh.until_prompts(2);
+    zsh.ask(3);
+    zsh.send(submit_bytes(4, b"for i in 1", None));
+    zsh.until("its going on", |zsh| zsh.told().contains(&"S".to_owned()));
+    zsh.ask(5);
+    zsh.send("do sleep 0.3; done\r");
+    zsh.until("its start", |zsh| is_start(&zsh.last(|_| true).mark));
+    // An interrupt empties what the terminal holds for the shell.
+    zsh.send(submit_bytes(6, b"rm x", None));
+    zsh.send("\x03");
+    zsh.until_prompts(3);
+    zsh.send([cut, &hand_back_bytes(8, None)].concat());
+    zsh.until_replied(8);
+    let replies = zsh.pane.latest().replies;
+    let last: Vec<_> = replies.iter().map(|reply| (reply.to, reply.last)).collect();
+    assert_eq!(
+        last,
+        [
+            (Some(1), None),
+            (Some(2), Some(2)),
+            (Some(3), Some(2)),
+            (Some(4), Some(4)),
+            (Some(5), Some(4)),
+            (Some(7), Some(4)),
+            (Some(8), Some(4)),
+        ]
+    );
 }
 
 // It has no Enter in it, so a program that reads lines is given none.

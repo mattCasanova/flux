@@ -12,10 +12,10 @@ mod setup;
 mod terminal;
 mod titles;
 
-// What a shell on a terminal is told the terminal is: the screen's
-// to say, handed up so that whoever starts a shell need not name
-// the screen's crate.
+// What a shell on a terminal is told the terminal is, and what cells a line
+// takes there: the screen's to say, handed up so that nobody else need
+// name the screen's crate.
 pub use cuts::Prompt;
-pub use flux_screenbuffer::{COLORTERM, TERM};
+pub use flux_screenbuffer::{COLORTERM, TERM, cells_of};
 pub use setup::TerminalSetup;
 pub use terminal::Terminal;

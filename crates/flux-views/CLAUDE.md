@@ -47,9 +47,7 @@ more each way, so a pane at its floor still holds them once its
 room is cut to whole cells. Both are handed the cell, so the floor
 grows with the font. The padding adds nothing to it: it lies
 outside every pane, so a pane at its floor still holds its 20
-columns and 2 rows. The old Flux's floor was two rows over its
-input box; that box's height joins this one when the box is
-built. It reads the tab in front
+columns and 2 rows. As the old Flux's was, it is that over the box. It reads the tab in front
 from the `Context` and draws its panes as the old Flux did, a
 line down the middle of each gap (`divider`) and, while the tab
 has more than one pane, a line round the pane in focus
@@ -80,12 +78,17 @@ cut at its end, then the rest of the folder. A time is said in its two
 largest units, cut and not rounded (`took.rs`): `7ms`, `0.4s`, `3s`, `1m
 12s`, `2h 5m`; one that runs from its first whole second. A header is 22
 points at any font. Where the frame has room for the box a line is typed in,
-a `BoxView` (`input_box.rs`) is at the pane's foot and the rows are cut above
-it: a `BlockHeader`, and right under it the line, drawn as a screen of one
-row is, its caret the pane's cursor. A dim one has no caret, its words in
-`input_dim` and its line in `input_rule`. It has no text yet, and
-`pane_sizes` tells no shell of a box (`input_box_height`) until keys go to it.
-(Claude's, not yet read by Matt, where it is not the design's.) A frame
+a `BoxView` (`input_box/draw.rs`) is at the pane's foot and the rows are cut
+above it: a `BlockHeader`, and right under it the line, drawn as a screen of
+one row is, its caret the pane's cursor. A dim one has its words in
+`input_dim` and its line in `input_rule`. What is typed is an `InputBox`,
+which whoever has the shell owns and gives its keys, and hands the views by
+`Frames` with who has the keys and whether it looks dim (`BoxShown`). It says
+what a key is for (`BoxKey`), and is told what cells a text takes (`CellsOf`,
+the terminal's own rule). A line wider than the pane is shown as far as its
+end, or from its caret on where that is further back. It holds one line: a
+line's end and a tab pasted are spaces. (Claude's, not yet read by Matt, where
+it is not the design's.) A frame
 between two rows has its first grid start above the pane's top: the clip
 cuts the first row's top and the last row's foot. The view holds no rule
 of its own for where a row lies, and the cursor goes with its row.
@@ -171,11 +174,10 @@ the keyboard), one fact, as no view needs the two apart, and
 (`typed_at`: the sidebar's `has_keys` is another thing, and
 does not count the window). No cursor blinks: a
 shape that was asked for as blinking is drawn steady. Not drawn
-yet: text an input method is putting together, at the cursor. In a view
+yet: text an input method is putting together, at a program's cursor. In a view
 scrolled the cursor is the frame's to say: it is drawn where
 the frame has one, on the row the frame says, and a frame of
-rows above the cursor's has none. `Root::caret_area` says
-nothing for a pane. A pane
+rows above the cursor's has none. `Root::caret_area` says nothing for a program's cursor. A pane
 has no inset of its own: its place is already
 inside the padding, so its clip is its whole place, and its last
 column and row are whole, but for a view scrolled to between
@@ -296,12 +298,12 @@ shape there is the pane's beneath an open rail.
 A `TextField` is one
 line to type in (`text_field.rs`, and `text_field/draw.rs` for its
 drawing): it holds what was typed, where the caret is and whether
-the keys go to it (`focus`, `blur`), with the line editing of the
-old Flux's `flux-input` (less its history, undo and completion,
-which are the shell's box's) and the keys of its naming field.
-`key` takes a key and says what it did (`Answer`): `Edited`,
-`Nothing`, or `Enter` or `Escape`, which only its owner can act
-on; without the keys it takes none. It holds one line: control
+the keys go to it (`focus`, `blur`). The editing is a `LineEdit`'s
+(`line_edit.rs`), the box's too: the old Flux's line editing and the keys of
+its naming field, with Ctrl+A, E, K, U and W (U to the line's start, W by
+blanks). `Debug` prints none of it.
+`key` takes a key and says what it did (`Answer`); without the keys a field
+takes none. It holds one line: control
 characters and line breaks are left out. `paste` puts pasted
 text in at the caret as text an input method made goes in: the
 lines of a paste are joined, what was being composed is ended,
@@ -309,28 +311,23 @@ and a field without the keys takes none (`Sidebar::paste` hands
 it to the search field). What an input method is
 putting together (`compose`) is the field's to show and no part
 of its text: it is kept split where the method marks it
-(`text_field/composing.rs`, a `Composition`), and drawn at the
+(`line_edit/composing.rs`, a `Composition`), and drawn at the
 caret with a thin line under it and a thicker one under the
 marked part, each a rect, as the draw list has no underline.
 `composed` puts what the method made in at the caret, as typed
 text goes in. Composing with no text ends it; `blur` drops it;
 Escape drops it and the field keeps the keys, so a second Escape
 is the owner's. While text is composed no other key is the
-field's: one that comes all the same is a key the method left
-alone (a modifier's own press on a Mac, a chord's key), and none
-of those edits a line with unfinished text at its caret. The
-caret is drawn where the method's own is, and not at all while
+field's. The caret is drawn where the method's own is, and not at all while
 the method marks a part or says it shows none. A marked part
 that is no run of whole characters is an error in the log, and
 none is marked. `caret_area` says what the system is to keep its
 list of candidates clear of: the text being composed, else the
-caret, and nothing without the keys; `Sidebar::caret_area` and
-`Root::caret_area` hand it up, each in its own bounds. It draws an icon, then
+caret, and nothing without the keys. It draws an icon, then
 the words, or its placeholder while there are none, and a caret
 only while it has the keys. While typing, the words before the
 caret keep their end in view and those after it are cut where the
-field ends, as in the old Flux. Whoever owns one gives it its keys and its
-place.
+field ends, as in the old Flux.
 Every button that is
 an icon is an `IconButton`: an icon, the `Action` a click runs, and
 whether it is `on`. It draws the old Flux's wash behind the icon

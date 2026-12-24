@@ -19,11 +19,12 @@ use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 use flux_views::Dot;
 
+use crate::dice::Dice;
 use crate::drive::{
     LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full, key_of,
     noting_with, panes_room, places,
 };
-use crate::fakes::{Board, ShellsRecord};
+use crate::fakes::{Board, ShellsRecord, is_a_submit, is_an_ask};
 use crate::tab_rows::rows_drawn;
 
 const STEPS: usize = 2_500;
@@ -34,6 +35,7 @@ const FOLDERS: [&str; 5] = ["/a", "/a/b", "/", "/c", "/d d"];
 // How often a shell starts a command, or ends the one it runs, whatever
 // the dice: with news of it at once every other time, as of a folder.
 const A_COMMAND_EVERY: usize = 5;
+const AN_ENTER_EVERY: usize = 20;
 const COMMANDS: [&str; 3] = ["ls", "vi", "make"];
 const DOTS: [Dot; 3] = [Dot::Finished, Dot::Running, Dot::Failed];
 const EXIT_CODES: [i32; 4] = [0, 1, 0, 130];
@@ -150,29 +152,36 @@ const NEWS_KINDS: usize = 3;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
-// at others. The three walks send 89, 64 and 76 keys, and 48, 44 and
-// 59 texts.
+// at others. The three walks send 113, 142 and 139 keys, and 34,
+// 46 and 35 texts.
 const LEAST_KEYS_SENT: usize = 50;
 const LEAST_TEXTS_SENT: usize = 30;
 // A walk pastes, by each of the three ways there are to run an
 // action, to whichever has the keys: a pane most often, and the
-// search field at times. The three walks paste 34, 35 and 31 times to
-// a pane and 6, 10 and 12 times to the field.
-const LEAST_PASTES_TO_A_PANE: usize = 25;
+// search field at times. The three walks paste 23, 23 and 21 times
+// to a pane's shell and 13, 12 and 16 times to the field.
+const LEAST_PASTES_TO_A_PANE: usize = 15;
 const LEAST_PASTES_TO_THE_FIELD: usize = 3;
+// And to boxes, as every other shell has one. The three walks type 148, 144
+// and 130 times to one, paste 9, 6 and 11 times, hand on 59, 41 and 51 lines,
+// and ask 35, 19 and 33 shells what lies on their line.
+const LEAST_TYPED_IN_BOXES: usize = 80;
+const LEAST_PASTES_TO_A_BOX: usize = 4;
+const LEAST_LINES_SUBMITTED: usize = 25;
+const LEAST_ASKS: usize = 10;
 // A walk's shells end by themselves, and their ends are found both
 // ways there are: at news of the shell, and with that news still on
 // its way, by a take that follows a new size or a tab coming in
 // front, or that a paste or the keyboard's coming or going asks
-// its shell first. The three walks find 38, 35 and 48 the first way
-// and 37, 42 and 32 the second.
+// its shell first. The three walks find 33, 45 and 29 the first way
+// and 39, 32 and 40 the second.
 const LEAST_ENDS_FOUND_EACH_WAY: usize = 20;
 // A walk turns its wheel with the pointer anywhere, and it is over
-// a pane often enough: the three walks scroll a pane 18, 12 and 16
+// a pane often enough: the three walks scroll a pane 11, 17 and 11
 // times.
 const LEAST_WHEELS_OVER_A_PANE: usize = 10;
 // And of the panes a wheel turned, some are typed to after, or
-// pasted to: the three walks put 8, 3 and 6 views at rest so.
+// pasted to: the three walks put 4, 9 and 6 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
 // A shell goes to a folder 50 times with no news of it. In the three
 // walks another take finds 46, 38 and 45 of them within 25 steps.
@@ -224,38 +233,16 @@ fn a_prompt() -> BlockId {
     kept.newest_prompt().expect("just started").block
 }
 
-// The same numbers at every run, so a failure can be run again.
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, sides: u16) -> u16 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        let high = u16::try_from(self.0 >> 48_u32).unwrap_or_else(|error| panic!("{error}"));
-        high % sides
-    }
-
-    fn between(&mut self, least: u16, most: u16) -> f32 {
-        f32::from(least + self.below(most - least))
-    }
-
-    fn one_of<T: Copy>(&mut self, of: &[T]) -> T {
-        let sides = u16::try_from(of.len()).unwrap_or_else(|error| panic!("{error}"));
-        of[usize::from(self.below(sides))]
-    }
-
-    fn heads(&mut self) -> bool {
-        self.below(2) == 0
-    }
+fn cells_tall(rows: usize, cell: f32) -> f32 {
+    f32::from(u16::try_from(rows).expect("a pane's rows")) * cell
 }
 
 // Who a paste is for, as the walk works it out before the paste:
 // the pane that has the keys, or none while the search field has
-// them, and how many characters the field holds.
+// them, whether its box takes it, and how many characters the field holds.
 struct BeforeAPaste {
     pane: Option<PaneId>,
+    in_its_box: bool,
     searched: usize,
 }
 
@@ -274,6 +261,10 @@ struct Walk {
     heard: HashSet<&'static str>,
     keys_sent: usize,
     texts_sent: usize,
+    typed_in_boxes: usize,
+    lines_submitted: usize,
+    asks: usize,
+    pastes_to_a_box: usize,
     // How often the window came to a screen where the cell is the
     // same points and other pixels.
     only_new_pixels: usize,
@@ -312,18 +303,23 @@ impl Walk {
         let board = Board::holding(Held::Text(PASTED.to_owned()));
         let sidebar = Config::default().sidebar;
         let (router, shells) = noting_with(window, sidebar, &WithCell(PLAIN.cell), &board);
+        shells.give_boxes();
         Self {
             router,
             shells,
             window: window.size,
             screen: PLAIN,
             now: Instant::now(),
-            dice: Dice(seed),
+            dice: Dice::new(seed),
             called: HashSet::new(),
             given: HashSet::new(),
             heard: HashSet::new(),
             keys_sent: 0,
             texts_sent: 0,
+            typed_in_boxes: 0,
+            lines_submitted: 0,
+            asks: 0,
+            pastes_to_a_box: 0,
             only_new_pixels: 0,
             ends_found_at_news: 0,
             pointer: None,
@@ -356,6 +352,9 @@ impl Walk {
         };
         let focus = self.router.tabs().current_tab().map(Tab::focus);
         let composed = matches!(input, Input::Composed(_));
+        let is_typing = matches!(input, Input::Key(_) | Input::Composed(_));
+        let has_keys = focus.filter(|_| !self.router.sidebar().has_keys());
+        let in_a_box = has_keys.is_some_and(|pane| self.shells.has_a_box_with_the_keys(pane));
         let wheel = matches!(input, Input::Wheel(_));
         let before = mem::take(&mut self.pasting).then(|| self.before_a_paste());
         match input {
@@ -372,15 +371,22 @@ impl Walk {
         }
         // What is typed goes to the pane that had the focus, of the
         // tab in front, and to no other.
-        let sent: Vec<PaneId> = self
+        let (sent, submits): (Vec<PaneId>, Vec<bool>) = self
             .shells
             .sent()
             .into_iter()
-            .map(|(pane, _)| pane)
-            .collect();
-        for pane in &sent {
+            .map(|(pane, bytes)| (pane, is_a_submit(&bytes)))
+            .unzip();
+        self.typed_in_boxes += usize::from(is_typing && in_a_box);
+        for (pane, is_a_line) in sent.iter().zip(submits) {
             assert_eq!(Some(*pane), focus, "a key sent to a pane not in focus");
-            if composed {
+            assert_eq!(
+                in_a_box, is_a_line,
+                "a box hands on lines, and nothing else does"
+            );
+            if is_a_line {
+                self.lines_submitted += 1;
+            } else if composed {
                 self.texts_sent += 1;
             } else {
                 self.keys_sent += 1;
@@ -411,12 +417,14 @@ impl Walk {
     // its sidebar.
     fn before_a_paste(&self) -> BeforeAPaste {
         let sidebar = self.router.sidebar();
+        let pane = if sidebar.has_keys() {
+            None
+        } else {
+            self.router.tabs().current_tab().map(Tab::focus)
+        };
         BeforeAPaste {
-            pane: if sidebar.has_keys() {
-                None
-            } else {
-                self.router.tabs().current_tab().map(Tab::focus)
-            },
+            pane,
+            in_its_box: pane.is_some_and(|pane| self.shells.would_have_the_keys(pane)),
             searched: sidebar.search().text().chars().count(),
         }
     }
@@ -428,7 +436,12 @@ impl Walk {
     fn check_the_paste(&mut self, before: &BeforeAPaste) {
         let sent = self.shells.sent();
         let searched = self.router.sidebar().search().text().chars().count();
-        if let Some(pane) = before.pane {
+        if before.in_its_box {
+            assert_eq!(sent, [], "its box has it");
+            assert_eq!(searched, before.searched, "and not the search field");
+            self.pastes_to_a_box += 1;
+            self.check_the_rests(&[]);
+        } else if let Some(pane) = before.pane {
             assert_eq!(
                 sent,
                 [(pane, PASTED_TO_A_PANE.to_vec())],
@@ -554,6 +567,9 @@ impl Walk {
     fn tick(&mut self) {
         self.called.insert("tick");
         let _changed = self.router.tick(self.now);
+        let sent = self.shells.sent();
+        assert!(sent.iter().all(|(_, bytes)| is_an_ask(bytes)), "{sent:?}");
+        self.asks += sent.len();
     }
 
     // The window comes to another screen, or to the one it is on.
@@ -698,6 +714,13 @@ impl Walk {
             return None;
         }
         Some((pane, folder))
+    }
+
+    // Not by the dice either: they hold a modifier too often. Where a box has
+    // the keys its line is handed on.
+    fn an_enter(&mut self) {
+        self.input(Input::Modifiers(Modifiers::default()));
+        self.input(Input::Key(named(NamedKey::Enter)));
     }
 
     // Not by the dice either. One that runs ends as often as another
@@ -946,18 +969,7 @@ impl Walk {
                 Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })
             .collect();
-        // A card has something on every row: the row's number.
-        let expected: Vec<(Point, Option<Rect>, usize)> = on_screen
-            .iter()
-            .map(|(_, place)| {
-                let rows = usize::from(holds(*place, self.screen.cell).rows);
-                (place.origin, Some(*place), rows)
-            })
-            .collect();
-        assert_eq!(
-            grids, expected,
-            "after {after}: a grid for each pane on screen, in its place, of its rows"
-        );
+        self.check_the_grids(&grids, &on_screen, after);
     }
 
     // Each shell on screen has its cells and heights by where its pane lies, and
@@ -975,7 +987,9 @@ impl Walk {
                     heights: PaneHeights {
                         over: RowPart::new(rows - f32::from(grid.rows)),
                         strip: RowsTall::new(22.0 / self.screen.cell.height),
-                        input_box: RowsTall::NONE,
+                        input_box: RowsTall::new(
+                            (30.0 + self.screen.cell.height) / self.screen.cell.height,
+                        ),
                     },
                 }),
                 "after {after}: {pane:?}, in {place:?}, on {:?}",
@@ -1049,6 +1063,38 @@ impl Walk {
         }
     }
 
+    // A card has something on every row: the row's number. A box is under
+    // them, a header's 22 points and then its line, with 8 under that.
+    fn check_the_grids(
+        &self,
+        grids: &[(Point, Option<Rect>, usize)],
+        on_screen: &[(PaneId, Rect)],
+        after: &str,
+    ) {
+        let mut grids = grids.iter();
+        for (pane, place) in on_screen {
+            let (origin, clip, rows) = grids.next().expect("a grid for each pane");
+            let cell = self.screen.cell.height;
+            let whole = usize::from(holds(*place, self.screen.cell).rows);
+            assert_eq!(*origin, place.origin, "after {after}: {pane:?}");
+            let clip = clip.expect("a pane clips");
+            if !self.shells.shows_a_box(*pane) {
+                assert_eq!((clip, *rows), (*place, whole), "after {after}: {pane:?}");
+                continue;
+            }
+            let above = place.size.height - 30.0 - cell;
+            assert!(
+                (clip.size.height - above).abs() < 0.01,
+                "after {after}: {pane:?}"
+            );
+            let covered = (1..=whole).take_while(|row| cells_tall(*row - 1, cell) < above - 0.01);
+            assert_eq!(*rows, covered.count(), "after {after}: {pane:?}");
+            let (line, _, _) = grids.next().expect("the box's line");
+            assert!((line.y - (place.bottom() - 8.0 - cell)).abs() < 0.01);
+        }
+        assert!(grids.next().is_none(), "after {after}: and no other");
+    }
+
     // What a step left drawn, for the walk's own counts.
     fn count_what_is_drawn(&mut self) {
         let list = self.drawn();
@@ -1082,6 +1128,17 @@ impl Walk {
             "what was typed put a view the wheel had turned at rest: {}",
             self.rests
         );
+    }
+
+    fn check_it_typed_in_boxes(&self) {
+        for (what, count, least) in [
+            ("typed", self.typed_in_boxes, LEAST_TYPED_IN_BOXES),
+            ("pasted", self.pastes_to_a_box, LEAST_PASTES_TO_A_BOX),
+            ("handed on", self.lines_submitted, LEAST_LINES_SUBMITTED),
+            ("asked", self.asks, LEAST_ASKS),
+        ] {
+            assert!(count >= least, "{what}: {count}");
+        }
     }
 
     fn check_it_pasted(&self) {
@@ -1137,6 +1194,7 @@ impl Walk {
             "and by a take that no news of them asked for: {}",
             found - self.ends_found_at_news
         );
+        self.check_it_typed_in_boxes();
         self.check_the_wheel_was_turned();
         self.check_it_pasted();
         assert!(
@@ -1209,6 +1267,10 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
             if step % A_COMMAND_EVERY == 0 {
                 walk.a_command_starts_or_ends();
                 walk.check(&format!("before step {step} of seed {seed}, a command"));
+            }
+            if step % AN_ENTER_EVERY == 0 {
+                walk.an_enter();
+                walk.check(&format!("before step {step} of seed {seed}, an Enter"));
             }
             let did = walk.step();
             if let Some((pane, folder)) = not_told

@@ -56,6 +56,10 @@ impl Marks {
         self.cuts.prompt()
     }
 
+    pub(crate) const fn prompts_opened(&self) -> usize {
+        self.cuts.prompts_opened()
+    }
+
     pub(crate) const fn box_has_room(&self) -> BoxHasRoom {
         self.cuts.box_has_room()
     }

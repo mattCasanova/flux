@@ -66,10 +66,10 @@ enum Typist {
     Pane(PaneId),
 }
 
-// Until a pane has an input box of its own, every key that is no
-// chord of Flux's is its shell's, as in a plain terminal: so the
-// pane in focus has the keys whenever the sidebar has not. Nobody
-// has them once the last tab has closed and Flux is on its way out.
+// The pane in focus has the keys whenever the sidebar has not. Whether
+// they are its box's or its program's is the pane's to say, as that turns
+// on its shell (`pane_box.rs`). Nobody has them once the last tab has
+// closed and Flux is on its way out.
 fn typist(state: &State) -> Option<Typist> {
     if state.sidebar.has_keys() {
         return Some(Typist::Sidebar);

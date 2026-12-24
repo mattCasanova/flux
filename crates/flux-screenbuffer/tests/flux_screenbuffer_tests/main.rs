@@ -10,6 +10,7 @@ mod draws_in_place;
 mod feed;
 mod helpers;
 mod history;
+mod laid;
 mod lift;
 mod lift_at_mark;
 mod lift_at_mark_and_waiting;

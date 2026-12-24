@@ -61,13 +61,14 @@ impl Root<'_> {
     }
 
     // Where the caret of whatever has the keys is, for the system's
-    // input methods. The sidebar's search field is the one place to
-    // type today; a second is asked here, by who has the keys.
+    // input methods: the sidebar's search field, or a pane's box.
     #[must_use]
     pub fn caret_area(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
-        self.layout(bounds, context.now)
+        let layout = self.layout(bounds, context.now);
+        layout
             .sidebar
             .and_then(|sidebar| self.sidebar.caret_area(sidebar, context))
+            .or_else(|| self.main_area.caret_area(layout.main, context))
     }
 
     fn layout(self, bounds: Rect, now: Instant) -> Layout {

@@ -6,11 +6,15 @@ use crate::marks::{marked, ours};
 use crate::strips::{feed, prompt};
 
 fn sends(to: u32, said: &str) -> String {
-    ours("R", &format!("to={to};{said};"))
+    ours("R", &format!("to={to};last=5;{said};"))
 }
 
 const fn reply(to: u32, said: Replied) -> Reply {
-    Reply { to: Some(to), said }
+    Reply {
+        to: Some(to),
+        last: Some(5),
+        said,
+    }
 }
 
 fn line(text: &str) -> Replied {
@@ -32,7 +36,7 @@ fn a_reply_is_given_once_whoever_it_is_to() {
 #[test]
 fn all_that_came_between_two_takes_are_given_in_their_order() {
     let mut terminal = marked();
-    let of_what = ours("R", "to=;cut;");
+    let of_what = ours("R", "to=;last=;cut;");
     let sent = [
         sends(1, "line=typed"),
         sends(2, "line="),
@@ -45,6 +49,7 @@ fn all_that_came_between_two_takes_are_given_in_their_order() {
     feed(&mut terminal, &sent.concat());
     let cut_short = Reply {
         to: None,
+        last: None,
         said: Replied::Cut,
     };
     assert_eq!(

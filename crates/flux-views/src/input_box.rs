@@ -1,83 +1,118 @@
-use flux_cells::{Cursor, Row};
-use flux_drawlist::DrawList;
-use flux_font::CellSize;
-use flux_math::{GridSize, Point, Rect, RowsTall};
-use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
+use flux_cells::Cell;
+use flux_input::{Composing, KeyInput, Modifiers, Press};
 
-use crate::block_header::BlockHeader;
-use crate::constants::{HEADER_HEIGHT, INPUT_BOX_FOOT};
-use crate::hit::Hit;
-use crate::pane::PaneView;
-use crate::view::{Context, View};
+use crate::constants::{CTRL_C, CTRL_D, CTRL_L, LINE_BREAKS};
+use crate::line_edit::{Answer, LineEdit, control_letter};
 
-// How tall the box at a pane's foot is, for whoever tells a terminal: a
-// header as above any prompt, the line under it, and a little room.
-#[must_use]
-pub fn input_box_height(cell: CellSize) -> RowsTall {
-    RowsTall::new((HEADER_HEIGHT + cell.height + INPUT_BOX_FOOT) / cell.height)
+mod draw;
+mod laid;
+
+pub use draw::input_box_height;
+pub(crate) use draw::{BoxView, points_tall};
+
+// Which cells a line of text takes in a terminal. The terminal's own to say,
+// so a line stands in the box as it will in the column once it has run.
+pub type CellsOf = fn(&str) -> Vec<Cell>;
+
+// The box a line for the shell is typed in, at a pane's foot, and one
+// object: it holds the text and the caret, takes the keys and draws itself
+// (`draw.rs`). Whether they are its to take is whose it is to say, as that
+// turns on the shell.
+#[derive(Clone, Debug)]
+pub struct InputBox {
+    line: LineEdit,
+    cells_of: CellsOf,
 }
 
-// The box a line is typed in, in the room a pane's frame says there is,
-// which is its bounds. The line stands right under the header at the pane's
-// left, as it does among the pane's rows once it has run.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct BoxView<'a> {
-    pub(crate) room: &'a BoxRoom,
-    pub(crate) columns: u16,
-    pub(crate) typed_at: bool,
+// What a key did at the box, for whoever has the shell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxKey {
+    Edited,
+    Nothing,
+    // The line is to be run.
+    Submit,
+    // The key is the shell's: an interrupt, which empties the box too, an end
+    // of input where the box is empty, or a clear of the screen. By the one
+    // byte a terminal sends for it.
+    ToTheShell(u8),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Layout {
-    header: Rect,
-    line: Rect,
-}
-
-impl BoxView<'_> {
-    fn layout(bounds: Rect, context: Context<'_>) -> Layout {
-        let Rect { origin, size } = bounds;
-        let header = Rect::new(origin.x, origin.y, size.width, HEADER_HEIGHT);
-        let tall = context.text.cell(context.terminal.font().size).height;
-        Layout {
-            header,
-            line: Rect::new(origin.x, header.bottom(), size.width, tall),
+impl InputBox {
+    #[must_use]
+    pub const fn new(cells_of: CellsOf) -> Self {
+        Self {
+            line: LineEdit::new(),
+            cells_of,
         }
     }
 
-    // As a screen of the one row, so its text, its caret and its wide
-    // characters are drawn as any of a terminal's are.
-    fn line(self) -> PaneFrame {
-        let size = GridSize {
-            columns: self.columns,
-            rows: 1,
-        };
-        let line = PaneFrame::new(size, vec![Row::default()]);
-        match self.room.stands {
-            BoxStands::Open => line.with_cursor(Cursor::at(0, 0)),
-            BoxStands::Dim => line,
+    #[must_use]
+    pub fn text(&self) -> &str {
+        self.line.text()
+    }
+
+    // Enter alone submits: with a modifier it is kept for a line break, once
+    // the box holds more than one line.
+    pub fn key(&mut self, key: &KeyInput, held: Modifiers) -> BoxKey {
+        if self.line.composing().is_none() && key.press == Press::Pressed {
+            match control_letter(key, held) {
+                Some('c') => {
+                    self.line.clear();
+                    return BoxKey::ToTheShell(CTRL_C);
+                }
+                Some('d') if self.text().is_empty() => return BoxKey::ToTheShell(CTRL_D),
+                Some('d') => {
+                    let before = self.text().len();
+                    self.line.delete_forward();
+                    return if self.text().len() == before {
+                        BoxKey::Nothing
+                    } else {
+                        BoxKey::Edited
+                    };
+                }
+                Some('l') => return BoxKey::ToTheShell(CTRL_L),
+                _ => {}
+            }
         }
+        match self.line.key(key, held) {
+            Answer::Edited => BoxKey::Edited,
+            Answer::Enter if held == Modifiers::default() => BoxKey::Submit,
+            Answer::Enter | Answer::Escape | Answer::Nothing => BoxKey::Nothing,
+        }
+    }
+
+    pub fn compose(&mut self, composing: &Composing) -> bool {
+        self.line.compose(composing)
+    }
+
+    pub fn composed(&mut self, text: &str) -> bool {
+        self.line.composed(text)
+    }
+
+    // The keys are no longer its: text half made is dropped.
+    pub fn stop_composing(&mut self) -> bool {
+        self.line.stop_composing()
+    }
+
+    // At the caret. It holds one line, so a line's end is a space there, and
+    // so is a tab.
+    pub fn paste(&mut self, text: &str) -> bool {
+        self.line.composed(&on_one_line(text))
+    }
+
+    // What was typed before there was a box to type in.
+    pub fn put_in_front(&mut self, text: &str) -> bool {
+        self.line.put_in_front(&on_one_line(text))
+    }
+
+    pub fn clear(&mut self) {
+        self.line.clear();
     }
 }
 
-impl View for BoxView<'_> {
-    fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let Layout { header, line } = Self::layout(bounds, context);
-        BlockHeader {
-            heads: &self.room.heads,
-            since: None,
-            is_dim: self.room.stands == BoxStands::Dim,
-        }
-        .draw(header, context, list);
-        PaneView {
-            frame: &self.line(),
-            typed_at: self.typed_at,
-            running_since: None,
-        }
-        .draw(line, context, list);
-    }
-
-    // A press on it is its pane's.
-    fn hit(&self, _bounds: Rect, _context: Context<'_>, _at: Point) -> Option<Hit> {
-        None
-    }
+fn on_one_line(text: &str) -> String {
+    let breaks = |character: char| {
+        matches!(character, '\n' | '\r' | '\t') || LINE_BREAKS.contains(&character)
+    };
+    text.replace("\r\n", "\n").replace(breaks, " ")
 }

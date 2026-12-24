@@ -99,3 +99,10 @@ pub(crate) const CARD_CUBE: [u8; 18] = [
     16, 52, 88, 124, 160, 196, 16, 22, 28, 34, 40, 46, 16, 17, 18, 19, 20, 21,
 ];
 pub(crate) const CARD_GRAYS: RangeInclusive<u8> = 232..=255;
+
+// How long a pane's box has been without the keys before it looks it: a
+// command that is done sooner changes no color.
+pub(crate) const BOX_DIMS_AFTER: Duration = Duration::from_millis(150);
+// How long a prompt has been open before its shell is asked what lies on its
+// line. A command typed ahead has long begun by then.
+pub(crate) const ASK_AFTER: Duration = Duration::from_millis(50);

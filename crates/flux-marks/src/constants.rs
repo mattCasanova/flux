@@ -25,6 +25,7 @@ pub(crate) const LINE_TOO_LONG: &[u8] = b"line-too-long";
 pub(crate) const RUN_TIME_IS: &[u8] = b"ms=";
 pub(crate) const FOLDER_IS: &[u8] = b"folder=";
 pub(crate) const REPLY_TO: &[u8] = b"to=";
+pub(crate) const LAST_TAKEN_IS: &[u8] = b"last=";
 pub(crate) const TAKEN: &[u8] = b"taken";
 pub(crate) const CUT: &[u8] = b"cut";
 pub(crate) const NOT_AT_A_PROMPT: &[u8] = b"not-at-a-prompt";

@@ -117,6 +117,7 @@ impl Output {
             folder: self.marks.as_ref().and_then(Marks::folder).cloned(),
             prompt: self.scrollback.newest_prompt(),
             box_is_open: self.laid().is_open(),
+            prompts_opened: self.marks.as_ref().map_or(0, Marks::prompts_opened),
             running: self.scrollback.running(),
             last_ended: self.scrollback.last_ended(),
             last_failed: self.scrollback.last_failed(),

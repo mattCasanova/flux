@@ -18,6 +18,7 @@ use crate::fakes::{Desk, DeskShells};
 
 const ON_THE_PANE: Point = Point::new(600.0, 300.0);
 const SECOND: Duration = Duration::from_secs(1);
+const BOX_DIMS: Duration = Duration::from_millis(150);
 
 pub(crate) fn nonce() -> Nonce {
     Nonce::new([0x5e; 16])
@@ -88,6 +89,8 @@ fn the_time_of_a_command_that_runs_is_drawn_again_at_each_whole_second_and_not_b
     let mut pane = OnePane::new();
     pane.writes(&started(2), t0);
     assert_eq!(pane.times(t0), [""; 0], "its first second says nothing");
+    assert_eq!(pane.router.next_wake(t0), Some(t0 + BOX_DIMS));
+    assert!(pane.router.tick(t0 + BOX_DIMS), "its box has no keys");
     assert_eq!(pane.router.next_wake(t0), Some(t0 + SECOND));
     assert!(!pane.router.tick(t0 + SECOND / 2));
     assert!(pane.router.tick(t0 + SECOND));
@@ -100,8 +103,10 @@ fn the_time_of_a_command_that_runs_is_drawn_again_at_each_whole_second_and_not_b
     assert_eq!(pane.router.next_wake(late), Some(t0 + SECOND * 73));
 
     pane.writes(&ended(), late);
-    assert_eq!(pane.router.next_wake(late), None, "nothing runs");
+    let asks = late + Duration::from_millis(50);
+    assert_eq!(pane.router.next_wake(late), Some(asks), "nothing runs");
     assert!(!pane.router.tick(late + SECOND * 5));
+    assert_eq!(pane.router.next_wake(late), None);
 }
 
 // All of it comes at once, so no frame ever showed its header.
@@ -191,6 +196,9 @@ fn the_engine_is_woken_once_a_second_for_one_frame_while_a_command_runs() {
     pane.writes(&started(2), Instant::now());
     let mut running = running_on(pane.router);
     let mut frames = running.window.redraws_asked.get();
+    let dims = running.engine.before_sleep().expect("a box is in view");
+    running.clock.set(dims);
+    frames += 1;
     let mut next = running.engine.before_sleep().expect("a time is in view");
     for _ in 0..3_u8 {
         running.clock.set(next);

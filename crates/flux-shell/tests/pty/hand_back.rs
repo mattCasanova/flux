@@ -28,7 +28,14 @@ fn what_was_typed_while_a_command_ran_is_handed_back_and_gone_from_the_line() {
     assert_eq!(back.screen[back.row], "");
     let given = zsh.pane.latest().replies;
     let said = Replied::Line("caf\u{e9} 'x;%".as_bytes().to_vec().into());
-    assert_eq!(given, [Reply { to: Some(41), said }]);
+    assert_eq!(
+        given,
+        [Reply {
+            to: Some(41),
+            last: Some(0),
+            said
+        }]
+    );
     assert_eq!(zsh.pane.latest().replies, [], "once");
     // Nothing is left of it for the next line, nor for the one after.
     zsh.submit("true");
@@ -117,20 +124,62 @@ fn a_submit_that_says_an_answer_has_not_come_has_what_was_handed_back_in_front()
         // In one write, as where Enter comes before the answer does.
         let line = submit_bytes(3, b"true", awaited);
         let prompts = zsh.prompts();
-        zsh.send([hand_back_bytes(2), line].concat());
+        zsh.send([hand_back_bytes(2, Some(1)), line].concat());
         zsh.until_prompts(prompts + 1);
         let told = zsh.told_since(count);
         assert_eq!(
             told[..3],
-            ["R 2 line  cd ", "R 3 taken", ran],
+            ["R 2 line : ab cd ", "R 3 taken", ran],
             "{awaited:?}"
         );
-        // It is kept no longer than that prompt.
+        // It is let go by the submit.
         zsh.send(submit_bytes(4, b"false", awaited));
         zsh.until_prompts(prompts + 2);
         assert_eq!(zsh.told_since(count + told.len())[1], "C false");
         zsh.moments.clear();
     }
+}
+
+// So that one whose reply was broken on its way is not lost.
+#[test]
+fn what_was_handed_back_is_given_again_at_any_prompt_until_a_later_ask_is_named() {
+    let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
+        return;
+    };
+    zsh.send("ab");
+    zsh.ask(1);
+    zsh.send("\x03");
+    zsh.until_prompts(2);
+    for (typed, number, awaited, said) in [
+        ("", 2, Some(1), "R 2 line ab"),
+        ("cd", 3, Some(1), "R 3 line abcd"),
+        ("", 4, Some(1), "R 4 line abcd"),
+        ("e", 5, Some(3), "R 5 line cde"),
+        ("", 6, Some(4), "R 6 line e"),
+        ("", 7, None, "R 7 line "),
+        ("", 8, Some(1), "R 8 line "),
+    ] {
+        zsh.send(typed);
+        zsh.send(hand_back_bytes(number, awaited));
+        zsh.until_replied(number);
+        assert_eq!(zsh.told().last().map(String::as_str), Some(said));
+    }
+}
+
+#[test]
+fn a_submit_that_names_an_ask_that_was_cut_has_what_lay_there_in_front() {
+    let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
+        return;
+    };
+    let count = zsh.moments.len();
+    let ask = hand_back_bytes(1, None);
+    let cut = ask.strip_suffix(b"3\x1b[201~").expect("a count and an end");
+    zsh.send([b": lay ", cut, &submit_bytes(2, b"there", Some(1))].concat());
+    zsh.until_prompts(2);
+    assert_eq!(
+        zsh.told_since(count)[..3],
+        ["R 1 cut", "R 2 taken", "C : lay there"]
+    );
 }
 
 #[test]
@@ -141,7 +190,7 @@ fn typing_asks_and_submits_are_taken_in_the_order_they_were_sent() {
     zsh.send(
         [
             b": a".to_vec(),
-            hand_back_bytes(1),
+            hand_back_bytes(1, None),
             b"lost".to_vec(),
             submit_bytes(5, b"b", Some(1)),
             b"after".to_vec(),
@@ -192,7 +241,14 @@ fn a_line_too_long_that_is_asked_for_twice_is_in_front_once() {
     zsh.submit("print -z -- \": ${(l:65600::x:)}\"");
     let count = zsh.moments.len();
     let submit = submit_bytes(3, b" $(print -n once >> said)", Some(1));
-    zsh.send([hand_back_bytes(1), hand_back_bytes(2), submit].concat());
+    zsh.send(
+        [
+            hand_back_bytes(1, None),
+            hand_back_bytes(2, Some(1)),
+            submit,
+        ]
+        .concat(),
+    );
     let prompts = zsh.prompts();
     zsh.until_prompts(prompts + 1);
     let told = ["R 1 too long", "R 2 too long", "R 3 taken", "C too long"];
@@ -217,5 +273,5 @@ fn an_ask_that_comes_while_a_command_runs_is_shown_there_and_answered_at_the_nex
     );
     let ran = zsh.pane.blocks().find(|block| block.command().is_some());
     let shown = ran.and_then(|block| block.lines().next().map(|line| line.text().to_owned()));
-    assert_eq!(shown.as_deref(), Some("^[[=133;2~1;2^[[201~"));
+    assert_eq!(shown.as_deref(), Some("^[[=133;2~1;;3^[[201~"));
 }

@@ -8,8 +8,8 @@ it on (`alacritty_terminal::vte`) and is named in no manifest. It is
 pure: it reads no clock, file or environment and starts no thread, so
 the same bytes give the same screen. It uses neither the library's `tty`
 nor its event loop. Of Flux's crates it names only `flux-cells` and
-`flux-math`. There is no trait over it: it is a value, and a test feeds
-a real one.
+`flux-math`. `cells_of` says what cells a line that is not on it yet will
+take, by its own rule.
 `TERM` and `COLORTERM` (`constants.rs`) are what a program on
 this screen is to be told the terminal is, `xterm-256color` and
 `truecolor`, the old Flux's. They are written once, here, beside

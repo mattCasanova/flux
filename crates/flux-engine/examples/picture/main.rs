@@ -24,20 +24,18 @@ use flux_engine::{
     BranchAsked, EngineBranches, EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell,
     NotSaved, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
-use flux_font::{CellSize, Measure as _, TerminalFace};
+use flux_font::{Measure as _, TerminalFace};
 use flux_input::{Button, Composing, Input, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
-use flux_math::{
-    GridSize, PaneHeights, PixelSize, Point, RowsTall, RowsUp, Scale, Size, TerminalSize,
-};
+use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::{BranchTold, Latest};
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
 use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
-use flux_views::{TerminalStyle, input_box_height};
+use flux_views::TerminalStyle;
 
 // A Retina screen's, so the picture is as sharp as the window there.
 const SCALE: Scale = Scale(2.0);
@@ -205,7 +203,6 @@ struct Threadless {
     terminal: Terminal,
     // What is written once its pane is no longer on screen.
     behind: Vec<headers::Piece>,
-    input_box: RowsTall,
 }
 
 impl Threadless {
@@ -213,7 +210,6 @@ impl Threadless {
         Self {
             terminal,
             behind: Vec::new(),
-            input_box: RowsTall::NONE,
         }
     }
 }
@@ -240,11 +236,7 @@ fn write(terminal: &mut Terminal, pieces: Vec<headers::Piece>) {
 
 impl EngineShell for Threadless {
     fn resize(&mut self, size: TerminalSize) {
-        let heights = PaneHeights {
-            input_box: self.input_box,
-            ..size.heights
-        };
-        self.terminal.resize_in_pane(size.grid, heights);
+        self.terminal.resize_in_pane(size.grid, size.heights);
     }
 
     fn show(&mut self, shown: bool) {
@@ -280,7 +272,6 @@ impl EngineShell for Threadless {
 struct Shells {
     fills: Fills,
     made_at: Rc<Cell<Option<GridSize>>>,
-    input_box: RowsTall,
 }
 
 impl MakeShell for Shells {
@@ -302,16 +293,11 @@ impl MakeShell for Shells {
                 }
                 let session = written.remove(0);
                 let setup = start.setup.clone().with_nonce(headers::nonce());
-                let heights = PaneHeights {
-                    input_box: self.input_box,
-                    ..start.size.heights
-                };
-                let mut terminal = Terminal::in_pane(start.size.grid, heights, setup);
+                let mut terminal = Terminal::in_pane(start.size.grid, start.size.heights, setup);
                 write(&mut terminal, session.pieces);
                 Ok(Box::new(Threadless {
                     terminal,
                     behind: session.behind,
-                    input_box: self.input_box,
                 }))
             }
         }
@@ -527,19 +513,11 @@ fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
     }
 }
 
-fn box_height(scene: &str, cell: CellSize) -> RowsTall {
-    if header_scene(scene).is_some_and(headers::has_a_box) {
-        input_box_height(cell)
-    } else {
-        RowsTall::NONE
-    }
-}
-
 // The command of one scene has run for a while by then, and the rail of
 // another is on its way open.
 fn drawn_at(scene: &str, now: Instant) -> Instant {
     match header_scene(scene) {
-        Some(headers::RUNNING) => now + headers::RUNS_FOR,
+        Some(headers::RUNNING | headers::BOX_RUNNING) => now + headers::RUNS_FOR,
         _ if scene == rows::OPENING => now + rows::OPENS_FOR,
         _ => now,
     }
@@ -570,7 +548,6 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     let shells = Shells {
         fills,
         made_at: Rc::clone(&made_at),
-        input_box: box_height(scene, renderer.cell(TERMINAL_FONT.size)),
     };
     let mut router = Router::new(start(&config, size, shells)?, handed(&renderer, now));
     if let Some(wanted) = written_for
@@ -599,6 +576,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
             }
         }
     }
+    let _changed = router.tick(drawn_at(scene, now));
     let handed = handed(&renderer, drawn_at(scene, now));
     let list = router.draw_list(handed);
     let frame = renderer.capture(router.theme().background, &list)?;
@@ -661,7 +639,6 @@ fn window_holding(
     let shells = Shells {
         fills: Fills::TestCards,
         made_at: Rc::clone(&made_at),
-        input_box: RowsTall::NONE,
     };
     let default = config.window.size;
     let _default_window = Router::new(start(config, default, shells)?, handed);
