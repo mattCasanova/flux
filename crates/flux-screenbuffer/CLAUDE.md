@@ -320,10 +320,9 @@ Nothing taken is left in the library, `lost` and the bound are as
 they were, and the rows that come in at the foot are plain blanks
 whatever colors are set. How is said in `on_screen.rs`, with a
 fault of the library's that a program's own erase still meets: a
-row blanked in a color and then made wider keeps it. (The two
-verbs, their names, `None`, what becomes
-of a saved cursor and of a wrap, and which row is not given are
-Claude's, not yet read by Matt.)
+row blanked in a color and then made wider keeps it. (The two verbs,
+their names, `None`, what becomes of a saved cursor and of a wrap, and
+which row is not given are Claude's, not yet read by Matt.)
 A shell's prompt (`prompt.rs`; all of it is Claude's, not yet read by
 Matt, in place of the old Flux's rule, `state/redraw.rs`). Told a new
 size, a shell draws its prompt again from as many rows up as it was at
@@ -333,8 +332,8 @@ many sizes at once each gets a draw, the first ones late. So from
 prompt starts on, and a draw is done there and not where the shell's
 count of rows puts it, but for the two cases below. What it promises
 then:
-- Nothing is erased before the shell draws. One that never does has
-  its prompt and what is typed wrapped as any text.
+- Nothing is erased before the shell draws: one that never does has its
+  prompt wrapped as any text.
 - A draw erases nothing above the prompt, and the prompt is kept on
   the screen at a new size where it fits. Rows under the cursor (a
   menu) may be cut for it: the shell draws them.
@@ -350,6 +349,7 @@ then:
   the prompt's row there, and one of the whole screen to its first.
 - A draw is told by zsh's bytes, and no other shell's: `zsh_draw.rs`,
   which goes once Flux's input box holds the typing.
+- `lines_above_prompt` tells its line, at any size and after a lift.
 Limits: what a job prints with no word from the shell loses as many
 rows as the prompt's cursor is under its first, as in any terminal. A
 `precmd` hook that fails sends the prompt's start late, and a prompt

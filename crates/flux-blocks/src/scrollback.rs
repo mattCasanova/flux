@@ -9,30 +9,28 @@ use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
 use crate::line::Line;
 use crate::place::Place;
-use crate::wrap::wrap;
 
 // The lines a terminal keeps of what has left its screen's top,
 // oldest first. Rows come in as a screen gives them up (`keep`) and
 // are kept as lines, at no width: what is drawn of them is wrapped
-// at the width of the moment (`foot`, and `column` for a view
-// scrolled to a place).
+// at the width of the moment (`column`).
 //
 // It holds `budget` lines and no more: past that the oldest go. A
 // line has a number, counted from the first line ever kept, which
 // is its own for as long as it is kept: a place named by it stays
 // true while the oldest go (`Place`).
 //
-// The lines are in blocks, one for each command and one for what lies
-// between two (`Block`). A block is told where its first line is and
-// nothing else here knows of it, so a view goes through the lines as
-// one list.
+// The lines are in blocks, one for each prompt, one for each command
+// and one for what else lies between two (`Block`). A block is told
+// where its first line is and no line knows of it, so a view goes
+// through the lines as one list.
 //
 // Lines before its floor are kept, and a view at rest does not
 // show them: a program that erased its screen is not shown what
 // was above the erase, until something scrolls there.
 pub struct Scrollback {
     pub(crate) lines: VecDeque<Line>,
-    blocks: Blocks,
+    pub(crate) blocks: Blocks,
     budget: usize,
     // How many lines have gone since it was made, past the budget
     // or wiped: the number of the oldest line kept.
@@ -79,6 +77,31 @@ impl Scrollback {
         }
         self.lines.extend(join(open, rows));
         self.hold_to_the_budget();
+    }
+
+    // A shell's prompt starts, in a folder where it has said one, on a
+    // row that need not have left the screen: `lines_above` is how many
+    // lines end above it, of the rows after the last one kept.
+    pub fn start_prompt(&mut self, lines_above: usize, folder: Option<HiddenBytes>) {
+        let first = self.number_of_a_start(lines_above);
+        self.blocks.start_prompt(folder, first, self.next_number());
+    }
+
+    // The prompt started last starts there now: its shell has drawn it
+    // again, and need not have done so from where it was.
+    pub fn prompt_is_at(&mut self, lines_above: usize) {
+        let first = self.number_of_a_start(lines_above);
+        self.blocks.prompt_is_at(first);
+    }
+
+    // A prompt starts a line, also where the last line kept was open.
+    fn number_of_a_start(&mut self, lines_above: usize) -> usize {
+        match self.lines.back_mut() {
+            Some(last) if last.is_open() && lines_above == 0 => last.end(),
+            Some(last) if last.is_open() => return self.next_number() + lines_above - 1,
+            _ => {}
+        }
+        self.next_number() + lines_above
     }
 
     // A command starts. The rows its mark took off the screen came
@@ -156,10 +179,11 @@ impl Scrollback {
     // Every line goes, and the floor with them. The lines kept
     // after this are numbered on from those that went, so a place
     // in what was wiped is a place in a line that is gone. Every
-    // block goes but one whose command runs.
+    // block goes but one whose command runs, and those that begin on the
+    // screen.
     pub fn wipe(&mut self) {
         self.gone = self.next_number();
-        self.blocks.only_one_that_runs();
+        self.blocks.all_lines_went(self.gone);
         self.lines.clear();
         self.lines.shrink_to_fit();
         self.floor = self.gone;
@@ -177,54 +201,14 @@ impl Scrollback {
         self.said_full = false;
     }
 
-    // The newest rows of the lines over the floor, `rows` of them
-    // at most, top first and `width` cells wide: what a view at
-    // rest shows of the lines kept. Only the lines it shows are
-    // wrapped, so what a frame costs does not turn on how many
-    // lines are kept.
-    #[must_use]
-    pub fn foot(&self, width: u16, rows: usize) -> Vec<Row> {
-        self.foot_by(width, rows, wrap)
-    }
-
-    fn foot_by<W>(&self, width: u16, rows: usize, mut wrapped: W) -> Vec<Row>
-    where
-        W: FnMut(&Line, u16) -> Vec<Row>,
-    {
-        let mut have: usize = 0;
-        let mut newest_first = Vec::new();
-        let over_the_floor = self.lines.len().saturating_sub(self.under_the_floor());
-        for line in self.lines.iter().rev().take(over_the_floor) {
-            if have >= rows {
-                break;
-            }
-            let mut of_line = wrapped(line, width);
-            let more = of_line.len().saturating_sub(rows - have);
-            drop(of_line.drain(..more));
-            have += of_line.len();
-            newest_first.push(of_line);
-        }
-        newest_first.into_iter().rev().flatten().collect()
-    }
-
     // The lines kept, and under them the rows that have not left
-    // the screen yet, as one column `width` cells wide: what a
-    // view scrolled off its rest is asked of. `under` is those
+    // the screen yet, as one column `width` cells wide: what a view
+    // is asked of, at rest and scrolled. `under` is those
     // rows, oldest first, the first of them the row after the last
     // row kept.
     #[must_use]
     pub fn column<'a>(&'a self, under: &'a [Row], width: u16) -> Column<'a> {
         Column::new(self, under, width)
-    }
-
-    // Where the floor is: the first row over it, which is the row a
-    // view at rest starts at where all that is over the floor fits
-    // in it. The rows under the lines kept are never under the
-    // floor, a line's rest that goes on from a line under it among
-    // them: so it is no further down than where those start.
-    #[must_use]
-    pub fn floor(&self) -> Place {
-        Place::new(self.floor.max(self.gone), 0).min(self.foot_of_kept())
     }
 
     // Where the first row under the lines kept starts: on from the
@@ -243,8 +227,12 @@ impl Scrollback {
         self.gone + self.lines.len()
     }
 
-    const fn under_the_floor(&self) -> usize {
-        self.floor.saturating_sub(self.gone)
+    // How many of the lines kept: a view at rest starts no further up
+    // than the row after them. The rows under the lines kept are never
+    // under the floor, a line's rest that goes on from a line under it
+    // among them.
+    pub(crate) fn under_the_floor(&self) -> usize {
+        self.floor.saturating_sub(self.gone).min(self.lines.len())
     }
 }
 
@@ -259,48 +247,5 @@ impl fmt::Debug for Scrollback {
             .field("gone", &self.gone)
             .field("floor", &self.floor)
             .finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use flux_cells::Row;
-
-    use super::Scrollback;
-    use crate::wrap::wrap;
-
-    fn numbered(lines: usize) -> Scrollback {
-        let mut kept = Scrollback::new(lines);
-        let rows: Vec<Row> = (0..lines)
-            .map(|number| Row::from(format!("line {number}").as_str()))
-            .collect();
-        kept.keep(&rows);
-        kept
-    }
-
-    fn wrapped_for(kept: &Scrollback, rows: usize) -> (usize, Vec<Row>) {
-        let mut wrapped: usize = 0;
-        let rows = kept.foot_by(80, rows, |line, width| {
-            wrapped += 1;
-            wrap(line, width)
-        });
-        (wrapped, rows)
-    }
-
-    // A pane may hold a hundred thousand lines, and a frame is asked
-    // for at every change.
-    #[test]
-    fn the_foot_wraps_only_the_lines_it_shows_however_many_are_kept() {
-        let kept = numbered(100_000);
-        let (wrapped, rows) = wrapped_for(&kept, 24);
-        assert_eq!(wrapped, 24);
-        assert_eq!(rows.len(), 24);
-        assert_eq!(rows.last(), Some(&Row::from("line 99999")));
-    }
-
-    #[test]
-    fn a_foot_of_no_rows_wraps_nothing() {
-        let kept = numbered(10);
-        assert_eq!(wrapped_for(&kept, 0), (0, Vec::new()));
     }
 }

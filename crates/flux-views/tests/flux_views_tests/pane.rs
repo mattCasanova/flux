@@ -1,8 +1,9 @@
+use flux_blocks::Scrollback;
 use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Mark, Row};
 use flux_color::Color;
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_font::{CellSize, Font, Slant, Weight};
-use flux_math::{GridSize, Padding, Point, Rect, RowPart};
+use flux_math::{GridSize, Padding, Point, Rect, RowPart, RowsTall};
 use flux_mux::{Axis, PaneId};
 use flux_paneframe::PaneFrame;
 use flux_testlog::logged;
@@ -637,4 +638,52 @@ fn a_cursor_on_the_row_a_frame_between_two_rows_has_more_is_drawn_there() {
         [],
         "a row past the screen's own is not drawn"
     );
+}
+
+// Strips of a row and a half, 24 points of the made-up cell's 16 a row:
+// each is room between two grids, which begin where the frame has their
+// first rows, and the cursor is on its row of its own grid.
+#[test]
+fn rows_under_a_strip_are_a_grid_of_their_own_as_far_down_as_the_frame_says() {
+    let mut given = given();
+    let (pane, place) = places(&given)[0];
+    let tall = RowsTall::new(1.5);
+    let mut kept = Scrollback::new(9);
+    kept.start_prompt(0, None);
+    kept.start_prompt(1, None);
+    kept.start_prompt(2, None);
+    let under = ["old", "> a", "> b", "c"].map(Row::from);
+    let column = kept.column(&under, 80).with_strips(tall);
+    let (rows, off, strips) = column.in_view(column.rest(5), 5).into_parts();
+    let size = GridSize {
+        columns: 80,
+        rows: 5,
+    };
+    let frame = PaneFrame::new(size, rows)
+        .with_scrolled_off(off)
+        .with_strips(strips, tall)
+        .with_cursor(Cursor::at(1, 2));
+    given.frames.insert(pane, frame.clone());
+    let list = drawn(&given);
+    let grids = grids(&list);
+    let lie: Vec<(f32, Vec<(u16, String)>)> = grids
+        .iter()
+        .map(|(grid, _)| (grid.origin.y - place.origin.y, written(grid)))
+        .collect();
+    assert_eq!(
+        lie,
+        [
+            (8.0, vec![(0, "> a".to_owned())]),
+            (48.0, vec![(0, "> b".to_owned()), (1, "c".to_owned())]),
+        ]
+    );
+    let room: Vec<f32> = frame
+        .strips()
+        .iter()
+        .map(|strip| strip.top.get() * CELL.height)
+        .collect();
+    assert_eq!(room, [-16.0, 24.0], "the room left for each");
+    assert!(grids.iter().all(|(_, clip)| *clip == Some(place)));
+    assert_eq!(grids[0].0.fills, []);
+    assert_eq!(grids[1].0.fills, [Fill::new(1, 1..2, given.theme.cursor)]);
 }

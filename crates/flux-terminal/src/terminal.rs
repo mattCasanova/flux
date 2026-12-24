@@ -1,7 +1,7 @@
 use std::mem;
 
 use flux_blocks::Block;
-use flux_math::{GridSize, RowsUp};
+use flux_math::{GridSize, RowsTall, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::Latest;
 
@@ -43,9 +43,11 @@ impl Terminal {
             palette,
             scrollback_lines,
             nonce,
+            strip_height,
         } = setup;
+        let marks = nonce.map(|nonce| Marks::new(nonce, strip_height));
         Self {
-            output: Output::new(size, scrollback_lines, nonce.map(Marks::new)),
+            output: Output::new(size, scrollback_lines, marks),
             palette,
             told: size,
             changed: true,
@@ -93,6 +95,14 @@ impl Terminal {
         self.changed = true;
     }
 
+    // How much room there is above each prompt, in rows: a font of
+    // another size, or a screen of another scale, makes the same points
+    // another height. The program is told nothing of it, as its screen
+    // is the size it was.
+    pub fn set_strip_height(&mut self, height: RowsTall) {
+        self.changed |= self.output.set_strip_height(height);
+    }
+
     // The pane's view goes some rows through what its program
     // wrote: up, toward older lines, where `by` is more than none.
     // At rest a view follows what the program writes. Scrolled up
@@ -111,10 +121,10 @@ impl Terminal {
         self.changed |= self.output.rest();
     }
 
-    // What has left the screen, a block for each command its shell's
-    // marks have told of and one for what lies between two, oldest
-    // first: all in one with no marks. What a running command wrote
-    // and the screen still holds is in none yet.
+    // What has left the screen, a block for each prompt and each command
+    // its shell's marks have told of and one for what else lies between
+    // two, oldest first: all in one with no marks. One may have begun on
+    // the screen, and none has a line the screen still holds.
     pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
         self.output.blocks()
     }

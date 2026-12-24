@@ -4,8 +4,8 @@ use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen
 
 use crate::answers::Answers;
 use crate::color_question::{self, Answer};
+use crate::frame::Under;
 use crate::marks::Marks;
-use crate::scrolled::Under;
 
 // Feeds the screen what a program wrote and acts on each thing that
 // happens in it, the screen then as it was at that thing's byte.
@@ -37,10 +37,10 @@ pub(crate) fn feed(
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
             Happened::Cleared(what) => {
-                wiped |= cleared(what, &mut feed, scrollback, marks.is_some());
+                wiped |= cleared(what, &mut feed, scrollback, marks.as_ref());
             }
             Happened::Reset => {
-                reset(scrollback);
+                reset(feed.screen(), scrollback, marks.as_ref());
                 wiped = true;
             }
             Happened::Switched(to) => switched(to, &mut feed, scrollback, marks.as_mut()),
@@ -117,7 +117,7 @@ fn cleared(
     what: Cleared,
     feed: &mut Feed<'_>,
     scrollback: &mut Scrollback,
-    are_marked: bool,
+    marks: Option<&Marks>,
 ) -> bool {
     if feed.screen().in_front() == Screen::Alternate {
         return false;
@@ -126,11 +126,16 @@ fn cleared(
         Cleared::Screen => {
             keep_waiting(feed, scrollback);
             scrollback.floor_here();
+            if let Some(marks) = marks {
+                marks.screen_cleared(feed.screen(), scrollback);
+            }
             false
         }
         Cleared::Scrollback => {
-            if are_marked {
-                scrollback.wipe_above(Under::of(feed.screen()).top_at_rest(scrollback));
+            if let Some(marks) = marks {
+                let under = Under::of(feed.screen(), marks.strip_height());
+                let at_rest = under.rest(&under.column(scrollback)).place();
+                scrollback.wipe_above(at_rest);
             } else {
                 scrollback.wipe();
             }
@@ -142,8 +147,11 @@ fn cleared(
 // The screen and what waited above it are gone, and the lines kept
 // go with them. Every mode is as at the start, which is the
 // screen's to hold.
-fn reset(scrollback: &mut Scrollback) {
+fn reset(screen: &ScreenBuffer, scrollback: &mut Scrollback, marks: Option<&Marks>) {
     scrollback.wipe();
+    if let Some(marks) = marks {
+        marks.screen_cleared(screen, scrollback);
+    }
 }
 
 // Nothing is lifted while the alternate screen is in front, which

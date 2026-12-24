@@ -22,6 +22,7 @@ flux-theme = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
+flux-blocks = { workspace = true }
 flux-renderer = { workspace = true }
 flux-testgpu = { workspace = true }
 flux-testlog = { workspace = true }

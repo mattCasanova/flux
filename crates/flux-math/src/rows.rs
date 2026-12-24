@@ -1,5 +1,7 @@
 use crate::constants::{MOST_ROW_PART, MOST_ROWS, NEAR_A_ROW};
-use crate::num::floor_isize;
+use crate::num::{
+    ceil_usize, f32_from_f64, f64_from_f32, f64_from_usize, floor_isize, floor_usize,
+};
 
 // A part of one row of a terminal: from none of it to just under
 // all of it. A view scrolled between two rows has this much of its
@@ -75,29 +77,127 @@ impl RowsUp {
         let whole = (self.0 + NEAR_A_ROW.copysign(self.0)).trunc();
         (floor_isize(whole), Self(self.0 - whole))
     }
+}
 
-    // Where a view is once it has gone this far, from a row with
-    // `part` of it off the view's top: the row then at its top,
-    // counted in whole rows down from that one, so under none where
-    // it is above, and the part of it then off the top.
-    //
-    // Parts of a row do not add up in an f32: a tenth up three
-    // times and three tenths down leaves a hair of the row above
-    // in view, where it should leave none. So a view within a hair
-    // of a whole row (`NEAR_A_ROW`) is at that row, with none of it
-    // off: no view is left a hair off a row, which nobody could
-    // see and which would still be a view between two rows.
+// How tall a thing among a terminal's rows is, in rows: a strip of
+// Flux's own, 22 points tall, is so many rows and a part of one. One
+// too short to be seen is none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
+pub struct RowsTall(f32);
+
+impl RowsTall {
+    pub const NONE: Self = Self(0.0);
+    pub const ROW: Self = Self(1.0);
+
     #[must_use]
-    pub fn applied_to(self, part: RowPart) -> (isize, RowPart) {
-        let at = part.get() - self.0;
-        let whole = at.floor();
-        let left = at - whole;
-        if left >= 1.0 - NEAR_A_ROW {
-            return (floor_isize(whole).saturating_add(1), RowPart::NONE);
+    pub const fn new(rows: f32) -> Self {
+        if rows.is_finite() && rows > NEAR_A_ROW {
+            Self(rows.min(MOST_ROWS))
+        } else {
+            Self::NONE
         }
-        if left <= NEAR_A_ROW {
-            return (floor_isize(whole), RowPart::NONE);
+    }
+
+    #[must_use]
+    pub const fn get(self) -> f32 {
+        self.0
+    }
+
+    #[must_use]
+    pub const fn is_none(self) -> bool {
+        self.0 <= 0.0
+    }
+}
+
+// How far down from a view's top, or from the top of what it is a
+// view of, in rows. Less than none is above it.
+//
+// Rows, parts of rows and strips are added up in it. Tenths and thirds
+// do not add up in any float, and a trackpad sends such parts, its
+// points over a cell's height: up by them and down again is a hair off
+// where it began. So whatever is asked of one is asked to within a
+// hair (`NEAR_A_ROW`), and no view is left a hair off a row, which
+// nobody could see and which would still be a view between two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
+pub struct RowsDown(f64);
+
+impl RowsDown {
+    pub const NONE: Self = Self(0.0);
+
+    #[must_use]
+    pub const fn of_rows(rows: usize) -> Self {
+        Self::of_each(rows, RowsTall::ROW)
+    }
+
+    // The foot of so many things one under another, each as tall.
+    #[must_use]
+    pub const fn of_each(count: usize, tall: RowsTall) -> Self {
+        Self(f64_from_usize(count) * f64_from_f32(tall.0))
+    }
+
+    #[must_use]
+    pub const fn get(self) -> f32 {
+        f32_from_f64(self.0)
+    }
+
+    #[must_use]
+    pub const fn and(self, more: Self) -> Self {
+        Self(self.0 + more.0)
+    }
+
+    #[must_use]
+    pub const fn less(self, by: Self) -> Self {
+        Self(self.0 - by.0)
+    }
+
+    #[must_use]
+    pub fn is_above(self, other: Self) -> bool {
+        other.0 - self.0 > f64::from(NEAR_A_ROW)
+    }
+
+    // Of things one under another from none down, each as tall, the
+    // one this is in, and how much of that one is above this. Things
+    // with no height have none that anything is in.
+    #[must_use]
+    pub fn among(self, each: RowsTall) -> (usize, Self) {
+        if each.is_none() || self <= Self::NONE {
+            return (0, Self::NONE);
         }
-        (floor_isize(whole), RowPart::new(left))
+        let tall = f64::from(each.0);
+        let at = floor_usize(self.0 / tall);
+        let into = self.less(Self::of_each(at, each));
+        if !into.is_above(Self(tall)) {
+            return (at.saturating_add(1), Self::NONE);
+        }
+        if Self::NONE.is_above(into) {
+            (at, into)
+        } else {
+            (at, Self::NONE)
+        }
+    }
+
+    // How many rows one under another, the first with its top here,
+    // have their tops above `foot`.
+    #[must_use]
+    pub fn rows_above(self, foot: Self) -> usize {
+        ceil_usize(foot.0 - self.0 - f64::from(NEAR_A_ROW))
+    }
+}
+
+impl From<RowPart> for RowsDown {
+    fn from(part: RowPart) -> Self {
+        Self(part.0.into())
+    }
+}
+
+impl From<RowsUp> for RowsDown {
+    fn from(up: RowsUp) -> Self {
+        Self(-f64::from(up.0))
+    }
+}
+
+impl From<RowsTall> for RowsDown {
+    fn from(tall: RowsTall) -> Self {
+        Self(tall.0.into())
     }
 }

@@ -63,14 +63,13 @@ those lines each pane draws what its shell shows: a `PaneView`
 adds one `CellGrid` from the pane's top left, clipped to the
 pane, at the size of the terminal's font; a blank cell adds
 nothing, and no cell past the columns and rows the frame says
-are drawn (`PaneFrame::drawn`): its screen's, and a row more
-for a frame scrolled to between two rows. Such a frame
-(`scrolled_off`) has its
-grid start that part of a cell's height above the pane's top,
-in points: the clip cuts the first row's top and the last
-row's foot. The view holds no rule of its own for the row
-more, and the cursor is held to the same size (`DrawnIn`'s
-`drawn`).
+are drawn (`PaneFrame::runs`). Strips of Flux's own among the rows
+take room that is no whole number of rows, so each run of rows
+between two is a grid of its own, as far down as the frame says
+(nothing is drawn in that room yet). A frame between two rows has
+its first grid start above the pane's top: the clip cuts the first
+row's top and the last row's foot. The view holds no rule of its own
+for where a row lies, and the cursor goes with its row.
 The view knows no pixel of it: the renderer puts the grid's
 corner on a whole pixel, as it does any grid's. Each
 cell is drawn as its program asked. How is worked out in one

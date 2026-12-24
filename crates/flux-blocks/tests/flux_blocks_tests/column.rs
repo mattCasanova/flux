@@ -1,4 +1,4 @@
-use flux_blocks::{Column, Place, Scrollback, ViewTop, wrap};
+use flux_blocks::{Column, Scrollback, ViewTop, wrap};
 use flux_cells::Row;
 use flux_math::{RowPart, RowsUp};
 
@@ -20,16 +20,24 @@ fn kept<const N: usize>(texts: [&str; N]) -> Scrollback {
     kept
 }
 
-fn from(column: &Column<'_>, place: Place, most: usize) -> Vec<Row> {
-    column.rows_from(place, most).into_rows()
+fn from(column: &Column<'_>, top: ViewTop, rows: usize) -> Vec<Row> {
+    column.in_view(top, rows).into_parts().0
 }
 
-// A view with none of its first row off its top, moved by whole
-// rows: where its first row then starts.
-fn up(column: &Column<'_>, place: Place, rows: f32) -> Place {
-    let moved = by(column, ViewTop::at(place), rows);
-    assert_eq!(moved.part(), RowPart::NONE, "whole rows");
-    moved.place()
+// How much of its first row is off a view's top.
+fn off(column: &Column<'_>, top: ViewTop) -> RowPart {
+    column.in_view(top, 1).into_parts().1
+}
+
+fn first(column: &Column<'_>, top: ViewTop) -> Row {
+    from(column, top, 1).swap_remove(0)
+}
+
+// Moved by whole rows, from a row with none of it off.
+fn up(column: &Column<'_>, top: ViewTop, rows: f32) -> ViewTop {
+    let moved = by(column, top, rows);
+    assert_eq!(off(column, moved), RowPart::NONE, "whole rows");
+    moved
 }
 
 fn by(column: &Column<'_>, top: ViewTop, rows: f32) -> ViewTop {
@@ -80,11 +88,11 @@ fn the_rows_from_a_place_are_as_many_as_asked_for_and_fewer_at_the_columns_end()
 fn a_view_says_which_of_its_rows_each_row_under_the_lines_is() {
     let (kept, under) = seven_rows();
     let column = kept.column(&under, 3);
-    let from_the_lines = column.rows_from(column.top_of_last(4), 3);
+    let from_the_lines = column.in_view(column.top_of_last(4), 3);
     assert_eq!(from_the_lines.row_of_under(0), Some(2));
     assert_eq!(from_the_lines.row_of_under(1), None, "past the view's foot");
-    assert_eq!(from_the_lines.into_rows(), rows(["gh", "two", "x"]));
-    let from_under = column.rows_from(column.top_of_last(1), 3);
+    assert_eq!(from_the_lines.into_parts().0, rows(["gh", "two", "x"]));
+    let from_under = column.in_view(column.top_of_last(1), 3);
     assert_eq!(from_under.row_of_under(0), None, "above the view's top");
     assert_eq!(from_under.row_of_under(1), Some(0));
     assert_eq!(from_under.row_of_under(2), None, "no such row");
@@ -116,26 +124,27 @@ fn a_place_moves_up_and_down_by_rows_across_wrapped_lines() {
 fn a_part_of_a_row_is_carried_from_one_move_to_the_next() {
     let (kept, under) = seven_rows();
     let column = kept.column(&under, 3);
-    let last = ViewTop::at(column.top_of_last(1));
-    assert_eq!(last.part(), RowPart::NONE);
+    let last = column.top_of_last(1);
+    assert_eq!(off(&column, last), RowPart::NONE);
     let between = by(&column, last, 2.5);
     assert_eq!(
-        from(&column, between.place(), 1),
-        rows(["gh"]),
+        first(&column, between),
+        Row::from("gh"),
         "the row partly off"
     );
-    assert_eq!(between.part(), RowPart::new(0.5));
+    assert_eq!(off(&column, between), RowPart::new(0.5));
     let more = by(&column, between, 0.25);
     assert_eq!(more.place(), between.place());
-    assert_eq!(more.part(), RowPart::new(0.25));
+    assert_eq!(off(&column, more), RowPart::new(0.25));
     let whole = by(&column, more, 0.25);
-    assert_eq!(whole, ViewTop::at(between.place()));
+    assert_eq!(whole.place(), between.place());
+    assert_eq!(off(&column, whole), RowPart::NONE);
     let down = by(&column, whole, -0.75);
     assert_eq!(down.place(), between.place());
-    assert_eq!(down.part(), RowPart::new(0.75));
+    assert_eq!(off(&column, down), RowPart::new(0.75));
     let next = by(&column, down, -0.25);
-    assert_eq!(from(&column, next.place(), 1), rows(["two"]));
-    assert_eq!(next.part(), RowPart::NONE);
+    assert_eq!(first(&column, next), Row::from("two"));
+    assert_eq!(off(&column, next), RowPart::NONE);
 }
 
 // Tenths and thirds of a row are no f32s, and a trackpad sends such
@@ -145,17 +154,21 @@ fn a_part_of_a_row_is_carried_from_one_move_to_the_next() {
 fn parts_that_do_not_add_up_come_back_to_the_row_they_left() {
     let (kept, under) = seven_rows();
     let column = kept.column(&under, 3);
-    let two = ViewTop::at(column.top_of_last(3));
+    let two = column.top_of_last(3);
     let tenths = [0.1, 0.1, 0.1]
         .into_iter()
         .fold(two, |top, part| by(&column, top, part));
-    assert_eq!(tenths.place(), column.top_of_last(4), "in the row above");
+    assert_eq!(
+        tenths.place(),
+        column.top_of_last(4).place(),
+        "in the row above"
+    );
     assert_eq!(by(&column, tenths, -0.3), two);
     let third = 1.0 / 3.0;
     let a_row_up = [third; 3]
         .into_iter()
         .fold(two, |top, part| by(&column, top, part));
-    assert_eq!(a_row_up, ViewTop::at(column.top_of_last(4)));
+    assert_eq!(a_row_up, column.top_of_last(4));
     let back = [-third; 3]
         .into_iter()
         .fold(a_row_up, |top, part| by(&column, top, part));
@@ -166,15 +179,19 @@ fn parts_that_do_not_add_up_come_back_to_the_row_they_left() {
 fn a_view_stops_at_the_columns_first_row_and_at_its_last() {
     let (kept, under) = seven_rows();
     let column = kept.column(&under, 3);
-    let between = by(&column, ViewTop::at(column.top_of_last(1)), 2.5);
+    let between = by(&column, column.top_of_last(1), 2.5);
     let top = by(&column, between, 500.0);
-    assert_eq!(from(&column, top.place(), 1), rows(["one"]));
-    assert_eq!(top.part(), RowPart::NONE, "none of the first row is off");
-    assert_eq!(top.place(), column.top_of_last(500));
+    assert_eq!(first(&column, top), Row::from("one"));
+    assert_eq!(
+        off(&column, top),
+        RowPart::NONE,
+        "none of the first row is off"
+    );
+    assert_eq!(top, column.top_of_last(500));
     assert_eq!(column.moved(top, RowsUp::new(1.0)), None, "it stays");
     assert_eq!(column.moved(top, RowsUp::new(0.5)), None);
     let foot = by(&column, top, -500.0);
-    assert_eq!(from(&column, foot.place(), 1), rows(["y"]));
+    assert_eq!(first(&column, foot), Row::from("y"));
     assert_eq!(column.moved(foot, RowsUp::new(-3.0)), None);
     assert_eq!(column.moved(foot, RowsUp::new(0.0)), None, "no way at all");
 }
@@ -191,13 +208,13 @@ fn a_place_is_above_another_by_its_row() {
     assert!(!column.is_above(two, gh));
     assert!(!column.is_above(two, two));
     assert!(
-        gh < two && two < x,
+        gh.place() < two.place() && two.place() < x.place(),
         "and places are in the order of their text"
     );
-    let part_way = by(&column, ViewTop::at(x), 0.5);
+    let part_way = by(&column, x, 0.5);
     assert_eq!(
         part_way.place(),
-        two,
+        two.place(),
         "a view half way up from x starts in two's row"
     );
 }
@@ -336,12 +353,12 @@ fn the_floor_is_a_place_and_the_lines_under_it_are_in_the_column() {
     kept.floor_here();
     let live = rows(["live"]);
     let nothing_over = kept.column(&live, 80);
-    assert_eq!(from(&nothing_over, kept.floor(), 5), rows(["live"]));
+    assert_eq!(from(&nothing_over, nothing_over.rest(5), 5), rows(["live"]));
     kept.keep(&numbered(5, 7));
     let column = kept.column(&live, 80);
-    assert_eq!(from(&column, kept.floor(), 5), rows(["5", "6", "live"]));
-    let under_it = up(&column, kept.floor(), 2.0);
-    assert!(column.is_above(under_it, kept.floor()));
+    assert_eq!(from(&column, column.rest(5), 5), rows(["5", "6", "live"]));
+    let under_it = up(&column, column.rest(5), 2.0);
+    assert!(column.is_above(under_it, column.rest(5)));
     assert_eq!(from(&column, under_it, 3), rows(["3", "4", "5"]));
 }
 
@@ -352,11 +369,11 @@ fn the_floor_stays_under_its_line_as_the_oldest_go_and_is_the_oldest_once_that_h
     kept.floor_here();
     kept.keep(&numbered(3, 5));
     let column = kept.column(&[], 80);
-    assert_eq!(from(&column, kept.floor(), 5), rows(["3", "4"]));
+    assert_eq!(from(&column, column.rest(5), 5), rows(["3", "4"]));
     assert_eq!(from(&column, column.top_of_last(100), 1), rows(["1"]));
     kept.keep(&numbered(5, 9));
     let later = kept.column(&[], 80);
-    assert_eq!(from(&later, kept.floor(), 5), rows(["5", "6", "7", "8"]));
+    assert_eq!(from(&later, later.rest(5), 5), rows(["5", "6", "7", "8"]));
 }
 
 // The rest of a line that is under the floor is over it: the rows
@@ -368,7 +385,7 @@ fn the_floor_after_an_open_line_is_where_that_line_goes_on() {
     kept.floor_here();
     let under = [Row::from("cd"), Row::from("next")];
     let column = kept.column(&under, 2);
-    assert_eq!(from(&column, kept.floor(), 5), rows(["cd", "next"]));
+    assert_eq!(from(&column, column.rest(5), 5), rows(["cd", "next"]));
 }
 
 #[test]
@@ -377,7 +394,7 @@ fn a_column_of_no_rows_has_a_place_and_nothing_at_it() {
     let column = kept.column(&[], 80);
     let nowhere = column.top_of_last(3);
     assert_eq!(from(&column, nowhere, 5), []);
-    assert_eq!(column.moved(ViewTop::at(nowhere), RowsUp::new(2.0)), None);
+    assert_eq!(column.moved(nowhere, RowsUp::new(2.0)), None);
     assert!(!column.is_above(nowhere, nowhere));
     let live = rows(["live"]);
     assert_eq!(from(&kept.column(&live, 80), nowhere, 5), rows(["live"]));
@@ -416,18 +433,18 @@ fn moving_through_any_lines_at_any_width_lands_on_the_row_that_many_away() {
         }
         let column = kept.column(&under, width);
         let mut at = all.len() - 1;
-        let mut place = column.top_of_last(1);
+        let mut top = column.top_of_last(1);
         for _ in 0_u8..20 {
             let to = dice.roll(all.len());
             let rows = i16::try_from(at).expect("few rows") - i16::try_from(to).expect("few rows");
-            let moved = column.moved(ViewTop::at(place), RowsUp::new(f32::from(rows)));
+            let moved = column.moved(top, RowsUp::new(f32::from(rows)));
             assert_eq!(moved.is_none(), to == at, "width {width}");
-            place = moved.map_or(place, ViewTop::place);
+            top = moved.unwrap_or(top);
             at = to;
             let most = 1 + dice.roll(4);
             let expected: Vec<Row> = all.iter().skip(at).take(most).cloned().collect();
-            assert_eq!(from(&column, place, most), expected, "width {width}");
-            assert_eq!(place, column.top_of_last(all.len() - at), "width {width}");
+            assert_eq!(from(&column, top, most), expected, "width {width}");
+            assert_eq!(top, column.top_of_last(all.len() - at), "width {width}");
         }
     }
 }

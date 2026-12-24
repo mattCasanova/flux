@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+flux-blocks = { workspace = true }
 flux-cells = { workspace = true }
 flux-math = { workspace = true }
 

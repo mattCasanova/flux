@@ -5,18 +5,19 @@ value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
 `GridSize`) and its rows in view, top first (`flux-cells`' `Row`):
 whoever draws one needs nothing else of the shell, and a test
 makes one by hand. The rows in view are not all the screen's
-own: where the screen has room, the first of them are lines
-kept from above it, and the cursor's row is counted from the
-frame's top (`flux-terminal`, "The frame"). A frame says
-nothing of which rows are which. A frame of a view scrolled to
-between two rows says how much of its first row is off the
-view's top (`scrolled_off`, a `flux-math` `RowPart`, none
-unless `with_scrolled_off` says), and holds one row more than
-its screen has, as that much of the row after the last is in
-view. That rule is said once, by the frame: `rows_drawn` gives
-how many rows are drawn of a screen of so many with a part off
-its top, for whoever makes a frame, and `drawn` gives a
-frame's own columns and rows drawn, for whoever draws one. It
+own (`flux-terminal`, "The frame"), and the cursor's row is counted
+from the frame's top. A frame says nothing of which rows are which. A frame of a view between two
+rows says how much of its first row is off the view's top
+(`scrolled_off`, a `flux-math` `RowPart`). Its `strips` are the
+rooms above prompts that are in view (`flux-blocks`' `Strip`): each
+says how far down the pane it is, which row it is above, and what it
+heads (the prompt's block, its folder, and the command with its line
+and how it runs or ended), as owned values. Where rows lie is said
+once, by `runs`: rows with no strip between them and where the first
+has its top, for those with their tops in the pane. With no strip
+that is one run. (That a frame gives strips with their places and not one
+for each row, and names `flux-blocks` for what they head, is Claude's,
+not yet read by Matt.) It
 also holds the program's cursor
 (`cursor`, a `flux-cells` `Cursor`, or none): `PaneFrame::new`
 makes a frame with none, as what stands where a shell could not
@@ -26,8 +27,7 @@ is asked, one value: the frame, and whether the shell has ended
 (`ended`, true at the take after its end and at every take
 after), so that what happened since the last asking comes with
 the frame it belongs to. A title and a bell are fields added
-later. Its frame is an
-`Option`: none says the screen shows what the last frame given
+later. Its frame is an `Option`: none says the screen shows what the last frame given
 did, so a shell with nothing new copies no rows. It also says
 what the shell's program has asked for (`modes`, a `Modes`:
 `app_cursor`, the arrows in their application form; `in_front`,
@@ -45,6 +45,6 @@ is what a new screen has, the wheel as arrows on. `Modes` is this
 crate's own type and not the encoder's `Asked`, so this crate
 names no `flux-keys`, and not the screen's, so the views name
 no screen. Of Flux's crates
-it names only `flux-cells` and `flux-math`, and a test keeps it
+it names only `flux-blocks`, `flux-cells` and `flux-math`, and a test keeps it
 from naming the window, the GPU, the views or the engine
 (`tests/flux_paneframe_tests.rs`, with its other public tests).

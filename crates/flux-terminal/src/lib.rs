@@ -7,7 +7,6 @@ mod frame;
 mod lost;
 mod marks;
 mod output;
-mod scrolled;
 mod setup;
 mod terminal;
 

@@ -62,6 +62,8 @@ fn prompt() -> String {
 }
 
 const BROKEN_END: &str = "D;x";
+// A prompt's block, with none of its rows off the screen.
+const ON_SCREEN: &str = "";
 
 // Of a screen of three rows, so `two` leaves by its top.
 #[test]
@@ -88,7 +90,8 @@ fn each_command_is_a_block_and_so_is_what_lies_between_two_wherever_the_bytes_ar
     let expected = [
         "> one",
         "[one in /a: 0 after 12ms] 1||3|4|5",
-        "a job's notice|> two",
+        "a job's notice",
+        "> two",
         "[(too long) in /b: 127] ",
         "> three",
         "[(not known) in /b: running] ",
@@ -117,7 +120,7 @@ fn a_mark_that_was_missed_or_broken_still_leaves_each_command_its_own_rows() {
         (
             "a prompt with no end before it",
             [&one, "1\r\n", &prompt(), "x"].concat(),
-            vec!["[one: ended] 1"],
+            vec!["[one: ended] 1", ON_SCREEN],
         ),
         (
             "a start with no end before it",
@@ -168,25 +171,25 @@ fn marks_on_the_alternate_screen_cut_once_the_main_one_is_back() {
             "its end",
             ended.clone(),
             vec!["[one: running] "],
-            vec!["[one: 9] 1"],
+            vec!["[one: 9] 1", ON_SCREEN],
         ),
         (
             "its end and the next start",
             format!("{ended}{}", start("two")),
             vec!["[one: running] "],
-            vec!["[one: 9] 1", "[two: running] "],
+            vec!["[one: 9] 1", "", "[two: running] "],
         ),
         (
             "a whole command after it",
             [&ended, &start("two"), "2\r\n", &end(0), &prompt()].concat(),
             vec!["[one: running] "],
-            vec!["[one: 9] 1", "[two: 0] "],
+            vec!["[one: 9] 1", "", "[two: 0] ", ON_SCREEN],
         ),
         (
             "a prompt with its end missed",
             format!("{left_there}{}", prompt()),
             vec!["[one: running] "],
-            vec!["[one: ended] 1"],
+            vec!["[one: ended] 1", ON_SCREEN],
         ),
         (
             "a start with both missed",
@@ -207,9 +210,9 @@ fn marks_on_the_alternate_screen_cut_once_the_main_one_is_back() {
         let _back = terminal.feed(MAIN.as_bytes());
         assert_eq!(blocks(&terminal), back, "{named}, and back");
         let _more = terminal.feed([&end(0), "after\r\n", &start("three")].concat().as_bytes());
-        let last = blocks(&terminal).split_off(back.len());
+        let all = blocks(&terminal);
         assert_eq!(
-            last,
+            all[all.len() - 2..],
             ["after", "[three: running] "],
             "{named}, and marks cut as ever"
         );

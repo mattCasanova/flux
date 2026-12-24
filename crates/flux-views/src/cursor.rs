@@ -17,7 +17,7 @@ use crate::wide::in_view;
 #[derive(Clone, Debug)]
 pub(crate) struct DrawnCursor {
     pub(crate) columns: Range<u16>,
-    pub(crate) row: u16,
+    row: u16,
     pub(crate) kind: FillKind,
 }
 
@@ -33,7 +33,7 @@ pub(crate) struct DrawnIn {
 
 impl DrawnCursor {
     // None where the frame has no cursor, where its program hid it,
-    // and where it is on no cell that is drawn.
+    // and where it is past the frame's columns.
     //
     // Where it is typed at, it is the shape its program asked for,
     // and the settings' where the program asked for none. Anywhere
@@ -42,12 +42,14 @@ impl DrawnCursor {
     // Flux drew the settings' shape whatever a program asked, and
     // no cursor at all in a pane without the focus.
     pub(crate) fn of(frame: &PaneFrame, pane: DrawnIn) -> Option<Self> {
-        let drawn = frame.drawn();
-        let cursor = frame.cursor().filter(|cursor| {
-            cursor.shown() && cursor.column() < drawn.columns && cursor.row() < drawn.rows
-        })?;
-        let row = frame.rows().get(usize::from(cursor.row()));
-        let written = row.map_or_default(|row| in_view(row, drawn.columns));
+        let columns = frame.size().columns;
+        let cursor = frame
+            .cursor()
+            .filter(|cursor| cursor.shown() && cursor.column() < columns)?;
+        let written = frame
+            .rows()
+            .get(usize::from(cursor.row()))
+            .map_or_default(|row| in_view(row, columns));
         // How thick a line is, is a look, and so said here, in
         // points: it grows with the cell, and is the same on every
         // screen, where the old Flux's two pixels were half as
@@ -75,9 +77,10 @@ impl DrawnCursor {
     // that shows on it. A line changes no character's color, and is
     // over it: under a letter's tail it would be cut, and under a
     // full block, which leaves none of its cell clear, not seen.
-    pub(crate) const fn fill(self, color: Color) -> Fill {
+    // `row` is its own in the grid it is drawn in.
+    pub(crate) const fn fill(self, row: u16, color: Color) -> Fill {
         let is_a_block = self.is_a_block();
-        let fill = Fill::new(self.row, self.columns, color).of_kind(self.kind);
+        let fill = Fill::new(row, self.columns, color).of_kind(self.kind);
         if is_a_block { fill } else { fill.over_text() }
     }
 
@@ -85,9 +88,18 @@ impl DrawnCursor {
         matches!(self.kind, FillKind::Whole)
     }
 
-    // Whether the cell at `column` of `row` is under it whole: only
+    // Which of some rows side by side of the frame it is on, the first
+    // of them being row nought.
+    pub(crate) fn row_in(&self, rows: Range<usize>) -> Option<u16> {
+        let its = usize::from(self.row);
+        (0..)
+            .zip(rows)
+            .find_map(|(row, index)| (index == its).then_some(row))
+    }
+
+    // Whether the cell at `column` of its row is under it whole: only
     // a block covers its character.
-    pub(crate) fn covers(&self, column: u16, row: u16) -> bool {
-        self.is_a_block() && self.columns.contains(&column) && self.row == row
+    pub(crate) fn covers(&self, column: u16) -> bool {
+        self.is_a_block() && self.columns.contains(&column)
     }
 }

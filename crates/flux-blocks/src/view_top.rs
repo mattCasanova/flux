@@ -1,34 +1,23 @@
-use flux_math::RowPart;
+use flux_math::RowsDown;
 
+use crate::block::BlockId;
 use crate::place::Place;
 
-// Where the top of a view is: the place its first row starts at,
-// and how much of that row is off the view's top, for a view
-// scrolled to between two rows.
+// Where the top of a view is: in the row that starts at a place, or in
+// a strip above that row, and how much of the one it is in is off it.
+// The strip is told by its block, as more than one may stand above a
+// row and those above it come and go.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewTop {
-    place: Place,
-    part: RowPart,
+    pub(crate) place: Place,
+    pub(crate) strip: Option<BlockId>,
+    pub(crate) off: RowsDown,
 }
 
 impl ViewTop {
-    // With none of the row off the top.
-    #[must_use]
-    pub const fn at(place: Place) -> Self {
-        Self::new(place, RowPart::NONE)
-    }
-
-    pub(crate) const fn new(place: Place, part: RowPart) -> Self {
-        Self { place, part }
-    }
-
+    // The row's, also where the top is in a strip above it.
     #[must_use]
     pub const fn place(self) -> Place {
         self.place
-    }
-
-    #[must_use]
-    pub const fn part(self) -> RowPart {
-        self.part
     }
 }

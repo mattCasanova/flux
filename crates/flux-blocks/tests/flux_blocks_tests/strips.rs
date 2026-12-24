@@ -1,0 +1,296 @@
+use flux_blocks::{
+    Column, Command, CommandLine, End, Headed, HiddenBytes, Run, Scrollback, ViewTop,
+};
+use flux_cells::Row;
+use flux_math::{RowsDown, RowsTall, RowsUp};
+
+use crate::helpers::Dice;
+
+const HEIGHTS: [f32; 3] = [0.5, 4.0 / 3.0, 2.0];
+const ENDED: End = End::Known {
+    exit_code: 0,
+    ran_for: None,
+};
+
+fn rows(texts: &[&str]) -> Vec<Row> {
+    texts.iter().map(|text| Row::from(*text)).collect()
+}
+
+fn hidden(text: &str) -> HiddenBytes {
+    text.as_bytes().to_vec().into()
+}
+
+fn line(text: &str) -> CommandLine {
+    CommandLine::Said(hidden(text))
+}
+
+// A row of no prompt; `$a`, which printed two lines; `$b`, left with
+// Ctrl+C; one that wrote nothing, nor did what ran at it; and one that
+// is on the screen still.
+fn kept(budget: usize) -> Scrollback {
+    let mut kept = Scrollback::new(budget);
+    kept.keep(&rows(&["hi"]));
+    kept.start_prompt(0, Some(hidden("/a")));
+    kept.start(&rows(&["$a"]), line("a"), None);
+    kept.end(&rows(&["1", "2"]), ENDED);
+    kept.start_prompt(0, None);
+    kept.keep(&rows(&["$b"]));
+    kept.start_prompt(0, None);
+    kept.start(&[], line("nothing"), None);
+    kept.end(&[], ENDED);
+    kept.start_prompt(0, Some(hidden("/c")));
+    kept
+}
+
+const ON_SCREEN: [&str; 2] = ["$c", "x"];
+// With `-` for each strip.
+const ALL: [&str; 11] = ["hi", "-", "$a", "1", "2", "-", "$b", "-", "-", "$c", "x"];
+
+// What a view shows, top first, each with how far down it is.
+fn shown(column: &Column<'_>, top: ViewTop, tall: usize, strip: f32) -> Vec<(String, f32)> {
+    let (rows, off, strips) = column.in_view(top, tall).into_parts();
+    let mut strips = strips.into_iter().peekable();
+    let mut down = -off.get();
+    let mut shown = Vec::new();
+    for index in 0..=rows.len() {
+        while let Some(next) = strips.next_if(|next| next.above_row == index) {
+            shown.push(("-".to_owned(), next.top.get()));
+            down = next.top.get() + strip;
+        }
+        if let Some(row) = rows.get(index) {
+            let text = row.cells().iter().map(|cell| cell.character()).collect();
+            shown.push((text, down));
+            down += 1.0;
+        }
+    }
+    assert_eq!(strips.next(), None);
+    shown
+}
+
+// The same, worked out from how tall everything above is.
+fn expected(from: f32, tall: usize, strip: f32) -> Vec<(String, f32)> {
+    let foot = RowsDown::of_rows(tall).get();
+    let mut down = -from;
+    let mut expected = Vec::new();
+    for name in ALL {
+        let next = down + if name == "-" { strip } else { 1.0 };
+        if next > 0.001 && down < foot - 0.001 {
+            expected.push((name.to_owned(), down));
+        }
+        down = next;
+    }
+    expected
+}
+
+fn are_alike(shown: &[(String, f32)], expected: &[(String, f32)], said: &str) {
+    assert_eq!(
+        shown.len(),
+        expected.len(),
+        "{said}: {shown:?} {expected:?}"
+    );
+    for ((name, down), (theirs, at)) in shown.iter().zip(expected) {
+        assert_eq!(name, theirs, "{said}");
+        assert!((down - at).abs() < 0.001, "{said}: {name} at {down}, {at}");
+    }
+}
+
+#[test]
+fn a_view_goes_through_rows_and_strips_by_fractions_and_back_to_where_it_began() {
+    let kept = kept(100);
+    let under = rows(&ON_SCREEN);
+    for strip in HEIGHTS {
+        let column = kept.column(&under, 80).with_strips(RowsTall::new(strip));
+        let first = column.top_of_last(100);
+        let last = 6.0 + 4.0 * strip;
+        let mut dice = Dice::new(20_261_224);
+        let mut top = first;
+        let mut from = 0.0;
+        for _ in 0_u8..200 {
+            let tenths = u8::try_from(dice.roll(60)).expect("under 60");
+            let to: f32 = from + f32::from(tenths) / 10.0 - 3.0;
+            top = column.moved(top, RowsUp::new(from - to)).unwrap_or(top);
+            from = to.clamp(0.0, last);
+            let said = format!("strips of {strip}, {from} down");
+            are_alike(
+                &shown(&column, top, 3, strip),
+                &expected(from, 3, strip),
+                &said,
+            );
+        }
+        let back = column.moved(top, RowsUp::new(from)).unwrap_or(top);
+        assert_eq!(back, first, "strips of {strip}");
+        assert_eq!(column.moved(first, RowsUp::new(1.0)), None);
+    }
+}
+
+#[test]
+fn a_view_at_the_columns_foot_may_begin_part_way_down_a_strip() {
+    let kept = kept(100);
+    let under = rows(&ON_SCREEN);
+    for strip in HEIGHTS {
+        let column = kept.column(&under, 80).with_strips(RowsTall::new(strip));
+        let all = 7.0 + 4.0 * strip;
+        for tall in 1_u8..12 {
+            let from = (all - f32::from(tall)).max(0.0);
+            let tall = usize::from(tall);
+            are_alike(
+                &shown(&column, column.rest(tall), tall, strip),
+                &expected(from, tall, strip),
+                &format!("strips of {strip}, {tall} rows"),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_strip_is_the_first_thing_of_a_column_and_the_last_where_nothing_is_written_at_it() {
+    let mut only = Scrollback::new(100);
+    only.start_prompt(0, None);
+    let column = only.column(&[], 80).with_strips(RowsTall::new(1.5));
+    let top = column.top_of_last(10);
+    assert_eq!(shown(&column, top, 10, 1.5), [("-".to_owned(), 0.0)]);
+    assert_eq!(column.moved(top, RowsUp::new(3.0)), None);
+    assert_eq!(column.moved(top, RowsUp::new(-3.0)), None);
+    assert_eq!(column.rest(10), top);
+}
+
+fn headed(kept: &Scrollback) -> Vec<Headed> {
+    let column = kept.column(&[], 80).with_strips(RowsTall::ROW);
+    let (_, _, strips) = column.in_view(column.top_of_last(100), 100).into_parts();
+    strips.into_iter().map(|strip| strip.heads).collect()
+}
+
+#[test]
+fn a_strip_says_the_prompts_folder_and_what_was_started_at_it_and_how_that_ended() {
+    let mut kept = kept(100);
+    let before = headed(&kept);
+    let runs = |heads: &Headed| heads.command.as_ref().map(Command::run);
+    let ended = Some(Run::Ended(ENDED));
+    assert_eq!(
+        before.iter().map(runs).collect::<Vec<_>>(),
+        [ended, None, ended, None]
+    );
+    assert_eq!(before[0].folder, Some(hidden("/a")));
+    assert_eq!(before[3].folder, Some(hidden("/c")));
+    assert!(before.is_sorted_by(|one, next| one.block < next.block));
+    kept.start(&rows(&["$c"]), line("c"), None);
+    let running = headed(&kept);
+    assert_eq!(running[3].block, before[3].block, "the same strip");
+    assert_eq!(runs(&running[3]), Some(Run::Running));
+    let started = running[3].command.as_ref().map(Command::line);
+    assert_eq!(started, Some(&line("c")));
+}
+
+// A strip goes with its prompt's first line, and a view in it is then at
+// the oldest row there is.
+#[test]
+fn a_view_in_a_strip_stays_there_as_the_oldest_lines_go_and_until_its_own_does() {
+    let strip = 2.0;
+    let mut kept = kept(5);
+    let at_b = {
+        let column = kept.column(&[], 80).with_strips(RowsTall::new(strip));
+        let top = column
+            .moved(column.top_of_last(100), RowsUp::new(-7.5))
+            .expect("there is as much");
+        assert_eq!(
+            shown(&column, top, 1, strip),
+            [("-".to_owned(), -1.5), ("$b".to_owned(), 0.5)]
+        );
+        top
+    };
+    for (budget, first) in [(1, ("-", -1.5)), (0, ("-", 0.0))] {
+        kept.set_budget(budget);
+        let column = kept.column(&[], 80).with_strips(RowsTall::new(strip));
+        let view = shown(&column, at_b, 1, strip);
+        assert_eq!(view[0], (first.0.to_owned(), first.1), "{budget} kept");
+    }
+    kept.set_budget(100);
+    kept.start(&rows(&["$c", "more"]), line("c"), None);
+    kept.set_budget(1);
+    assert_eq!(headed(&kept), [], "its first line has gone");
+}
+
+#[test]
+fn a_prompt_on_a_screen_cleared_or_wiped_has_its_strip_over_the_floor() {
+    let under = rows(&["$"]);
+    let mut kept = kept(100);
+    let at_rest = |of: &Scrollback| {
+        let column = of.column(&under, 80).with_strips(RowsTall::new(1.5));
+        shown(&column, column.rest(5), 5, 1.5)
+    };
+    let alone = [("-".to_owned(), 0.0), ("$".to_owned(), 1.5)];
+    kept.keep(&rows(&["$c"]));
+    kept.floor_here();
+    assert_eq!(at_rest(&kept), [("$".to_owned(), 0.0)]);
+    kept.start_prompt(0, None);
+    assert_eq!(at_rest(&kept), alone);
+    kept.wipe();
+    assert_eq!(at_rest(&kept), alone);
+}
+
+// A shell draws its prompt again further up, over what it erased, or
+// under what a job said, and the lines between are then no prompt's.
+#[test]
+fn a_strip_goes_with_its_prompt_and_those_of_what_was_erased_go() {
+    let mut kept = Scrollback::new(100);
+    kept.start(&[], line("a"), None);
+    kept.end(&rows(&["1"]), ENDED);
+    for lines_above in 0..3 {
+        kept.start_prompt(lines_above, None);
+    }
+    let under = rows(&["$", "$", "$", "$", "$"]);
+    let strips = |of: &Scrollback| {
+        let column = of.column(&under, 80).with_strips(RowsTall::ROW);
+        let (_, _, strips) = column.in_view(column.rest(20), 20).into_parts();
+        let last = strips.last().map(|strip| strip.heads.block);
+        let above: Vec<usize> = strips.iter().map(|strip| strip.above_row).collect();
+        (above, last)
+    };
+    let (above, last) = strips(&kept);
+    assert_eq!(above, [1, 2, 3]);
+    kept.prompt_is_at(4);
+    assert_eq!(strips(&kept), (vec![1, 2, 5], last), "further down");
+    kept.prompt_is_at(1);
+    assert_eq!(strips(&kept), (vec![1, 2], last), "further up");
+    kept.prompt_is_at(0);
+    assert_eq!(strips(&kept), (vec![1], last));
+}
+
+#[test]
+fn a_command_begun_above_its_prompt_has_the_prompt_above_it_and_every_line_once() {
+    let mut kept = Scrollback::new(100);
+    kept.keep(&rows(&["hi"]));
+    kept.start_prompt(3, Some(hidden("/a")));
+    kept.start(&rows(&["$a"]), line("a"), None);
+    kept.end(&rows(&["1"]), ENDED);
+    let texts: Vec<String> = kept
+        .blocks()
+        .flat_map(|block| {
+            block
+                .lines()
+                .map(|line| line.text().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(texts, ["hi", "$a", "1"]);
+    let column = kept.column(&[], 80).with_strips(RowsTall::new(1.5));
+    let names: Vec<String> = shown(&column, column.top_of_last(100), 100, 1.5)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["hi", "$a", "-", "1"]);
+}
+
+#[test]
+fn a_top_whose_line_has_gone_is_the_columns_top_with_none_of_it_off() {
+    let mut kept = kept(100);
+    let top = {
+        let column = kept.column(&[], 80).with_strips(RowsTall::new(1.5));
+        let first = column.top_of_last(100);
+        column.moved(first, RowsUp::new(-0.5)).expect("it moves")
+    };
+    kept.set_budget(1);
+    let column = kept.column(&[], 80).with_strips(RowsTall::new(1.5));
+    let first = shown(&column, top, 100, 1.5).remove(0);
+    assert!(first.1.abs() < 0.001, "{first:?}");
+}

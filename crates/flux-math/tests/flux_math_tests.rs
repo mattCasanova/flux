@@ -3,10 +3,10 @@
 #![cfg(test)]
 
 use flux_math::num::{
-    f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_isize, floor_u16, nearest_u8,
-    usize_from_u32, whole_i64, whole_pixels,
+    ceil_usize, f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_isize, floor_u16,
+    floor_usize, nearest_u8, usize_from_u32, whole_i64, whole_pixels,
 };
-use flux_math::{Padding, Point, Rect, RowPart, RowsUp, Scale};
+use flux_math::{Padding, Point, Rect, RowPart, RowsDown, RowsTall, RowsUp, Scale};
 
 const RETINA: Scale = Scale(2.0);
 const RECT: Rect = Rect::new(10.0, 20.0, 30.0, 40.0);
@@ -212,6 +212,13 @@ fn a_number_of_rows_is_rounded_down_below_zero_too() {
 }
 
 #[test]
+fn a_count_that_is_no_whole_number_is_rounded_as_asked_and_is_never_under_none() {
+    assert_eq!((floor_usize(2.9), ceil_usize(2.1)), (2, 3));
+    assert_eq!((floor_usize(-2.9), ceil_usize(-2.1)), (0, 0));
+    assert_eq!((floor_usize(f64::NAN), ceil_usize(f64::NAN)), (0, 0));
+}
+
+#[test]
 fn a_part_of_a_row_is_from_none_to_just_under_a_whole_row() {
     assert_eq!(RowPart::new(0.25).get().to_bits(), 0.25_f32.to_bits());
     assert_eq!(RowPart::new(-0.5), RowPart::NONE);
@@ -231,79 +238,67 @@ fn rows_with_no_end_or_that_are_no_number_are_no_way_at_all() {
     assert!(RowsUp::new(1.0e30).get() < 1.0e8);
 }
 
-// Up is toward older lines: the row then at the top is counted
-// down from the one that was, so it is under none.
+fn down(rows: f32) -> RowsDown {
+    RowsUp::new(-rows).into()
+}
+
 #[test]
-fn going_up_from_a_row_is_whole_rows_above_it_and_what_is_left_as_a_part() {
-    let none = RowPart::NONE;
-    assert_eq!(RowsUp::new(2.0).applied_to(none), (-2, none));
-    assert_eq!(RowsUp::new(-3.0).applied_to(none), (3, none));
-    assert_eq!(RowsUp::new(0.0).applied_to(none), (0, none));
-    assert_eq!(
-        RowsUp::new(0.25).applied_to(none),
-        (-1, RowPart::new(0.75)),
-        "a quarter of the row above shows, so three quarters of it is off"
-    );
-    assert_eq!(RowsUp::new(-0.25).applied_to(none), (0, RowPart::new(0.25)));
-    assert_eq!(
-        RowsUp::new(0.25).applied_to(RowPart::new(0.75)),
-        (0, RowPart::new(0.5))
-    );
-    assert_eq!(RowsUp::new(0.5).applied_to(RowPart::new(0.5)), (0, none));
-    assert_eq!(RowsUp::new(-0.5).applied_to(RowPart::new(0.5)), (1, none));
-    assert_eq!(
-        RowsUp::new(2.5).applied_to(RowPart::new(0.25)),
-        (-3, RowPart::new(0.75))
-    );
+fn a_height_is_rows_and_a_part_and_one_nobody_could_see_is_none() {
+    assert_eq!(RowsTall::new(1.3).get().to_bits(), 1.3_f32.to_bits());
+    for none in [0.0, -2.0, 0.0005, f32::NAN, f32::INFINITY] {
+        assert!(RowsTall::new(none).is_none(), "{none}");
+    }
+    assert!(!RowsTall::ROW.is_none());
 }
 
-// A hair above a row is that row: a part is never a whole row.
 #[test]
-fn a_part_that_rounds_to_a_whole_row_is_the_next_row_with_none_of_it_off() {
-    let (rows, part) = RowsUp::new(1.0e-9).applied_to(RowPart::NONE);
-    assert_eq!((rows, part), (0, RowPart::NONE));
+fn a_depth_is_in_one_of_the_things_stacked_there_and_so_far_into_it() {
+    let tall = RowsTall::new(1.5);
+    for (depth, at, into) in [
+        (0.0, 0, 0.0),
+        (1.25, 0, 1.25),
+        (1.5, 1, 0.0),
+        (3.25, 2, 0.25),
+        (-0.5, 0, 0.0),
+    ] {
+        assert_eq!(down(depth).among(tall), (at, down(into)), "{depth}");
+    }
+    assert_eq!(down(2.75).among(RowsTall::ROW), (2, down(0.75)));
+    assert_eq!(down(2.75).among(RowsTall::NONE), (0, RowsDown::NONE));
 }
 
-// Each step as a view takes it: the row it is at, counted down from
-// where it started, and the part of that row off its top.
-fn stepped(steps: &[f32]) -> (isize, RowPart) {
-    steps.iter().fold((0, RowPart::NONE), |(row, part), step| {
-        let (more, left) = RowsUp::new(*step).applied_to(part);
-        (row + more, left)
-    })
-}
-
-// Tenths and thirds are no f32s: added and taken away again they
+// Tenths and thirds are no floats: added and taken away again they
 // come out a hair off the row. A trackpad sends such parts.
 #[test]
-fn parts_that_do_not_add_up_in_an_f32_still_come_back_to_the_row_they_left() {
-    let none = RowPart::NONE;
-    assert_eq!(stepped(&[0.1, 0.1, 0.1, -0.3]), (0, none));
-    assert_eq!(stepped(&[-0.1, -0.1, -0.1, 0.3]), (0, none));
+fn a_depth_within_a_hair_of_a_row_is_at_that_row_and_one_further_is_not() {
+    let row = |depth: RowsDown| depth.among(RowsTall::ROW);
     let third = 1.0 / 3.0;
-    assert_eq!(stepped(&[third, third, third]), (-1, none), "a row up");
-    assert_eq!(stepped(&[-third, -third, -third]), (1, none), "a row down");
-    assert_eq!(
-        stepped(&[third, third, third, -third, -third, -third]),
-        (0, none)
-    );
-    assert_eq!(stepped(&[0.1; 10]), (-1, none), "ten tenths are a row");
-    assert_eq!(stepped(&[17.0 / 34.0, 5.0 / 34.0, -22.0 / 34.0]), (0, none));
+    for steps in [&[0.1; 10][..], &[third; 3], &[0.5, 0.9995 - 0.5]] {
+        let sum = steps
+            .iter()
+            .fold(RowsDown::NONE, |sum, step| sum.and(down(*step)));
+        assert_eq!(row(sum), (1, RowsDown::NONE), "{steps:?}");
+        let back = steps.iter().fold(sum, |sum, step| sum.less(down(*step)));
+        assert_eq!(row(back), (0, RowsDown::NONE), "{steps:?} and back");
+    }
+    assert_eq!(row(down(0.0005)), (0, RowsDown::NONE));
+    assert_eq!(row(down(0.01)), (0, down(0.01)));
+    assert_eq!(row(down(0.99)), (0, down(0.99)));
+    assert!(down(1.0).is_above(down(1.01)));
+    assert!(!down(1.0).is_above(down(1.0005)));
+    assert!(!down(1.0).is_above(RowsDown::NONE));
 }
 
 #[test]
-fn a_view_within_a_hair_of_a_row_is_at_that_row_and_one_further_is_not() {
-    let none = RowPart::NONE;
-    assert_eq!(RowsUp::new(0.0005).applied_to(none), (0, none));
-    assert_eq!(RowsUp::new(-0.0005).applied_to(none), (0, none));
-    assert_eq!(RowsUp::new(0.9995).applied_to(none), (-1, none));
-    assert_eq!(RowsUp::new(-0.9995).applied_to(none), (1, none));
-    let (row, part) = RowsUp::new(0.01).applied_to(none);
-    assert_eq!(row, -1);
-    assert!(part.get() > 0.98 && part.get() < 1.0, "{part:?}");
-    let (same_row, small) = RowsUp::new(-0.01).applied_to(none);
-    assert_eq!(same_row, 0);
-    assert!(small.get() > 0.0 && small.get() < 0.02, "{small:?}");
+fn as_many_rows_are_above_a_foot_as_have_their_tops_above_it() {
+    let foot = RowsDown::of_rows(24);
+    assert_eq!(RowsDown::NONE.rows_above(foot), 24);
+    assert_eq!(down(-0.25).rows_above(foot), 25, "a part of the last");
+    assert_eq!(down(1.3).rows_above(foot), 23);
+    assert_eq!(foot.rows_above(foot), 0);
+    assert_eq!(foot.rows_above(RowsDown::NONE), 0);
+    let strips = RowsDown::of_each(2, RowsTall::new(1.5));
+    assert_eq!(strips, RowsDown::of_rows(3));
 }
 
 #[test]

@@ -36,7 +36,10 @@ fn three_commands_are_three_blocks_each_with_what_it_printed_and_how_it_ended() 
     let (between, ran): (Vec<&Block<'_>>, Vec<&Block<'_>>) =
         blocks.iter().partition(|block| block.command().is_none());
     let prompts: Vec<Vec<String>> = between.into_iter().map(lines).collect();
-    assert_eq!(prompts, typed.map(|line| vec![format!("> {line}")]));
+    let mut expected = typed.map(|line| vec![format!("> {line}")]).to_vec();
+    // The one it is at now, which is on the screen still.
+    expected.push(Vec::new());
+    assert_eq!(prompts, expected);
 
     let home = zsh.home().canonicalize().expect("the home is there");
     let mut codes: Vec<i32> = Vec::new();

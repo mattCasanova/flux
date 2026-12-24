@@ -1,4 +1,5 @@
 mod block;
+mod chunks;
 mod column;
 mod command;
 mod constants;
@@ -6,6 +7,7 @@ mod join;
 mod line;
 mod place;
 mod scrollback;
+mod strip;
 mod view_top;
 mod wrap;
 
@@ -16,5 +18,6 @@ pub use join::join;
 pub use line::{Line, Span};
 pub use place::Place;
 pub use scrollback::Scrollback;
+pub use strip::{Headed, Strip};
 pub use view_top::ViewTop;
 pub use wrap::{rows_at, wrap};

@@ -1,7 +1,6 @@
 use flux_blocks::{CommandLine, End, HiddenBytes, Scrollback};
-use flux_cells::Row;
 use flux_marks::{MarkKind, ShellMark};
-use flux_screenbuffer::Feed;
+use flux_screenbuffer::{Feed, ScreenBuffer};
 
 // Whether the shell's prompt is there to be typed at, as its marks
 // say it. Which row it is on is the screen's to say, as a shell draws
@@ -17,9 +16,9 @@ pub enum Prompt {
     Open,
 }
 
-// Cuts what a program wrote into blocks where its shell's marks say:
-// each mark takes the rows before it off the screen, so what comes
-// after it begins at the screen's top.
+// Cuts what a program wrote into blocks where its shell's marks say: a
+// command's marks take the rows before them off the screen, so what
+// comes after begins at the screen's top.
 #[derive(Debug, Default)]
 pub(crate) struct Cuts {
     // For the commands started after it was said.
@@ -27,12 +26,14 @@ pub(crate) struct Cuts {
     prompt: Prompt,
     // With the alternate screen in front the main one's rows are out
     // of reach, so what a mark would cut there waits until it is
-    // back: one or two for each command run meanwhile.
+    // back: two or three for each command run meanwhile.
     owed: Vec<Cut>,
 }
 
 #[derive(Clone, Debug)]
 enum Cut {
+    // In the folder it is drawn in.
+    Prompt(Option<HiddenBytes>),
     Start(CommandLine, Option<HiddenBytes>),
     End(End),
 }
@@ -50,7 +51,7 @@ impl Cuts {
     ) {
         match mark {
             ShellMark::PromptStart => self.prompt_starts(feed, scrollback),
-            ShellMark::PromptEnd => self.prompt_ends(feed),
+            ShellMark::PromptEnd => self.prompt_ends(feed, scrollback),
             ShellMark::CommandStart(line) => self.command_starts(said(line), feed, scrollback),
             ShellMark::CommandEnd { exit_code, ran_for } => {
                 self.command_ends(End::Known { exit_code, ran_for }, feed, scrollback);
@@ -69,7 +70,7 @@ impl Cuts {
     ) {
         match kind {
             Some(MarkKind::PromptStart) => self.prompt_starts(feed, scrollback),
-            Some(MarkKind::PromptEnd) => self.prompt_ends(feed),
+            Some(MarkKind::PromptEnd) => self.prompt_ends(feed, scrollback),
             Some(MarkKind::CommandStart) => {
                 self.command_starts(CommandLine::NotKnown, feed, scrollback);
             }
@@ -89,6 +90,7 @@ impl Cuts {
     // A shell at its prompt runs no command: one that still does here
     // has lost its end mark.
     fn prompt_starts(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        follow_the_prompt(feed.screen(), scrollback);
         let runs = match self.owed.last() {
             Some(last) => matches!(last, Cut::Start(..)),
             None => scrollback.is_running(),
@@ -97,19 +99,39 @@ impl Cuts {
             self.cut(Cut::End(End::NotKnown), feed, scrollback);
         }
         self.prompt = Prompt::Drawing;
-        feed.prompt_starts();
+        self.prompt_is_here(feed, scrollback);
     }
 
     // Its start was missed where none is being drawn: then it is taken
     // to be of one line.
-    fn prompt_ends(&mut self, feed: &mut Feed<'_>) {
+    fn prompt_ends(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
         if self.prompt == Prompt::Closed {
-            feed.prompt_starts();
+            self.prompt_is_here(feed, scrollback);
         }
         self.prompt = Prompt::Open;
     }
 
-    const fn prompt_closes(&mut self, feed: &mut Feed<'_>) {
+    // Nothing is taken off the screen for it: its shell may erase what is
+    // above it, as a clear from the screen's top does.
+    fn prompt_is_here(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        feed.prompt_starts();
+        self.cut(Cut::Prompt(self.folder.clone()), feed, scrollback);
+    }
+
+    // A shell at its prompt draws it again on the clear screen and sends
+    // no mark: it is a prompt of its own from here, and what was drawn
+    // of it before is one that was left.
+    pub(crate) fn screen_cleared(&self, screen: &ScreenBuffer, scrollback: &mut Scrollback) {
+        if let Some(above) = screen
+            .lines_above_prompt()
+            .filter(|_| self.prompt != Prompt::Closed)
+        {
+            scrollback.start_prompt(above, self.folder.clone());
+        }
+    }
+
+    fn prompt_closes(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        follow_the_prompt(feed.screen(), scrollback);
         self.prompt = Prompt::Closed;
         feed.prompt_is_left();
     }
@@ -120,33 +142,45 @@ impl Cuts {
         feed: &mut Feed<'_>,
         scrollback: &mut Scrollback,
     ) {
-        self.prompt_closes(feed);
+        self.prompt_closes(feed, scrollback);
         self.cut(Cut::Start(line, self.folder.clone()), feed, scrollback);
     }
 
     fn command_ends(&mut self, end: End, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
-        self.prompt_closes(feed);
+        self.prompt_closes(feed, scrollback);
         self.cut(Cut::End(end), feed, scrollback);
     }
 
     fn cut(&mut self, cut: Cut, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
-        let Some(rows) = rows_before(&cut, feed) else {
-            self.owed.push(cut);
-            return;
+        // None of these is there with the alternate screen in front. A
+        // start leaves the cursor's row, as what is on it may be the
+        // command's own already.
+        let done = match &cut {
+            Cut::Prompt(folder) => feed
+                .screen()
+                .lines_above_cursor()
+                .map(|above| scrollback.start_prompt(above, folder.clone())),
+            Cut::Start(line, folder) => feed
+                .lift_above_cursor()
+                .map(|rows| scrollback.start(&rows, line.clone(), folder.clone())),
+            Cut::End(end) => feed.lift_all().map(|rows| scrollback.end(&rows, *end)),
         };
-        match cut {
-            Cut::Start(line, folder) => scrollback.start(&rows, line, folder),
-            Cut::End(end) => scrollback.end(&rows, end),
+        if done.is_none() {
+            // A shell with nothing but empty lines typed at it there
+            // owes one prompt.
+            if matches!(cut, Cut::Prompt(_)) {
+                self.owed.pop_if(|last| matches!(last, Cut::Prompt(_)));
+            }
+            self.owed.push(cut);
         }
     }
 }
 
-// A start leaves the cursor's row on the screen, as what is on it may
-// be the command's own already. None on the alternate screen.
-fn rows_before(cut: &Cut, feed: &mut Feed<'_>) -> Option<Vec<Row>> {
-    match cut {
-        Cut::Start(..) => feed.lift_above_cursor(),
-        Cut::End(_) => feed.lift_all(),
+// The screen knows where its shell's prompt is, wherever that is drawn
+// again, and no mark says so.
+pub(crate) fn follow_the_prompt(screen: &ScreenBuffer, scrollback: &mut Scrollback) {
+    if let Some(above) = screen.lines_above_prompt() {
+        scrollback.prompt_is_at(above);
     }
 }
 

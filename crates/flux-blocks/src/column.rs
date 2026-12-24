@@ -1,55 +1,68 @@
 use flux_cells::Row;
-use flux_math::{RowPart, RowsUp};
+use flux_math::{RowPart, RowsDown, RowsTall, RowsUp};
 
-use crate::line::{Line, cells_in};
-use crate::place::Place;
+use crate::block::Prompted;
+use crate::chunks::{Chunk, Chunks};
+use crate::line::Line;
 use crate::scrollback::Scrollback;
+use crate::strip::Strip;
 use crate::view_top::ViewTop;
-use crate::wrap::{row_of, rows_at, start_of, wrap};
+use crate::wrap::wrap;
 
 // All there is to scroll through, as one column of rows at a
 // width, top first: every line kept, under the floor or not,
 // wrapped at that width, and under them the rows that have not
-// left the screen yet, as they are. A view scrolled off its rest
-// asks this for its rows, and moves through it.
-//
-// A row of it is named by the `Place` it starts at. The rows under
-// the lines kept have places too: each is a row of the line it
-// will be kept as, so a place in them is the same place once they
-// are kept, for as long as they leave the screen by its top as
-// they are. (A program that inserts or deletes lines, scrolls a
-// region or erases changes which line a row under them is: a view
-// is then a few rows off, which nobody scrolling minds. Whatever
-// must stay on its text, a selection, will mind.)
+// left the screen yet, as they are; and above each prompt a strip,
+// where strips have a height (`with_strips`). A view asks this for
+// what it shows, and moves through it.
 //
 // Nothing here counts every line, and a line is wrapped only to be
-// shown: rows are asked for from a place, and only the lines they
-// are rows of are wrapped; a place's row is counted, and a place
-// is moved by walking the lines it crosses, counted too.
+// shown: a view's top is found and not walked to, moving it walks the
+// lines it crosses, counted, and only the lines in view are wrapped.
 #[derive(Debug)]
 pub struct Column<'a> {
-    kept: &'a Scrollback,
-    under: &'a [Row],
-    // Where each row of `under` starts.
-    starts: Vec<Place>,
-    width: u16,
+    chunks: Chunks<'a>,
+    strip: RowsTall,
 }
 
-// The rows of a column from a place: `rows`, and which of them
-// each of the rows under the lines kept is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+// So far down from the top of a chunk, its strips and then its rows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct At {
+    chunk: usize,
+    down: RowsDown,
+}
+
+impl At {
+    const fn top_of(chunk: usize) -> Self {
+        Self {
+            chunk,
+            down: RowsDown::NONE,
+        }
+    }
+
+    fn is_above(self, other: Self) -> bool {
+        self.chunk < other.chunk || (self.chunk == other.chunk && self.down.is_above(other.down))
+    }
+}
+
+// What a view of a column shows, from its top down.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct InView {
     rows: Vec<Row>,
-    // How many of `rows` are of the lines kept: the rest are the
-    // rows under them, from `under_from` on.
-    kept: usize,
-    under_from: usize,
+    scrolled_off: RowPart,
+    strips: Vec<Strip>,
+    // The first of the rows under the lines kept that is in view, and
+    // which row of the view it is.
+    under: Option<(usize, usize)>,
 }
 
 impl InView {
+    // Its rows, how much of the first is off the view's top, and its
+    // strips. Where a strip is the first thing in view none of the
+    // first row is off, and the strip says how much of itself is.
     #[must_use]
-    pub fn into_rows(self) -> Vec<Row> {
-        self.rows
+    pub fn into_parts(self) -> (Vec<Row>, RowPart, Vec<Strip>) {
+        (self.rows, self.scrolled_off, self.strips)
     }
 
     // Which of its rows the row `index` of the rows under the lines
@@ -57,250 +70,262 @@ impl InView {
     // drawn on this one.
     #[must_use]
     pub fn row_of_under(&self, index: usize) -> Option<usize> {
-        let row = self.kept + index.checked_sub(self.under_from)?;
+        let (first, row) = self.under?;
+        let row = row + index.checked_sub(first)?;
         (row < self.rows.len()).then_some(row)
     }
 }
 
-// A row of the column as it is found: a row of a line kept, by the
-// line's place among the lines and the row's among its rows at the
-// column's width, or one of the rows under them. They are in the
-// column's order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Spot {
-    Kept { line: usize, row: usize },
-    Under(usize),
-}
-
 impl<'a> Column<'a> {
     pub(crate) fn new(kept: &'a Scrollback, under: &'a [Row], width: u16) -> Self {
-        let mut at = kept.foot_of_kept();
-        let starts = under
-            .iter()
-            .map(|row| {
-                let start = at;
-                at = if row.wraps() {
-                    at.further(cells_in(row))
-                } else {
-                    at.next_line()
-                };
-                start
-            })
-            .collect();
         Self {
-            kept,
-            under,
-            starts,
-            width,
+            chunks: Chunks::new(kept, under, width),
+            strip: RowsTall::NONE,
         }
     }
 
-    // The first of the column's last `rows` rows, and its first
-    // row where it has fewer: where a view of that many rows has
-    // its top with its foot at the column's foot.
+    // With no height, as until this is asked, there are none.
     #[must_use]
-    pub fn top_of_last(&self, rows: usize) -> Place {
-        let Some(last) = self.last() else {
-            return self.kept.foot_of_kept();
+    pub fn with_strips(self, tall: RowsTall) -> Self {
+        Self {
+            strip: tall,
+            ..self
+        }
+    }
+
+    // Where a view so many rows tall has its top with its foot at the
+    // column's foot, and the column's top where that fits in it.
+    #[must_use]
+    pub fn top_of_last(&self, rows: usize) -> ViewTop {
+        let end = self.chunks.end();
+        let foot = At {
+            chunk: end,
+            down: self.tall(end),
         };
-        let first = self
-            .up(last, rows.saturating_sub(1))
-            .unwrap_or_else(|| self.first());
-        self.place(first)
+        self.top(self.up(foot, RowsDown::of_rows(rows)))
     }
 
-    // The rows from a place down, `most` of them at most: from the
-    // row the place is in. A place whose line has gone is the
-    // oldest row there is.
+    // Where a view so many rows tall is at rest: its foot at the
+    // column's foot, but no further up than the floor.
     #[must_use]
-    pub fn rows_from(&self, place: Place, most: usize) -> InView {
-        self.rows_from_by(place, most, wrap)
+    pub fn rest(&self, rows: usize) -> ViewTop {
+        let floor = self.top(At::top_of(self.chunks.floor()));
+        let from_foot = self.top_of_last(rows);
+        if self.is_above(from_foot, floor) {
+            floor
+        } else {
+            from_foot
+        }
     }
 
-    fn rows_from_by<W>(&self, place: Place, most: usize, mut wrapped: W) -> InView
+    // What a view so many rows tall shows with its top there. A top
+    // whose line has gone is at the oldest thing there is.
+    #[must_use]
+    pub fn in_view(&self, top: ViewTop, rows: usize) -> InView {
+        self.in_view_by(top, rows, wrap)
+    }
+
+    fn in_view_by<W>(&self, top: ViewTop, rows: usize, mut wrapped: W) -> InView
     where
         W: FnMut(&Line, u16) -> Vec<Row>,
     {
-        let mut rows = Vec::new();
-        let under_from = match self.spot(place) {
-            None => self.under.len(),
-            Some(Spot::Under(index)) => index,
-            Some(Spot::Kept { line, row }) => {
-                let mut above = row;
-                for kept in self.kept.lines.iter().skip(line) {
-                    if rows.len() >= most {
-                        break;
-                    }
-                    let left = most - rows.len();
-                    let of_line = wrapped(kept, self.width);
-                    rows.extend(of_line.into_iter().skip(above).take(left));
-                    above = 0;
+        let foot = RowsDown::of_rows(rows);
+        let mut view = InView::default();
+        let at = self.at(top);
+        let mut down = RowsDown::NONE.less(at.down);
+        for index in at.chunk..=self.chunks.end() {
+            for prompt in self.prompts_above(index) {
+                let next = down.and(self.strip.into());
+                if RowsDown::NONE.is_above(next) && down.is_above(foot) {
+                    view.strips.push(Strip {
+                        above_row: view.rows.len(),
+                        top: down,
+                        heads: prompt.headed(),
+                    });
                 }
-                0
+                down = next;
             }
-        };
-        let kept = rows.len();
-        let left = most.saturating_sub(kept);
-        rows.extend(self.under.iter().skip(under_from).take(left).cloned());
-        InView {
-            rows,
-            kept,
-            under_from,
+            if !down.is_above(foot) {
+                break;
+            }
+            let (off, part) = RowsDown::NONE.less(down).among(RowsTall::ROW);
+            if view.rows.is_empty() && view.strips.is_empty() {
+                view.scrolled_off = RowPart::new(part.get());
+            }
+            let first = down.and(RowsDown::of_rows(off));
+            let left = first.rows_above(foot);
+            match self.chunks.chunk(index) {
+                Chunk::Kept(line) => {
+                    let of_line = wrapped(line, self.chunks.width());
+                    down = down.and(RowsDown::of_rows(of_line.len()));
+                    view.rows.extend(of_line.into_iter().skip(off).take(left));
+                }
+                Chunk::Under(under, row) => {
+                    down = down.and(RowsDown::of_rows(1));
+                    if off == 0 {
+                        view.under.get_or_insert((under, view.rows.len()));
+                        view.rows.push(row.clone());
+                    }
+                }
+                Chunk::End => {}
+            }
         }
+        view
     }
 
     // A view's top moved by some rows: up, toward the oldest line,
-    // where `by` is more than none. It stops at the column's first
-    // row, with none of that row off the top, and at its last.
-    // None where that is the row and the part it was at.
+    // where `by` is more than none. It stops at the column's top, and
+    // at the top of the last thing in it. None where that is where it
+    // was.
     #[must_use]
     pub fn moved(&self, from: ViewTop, by: RowsUp) -> Option<ViewTop> {
-        let spot = self.spot(from.place())?;
-        let (down, part) = by.applied_to(from.part());
-        let (to, part) = match usize::try_from(down) {
-            Ok(rows) => (self.down(spot, rows), part),
-            Err(_) => self
-                .up(spot, down.unsigned_abs())
-                .map_or_else(|| (self.first(), RowPart::NONE), |to| (to, part)),
+        let at = self.at(from);
+        let to = if by > RowsUp::NONE {
+            self.up(at, RowsDown::NONE.less(by.into()))
+        } else {
+            self.down(at, by.into())
         };
-        (to != spot || part != from.part()).then(|| ViewTop::new(self.place(to), part))
+        let to = self.top(to);
+        (to != self.top(at)).then_some(to)
     }
 
-    // Whether a place's row is above another's. Two places in one
-    // row are neither above the other.
     #[must_use]
-    pub fn is_above(&self, place: Place, other: Place) -> bool {
-        self.spot(place) < self.spot(other)
+    pub fn is_above(&self, top: ViewTop, other: ViewTop) -> bool {
+        self.at(top).is_above(self.at(other))
     }
 
-    // The row a place is in: the last row that starts at or before
-    // it, and the first row where none does, which is where a
-    // place in a line that has gone comes to. None where the
-    // column has no row. The row of a line kept is counted, and the
-    // line is not wrapped.
-    fn spot(&self, place: Place) -> Option<Spot> {
-        if self.starts.first().is_some_and(|first| place >= *first) {
-            let from_here_on = self.starts.partition_point(|start| *start <= place);
-            return Some(Spot::Under(from_here_on.saturating_sub(1)));
-        }
-        let Some(last) = self.kept.lines.len().checked_sub(1) else {
-            return (!self.under.is_empty()).then_some(Spot::Under(0));
-        };
-        // A line that has gone is under none: the oldest there is.
-        let index = place.line.saturating_sub(self.kept.gone);
-        let line = index.min(last);
-        let kept = self.kept.lines.get(line)?;
-        let row = if place.line < self.kept.gone {
-            0
-        } else if index > last {
-            // A place past the last line kept, with no row under
-            // the lines to be in: the last row there is.
-            rows_at(kept, self.width).saturating_sub(1)
-        } else {
-            row_of(kept, self.width, place.cells)
-        };
-        Some(Spot::Kept { line, row })
+    fn prompts_above(&self, chunk: usize) -> impl Iterator<Item = Prompted<'a>> {
+        (!self.strip.is_none())
+            .then(|| self.chunks.prompts_above(chunk))
+            .into_iter()
+            .flatten()
     }
 
-    // Where a row starts. A row of a line kept is counted to, and
-    // the line is not wrapped.
-    fn place(&self, spot: Spot) -> Place {
-        let start = match spot {
-            Spot::Under(index) => self.starts.get(index).copied(),
-            Spot::Kept { line, row } => self
-                .kept
-                .lines
-                .get(line)
-                .map(|kept| Place::new(self.kept.gone + line, start_of(kept, self.width, row))),
-        };
-        start.unwrap_or_else(|| {
-            log::error!("{spot:?} is no row of its column: it is taken as the column's end");
-            self.kept.foot_of_kept()
+    fn strips_tall(&self, chunk: usize) -> RowsDown {
+        RowsDown::of_each(self.prompts_above(chunk).count(), self.strip)
+    }
+
+    fn tall(&self, chunk: usize) -> RowsDown {
+        self.strips_tall(chunk)
+            .and(RowsDown::of_rows(self.chunks.rows_in(chunk)))
+    }
+
+    // A top in a strip that is there no more is at the row it stood
+    // above, and one whose line has gone is at the column's top.
+    fn at(&self, top: ViewTop) -> At {
+        self.at_a_strip(top).unwrap_or_else(|| {
+            let off = if top.strip.is_none() {
+                top.off
+            } else {
+                RowsDown::NONE
+            };
+            let Some((chunk, row)) = self.chunks.find(top.place) else {
+                return At::top_of(0);
+            };
+            let above = self.strips_tall(chunk).and(RowsDown::of_rows(row));
+            At {
+                chunk,
+                down: above.and(off),
+            }
         })
     }
 
-    // The column's first row: the oldest line's, or the first of
-    // the rows under where no line is kept.
-    fn first(&self) -> Spot {
-        if self.kept.lines.is_empty() {
-            Spot::Under(0)
-        } else {
-            Spot::Kept { line: 0, row: 0 }
-        }
-    }
-
-    fn last(&self) -> Option<Spot> {
-        if let Some(last) = self.under.len().checked_sub(1) {
-            return Some(Spot::Under(last));
-        }
-        let line = self.kept.lines.len().checked_sub(1)?;
-        let rows = rows_at(self.kept.lines.back()?, self.width);
-        Some(Spot::Kept {
-            line,
-            row: rows.saturating_sub(1),
+    fn at_a_strip(&self, top: ViewTop) -> Option<At> {
+        let id = top.strip?;
+        let chunk = self.chunks.beginning(top.place.line)?;
+        let index = self
+            .prompts_above(chunk)
+            .position(|prompt| prompt.id() == id)?;
+        Some(At {
+            chunk,
+            down: self.down_a_strip(index, top.off),
         })
     }
 
-    // The row `rows` above a row. None where the column has not
-    // that many above it. The lines crossed are counted, and none
-    // is wrapped.
-    fn up(&self, from: Spot, rows: usize) -> Option<Spot> {
-        let (lines_above, mut left) = match from {
-            Spot::Under(index) if rows <= index => return Some(Spot::Under(index - rows)),
-            Spot::Under(index) => (self.kept.lines.len(), rows - index),
-            Spot::Kept { line, row } if rows <= row => {
-                return Some(Spot::Kept {
-                    line,
-                    row: row - rows,
-                });
-            }
-            Spot::Kept { line, row } => (line, rows - row),
-        };
-        for (line, kept) in self.kept.lines.iter().enumerate().take(lines_above).rev() {
-            let all = rows_at(kept, self.width);
-            if left <= all {
-                return Some(Spot::Kept {
-                    line,
-                    row: all - left,
-                });
-            }
-            left -= all;
-        }
-        None
+    // No further than its foot, as strips may have been taller when a
+    // view was put there.
+    fn down_a_strip(&self, index: usize, off: RowsDown) -> RowsDown {
+        let foot = RowsDown::from(self.strip);
+        let off = if off.is_above(foot) { off } else { foot };
+        RowsDown::of_each(index, self.strip).and(off)
     }
 
-    // The row `rows` under a row, and the column's last row where
-    // it has not that many under it.
-    fn down(&self, from: Spot, rows: usize) -> Spot {
-        let mut left = rows;
-        let under = match from {
-            Spot::Under(index) => index,
-            Spot::Kept { line, row } => {
-                let mut row_of_it = row;
-                for (index, kept) in self.kept.lines.iter().enumerate().skip(line) {
-                    let under_it = rows_at(kept, self.width).saturating_sub(row_of_it);
-                    if left < under_it {
-                        return Spot::Kept {
-                            line: index,
-                            row: row_of_it + left,
-                        };
-                    }
-                    left -= under_it;
-                    row_of_it = 0;
-                }
-                0
+    fn top(&self, at: At) -> ViewTop {
+        let strips = self.strips_tall(at.chunk);
+        if at.down.is_above(strips) {
+            let (index, off) = at.down.among(self.strip);
+            if let Some(prompt) = self.prompts_above(at.chunk).nth(index) {
+                return ViewTop {
+                    place: self.chunks.place(at.chunk, 0),
+                    strip: Some(prompt.id()),
+                    off,
+                };
             }
+        }
+        let (row, off) = at.down.less(strips).among(RowsTall::ROW);
+        if row > 0 && row >= self.chunks.rows_in(at.chunk) && at.chunk < self.chunks.end() {
+            return self.top(At::top_of(at.chunk + 1));
+        }
+        ViewTop {
+            place: self.chunks.place(at.chunk, row),
+            strip: None,
+            off,
+        }
+    }
+
+    // The top of the last strip or row.
+    fn last(&self) -> At {
+        let end = self.chunks.end();
+        if let Some(index) = self.prompts_above(end).count().checked_sub(1) {
+            return At {
+                chunk: end,
+                down: RowsDown::of_each(index, self.strip),
+            };
+        }
+        let Some(chunk) = end.checked_sub(1) else {
+            return At::top_of(end);
         };
-        let to = Spot::Under(under.saturating_add(left));
-        self.last().map_or(from, |last| to.min(last))
+        At {
+            chunk,
+            down: self.tall(chunk).less(RowsDown::of_rows(1)),
+        }
+    }
+
+    // No further than the column's top.
+    fn up(&self, from: At, by: RowsDown) -> At {
+        let mut chunk = from.chunk;
+        let mut down = from.down.less(by);
+        while down < RowsDown::NONE {
+            let Some(above) = chunk.checked_sub(1) else {
+                return At::top_of(0);
+            };
+            chunk = above;
+            down = down.and(self.tall(chunk));
+        }
+        At { chunk, down }
+    }
+
+    fn down(&self, from: At, by: RowsDown) -> At {
+        let last = self.last();
+        let mut down = from.down.and(by);
+        for chunk in from.chunk..=last.chunk {
+            let tall = self.tall(chunk);
+            if down < tall {
+                let to = At { chunk, down };
+                return if last.is_above(to) { last } else { to };
+            }
+            down = down.less(tall);
+        }
+        last
     }
 }
 
 #[cfg(test)]
 mod tests {
     use flux_cells::Row;
-    use flux_math::RowsUp;
+    use flux_math::{RowPart, RowsUp};
 
+    use super::{Column, InView};
     use crate::scrollback::Scrollback;
     use crate::view_top::ViewTop;
     use crate::wrap::wrap;
@@ -314,60 +339,52 @@ mod tests {
         kept
     }
 
-    // A pane may hold a hundred thousand lines, and a frame is asked
-    // for at every change, wherever its view is scrolled to.
-    #[test]
-    fn the_rows_from_a_place_wrap_only_the_lines_in_view_however_many_are_kept() {
-        let kept = numbered(100_000);
-        let column = kept.column(&[], 80);
-        let half_way = column
-            .moved(ViewTop::at(column.top_of_last(1)), RowsUp::new(50_000.0))
-            .expect("there are that many rows above the last");
+    fn wrapped_for(column: &Column<'_>, top: ViewTop, rows: usize) -> (usize, InView) {
         let mut wrapped: usize = 0;
-        let view = column.rows_from_by(half_way.place(), 3, |line, width| {
+        let view = column.in_view_by(top, rows, |line, width| {
             wrapped += 1;
             wrap(line, width)
         });
-        assert_eq!(wrapped, 3);
-        assert_eq!(
-            view.rows,
-            [
-                Row::from("line 49999"),
-                Row::from("line 50000"),
-                Row::from("line 50001")
-            ]
-        );
+        (wrapped, view)
+    }
+
+    // A pane may hold a hundred thousand lines, and a frame is asked
+    // for at every change, wherever its view is.
+    #[test]
+    fn a_view_wraps_only_the_lines_in_it_however_many_are_kept() {
+        let kept = numbered(100_000);
+        let column = kept.column(&[], 80);
+        let half_way = column
+            .moved(column.top_of_last(1), RowsUp::new(50_000.0))
+            .expect("there are that many rows above the last");
+        for (top, first) in [(half_way, 49_999_usize), (column.rest(3), 99_997)] {
+            let (wrapped, view) = wrapped_for(&column, top, 3);
+            assert_eq!(wrapped, 3);
+            let lines = [0_usize, 1, 2].map(|more| first + more);
+            assert_eq!(
+                view.rows,
+                lines.map(|number| Row::from(format!("line {number}").as_str()))
+            );
+        }
     }
 
     // A place's row is counted and not made, so a line is wrapped
     // only to be shown: once, whichever of its rows the view starts
     // at.
     #[test]
-    fn a_view_wraps_no_line_to_find_its_place_and_one_line_once_to_show_it() {
+    fn a_view_that_starts_in_a_long_line_wraps_it_once() {
         let mut kept = Scrollback::new(10);
         let long = "0123456789".repeat(40);
         kept.keep(&[Row::from(long.as_str()), Row::from("after")]);
         let column = kept.column(&[], 10);
         let after = column.top_of_last(1);
         let in_the_long_line = column
-            .moved(ViewTop::at(after), RowsUp::new(17.5))
+            .moved(after, RowsUp::new(17.5))
             .expect("the long line is forty rows");
-        assert!(column.is_above(in_the_long_line.place(), after));
-        let mut wrapped: usize = 0;
-        let mut counting = |line: &crate::line::Line, width| {
-            wrapped += 1;
-            wrap(line, width)
-        };
-        let nothing = column.rows_from_by(in_the_long_line.place(), 0, &mut counting);
-        assert_eq!(nothing.rows, []);
-        let two = column.rows_from_by(in_the_long_line.place(), 2, &mut counting);
-        assert_eq!(wrapped, 1, "none for a view of no rows, and one for two");
-        assert_eq!(
-            two.rows,
-            [
-                Row::from("0123456789").wrapping(),
-                Row::from("0123456789").wrapping()
-            ]
-        );
+        assert!(column.is_above(in_the_long_line, after));
+        let (wrapped, view) = wrapped_for(&column, in_the_long_line, 2);
+        assert_eq!(wrapped, 1);
+        assert_eq!(view.scrolled_off, RowPart::new(0.5));
+        assert_eq!(view.rows, vec![Row::from("0123456789").wrapping(); 3]);
     }
 }

@@ -2,8 +2,11 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+use std::ops::Range;
+
+use flux_blocks::Scrollback;
 use flux_cells::{Cursor, CursorShape, Row};
-use flux_math::{GridSize, RowPart};
+use flux_math::{GridSize, RowPart, RowsTall};
 use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
 
 const SIZE: GridSize = GridSize {
@@ -159,26 +162,45 @@ fn a_frame_has_none_of_its_first_row_scrolled_off_until_it_is_said() {
     assert_eq!(between.rows(), frame.rows());
 }
 
+fn runs(frame: &PaneFrame) -> Vec<(f32, Range<usize>)> {
+    let runs = frame.runs().into_iter();
+    runs.map(|run| (run.top.get(), run.rows)).collect()
+}
+
 // With a part of its first row off the top, that much of the row
 // after its last is in view: one row more is drawn.
 #[test]
-fn a_frame_between_two_rows_draws_one_row_more_than_its_screen_has() {
+fn a_frames_rows_are_its_screens_and_one_more_between_two_rows() {
     let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
-    assert_eq!(frame.drawn(), SIZE);
+    let rows = usize::from(SIZE.rows);
+    assert_eq!(runs(&frame), [(0.0, 0..rows)], "whatever rows it holds");
     let between = frame.with_scrolled_off(RowPart::new(0.25));
-    assert_eq!(
-        between.drawn(),
-        GridSize {
-            columns: SIZE.columns,
-            rows: SIZE.rows + 1
-        }
-    );
+    assert_eq!(runs(&between), [(-0.25, 0..rows + 1)]);
     assert_eq!(between.size(), SIZE, "its screen is the size it was");
-    assert_eq!(PaneFrame::rows_drawn(24, RowPart::NONE), 24);
-    assert_eq!(PaneFrame::rows_drawn(24, RowPart::new(0.5)), 25);
-    assert_eq!(
-        PaneFrame::rows_drawn(u16::MAX, RowPart::new(0.5)),
-        u16::MAX,
-        "no more rows than a count holds"
-    );
+}
+
+// A strip of a row and a half above each of two prompts still on the
+// screen, and one row over them.
+#[test]
+fn the_rows_under_a_strip_lie_its_height_lower_and_fewer_are_in_the_pane() {
+    let tall = RowsTall::new(1.5);
+    let mut kept = Scrollback::new(9);
+    kept.keep(&[Row::from("a")]);
+    kept.start_prompt(0, None);
+    kept.start_prompt(1, None);
+    let under = [Row::from("b"), Row::from("c"), Row::from("d")];
+    let column = kept.column(&under, 80).with_strips(tall);
+    let at_rest = |pane: u16| {
+        let tall_pane = usize::from(pane);
+        let (rows, off, strips) = column
+            .in_view(column.rest(tall_pane), tall_pane)
+            .into_parts();
+        PaneFrame::new(GridSize { rows: pane, ..SIZE }, rows)
+            .with_scrolled_off(off)
+            .with_strips(strips, tall)
+    };
+    let all = at_rest(9);
+    assert_eq!(runs(&all), [(0.0, 0..1), (2.5, 1..2), (5.0, 2..6)]);
+    assert_eq!((all.strips().len(), all.strip_height()), (2, tall));
+    assert_eq!(runs(&at_rest(4)), [(-0.5, 0..1), (2.0, 1..3)]);
 }

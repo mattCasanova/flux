@@ -2,7 +2,7 @@ use flux_cells::Cell as Written;
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill};
 use flux_font::CellSize;
 use flux_math::{GridSize, Point, Rect, Size};
-use flux_paneframe::PaneFrame;
+use flux_paneframe::{PaneFrame, RowRun};
 
 use crate::constants::{
     LEAST_GRID_COLUMNS, LEAST_GRID_ROWS, LEAST_PANE_COLUMNS, LEAST_PANE_ROWS, PANE_FLOOR_SLACK,
@@ -13,8 +13,9 @@ use crate::look::{Look, Looks};
 use crate::view::{Context, View};
 use crate::wide::{in_view, shows_within};
 
-// One pane's shell, as its frame says it is: the frame's rows as one
-// grid of cells from the pane's top left, shown only inside the pane.
+// One pane's shell, as its frame says it is: the frame's rows as a grid
+// of cells from the pane's top left, or more than one where strips stand
+// among them, shown only inside the pane.
 // Its bounds are the pane's place. The old Flux kept room round all
 // its panes together (`[window]` padding) and none inside a pane, so
 // there is no inset here.
@@ -54,13 +55,16 @@ pub(crate) fn floor(cell: CellSize) -> Size {
 }
 
 impl PaneView<'_> {
-    // No cell past the rows and columns the frame says are drawn
-    // (`PaneFrame::drawn`), whatever rows it holds. The cursor is a
-    // fill of the grid's, added after every row's own, so it is on
-    // its cell's pixels and over what is behind that cell; a
-    // character under a block is drawn in the color that shows on it.
-    fn grid(self, bounds: Rect, context: Context<'_>) -> CellGrid {
-        let size = self.frame.drawn();
+    // One for each run of rows with no strip between them, as a strip is
+    // no whole number of rows: so each grid has its own corner, and what
+    // is in it is on whole cells from there. No cell past the rows and
+    // columns the frame says are drawn, whatever rows it holds. The
+    // cursor is a fill of the grid's its row is in, added after every
+    // row's own, so it is on its cell's pixels and over what is behind
+    // that cell; a character under a block is drawn in the color that
+    // shows on it.
+    fn grids(self, bounds: Rect, context: Context<'_>) -> Vec<CellGrid> {
+        let columns = self.frame.size().columns;
         let looks = Looks::new(context);
         let font = context.terminal.font().size;
         let one_cell = context.text.cell(font);
@@ -72,49 +76,64 @@ impl PaneView<'_> {
                 typed_at: self.typed_at,
             },
         );
-        let off_the_top = self.frame.scrolled_off().get() * one_cell.height;
-        let mut grid = CellGrid {
-            origin: Point::new(bounds.origin.x, bounds.origin.y - off_the_top),
-            size: font,
-            rows: Vec::new(),
-            fills: Vec::new(),
-        };
-        for (row, line) in (0..size.rows).zip(self.frame.rows()) {
-            let written = in_view(line, size.columns);
-            let shown: Vec<Look> = (0..)
-                .zip(written)
-                .map(|(column, cell)| {
-                    let look = looks.of(*cell);
-                    if cursor
-                        .as_ref()
-                        .is_some_and(|cursor| cursor.covers(column, row))
-                    {
-                        looks.under_a_block(look)
-                    } else {
-                        look
-                    }
-                })
-                .collect();
-            let cells: Vec<Drawn> = (0..)
-                .zip(written)
-                .zip(&shown)
-                .filter_map(|((column, cell), look)| {
-                    let cell = drawn(column, *cell, *look)?;
-                    Some(match shows_within(written, column) {
-                        Some(columns) => cell.within(columns),
-                        None => cell,
-                    })
-                })
-                .collect();
-            if !cells.is_empty() {
-                grid.rows.push(CellRow { row, cells });
+        let grid = |run: RowRun| {
+            let down = run.top.get() * one_cell.height;
+            let mut grid = CellGrid {
+                origin: Point::new(bounds.origin.x, bounds.origin.y + down),
+                size: font,
+                rows: Vec::new(),
+                fills: Vec::new(),
+            };
+            // It may be on a row the frame holds nothing for.
+            let here = cursor
+                .as_ref()
+                .and_then(|cursor| Some((cursor, cursor.row_in(run.rows.clone())?)));
+            let lines = self.frame.rows().iter().skip(run.rows.start);
+            for (row, line) in (0..).zip(lines.take(run.rows.len())) {
+                let written = in_view(line, columns);
+                let on_this = here.filter(|(_, its)| *its == row).map(|(it, _)| it);
+                let shown = looks_of(written, looks, on_this);
+                let cells = drawn_cells(written, &shown);
+                if !cells.is_empty() {
+                    grid.rows.push(CellRow { row, cells });
+                }
+                grid.fills.extend(fills(row, &shown));
             }
-            grid.fills.extend(fills(row, &shown));
-        }
-        grid.fills
-            .extend(cursor.map(|cursor| cursor.fill(context.theme.ui.cursor)));
-        grid
+            let color = context.theme.ui.cursor;
+            grid.fills
+                .extend(here.map(|(it, row)| it.clone().fill(row, color)));
+            grid
+        };
+        self.frame.runs().into_iter().map(grid).collect()
     }
+}
+
+fn looks_of(written: &[Written], looks: Looks<'_>, cursor: Option<&DrawnCursor>) -> Vec<Look> {
+    (0..)
+        .zip(written)
+        .map(|(column, cell)| {
+            let look = looks.of(*cell);
+            if cursor.is_some_and(|cursor| cursor.covers(column)) {
+                looks.under_a_block(look)
+            } else {
+                look
+            }
+        })
+        .collect()
+}
+
+fn drawn_cells(written: &[Written], shown: &[Look]) -> Vec<Drawn> {
+    (0..)
+        .zip(written)
+        .zip(shown)
+        .filter_map(|((column, cell), look)| {
+            let cell = drawn(column, *cell, *look)?;
+            Some(match shows_within(written, column) {
+                Some(columns) => cell.within(columns),
+                None => cell,
+            })
+        })
+        .collect()
 }
 
 fn drawn(column: u16, cell: Written, look: Look) -> Option<Drawn> {
@@ -149,8 +168,12 @@ fn fills(row: u16, looks: &[Look]) -> Vec<Fill> {
 
 impl View for PaneView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let grid = self.grid(bounds, context);
-        list.clip(bounds, |list| list.cell_grid(grid));
+        let grids = self.grids(bounds, context);
+        list.clip(bounds, |list| {
+            for grid in grids {
+                list.cell_grid(grid);
+            }
+        });
     }
 
     // The main area says which pane a point is in.

@@ -7,12 +7,15 @@ into blocks. Of Flux's crates it names `flux-cells`, and
 it reads no clock and starts no thread. (Everything in it is
 Claude's, not yet read by Matt, where it is not the design's,
 `shell-design.md`.)
-A `Block` is one command and the lines it printed, or lines that
-are no command's: a prompt with the line typed at it, a job's
-notice, all of a pane without marks. What it promises:
+A `Block` is a prompt with the line typed at it, or one command and
+the lines it printed, or lines that are neither: a job's notice, all
+of a pane without marks. What it promises:
 - Its id is counted and never used again. Its lines are one run of
-  the store's one list. (No `Place` or `Column` knows of a block yet;
-  the header's step changes that.)
+  the store's one list.
+- `start_prompt` begins a prompt at a line that need not be kept yet,
+  so many lines after the last kept, and `prompt_is_at` moves the last
+  one: what began from there on is gone, and what is then above it is no
+  prompt's. One begun where the last wrote nothing is that one.
 - `start` keeps the rows it is handed in what was open before, and
   begins a command; `end` keeps them in the command that runs, and
   ends it. Both end a line left open, also with no row. An end with
@@ -22,8 +25,8 @@ notice, all of a pane without marks. What it promises:
   shows their count alone.
 - The budget is of lines, over all blocks. A block goes with its last
   line, and one that lost its first says so (`lost_lines`). One that
-  runs never goes, by the budget or by a wipe, though its lines do.
-  One that printed nothing goes with the line after it.
+  runs never goes, though its lines do, nor does what begins on the
+  screen. One that printed nothing goes with the line after it.
 Limits: blocks that hold no line are not counted against the
 budget, so commands with no row before or after any of them would
 pile up; a prompt's row is always one. The whole of what a command
@@ -97,13 +100,9 @@ It has a
 floor: `floor_here` puts it after the last line, and the lines
 under it are kept and are not where a view rests, which is what
 a program's clear of its screen asks. The floor is a line's
-number, so nothing changes it as the oldest lines go; `floor`
-gives it as a `Place`, the oldest line kept where its own has
-gone. `wipe` empties the store and puts the floor at its end;
+number, so nothing changes it as the oldest lines go.
+`wipe` empties the store and puts the floor at its end;
 `wipe_above` leaves the line a place is in, whole, and all under it.
-`foot` gives the last rows of the lines since the floor at a
-width, as many as asked for, with only the lines it shows
-wrapped: what a view at rest draws above its screen.
 A `Place` (`place.rs`) is a place in the text kept: a line's
 number and how many cells into that line, and nothing else. It
 has no part of a row and no `f32` in it, so two are equal or
@@ -113,37 +112,40 @@ end and a search hit will each be one. Cells into its line, and
 not a row of it, so it is in the same text at any width: at a
 new width it is in the row that holds that cell. It is a value
 that is only handed back. Where a view's top is, is a type of
-its own, a `ViewTop` (`view_top.rs`): the place its first row
-starts at, and how much of that row is off the view's top
-(`part`, a `flux-math` `RowPart`); `ViewTop::at` makes one
-with none off.
+its own, a `ViewTop` (`view_top.rs`): in the row that starts at a
+place or in a strip above it, told by its block's id, and how much of
+that is off the view's top.
 A `Column` (`column.rs`; `Scrollback::column` makes one; the
 name is a stand-in until Matt chooses) is all
 there is to scroll through at a width, top first: every line
 kept, under the floor or not, wrapped at that width, and under
 them rows it is handed as they are, which are the rows that
 have not left the screen yet. Those rows have places too, each
-the place it will have once kept (the number its line will
-have, and its cells into that line, after the open line where
-it goes on with one). So a place is the same place before a
-lift and after, but only while the rows not yet lifted leave
-the screen by its top as they are: a program that inserts or
+the place it will have once kept. So a place is the same place
+before a lift and after, but only while the rows not yet lifted
+leave the screen by its top as they are: a program that inserts or
 deletes lines, scrolls a region or erases changes which line
 each of them is. For scrolling that is harmless, a view a few
 rows off; it will matter for a selection, which must stay on
-its text. `rows_from` gives the rows from a place down,
-as many as asked for (an `InView`, which also says which of
-them a row of those handed in is, for a cursor). `moved` gives
-the view's top so many rows from another (`flux-math`'s
-`RowsUp`, parts of a row and all), or none where it stays: up
-no further than the column's first row with none of it off,
-and down no further than its last. `top_of_last` is the place
-a view of so many rows has its top at with its foot at the
-column's foot, and `is_above` says whether one place's row is
-above another's. A
-place is found as the last row that starts at or before it,
-and the first row where none does: so a place whose line went
-past the budget is the oldest row kept.
+its text.
+A `Strip` (`strip.rs`) is room above each prompt, so many rows
+and a part of one tall (`Column::with_strips`; none until it is
+asked). A prompt starts a line, so a strip stands above a line's
+first row and is found by that line's number: it is stored nowhere.
+It is told by the prompt's block, the same before its command starts,
+while it runs and after. A prompt whose first line has gone has none,
+and two may stand one on the other, where nothing was written at the
+first. (Claude's, not yet read by Matt.)
+What a column is made of, and the places in it, is `chunks.rs`; how
+tall that is, and so every question about a view, is `column.rs`.
+`in_view` gives what a view so many rows tall shows from its top: rows,
+strips, and which of them a row of those handed in is, for a cursor.
+`moved` gives the view's top so many rows from another, or none
+where it stays: no further up than the column's top, nor down than
+the top of the last thing in it. `rest` is where a view rests, and the
+one place that says so: its foot at the column's foot, but no
+further up than the floor. A top whose line went past the budget is
+at the column's top.
 Nothing counts every line, and a line is wrapped only to be
 shown. A place's line is found by its number, with nothing
 walked, and its row of that line is counted, a span at a time
@@ -159,14 +161,12 @@ full, once a frame, for the rows of it that show.
 `Scrollback`'s `Debug` says
 how many lines and none of them, as a line is what a program
 printed. (The floor is the design's, and that scrolling
-reaches under it. How a place is made, the two types, and that
-the rows under the lines kept have places, are Claude's, not
-yet read by Matt.)
+reaches under it.)
 What is lost on the way: a cell holds one character, so an
 accent that combines with a letter and a link are not in a
 lifted row, and do not reach the lines kept until a cell holds
 them (the design's, restated).
 Its public tests are `tests/flux_blocks_tests/`, a file for each
-subject. Those at the foot of `scrollback.rs` and `column.rs` count
+subject. Those at the foot of `column.rs` count
 the lines wrapped of a hundred thousand kept, and the one at the
 foot of `wrap.rs` holds its two counts to `wrap`.

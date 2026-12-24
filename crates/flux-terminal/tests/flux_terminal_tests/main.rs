@@ -12,4 +12,5 @@ mod marks;
 mod marks_view;
 mod scrollback;
 mod scrolling;
+mod strips;
 mod terminal;

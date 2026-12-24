@@ -31,6 +31,9 @@ pub(crate) struct Prompt {
     // None after a new size behind the alternate screen, where the
     // main one cannot be read: the shell's next draw says it.
     top: Option<usize>,
+    // That row has been lifted since, so `top` is only the oldest row
+    // there is.
+    went: bool,
 }
 
 impl Prompt {
@@ -42,12 +45,17 @@ impl Prompt {
             let above = line(grid, above);
             grid[above][last].flags.remove(Flags::WRAPLINE);
         }
-        self.top = Some(top);
+        self.is_on(top);
     }
 
     // The screen was erased: a prompt drawn next is on it.
     pub(crate) fn starts_on_a_clear_screen(&mut self, grid: &Grid<LibraryCell>) {
-        self.top = Some(grid.history_size());
+        self.is_on(grid.history_size());
+    }
+
+    const fn is_on(&mut self, row: usize) {
+        self.top = Some(row);
+        self.went = false;
     }
 
     // A shell that has drawn for a narrower screen than there is goes
@@ -60,6 +68,7 @@ impl Prompt {
     }
 
     pub(crate) fn oldest_went(&mut self, count: usize) {
+        self.went |= self.top.is_some_and(|top| top < count);
         self.top = self.top.map(|top| top.saturating_sub(count));
     }
 
@@ -71,6 +80,16 @@ impl Prompt {
             Some(top) if waiting.saturating_sub(top) < LINE_ROWS_HELD => top,
             _ => waiting,
         }
+    }
+
+    // How many lines end above it, of all the library holds.
+    pub(crate) fn lines_above(&self, grid: &Grid<LibraryCell>) -> Option<usize> {
+        let top = self.top.filter(|_| !self.went)?;
+        Some(line_ends(grid, 0, top))
+    }
+
+    pub(crate) fn lines_above_cursor(grid: &Grid<LibraryCell>) -> usize {
+        line_ends(grid, 0, cursor(grid))
     }
 
     // How many lines the prompt starts above the cursor's. A line is

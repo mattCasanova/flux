@@ -98,6 +98,49 @@ pub const fn floor_isize(value: f32) -> isize {
     value.floor() as isize
 }
 
+#[expect(
+    clippy::as_conversions,
+    reason = "f64::from is not const; every f32 is an f64"
+)]
+#[must_use]
+pub const fn f64_from_f32(value: f32) -> f64 {
+    value as f64
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "a count of rows is far below 2^53, where an f64 stops counting whole numbers"
+)]
+#[must_use]
+pub const fn f64_from_usize(value: usize) -> f64 {
+    value as f64
+}
+
+// Rounded down: below zero, or not a number, is none.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f64 to usize has no named conversion; `as` saturates, so a negative or NaN count is 0"
+)]
+#[must_use]
+pub const fn floor_usize(value: f64) -> usize {
+    value.floor() as usize
+}
+
+// Rounded up: below zero, or not a number, is none.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f64 to usize has no named conversion; `as` saturates, so a negative or NaN count is 0"
+)]
+#[must_use]
+pub const fn ceil_usize(value: f64) -> usize {
+    value.ceil() as usize
+}
+
 // The whole number a value is, if it is one: with no fraction, and
 // small enough that every whole number near it is an f32 too (2 to
 // the 24th), so the one given back is the one meant.

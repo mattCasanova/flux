@@ -8,8 +8,8 @@
 // Places are in the order of what they are places in: an earlier
 // line first, and in one line the fewer cells in.
 //
-// It is made only by asking for one (`Column`, `Scrollback::floor`),
-// and read by handing it back.
+// It is made only by asking for one (`ViewTop::place`), and read by
+// handing it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Place {
     pub(crate) line: usize,

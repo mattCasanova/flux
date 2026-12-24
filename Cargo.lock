@@ -828,6 +828,7 @@ dependencies = [
 name = "flux-paneframe"
 version = "0.7.0"
 dependencies = [
+ "flux-blocks",
  "flux-cells",
  "flux-math",
 ]
@@ -988,6 +989,7 @@ dependencies = [
 name = "flux-views"
 version = "0.7.0"
 dependencies = [
+ "flux-blocks",
  "flux-cells",
  "flux-color",
  "flux-drawlist",

@@ -234,3 +234,23 @@ fn with_no_prompt_a_program_erases_from_where_it_goes() {
     feed(&mut left, &drawn(3, "ls"));
     assert_eq!(written(&left), RIGHT[2..]);
 }
+
+// So its line can be told by a number no new size and no lift changes.
+#[test]
+fn a_prompt_is_so_many_lines_down_at_any_width_and_until_its_own_row_is_lifted() {
+    let mut screen = at_a_prompt(30, 6);
+    let above = |of: &ScreenBuffer| (of.lines_above_prompt(), of.lines_above_cursor());
+    assert_eq!(above(&screen), (Some(2), Some(3)));
+    resize(&mut screen, 8, 6);
+    assert_eq!(above(&screen), (Some(2), Some(3)));
+    feed(&mut screen, "\x1b[?1049h");
+    assert_eq!(above(&screen), (None, None), "it is out of reach");
+    feed(&mut screen, "\x1b[?1049l\x1b[H\x1b[J");
+    assert_eq!(above(&screen), (Some(0), Some(0)), "erased from the top");
+    feed(&mut screen, &"x\r\n".repeat(1_500));
+    assert_eq!(screen.lines_above_prompt(), Some(0));
+    assert_ne!(screen.lift(), []);
+    assert_eq!(screen.lines_above_prompt(), None);
+    prompt_starts(&mut screen);
+    assert_eq!(screen.lines_above_prompt(), screen.lines_above_cursor());
+}

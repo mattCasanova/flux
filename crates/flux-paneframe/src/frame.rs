@@ -1,5 +1,8 @@
+use std::ops::Range;
+
+use flux_blocks::Strip;
 use flux_cells::{Cursor, Row};
-use flux_math::{GridSize, RowPart};
+use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
 use crate::modes::Modes;
 
@@ -15,6 +18,11 @@ use crate::modes::Modes;
 // its top (`scrolled_off`), and then holds one row more than the
 // screen has, the last of them in view by that same part.
 //
+// Strips of Flux's own stand among the rows, each above a prompt and
+// with what it heads, and take room no program knows of: the rows under
+// one lie so much lower. So a view asks where rows lie (`runs`), and a
+// strip says so itself.
+//
 // The cursor is where it is drawn, its row counted from the
 // frame's top, where there is one: what shows words of Flux's own
 // in a pane (why no shell could be started) has none, and nor has a
@@ -25,6 +33,16 @@ pub struct PaneFrame {
     rows: Vec<Row>,
     cursor: Option<Cursor>,
     scrolled_off: RowPart,
+    strips: Vec<Strip>,
+    strip_height: RowsTall,
+}
+
+// Rows of a frame with no strip between them, and where the first has
+// its top.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowRun {
+    pub top: RowsDown,
+    pub rows: Range<usize>,
 }
 
 impl PaneFrame {
@@ -38,6 +56,8 @@ impl PaneFrame {
             rows,
             cursor: None,
             scrolled_off: RowPart::NONE,
+            strips: Vec::new(),
+            strip_height: RowsTall::NONE,
         }
     }
 
@@ -57,6 +77,16 @@ impl PaneFrame {
         }
     }
 
+    // Top first, each as tall.
+    #[must_use]
+    pub fn with_strips(self, strips: Vec<Strip>, height: RowsTall) -> Self {
+        Self {
+            strips,
+            strip_height: height,
+            ..self
+        }
+    }
+
     #[must_use]
     pub const fn size(&self) -> GridSize {
         self.size
@@ -72,35 +102,46 @@ impl PaneFrame {
         self.cursor
     }
 
-    // How much of its first row is off the top of the pane.
+    #[must_use]
+    pub fn strips(&self) -> &[Strip] {
+        &self.strips
+    }
+
+    #[must_use]
+    pub const fn strip_height(&self) -> RowsTall {
+        self.strip_height
+    }
+
+    // How much of its first row is off the top of the pane. None where
+    // a strip is above that row, which says itself how much of it is.
     #[must_use]
     pub const fn scrolled_off(&self) -> RowPart {
         self.scrolled_off
     }
 
-    // What is drawn of it: its screen's columns, and its screen's
-    // rows or one more (`rows_drawn`).
+    // Where its rows lie, top first: those with their tops in the
+    // pane, which is as many rows tall as its screen, whether or not it
+    // holds a row there. With no strip that is the screen's own rows, and
+    // one more where a part of the first is off the top.
     #[must_use]
-    pub const fn drawn(&self) -> GridSize {
-        GridSize {
-            columns: self.size.columns,
-            rows: Self::rows_drawn(self.size.rows, self.scrolled_off),
+    pub fn runs(&self) -> Vec<RowRun> {
+        let mut runs = Vec::with_capacity(self.strips.len() + 1);
+        let mut top = RowsDown::NONE.less(self.scrolled_off.into());
+        let mut first = 0;
+        for strip in &self.strips {
+            if strip.above_row > first {
+                let rows = first..strip.above_row;
+                runs.push(RowRun { top, rows });
+            }
+            top = strip.top.and(self.strip_height.into());
+            first = strip.above_row;
         }
-    }
-
-    // How many rows are drawn of a screen of `rows` with
-    // `scrolled_off` of the first row off the pane's top: the
-    // screen's own, and one more where a part of the first is off,
-    // as that much of the row after the last is then in view. The
-    // one place that says so: whoever makes a frame holds that many
-    // rows, and whoever draws one draws that many.
-    #[must_use]
-    pub const fn rows_drawn(rows: u16, scrolled_off: RowPart) -> u16 {
-        if scrolled_off.is_none() {
-            rows
-        } else {
-            rows.saturating_add(1)
+        let last = top.rows_above(RowsDown::of_rows(self.size.rows.into()));
+        if last > 0 {
+            let rows = first..first + last;
+            runs.push(RowRun { top, rows });
         }
+        runs
     }
 }
 

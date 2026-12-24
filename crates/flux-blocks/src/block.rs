@@ -4,6 +4,7 @@ use std::iter;
 use crate::command::{Command, CommandLine, End, HiddenBytes, Run};
 use crate::line::Line;
 use crate::scrollback::Scrollback;
+use crate::strip::Headed;
 
 // A block's name for as long as its store lives: counted, and never
 // used again, so a new block never answers to the name of one gone.
@@ -30,15 +31,14 @@ impl<'a> Block<'a> {
     // None where its lines are no command's.
     #[must_use]
     pub const fn command(&self) -> Option<&'a Command> {
-        self.kept.command.as_ref()
+        self.kept.command()
     }
 
     // Those still kept, oldest first.
     pub fn lines(&self) -> impl ExactSizeIterator<Item = &'a Line> + use<'a> {
-        let gone = self.scrollback.gone;
-        let first = self.kept.first.saturating_sub(gone);
-        let end = self.end.saturating_sub(gone);
-        self.scrollback.lines.range(first..end)
+        let kept = &self.scrollback.lines;
+        let at = |line: usize| line.saturating_sub(self.scrollback.gone).min(kept.len());
+        kept.range(at(self.kept.first)..at(self.end))
     }
 
     // Whether its first lines went, past the budget or wiped.
@@ -51,23 +51,68 @@ impl<'a> Block<'a> {
 #[derive(Debug)]
 struct Kept {
     id: BlockId,
-    command: Option<Command>,
-    // The number of its first line. Its last is the one before the
-    // next block's first, so a line's block is said once.
+    what: What,
+    // The number of its first line, which may be on the screen still.
+    // Its last is the one before the next block's first, so a line's
+    // block is said once.
     first: usize,
 }
 
+#[derive(Debug)]
+enum What {
+    // A shell's prompt and the line typed at it, with the folder it was
+    // drawn in.
+    Prompt(Option<HiddenBytes>),
+    Command(Command),
+    Neither,
+}
+
 impl Kept {
+    const fn command(&self) -> Option<&Command> {
+        match &self.what {
+            What::Command(command) => Some(command),
+            What::Prompt(_) | What::Neither => None,
+        }
+    }
+
+    const fn is_prompt(&self) -> bool {
+        matches!(self.what, What::Prompt(_))
+    }
+
     fn is_running(&self) -> bool {
-        self.command
-            .as_ref()
+        self.command()
             .is_some_and(|command| command.run() == Run::Running)
+    }
+}
+
+// A prompt, and what was started at it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Prompted<'a> {
+    prompt: &'a Kept,
+    next: Option<&'a Kept>,
+}
+
+impl Prompted<'_> {
+    pub(crate) const fn id(self) -> BlockId {
+        self.prompt.id
+    }
+
+    pub(crate) fn headed(self) -> Headed {
+        Headed {
+            block: self.prompt.id,
+            folder: match &self.prompt.what {
+                What::Prompt(folder) => folder.clone(),
+                What::Command(_) | What::Neither => None,
+            },
+            command: self.next.and_then(Kept::command).cloned(),
+        }
     }
 }
 
 // Which lines of a store are whose: each block by the number of its
 // first line, oldest first. The lines themselves stay in one list, so
-// whatever goes through all of them (a view, a place) knows no block.
+// a place in them knows no block, and a view asks only which prompts
+// start at a line.
 #[derive(Debug, Default)]
 pub(crate) struct Blocks {
     kept: VecDeque<Kept>,
@@ -78,21 +123,89 @@ impl Blocks {
     // Lines from `line` on have a block to be in: the last, unless
     // its command has ended.
     pub(crate) fn take_lines_from(&mut self, line: usize) {
-        let has_ended = |last: &Kept| last.command.is_some() && !last.is_running();
+        let has_ended = |last: &Kept| last.command().is_some() && !last.is_running();
         if self.kept.back().is_none_or(has_ended) {
-            self.begin(None, line);
+            self.begin(What::Neither, line);
         }
+    }
+
+    // A prompt starts, at a line that need not be kept yet: `next` is
+    // the number of the next that will be. One that nothing was written
+    // at is the one that starts: a shell that says so twice, or draws it
+    // on a screen just cleared, has one.
+    pub(crate) fn start_prompt(&mut self, folder: Option<HiddenBytes>, first: usize, next: usize) {
+        self.end(End::NotKnown);
+        let same = self.none_from(first);
+        if first > next {
+            self.take_lines_from(next);
+        }
+        self.begin(What::Prompt(folder), first);
+        if let (Some(id), Some(last)) = (same, self.kept.back_mut()) {
+            last.id = id;
+        }
+    }
+
+    // The last prompt was drawn again from another line. Further up, what
+    // was there is erased; further down, what is above it is no prompt's.
+    pub(crate) fn prompt_is_at(&mut self, first: usize) {
+        let Some(mut prompt) = self
+            .kept
+            .pop_back_if(|last| last.is_prompt() && last.first != first)
+        else {
+            return;
+        };
+        let _erased = self.none_from(first);
+        if first > prompt.first {
+            self.take_lines_from(prompt.first);
+        }
+        prompt.first = first;
+        self.kept.push_back(prompt);
+    }
+
+    // What no command wrote from a line on is there no more. Gives the
+    // last of the prompts among that.
+    fn none_from(&mut self, line: usize) -> Option<BlockId> {
+        let mut prompt = None;
+        while let Some(block) = self
+            .kept
+            .pop_back_if(|last| last.command().is_none() && last.first >= line)
+        {
+            prompt = prompt.or_else(|| block.is_prompt().then_some(block.id));
+        }
+        prompt
+    }
+
+    // Those whose first line is the one so numbered: more than one
+    // where nothing was written at the first, nor by its command.
+    pub(crate) fn prompts_at(&self, line: usize) -> impl Iterator<Item = Prompted<'_>> {
+        let from = self.kept.partition_point(|block| block.first < line);
+        self.kept
+            .range(from..)
+            .enumerate()
+            .take_while(move |(_, block)| block.first == line)
+            .filter(|(_, block)| block.is_prompt())
+            .map(move |(index, prompt)| Prompted {
+                prompt,
+                next: self.kept.get(from + index + 1),
+            })
     }
 
     pub(crate) fn start(&mut self, line: CommandLine, folder: Option<HiddenBytes>, first: usize) {
         self.end(End::NotKnown);
-        self.begin(Some(Command::started(line, folder)), first);
+        // A job that moved the cursor up at a prompt has the command
+        // begin above where its prompt did. Blocks are in the order of
+        // their lines, so the prompt is there too.
+        let further_down = |block: &&mut Kept| block.first > first;
+        for block in self.kept.iter_mut().rev().take_while(further_down) {
+            block.first = first;
+        }
+        self.begin(What::Command(Command::started(line, folder)), first);
     }
 
     // The command that runs has ended, where one does.
     pub(crate) fn end(&mut self, end: End) {
         if let Some(last) = self.kept.back_mut().filter(|last| last.is_running())
-            && let Some(command) = &mut last.command
+            && let What::Command(command) = &mut last.what
         {
             command.end(end);
         }
@@ -116,8 +229,11 @@ impl Blocks {
         }
     }
 
-    pub(crate) fn only_one_that_runs(&mut self) {
-        self.kept.retain(Kept::is_running);
+    // Every line has gone. What is still being written has its block
+    // yet: a command that runs, and what begins on the screen.
+    pub(crate) fn all_lines_went(&mut self, gone: usize) {
+        self.kept
+            .retain(|block| block.is_running() || block.command().is_none() && block.first >= gone);
     }
 
     pub(crate) fn iter<'a>(
@@ -140,11 +256,11 @@ impl Blocks {
         self.kept.len()
     }
 
-    fn begin(&mut self, command: Option<Command>, first: usize) {
+    fn begin(&mut self, what: What, first: usize) {
         self.made += 1;
         self.kept.push_back(Kept {
             id: BlockId(self.made),
-            command,
+            what,
             first,
         });
     }

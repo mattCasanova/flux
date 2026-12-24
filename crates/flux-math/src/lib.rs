@@ -10,6 +10,6 @@ mod size;
 pub use padding::Padding;
 pub use point::Point;
 pub use rect::Rect;
-pub use rows::{RowPart, RowsUp};
+pub use rows::{RowPart, RowsDown, RowsTall, RowsUp};
 pub use scale::Scale;
 pub use size::{GridSize, PixelSize, Size, TerminalSize};

@@ -1,15 +1,14 @@
 use flux_blocks::{Block, Scrollback, ViewTop};
-use flux_math::{GridSize, RowsUp};
+use flux_math::{GridSize, RowsTall, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Modes, PaneFrame};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
-use crate::cuts::Prompt;
+use crate::cuts::{Prompt, follow_the_prompt};
 use crate::feed::{Fed, feed};
-use crate::frame::{frame, room};
+use crate::frame::Under;
 use crate::lost::Lost;
 use crate::marks::Marks;
-use crate::scrolled::Under;
 
 // All that is kept of what a program wrote: its screen, and the
 // lines kept of what has left the screen's top. A row is in one of
@@ -75,6 +74,27 @@ impl Output {
         self.marks.as_ref().map_or(Prompt::Closed, Marks::prompt)
     }
 
+    // How tall the room above each prompt is. No prompt is known of
+    // without marks.
+    fn strip_height(&self) -> RowsTall {
+        self.marks
+            .as_ref()
+            .map_or(RowsTall::NONE, Marks::strip_height)
+    }
+
+    // True when what the pane shows may have changed. A view scrolled
+    // stays where it is.
+    pub(crate) fn set_strip_height(&mut self, height: RowsTall) -> bool {
+        let new = self
+            .marks
+            .as_mut()
+            .is_some_and(|marks| marks.set_strip_height(height));
+        if new {
+            self.hold_the_view();
+        }
+        new
+    }
+
     pub(crate) fn shell_ended(&self) {
         if let Some(marks) = &self.marks {
             marks.shell_ended();
@@ -124,11 +144,10 @@ impl Output {
             return false;
         }
         let was = self.scrolled;
-        let under = Under::of(&self.screen);
+        let under = Under::of(&self.screen, self.strip_height());
         let column = under.column(&self.scrollback);
-        let rest = under.rest(&self.scrollback, &column);
-        if let Some(to) = column.moved(was.unwrap_or_else(|| ViewTop::at(rest)), by) {
-            self.scrolled = Under::scrolled_to(&column, to, rest);
+        if let Some(to) = column.moved(was.unwrap_or_else(|| under.rest(&column)), by) {
+            self.scrolled = under.scrolled_to(&column, to);
         }
         self.scrolled != was
     }
@@ -171,43 +190,21 @@ impl Output {
         }
     }
 
-    // What a pane shows. The alternate screen is the frame. On the
-    // main one a view scrolled to a place shows the rows from
-    // there (`scrolled.rs`), and a view at rest what `frame.rs`
-    // says: where the screen is full no line kept is read, and
-    // else only as many rows as there is room for are asked for,
-    // of the rows that wait above the screen first and then of
-    // the lines kept.
+    // What a pane shows. The alternate screen is the frame, and has no
+    // strips. On the main one it is the view, at rest or scrolled
+    // (`frame.rs`).
     pub(crate) fn frame(&self) -> PaneFrame {
         match (self.screen.in_front(), self.scrolled) {
             (Screen::Main, Some(top)) => {
-                let under = Under::of(&self.screen);
+                let under = Under::of(&self.screen, self.strip_height());
                 under.frame(&under.column(&self.scrollback), top)
             }
-            (Screen::Main, None) => self.at_rest(),
-            (Screen::Alternate, _) => frame(
-                self.screen.size(),
-                self.screen.rows(),
-                self.screen.cursor(),
-                Vec::new(),
-            ),
+            (Screen::Main, None) => {
+                Under::frame_at_rest(&self.screen, self.strip_height(), &self.scrollback)
+            }
+            (Screen::Alternate, _) => PaneFrame::new(self.screen.size(), self.screen.rows())
+                .with_cursor(self.screen.cursor()),
         }
-    }
-
-    fn at_rest(&self) -> PaneFrame {
-        let size = self.screen.size();
-        let rows = self.screen.rows();
-        let cursor = self.screen.cursor();
-        let room = usize::from(room(size, &rows, cursor));
-        if room == 0 {
-            return frame(size, rows, cursor, Vec::new());
-        }
-        let mut waiting = self.screen.above(room);
-        let mut above = self
-            .scrollback
-            .foot(size.columns, room.saturating_sub(waiting.len()));
-        above.append(&mut waiting);
-        frame(size, rows, cursor, above)
     }
 
     // The whole lines above the screen become lines kept. The
@@ -218,6 +215,7 @@ impl Output {
         let rows = self.screen.lift();
         self.scrollback.keep(&rows);
         self.lost.look(self.screen.lost());
+        follow_the_prompt(&self.screen, &mut self.scrollback);
         self.hold_the_view();
     }
 
@@ -234,9 +232,7 @@ impl Output {
         if self.screen.in_front() == Screen::Alternate {
             return;
         }
-        let under = Under::of(&self.screen);
-        let column = under.column(&self.scrollback);
-        let rest = under.rest(&self.scrollback, &column);
-        self.scrolled = Under::scrolled_to(&column, top, rest);
+        let under = Under::of(&self.screen, self.strip_height());
+        self.scrolled = under.scrolled_to(&under.column(&self.scrollback), top);
     }
 }

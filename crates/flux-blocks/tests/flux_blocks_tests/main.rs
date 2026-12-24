@@ -8,4 +8,5 @@ mod helpers;
 mod join;
 mod scrollback;
 mod seam;
+mod strips;
 mod wrap;

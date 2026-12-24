@@ -187,11 +187,10 @@ impl ScreenBuffer {
         rows(self.term.grid(), &self.unasked)
     }
 
-    // The newest rows that wait above the main screen, `most` of
-    // them at most, oldest first: read, and not lifted. After a
-    // lift they are the rows of the line that goes on onto the
-    // screen. None while the alternate screen is in front, which
-    // has nothing above it.
+    // The newest rows that wait above the main screen, `most` of them at
+    // most, oldest first: read, and not lifted. After a lift they are the
+    // rows of the line that goes on onto the screen. None while the
+    // alternate screen is in front, which has nothing above it.
     #[must_use]
     pub fn above(&self, most: usize) -> Vec<Row> {
         if self.in_front() == Screen::Alternate {
@@ -217,6 +216,17 @@ impl ScreenBuffer {
     #[must_use]
     pub fn cursor(&self) -> Cursor {
         cursor(&self.term, &self.no_such_cursor)
+    }
+
+    // Those that wait too, so a line's number by it is the same at any size.
+    #[must_use]
+    pub fn lines_above_cursor(&self) -> Option<usize> {
+        (self.in_front() == Screen::Main).then(|| Prompt::lines_above_cursor(self.term.grid()))
+    }
+
+    #[must_use]
+    pub fn lines_above_prompt(&self) -> Option<usize> {
+        self.prompt_in_front()?.lines_above(self.term.grid())
     }
 
     #[must_use]
@@ -293,10 +303,13 @@ impl ScreenBuffer {
     }
 
     fn prompt_lines_up(&self) -> Option<usize> {
-        if self.in_front() == Screen::Alternate {
-            return None;
-        }
-        self.prompt.as_ref()?.lines_up(self.term.grid())
+        self.prompt_in_front()?.lines_up(self.term.grid())
+    }
+
+    fn prompt_in_front(&self) -> Option<&Prompt> {
+        self.prompt
+            .as_ref()
+            .filter(|_| self.in_front() == Screen::Main)
     }
 
     fn oldest_went(&mut self, count: usize) {
