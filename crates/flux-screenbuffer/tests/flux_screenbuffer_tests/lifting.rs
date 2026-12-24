@@ -1,7 +1,10 @@
 use std::mem;
 
 use flux_cells::{CellKind, Row};
-use flux_screenbuffer::{Happened, ScreenBuffer};
+use flux_math::GridSize;
+use flux_screenbuffer::{Feed, Happened, ScreenBuffer};
+
+use crate::helpers::happened;
 
 // Made-up chances that are the same at every run.
 pub(crate) struct Dice(u64);
@@ -171,4 +174,89 @@ pub(crate) fn fed_and_not_lifted(screen: &mut ScreenBuffer, bytes: &[u8]) -> usi
         }
     }
     waits
+}
+
+// The two lifts of rows still on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Cut {
+    AboveCursor,
+    All,
+}
+
+impl Cut {
+    pub(crate) const BOTH: [Self; 2] = [Self::AboveCursor, Self::All];
+
+    pub(crate) fn lift(self, feed: &mut Feed<'_>) -> Option<Vec<Row>> {
+        match self {
+            Self::AboveCursor => feed.lift_above_cursor(),
+            Self::All => feed.lift_all(),
+        }
+    }
+}
+
+pub(crate) const MARK: &str = "\x1b]133;C\x07";
+
+// Feeds `before`, a mark and `after` in one go, and makes these cuts
+// at the mark's byte: what each gave.
+pub(crate) fn cuts_at_mark<const N: usize>(
+    screen: &mut ScreenBuffer,
+    before: &str,
+    cuts: [Cut; N],
+    after: &str,
+) -> [Option<Vec<Row>>; N] {
+    let bytes = format!("{before}{MARK}{after}");
+    let mut feed = screen.feed(bytes.as_bytes());
+    let mut given = None;
+    while let Some(happened) = feed.step() {
+        if matches!(happened, Happened::Osc { .. }) {
+            given = Some(cuts.map(|cut| cut.lift(&mut feed)));
+        }
+    }
+    given.expect("the mark is told")
+}
+
+pub(crate) fn cut_at_mark(
+    screen: &mut ScreenBuffer,
+    before: &str,
+    cut: Cut,
+    after: &str,
+) -> Option<Vec<Row>> {
+    let [given] = cuts_at_mark(screen, before, [cut], after);
+    given
+}
+
+// The rows of a screen's whole column, from its first that waits to
+// the last with anything on it.
+pub(crate) fn column(screen: &ScreenBuffer) -> Vec<Row> {
+    let mut rows = screen.above(usize::MAX);
+    rows.extend(screen.rows());
+    let written = rows
+        .iter()
+        .rposition(|row| !row.cells().is_empty())
+        .map_or(0, |last| last + 1);
+    rows.truncate(written);
+    rows
+}
+
+pub(crate) fn feed(screen: &mut ScreenBuffer, bytes: &str) {
+    drop(happened(screen, bytes.as_bytes()));
+}
+
+// The cursor's column and row.
+pub(crate) fn at(screen: &ScreenBuffer) -> (u16, u16) {
+    let cursor = screen.cursor();
+    (cursor.column(), cursor.row())
+}
+
+// Rows that each end their line.
+pub(crate) fn ended(rows: &[&str]) -> Vec<(String, bool)> {
+    rows.iter().map(|row| ((*row).to_owned(), false)).collect()
+}
+
+pub(crate) fn given(rows: Option<Vec<Row>>) -> Vec<(String, bool)> {
+    all_said(&rows.expect("the main screen is in front"))
+}
+
+pub(crate) fn resize(screen: &mut ScreenBuffer, columns: u16, rows: u16) {
+    assert_eq!(screen.resize(GridSize { columns, rows }), []);
 }

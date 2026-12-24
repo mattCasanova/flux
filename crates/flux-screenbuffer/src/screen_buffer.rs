@@ -17,6 +17,7 @@ use crate::lift::{above, lift, past_the_bound};
 use crate::listener::{Answers, Listener, listener};
 use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
+use crate::on_screen::{DownTo, lift_on_screen};
 use crate::rows::rows;
 use crate::size::{Lines, held};
 use crate::style::Unasked;
@@ -133,6 +134,19 @@ impl ScreenBuffer {
         let rows = lift(&mut self.term, &self.bound, &self.unasked);
         self.settle();
         rows
+    }
+
+    // The rows that wait and then the screen's own, down to a place
+    // on it. It is a feed's alone (`Feed::lift_above_cursor`,
+    // `Feed::lift_all`), as it is for a mark, and outside a feed the
+    // screen may be past the mark's byte.
+    pub(crate) fn lift_on_screen(&mut self, down_to: DownTo) -> Option<Vec<Row>> {
+        if self.in_front() == Screen::Alternate {
+            return None;
+        }
+        let rows = lift_on_screen(&mut self.term, &self.bound, &self.unasked, down_to);
+        self.settle();
+        Some(rows)
     }
 
     pub const fn feed<'a>(&'a mut self, bytes: &'a [u8]) -> Feed<'a> {

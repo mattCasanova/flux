@@ -12,9 +12,20 @@ use crate::style::{Unasked, styled};
 // the second cell of a wide character is the blank the library
 // keeps there, so a cell's place in its row is still its column.
 pub(crate) fn rows(grid: &Grid<LibraryCell>, unasked: &Unasked) -> Vec<Row> {
+    span(grid, unasked, Line(0), grid.screen_lines())
+}
+
+// `count` rows from `first` down, which is under nought for a row
+// above the screen.
+pub(crate) fn span(
+    grid: &Grid<LibraryCell>,
+    unasked: &Unasked,
+    first: Line,
+    count: usize,
+) -> Vec<Row> {
     let mut cells = Vec::with_capacity(grid.columns());
-    (0..grid.screen_lines())
-        .map(|line| row(&grid[Line(0) + line], unasked, &mut cells))
+    (0..count)
+        .map(|down| row(&grid[first + down], unasked, &mut cells))
         .collect()
 }
 

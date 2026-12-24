@@ -8,6 +8,7 @@ mod lift;
 mod listener;
 mod modes;
 mod never_holds;
+mod on_screen;
 mod room;
 mod rows;
 mod said_once;

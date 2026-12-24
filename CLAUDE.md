@@ -743,7 +743,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   in one set of modes) are told one after another with the screen
   at that sequence's last byte. Whoever is told can read the screen
   at a thing, and can lift the rows that have left its top
-  (`Feed::lift`, below), and no more: it cannot stop there, as
+  (`Feed::lift`, below) or, at a mark, those still on it, and no
+  more: it cannot stop there, as
   nothing gives the bytes not yet fed. It is a stepper and not a
   function called back so that the one who is told is the one who
   lifts, between two steps, with the screen in its hands. The feed
@@ -932,6 +933,43 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   back. `CSI 3 J` and a full reset empty the rows that wait,
   lifted or not, as a program asked for that: it is told after,
   as any clear is.
+  At a shell's mark rows are taken that are still on the screen
+  (`on_screen.rs`), by two verbs that only a `Feed` has, as a mark
+  is acted on at its own byte. Both give the rows that wait, all of
+  them, and then the screen's own from its first, as a lift gives
+  them. `lift_above_cursor`, for a command's start, takes the rows
+  above the cursor's: that row becomes the first, with what is on
+  it and under it, and the cursor keeps its column. `lift_all`,
+  for a command's end, takes them down to the lower of the
+  cursor's row and the last with anything on it, and leaves the
+  screen empty with the cursor at its top left. A cursor at the
+  first column of an empty row is where the next thing goes, and
+  that row is not given. Both give none (`None`, and not an empty
+  list) with the alternate screen in front, and touch neither
+  screen. Nothing calls them yet but tests.
+  The mark is a line's end: the last row given never says it
+  wraps, and is trimmed, though its line went on onto the
+  cursor's row, which now begins a line. A line an earlier lift
+  gave open may have no row left to give: whoever holds it ends
+  it at the mark all the same.
+  What the program set is as it was: modes, origin mode, scroll
+  region, colors, tab stops, the cursor's shape. The cursor is at
+  the screen's first row though that be outside the region: line
+  feeds then go down to the region's foot before it scrolls. A wrap
+  still owed goes with the cursor's row where that stays, and is
+  gone where it was taken. A saved cursor (`ESC 7`) stays on its
+  row, and where that was taken is held at the first row in its
+  column, owing no wrap. A program that asked where its cursor is
+  before a mark, and goes there by number after it, is off by the
+  rows taken.
+  Nothing taken is left in the library, `lost` and the bound are as
+  they were, and the rows that come in at the foot are plain blanks
+  whatever colors are set. How is said in `on_screen.rs`, with a
+  fault of the library's that a program's own erase still meets: a
+  row blanked in a color and then made wider keeps it. (The two
+  verbs, their names, `None`, what becomes
+  of a saved cursor and of a wrap, and which row is not given are
+  Claude's, not yet read by Matt.)
   The library has no verb that takes its oldest rows. They are
   read through its grid, a row above the screen being the grid
   at a line under nought, each read a sum and a turn round a ring.
@@ -1100,7 +1138,20 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   library holds none of it after, and that whoever drops it has
   the rows it always had; and a line cut by a new size in both
   dimensions, whole again in what the new size gave and the
-  lifts after it. `above.rs` is the rows that wait, read and not
+  lifts after it. `lift_at_mark.rs` is the two lifts at a mark:
+  each at its edges, and all the program set.
+  `lift_at_mark_and_waiting.rs` is the same two with thousands of
+  rows waiting: none lost, and each given once and in order.
+  `draws_in_place.rs` is programs that do (a bar, a menu, a
+  prompt), which show the same with the rows above them taken.
+  `lift_at_mark_generated.rs` cuts made-up
+  programs at random, with new sizes, and holds what is given and
+  what stays to a second screen never lifted from, which is
+  brought to the same place by a program's sequences alone; and
+  holds each character written to be in one place and in order.
+  It pins a fault of the library's too: a narrower screen may
+  put the cursor on the last character of a line with a wide one
+  in it, and not after it. `above.rs` is the rows that wait, read and not
   taken, and the count of rows lost: every row past the bound
   where nobody lifts, none where a caller lifts when told, and
   none for what a new size gave. `rows_wait.rs` is that no row is lost to
@@ -1724,9 +1775,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   to `mark_broken`, which does nothing yet: a command whose end is
   broken is still to be ended. Both are for the step that cuts
   blocks (B2a), and what they are handed is not all it needs: it
-  must take rows that are on the screen, down to the mark, and
-  `flux-screenbuffer` has no verb for that. `Feed::lift` gives only
-  rows that have left the screen's top.
+  must take rows that are on the screen, down to the mark, by
+  `Feed::lift_above_cursor` and `Feed::lift_all`
+  (`flux-screenbuffer`), and is handed only the screen to read.
   The reader says in the log what it could not read: a forged mark
   at debug, once a pane, and a broken one of the shell's own as a
   warning, once a pane for each kind and fault, as a fault of the

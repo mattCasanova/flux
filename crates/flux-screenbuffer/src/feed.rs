@@ -5,6 +5,7 @@ use flux_cells::Row;
 
 use crate::finder::Found;
 use crate::happened::Happened;
+use crate::on_screen::DownTo;
 use crate::room::{Next, Piece, most, next};
 use crate::screen_buffer::ScreenBuffer;
 use crate::tell::tell;
@@ -25,7 +26,8 @@ use crate::tell::tell;
 // before.
 //
 // Whoever is told can read the screen at a thing, and can lift the
-// rows that have left its top (`lift`), and no more: it cannot stop
+// rows that have left its top (`lift`) or, at a mark, those still on
+// it (`lift_above_cursor`, `lift_all`), and no more: it cannot stop
 // there, as nothing gives the bytes not yet fed and a feed let go
 // feeds them. It is a stepper, and not a function called back, so
 // that the one who is told is the one who lifts, between two steps,
@@ -91,6 +93,48 @@ impl<'a> Feed<'a> {
     pub fn lift(&mut self) -> Vec<Row> {
         self.asked = false;
         self.screen.lift()
+    }
+
+    // For a mark that what is written next begins a thing of its
+    // own (a command's output): every row that waits above the
+    // screen, and then the screen's rows above the cursor's, taken
+    // out of the screen and given, oldest first. The cursor's row
+    // becomes the first, with what is on it and under it, and the
+    // cursor keeps its column.
+    //
+    // The mark is a line's end: the last row given does not say
+    // that it wraps, though its line went on onto the cursor's row,
+    // which now begins a line. A line an earlier lift gave open
+    // ends here too, and where no row of it is left to give, nothing
+    // given says so: whoever holds that line ends it.
+    //
+    // What a program has set is as it was: its modes, scroll
+    // region, colors, tab stops and cursor's shape, and a wrap still
+    // owed. A saved cursor (`ESC 7`) stays on its row, and is held
+    // at the first where its row was taken.
+    //
+    // None says the alternate screen is in front: nothing is taken
+    // of it, nor of the main one behind it.
+    #[must_use = "to lift is to move: a result dropped is rows in no store"]
+    pub fn lift_above_cursor(&mut self) -> Option<Vec<Row>> {
+        self.lift_on_screen(DownTo::Cursor)
+    }
+
+    // For a mark that what was written has ended (a command's end):
+    // as `lift_above_cursor`, but down to the lower of the cursor's
+    // row and the last row with anything on it. A cursor at the
+    // first column of an empty row is where the next thing goes,
+    // and that row is not given. The screen is then empty, with the
+    // cursor at its top left.
+    #[must_use = "to lift is to move: a result dropped is rows in no store"]
+    pub fn lift_all(&mut self) -> Option<Vec<Row>> {
+        self.lift_on_screen(DownTo::LastWritten)
+    }
+
+    fn lift_on_screen(&mut self, down_to: DownTo) -> Option<Vec<Row>> {
+        let rows = self.screen.lift_on_screen(down_to)?;
+        self.asked = false;
+        Some(rows)
     }
 
     const fn unfed(&self) -> usize {

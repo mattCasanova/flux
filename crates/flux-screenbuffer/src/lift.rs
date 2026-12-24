@@ -7,7 +7,7 @@ use flux_cells::Row;
 use crate::bound::Bound;
 use crate::constants::LINE_ROWS_HELD;
 use crate::listener::Listener;
-use crate::rows::{row, wraps};
+use crate::rows::{span, wraps};
 use crate::style::Unasked;
 
 // Takes out of the library every row above the main screen that a
@@ -39,11 +39,7 @@ fn oldest(term: &mut Term<Listener>, bound: &Bound, unasked: &Unasked, count: us
         return Vec::new();
     }
     let grid = term.grid();
-    let first = grid.topmost_line();
-    let mut cells = Vec::with_capacity(grid.columns());
-    let rows = (0..count)
-        .map(|above| row(&grid[first + above], unasked, &mut cells))
-        .collect();
+    let rows = span(grid, unasked, grid.topmost_line(), count);
     bound.let_go_of_the_oldest(term, count);
     rows
 }
@@ -54,11 +50,8 @@ fn oldest(term: &mut Term<Listener>, bound: &Bound, unasked: &Unasked, count: us
 // screen, and whoever draws the screen with what is above it draws
 // these between the two.
 pub(crate) fn above(grid: &Grid<LibraryCell>, unasked: &Unasked, most: usize) -> Vec<Row> {
-    let mut cells = Vec::with_capacity(grid.columns());
-    (1..=grid.history_size().min(most))
-        .rev()
-        .map(|above| row(&grid[Line(0) - above], unasked, &mut cells))
-        .collect()
+    let count = grid.history_size().min(most);
+    span(grid, unasked, Line(0) - count, count)
 }
 
 // How many of the rows above the main screen a lift takes, counted

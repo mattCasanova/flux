@@ -1,6 +1,7 @@
 use alacritty_terminal::Term;
-use alacritty_terminal::grid::Dimensions as _;
+use alacritty_terminal::grid::{Dimensions as _, Grid};
 use alacritty_terminal::term::Config;
+use alacritty_terminal::term::cell::Cell as LibraryCell;
 
 use crate::constants::{HISTORY_ROWS, NO_BOUND};
 use crate::listener::Listener;
@@ -75,6 +76,20 @@ impl Bound {
     pub(crate) fn let_go_of_the_oldest(&self, term: &mut Term<Listener>, count: usize) {
         let stay = term.grid().history_size().saturating_sub(count);
         self.tell(term, stay);
+        self.tell(term, self.now());
+    }
+
+    // Has the library let go of every row above the main screen,
+    // which is in front, and keep none that leaves its top while
+    // `change` works on the screen's grid: whoever calls has read
+    // what goes. The bound is then what it was.
+    pub(crate) fn with_no_row_above(
+        &self,
+        term: &mut Term<Listener>,
+        change: impl FnOnce(&mut Grid<LibraryCell>),
+    ) {
+        self.tell(term, 0);
+        change(term.grid_mut());
         self.tell(term, self.now());
     }
 

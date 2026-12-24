@@ -83,8 +83,8 @@ fn osc(payload: &[u8], ended: OscEnd, palette: &Palette) -> Vec<Answer> {
 // One mark of the pane's own shell, the screen as it was at the
 // mark's last byte. The step that cuts what is written into blocks
 // (B2a) acts here. It must take rows that are on the screen, down to
-// the mark, and `flux-screenbuffer` has no way to yet: a lift gives
-// only rows that have left the screen's top.
+// the mark (`Feed::lift_above_cursor`, `Feed::lift_all`), so it will
+// be handed the feed and not only its screen.
 fn marked(mark: &ShellMark, screen: &ScreenBuffer) {
     let cursor = screen.cursor();
     log::debug!(
