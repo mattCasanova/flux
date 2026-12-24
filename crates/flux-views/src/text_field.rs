@@ -5,7 +5,7 @@ use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::Rect;
 
 use crate::hit::Hit;
-use crate::line_edit::{Answer, LineEdit};
+use crate::line_edit::{Answer, Holds, LineEdit};
 use crate::view::Context;
 
 mod draw;
@@ -33,7 +33,7 @@ impl TextField {
             icon,
             placeholder,
             hit,
-            line: LineEdit::new(),
+            line: LineEdit::new(Holds::OneLine),
             focused: false,
         }
     }
@@ -119,11 +119,11 @@ impl TextField {
         self.line.move_right();
     }
 
-    pub const fn home(&mut self) {
+    pub fn home(&mut self) {
         self.line.home();
     }
 
-    pub const fn end(&mut self) {
+    pub fn end(&mut self) {
         self.line.end();
     }
 

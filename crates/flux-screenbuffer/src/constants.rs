@@ -2,10 +2,7 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
 use flux_cells::{CellKind, Mark};
 
-// The least the library can hold: it needs two columns for a wide
-// character, and says of fewer that they "can cause all kind of
-// bugs" (its `MIN_COLUMNS` and `MIN_SCREEN_LINES`, `term/mod.rs`).
-pub(crate) const LEAST_COLUMNS: u16 = 2;
+// The least the library can hold (its `MIN_SCREEN_LINES`, `term/mod.rs`).
 pub(crate) const LEAST_ROWS: u16 = 1;
 
 // The most rows kept once they have left the top of the main

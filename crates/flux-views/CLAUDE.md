@@ -79,20 +79,20 @@ largest units, cut and not rounded (`took.rs`): `7ms`, `0.4s`, `3s`, `1m
 12s`, `2h 5m`; one that runs from its first whole second. A header is 22
 points at any font. Where the frame has room for the box a line is typed in,
 a `BoxView` (`input_box/draw.rs`) is at the pane's foot and the rows are cut
-above it: a `BlockHeader`, and right under it the line, drawn as a screen of
-one row is, its caret the pane's cursor. A dim one has its words in
-`input_dim` and its line in `input_rule`. What is typed is an `InputBox`,
-which whoever has the shell owns and gives its keys, and hands the views by
-`Frames` with who has the keys and whether it looks dim (`BoxShown`). It says
-what a key is for (`BoxKey`), and is told what cells a text takes (`CellsOf`).
-A line wider than the pane is shown as far as its end, or from its caret on.
-It holds one line: a line's end and a tab pasted are spaces. Up and Down walk
-through the `flux-history` `History` lent with the key (`walk.rs`), and Escape
-leaves that. What was typed is put away with its caret, and is back past the
-newest. An edit, Enter or Ctrl+C ends the walk; a move of the caret does not.
-Until the box holds several lines, a command of more than one is passed over,
-as is one with a tab: joined it would be another. (Claude's, not yet read by
-Matt, where it is not the design's.) A frame
+above it: a `BlockHeader`, and under it the rows, drawn as a screen's are.
+A dim one has its words in `input_dim` and its line in `input_rule`. What is
+typed is an `InputBox`, whose owner gives it its keys and its columns and
+hands it on by `Frames`, with who has the keys (`BoxShown`). It wraps as the
+column does once zsh has drawn it (`wrapped.rs`; a tab is blanks to the next
+eighth column, and a tab in what is run). `fit`, asked after each change, keeps
+the wrap, moves the rows in view no more than the caret needs, and says how
+much taller than one row it is to be: ten rows, or half the pane with its
+header, at most (Matt, 2026-12-22). A caret past a full row has a row. Up and
+Down keep a column, and from the first and the last row walk the `History` lent
+(`walk.rs`); Escape, an edit, Enter or Ctrl+C ends that. It is typed and pasted
+to 64 KiB at most; what is handed back may be over. Control characters are not
+pasted, and a command with one is passed over. (Claude's, not yet read by
+Matt, where no name is.) A frame
 between two rows has its first grid start above the pane's top, and the clip
 cuts it. The view holds no rule
 of its own for where a row lies, and the cursor goes with its row. Each
@@ -301,9 +301,9 @@ A `TextField` is one
 line to type in (`text_field.rs`, and `text_field/draw.rs` for its
 drawing): it holds what was typed, where the caret is and whether
 the keys go to it (`focus`, `blur`). The editing is a `LineEdit`'s
-(`line_edit.rs`), the box's too: the old Flux's line editing and the keys of
-its naming field, with Ctrl+A, E, K, U and W (U to the line's start, W by
-blanks). `Debug` prints none of it.
+(`line_edit.rs`), the box's too, made to hold one line or several (`Holds`):
+the old Flux's, with Ctrl+A, E, K, U and W. All but W go by the line, and K
+at its end joins the next. `Debug` prints none of it.
 `key` takes a key and says what it did (`Answer`); without the keys a field
 takes none. It holds one line: control
 characters and line breaks are left out. `paste` puts pasted

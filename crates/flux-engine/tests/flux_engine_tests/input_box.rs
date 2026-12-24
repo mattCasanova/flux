@@ -100,10 +100,6 @@ fn typing_at_an_open_prompt_is_the_boxs_and_none_of_it_reaches_the_shell() {
 fn a_key_that_is_no_use_to_the_box_is_nobodys_and_draws_nothing() {
     let mut pane = Pane::at_a_prompt();
     pane.types("ls");
-    let shift = Modifiers {
-        shift: true,
-        ..Modifiers::default()
-    };
     let none = Modifiers::default();
     for (key, held) in [
         (named(NamedKey::Tab), none),
@@ -112,7 +108,7 @@ fn a_key_that_is_no_use_to_the_box_is_nobodys_and_draws_nothing() {
         (named(NamedKey::Escape), none),
         (named(NamedKey::PageUp), none),
         (named(NamedKey::F5), none),
-        (named(NamedKey::Enter), shift),
+        (named(NamedKey::Enter), ctrl()),
         (typed("r"), ctrl()),
         (typed("z"), ctrl()),
         (typed("d"), ctrl()),
@@ -166,17 +162,20 @@ fn a_box_is_dim_only_once_it_has_been_without_the_keys_for_a_moment() {
 }
 
 #[test]
-fn a_paste_goes_in_at_the_caret_on_the_one_line_and_files_by_their_paths() {
+fn a_paste_goes_in_at_the_caret_with_its_lines_and_files_by_their_paths() {
     let mut pane = Pane::at_a_prompt();
     pane.types("ab");
     pane.presses(named(NamedKey::ArrowLeft), Modifiers::default());
     pane.board.hold(Held::Text("1\r\n2\n\t3".to_owned()));
     pane.router.run(Action::Paste, handed(pane.now));
-    assert_eq!((pane.text().as_str(), pane.caret()), ("a1 2  3b", Some(7)));
+    assert_eq!(
+        (pane.text().as_str(), pane.caret_at()),
+        ("a1\n2\n        3b", Some((9, 2)))
+    );
     pane.board
         .hold(Held::Files(vec![PathBuf::from("/tmp/a b")]));
     pane.router.run(Action::Paste, handed(pane.now));
-    assert_eq!(pane.text(), "a1 2  3/tmp/a\\ b b");
+    assert_eq!(pane.text(), "a1\n2\n        3/tmp/a\\ b b");
     assert_eq!(pane.sent(), [b""; 0]);
 
     pane.enters();
@@ -283,8 +282,7 @@ fn with_no_box_in_view_the_keys_are_the_programs() {
     pane.types("c");
     assert_eq!((pane.text().as_str(), pane.sent().len()), ("ac", 0));
     // Three rows, and a part of the box over the last two and more.
-    pane.router
-        .resize(Size::new(1000.0, 34.0 + 50.0), handed(pane.now));
+    pane.resizes(Size::new(1000.0, 34.0 + 50.0));
     assert!(pane.line().is_none());
     pane.types("d");
     assert_eq!(pane.sent(), [b"d"]);

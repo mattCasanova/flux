@@ -164,14 +164,14 @@ under the floor. One its shell draws again elsewhere with no mark, as
 under a job's notice, has its strip there (`follow_the_prompt`), and
 those of prompts it erased go.
 The box a line is typed in (`input_box.rs`; the design's, with what follows
-of it Claude's, not yet read by Matt). It has room at the pane's foot, as
-tall as the last size told said, and all above ends over it.
+of it Claude's, not yet read by Matt). It has room at the pane's foot, and all above ends over it. The last size told
+says how tall: with one row, and how much more while open (`box_grows`).
 - It comes with a prompt's start, is open from that prompt's end until a line
   is taken there, and else dim. It heads the prompt it is open at, so that one has
   no strip, and its rows are in view only as far as something is on them.
-- It is gone once a command that runs has more live rows than there is room
-  for above it, until the next prompt, whatever is erased. That is looked at after each
-  feed and each new size: rows written and erased in one are not seen.
+- A line taken leaves it as tall, less a row for each the shell then draws the
+  line on past the first: so what is above moves once. A command has one of one
+  row, and has the pane once it has more live rows than fit above that.
 - On the alternate screen there is none, nor in a pane with no whole row
   above it, nor while the prompt's block has gone past the budget. Then all
   is as with no box.

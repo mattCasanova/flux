@@ -38,6 +38,9 @@ const FOLDERS: [&str; 5] = ["/a", "/a/b", "/", "/c", "/d d"];
 // the dice: with news of it at once every other time, as of a folder.
 const A_COMMAND_EVERY: usize = 5;
 const AN_ENTER_EVERY: usize = 20;
+// How often a line's end is typed in the box of the pane in focus, where it
+// has the keys: no part of the last, or each would be handed on at once.
+const A_LINES_END_EVERY: usize = 7;
 // How often the box of the pane in focus, where it has the keys, is walked
 // back through the history and forward again, whatever the dice.
 const A_LOOK_BACK_EVERY: usize = 10;
@@ -157,25 +160,30 @@ const NEWS_KINDS: usize = 4;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
-// at others. The three walks send 113, 142 and 139 keys, and 34,
-// 46 and 35 texts.
+// at others. The three walks send 113, 147 and 142 keys, and 34,
+// 48 and 34 texts.
 const LEAST_KEYS_SENT: usize = 50;
 const LEAST_TEXTS_SENT: usize = 30;
 // A walk pastes, by each of the three ways there are to run an
 // action, to whichever has the keys: a pane most often, and the
-// search field at times. The three walks paste 23, 23 and 21 times
+// search field at times. The three walks paste 22, 23 and 20 times
 // to a pane's shell and 13, 12 and 16 times to the field.
 const LEAST_PASTES_TO_A_PANE: usize = 15;
 const LEAST_PASTES_TO_THE_FIELD: usize = 3;
-// And to boxes, as every other shell has one. The three walks type 272, 268
-// and 278 times to one, paste 9, 6 and 11 times, hand on 59, 41 and 51 lines,
-// and ask 35, 19 and 33 shells what lies on their line.
-const LEAST_TYPED_IN_BOXES: usize = 180;
+// And to boxes, as every other shell has one. The three walks type 439, 360
+// and 421 times to one, paste 10, 6 and 12 times, hand on 60, 41 and 50 lines,
+// and ask 35, 18 and 32 shells what lies on their line.
+const LEAST_TYPED_IN_BOXES: usize = 250;
 const LEAST_PASTES_TO_A_BOX: usize = 4;
 const LEAST_LINES_SUBMITTED: usize = 25;
 const LEAST_ASKS: usize = 10;
-// The three walks look back in a box 31, 31 and 37 times.
-const LEAST_LOOKS_BACK: usize = 25;
+// The three walks look back in a box 28, 23 and 28 times.
+const LEAST_LOOKS_BACK: usize = 18;
+// More than there are in a box, or in the commands run before.
+const MOST_ROWS_WALKED: usize = 1_000;
+// The three walks have a box of more rows than one in view after 540, 297 and
+// 650 of their steps.
+const LEAST_TALL_BOXES: usize = 200;
 // A walk's shells end by themselves, and their ends are found both
 // ways there are: at news of the shell, and with that news still on
 // its way, by a take that follows a new size or a tab coming in
@@ -191,13 +199,13 @@ const LEAST_WHEELS_OVER_A_PANE: usize = 10;
 // pasted to: the three walks put 4, 9 and 6 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
 // A shell goes to a folder 50 times with no news of it. In the three
-// walks another take finds 46, 38 and 45 of them within 25 steps.
+// walks another take finds each of them within 25 steps.
 const LEAST_FOLDERS_FOUND_BY_ANOTHER_TAKE: usize = 30;
-// The three walks have the dot that is drawn least in a row after 101, 287
-// and 265 of their steps.
+// The three walks have the dot that is drawn least in a row after 157, 261
+// and 164 of their steps.
 const LEAST_STEPS_WITH_EACH_DOT: usize = 60;
 const LEAST_FAILURES_TYPED_PAST: usize = 20;
-// The three walks have a rail over the panes after 30, 39 and 42 of
+// The three walks have a rail over the panes after 40, 44 and 24 of
 // their steps.
 const LEAST_RAILS_OVER_THE_PANES: usize = 20;
 // What the system says once no PTY is left.
@@ -279,6 +287,8 @@ struct Walk {
     asks: usize,
     pastes_to_a_box: usize,
     looks_back: usize,
+    // After how many steps a box in view had more rows than one.
+    tall_boxes: usize,
     // How often the window came to a screen where the cell is the
     // same points and other pixels.
     only_new_pixels: usize,
@@ -338,6 +348,7 @@ impl Walk {
             asks: 0,
             pastes_to_a_box: 0,
             looks_back: 0,
+            tall_boxes: 0,
             only_new_pixels: 0,
             ends_found_at_news: 0,
             pointer: None,
@@ -747,27 +758,65 @@ impl Walk {
         self.input(Input::Key(named(NamedKey::Enter)));
     }
 
+    // Nor this.
+    fn a_lines_end(&mut self) {
+        self.input(Input::Modifiers(Modifiers::default()));
+        if self.in_a_box().is_none() {
+            return;
+        }
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        self.input(Input::Modifiers(shift));
+        self.input(Input::Key(named(NamedKey::Enter)));
+        self.input(Input::Modifiers(Modifiers::default()));
+    }
+
+    // The pane in focus, where its box has the keys.
+    fn in_a_box(&self) -> Option<PaneId> {
+        let focus = self.router.tabs().current_tab().map(Tab::focus);
+        focus
+            .filter(|_| !self.router.sidebar().has_keys())
+            .filter(|pane| self.shells.has_a_box_with_the_keys(*pane))
+    }
+
     // Not by the dice either. What the box then holds and draws is as it was,
     // and its shell is sent nothing. The files are asked for once a walk.
     fn a_look_back(&mut self) {
         self.input(Input::Modifiers(Modifiers::default()));
-        let focus = self.router.tabs().current_tab().map(Tab::focus);
-        let has_keys = focus.filter(|_| !self.router.sidebar().has_keys());
-        if !has_keys.is_some_and(|pane| self.shells.has_a_box_with_the_keys(pane)) {
+        // A key that makes the box taller or lower takes what its shell has,
+        // and that is to change nothing here: so it is taken before.
+        if let Some(pane) = self.in_a_box() {
+            self.hear(News::Shell(pane));
+        }
+        if self.in_a_box().is_none() {
             return;
         }
-        let before = self.drawn();
         let told = Found::New(vec![entry("elsewhere"), entry("too")]);
         self.hear(News::History(told));
         let _as_the_window_gained_the_keyboard = self.keeper.reads();
+        // Up over the rows of what is typed there, until a walk begins, and
+        // out of it to where it began.
+        let mut ups = 0;
+        while self.keeper.reads() == 0 {
+            assert!(ups < MOST_ROWS_WALKED, "no walk ever begins");
+            self.input(Input::Key(named(NamedKey::ArrowUp)));
+            ups += 1;
+        }
+        self.input(Input::Key(named(NamedKey::Escape)));
+        let before = self.drawn();
         for _ in 0..2_u8 {
             self.input(Input::Key(named(NamedKey::ArrowUp)));
         }
         assert_eq!(self.keeper.reads(), 1);
-        for _ in 0..2_u8 {
+        // A command is of more rows than one in a pane of a few columns.
+        let mut downs = 0;
+        while self.drawn() != before {
+            assert!(downs < MOST_ROWS_WALKED, "never back at what was typed");
             self.input(Input::Key(named(NamedKey::ArrowDown)));
+            downs += 1;
         }
-        assert_eq!(self.drawn(), before, "back at what was typed");
         assert_eq!(self.keeper.reads(), 0, "once a walk");
         self.looks_back += 1;
     }
@@ -810,6 +859,10 @@ impl Walk {
         if step.is_multiple_of(AN_ENTER_EVERY) {
             self.an_enter();
             self.check(&format!("{when}, an Enter"));
+        }
+        if step.is_multiple_of(A_LINES_END_EVERY) {
+            self.a_lines_end();
+            self.check(&format!("{when}, a line's end"));
         }
         if step.is_multiple_of(A_LOOK_BACK_EVERY) {
             self.a_look_back();
@@ -1037,6 +1090,13 @@ impl Walk {
         self.check_the_grids(&grids, &on_screen, after);
     }
 
+    // As the pane's shell was told: what is typed in its box is not the walk's
+    // to know.
+    fn box_grows(&self, pane: PaneId) -> RowsTall {
+        let told = self.shells.told_last(pane);
+        told.map_or(RowsTall::NONE, |size| size.heights.box_grows)
+    }
+
     // Each shell on screen has its cells and heights by where its pane lies, and
     // each cell the pixels of the screen the window is on, as they
     // were handed in.
@@ -1044,6 +1104,13 @@ impl Walk {
         for (pane, place) in on_screen {
             let grid = holds(*place, self.screen.cell);
             let rows = place.size.height / self.screen.cell.height;
+            let box_grows = self.box_grows(*pane);
+            let boxs_height = 30.0 + (1.0 + box_grows.get()) * self.screen.cell.height;
+            assert!(
+                box_grows.is_none()
+                    || (box_grows.get() < 10.0 && boxs_height < place.size.height / 2.0 + 0.1),
+                "after {after}: {pane:?} in {place:?} has a box that grows by {box_grows:?}"
+            );
             assert_eq!(
                 self.shells.told_last(*pane),
                 Some(TerminalSize {
@@ -1055,6 +1122,7 @@ impl Walk {
                         input_box: RowsTall::new(
                             (30.0 + self.screen.cell.height) / self.screen.cell.height,
                         ),
+                        box_grows,
                     },
                 }),
                 "after {after}: {pane:?}, in {place:?}, on {:?}",
@@ -1158,15 +1226,21 @@ impl Walk {
                 assert_eq!((clip, *rows), (*place, whole), "after {after}: {pane:?}");
                 continue;
             }
-            let above = place.size.height - 30.0 - cell;
+            let its_rows = cell * (1.0 + self.box_grows(*pane).get());
+            let above = place.size.height - 30.0 - its_rows;
             assert!(
                 (clip.size.height - above).abs() < 0.01,
                 "after {after}: {pane:?}"
             );
             let covered = (1..=whole).take_while(|row| cells_tall(*row - 1, cell) < above - 0.01);
             assert_eq!(*rows, covered.count(), "after {after}: {pane:?}");
-            let (line, _, _) = grids.next().expect("the box's line");
-            assert!((line.y - (place.bottom() - 8.0 - cell)).abs() < 0.01);
+            let (rows_from, its_clip, _) = grids.next().expect("the box's rows");
+            assert!((rows_from.y - (place.bottom() - 8.0 - its_rows)).abs() < 0.01);
+            let its_clip = its_clip.expect("they are clipped");
+            assert!(
+                (its_clip.size.height - its_rows).abs() < 0.01,
+                "after {after}: {pane:?}"
+            );
         }
         assert!(grids.next().is_none(), "after {after}: and no other");
     }
@@ -1176,6 +1250,12 @@ impl Walk {
         let list = self.drawn();
         if self.panel_in(&list) > self.router.sidebar().room() {
             self.rails_over_the_panes += 1;
+        }
+        let grown = |(pane, _): &(PaneId, Rect)| {
+            self.shells.shows_a_box(*pane) && !self.box_grows(*pane).is_none()
+        };
+        if places(&self.router, self.window).iter().any(grown) {
+            self.tall_boxes += 1;
         }
         let rows = rows_drawn(&list, self.router.theme());
         for dot in DOTS {
@@ -1213,6 +1293,7 @@ impl Walk {
             ("handed on", self.lines_submitted, LEAST_LINES_SUBMITTED),
             ("asked", self.asks, LEAST_ASKS),
             ("looked back", self.looks_back, LEAST_LOOKS_BACK),
+            ("taller than a row", self.tall_boxes, LEAST_TALL_BOXES),
         ] {
             assert!(count >= least, "{what}: {count}");
         }

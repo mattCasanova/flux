@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use flux_input::{Input, Wheel};
+use flux_input::{Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
 use flux_marks::Nonce;
 use flux_math::Point;
-use flux_testscene::typed;
+use flux_testscene::{named, typed};
 
 use crate::Step;
 
@@ -18,15 +18,24 @@ pub(crate) const SCROLLED: &str = "header-scrolled";
 pub(crate) const PANES: &str = "header-panes";
 pub(crate) const TALL: &str = "-tall";
 // What the box at a pane's foot has in it: a line half typed, nothing, a line
-// under way, and one wider than the pane; and two, one with the keyboard.
+// under way, a loop of four lines half typed, a command over three rows, and
+// more lines than it shows, with the caret among them; and two, one with the
+// keyboard.
 const BOX: &str = "box";
 const BOX_EMPTY: &str = "box-empty";
 pub(crate) const BOX_RUNNING: &str = "box-running";
-const BOX_LONG: &str = "box-long";
+const BOX_LINES: &str = "box-lines";
+const BOX_WRAPPED: &str = "box-wrapped";
+const BOX_MOST: &str = "box-most";
 const BOX_PANES: &str = "box-panes";
 const HALF_TYPED: &str = "git commit -m \"fix: a qu";
-const LONG_LINE: &str = "cargo run --release -- simulate --bodies 9 --from 2026-12-24 --to 2036-12-24 --step 60s --integrator fourth-order --output /tmp/orbits.csv --quiet";
-pub(crate) const SCENES: [&str; 9] = [
+const LONG_LINE: &str = "cargo run --release -- simulate --bodies 9 --from 2026-12-24 --to 2036-12-24 --step 60s --integrator fourth-order --output /tmp/orbits.csv --quiet --threads 8 --checkpoint /tmp/orbits.bin --checkpoint-every 30d --only mercury,venus,earth --label \"the inner three\"";
+const LOOP: &str = "for body in mercury venus earth; do\n  cargo run --release -- simulate --only $body\n  mv orbits.csv $body.csv\ndone | te";
+// How many lines the box of the most has, and how far up in them the caret is.
+const MOST_LINES: usize = 24;
+const UP_FROM_THE_LAST: usize = 15;
+const DOWN_AGAIN: usize = 4;
+pub(crate) const SCENES: [&str; 11] = [
     HEADER,
     RUNNING,
     SCROLLED,
@@ -34,7 +43,9 @@ pub(crate) const SCENES: [&str; 9] = [
     BOX,
     BOX_EMPTY,
     BOX_RUNNING,
-    BOX_LONG,
+    BOX_LINES,
+    BOX_WRAPPED,
+    BOX_MOST,
     BOX_PANES,
 ];
 
@@ -222,7 +233,7 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
                 behind: Vec::new(),
             }]
         }
-        BOX | BOX_LONG => vec![session(
+        BOX | BOX_LINES | BOX_WRAPPED | BOX_MOST => vec![session(
             PROJECT,
             &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
         )],
@@ -258,14 +269,41 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
         ],
         PANES | BOX_PANES => vec![Step::Run(Action::SplitRight)],
         BOX => keys_of(HALF_TYPED),
-        BOX_LONG => keys_of(LONG_LINE),
+        BOX_LINES => keys_of(LOOP),
+        BOX_WRAPPED => keys_of(LONG_LINE),
+        BOX_MOST => {
+            let lines: Vec<String> = (1..=MOST_LINES)
+                .map(|line| format!("mv orbit-{line}.csv \"$archive/2026-12-{line:02}.csv\""))
+                .collect();
+            let go = |key, times| {
+                std::iter::repeat_with(move || Step::Give(Input::Key(named(key)))).take(times)
+            };
+            let mut steps = keys_of(&lines.join("\n"));
+            steps.extend(go(NamedKey::ArrowUp, UP_FROM_THE_LAST));
+            steps.extend(go(NamedKey::ArrowDown, DOWN_AGAIN));
+            steps
+        }
         _ => vec![],
     }
 }
 
-fn keys_of(line: &str) -> Vec<Step> {
-    let characters = line.chars().map(|character| character.to_string());
-    characters
-        .map(|character| Step::Give(Input::Key(typed(&character))))
-        .collect()
+// As a person types it: Shift+Enter between two lines.
+fn keys_of(text: &str) -> Vec<Step> {
+    let mut steps = Vec::new();
+    for character in text.chars() {
+        if character == '\n' {
+            let shift = |shift| {
+                Step::Give(Input::Modifiers(Modifiers {
+                    shift,
+                    ..Modifiers::default()
+                }))
+            };
+            let enter = Step::Give(Input::Key(named(NamedKey::Enter)));
+            steps.extend([shift(true), enter, shift(false)]);
+        } else {
+            let key = typed(&character.to_string());
+            steps.push(Step::Give(Input::Key(key)));
+        }
+    }
+    steps
 }

@@ -2,8 +2,9 @@
 pub const MOST_COMMANDS: usize = 10_000;
 
 // The most a shell's mark says of a line (`flux-marks`, `MOST_BYTES`). A
-// longer one in a file is a person's data, and no command to type again.
-pub(crate) const MOST_COMMAND_BYTES: usize = 64 * 1024;
+// longer one in a file is a person's data, and no command to type again. So
+// it is the most a box is typed full with.
+pub const MOST_COMMAND_BYTES: usize = 64 * 1024;
 
 // The old Flux's: how far apart, in seconds, Flux's note of a command and
 // the shell's may be and still be of the one run. Flux notes when it heard

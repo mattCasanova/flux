@@ -4,7 +4,7 @@ use flux_cells::Cell;
 use flux_history::{Entry, History};
 use flux_input::{Composing, KeyInput, Modifiers, NamedKey, Press};
 use flux_testscene::{named, typed};
-use flux_views::{BoxKey, InputBox};
+use flux_views::{BoxKey, BoxPaste, InputBox};
 
 const NONE: Modifiers = Modifiers {
     shift: false,
@@ -16,6 +16,7 @@ const CTRL: Modifiers = Modifiers {
     control: true,
     ..NONE
 };
+const COLUMNS: u16 = 40;
 const BEGINS: BoxKey = BoxKey::WalkBegins { is_edited: true };
 
 struct Typist {
@@ -40,7 +41,7 @@ impl Typist {
     }
 
     fn holds(&mut self, key: &KeyInput, held: Modifiers) -> BoxKey {
-        self.input_box.key(key, held, &self.history)
+        self.input_box.key(key, held, &self.history, COLUMNS)
     }
 
     fn presses(&mut self, key: NamedKey) -> BoxKey {
@@ -70,7 +71,7 @@ impl Typist {
 #[test]
 fn up_goes_back_and_down_forward_to_what_was_being_typed_with_its_caret() {
     let mut typist = Typist::with(&["one", "two"]);
-    assert!(typist.input_box.paste("draft"));
+    assert_eq!(typist.input_box.paste("draft"), BoxPaste::Edited);
     typist.presses(NamedKey::ArrowLeft);
     assert_eq!(typist.shown(), "draf|t");
     assert_eq!(typist.down(), BoxKey::Nothing, "no walk is under way");
@@ -184,16 +185,60 @@ fn what_the_shell_hands_back_in_a_walk_goes_before_the_draft_and_is_not_seen_yet
     assert_eq!(typist.shown(), "more ahead draft|");
 }
 
-// Joined on one line, or with its tab taken out, it would be another.
+// Up and Down go through its rows, and on from its first and its last.
+#[test]
+fn a_command_of_several_lines_is_walked_to_and_through_as_it_is() {
+    let of_three = "for f in *; do\n\trm $f\ndone";
+    let mut typist = Typist::with(&["one", of_three, "two"]);
+    typist.input_box.paste("draft");
+    assert_eq!((typist.up(), typist.text()), (BEGINS, "two"));
+    let edited = BoxKey::Edited;
+    for shown in [
+        "for f in *; do\n\trm $f\ndone|",
+        "for f in *; do\n|\trm $f\ndone",
+        "for |f in *; do\n\trm $f\ndone",
+        "one|",
+    ] {
+        assert_eq!((typist.up(), typist.shown().as_str()), (edited, shown));
+    }
+    for shown in ["for f in *; do\n\trm $f\ndone|", "two|", "draft|"] {
+        assert_eq!((typist.down(), typist.shown().as_str()), (edited, shown));
+    }
+    assert_eq!(typist.down(), BoxKey::Nothing);
+}
+
+#[test]
+fn a_walk_begins_from_the_drafts_first_row_and_ends_there_with_the_caret_as_it_was() {
+    let mut typist = Typist::with(&["one"]);
+    typist.input_box.paste("ab\ncd");
+    assert_eq!(
+        (typist.up(), typist.shown().as_str()),
+        (BoxKey::Edited, "ab|\ncd")
+    );
+    assert_eq!((typist.up(), typist.text()), (BEGINS, "one"));
+    assert_eq!(
+        (typist.down(), typist.shown().as_str()),
+        (BoxKey::Edited, "ab|\ncd")
+    );
+    assert_eq!(
+        (typist.down(), typist.shown().as_str()),
+        (BoxKey::Edited, "ab\ncd|")
+    );
+    assert_eq!(typist.down(), BoxKey::Nothing);
+}
+
+// Without its control character it would be another.
 #[test]
 fn a_command_the_box_cannot_hold_as_it_is_is_passed_over() {
-    let of_two = "for f in *; do\n  rm $f; done";
-    let mut typist = Typist::with(&["one", of_two, "a\tb", "two", "a\u{2028}b"]);
-    assert_eq!((typist.up(), typist.text()), (BEGINS, "two"));
-    assert_eq!((typist.up(), typist.text()), (BoxKey::Edited, "one"));
-    assert_eq!((typist.down(), typist.text()), (BoxKey::Edited, "two"));
-    assert_eq!((typist.down(), typist.text()), (BoxKey::Edited, ""));
-    let mut none = Typist::with(&[of_two]);
+    let mut typist = Typist::with(&["one", "a\u{1b}b", "a\tb", "a\u{2028}b", "a\rb"]);
+    for (did, text) in [
+        (BEGINS, "a\u{2028}b"),
+        (BoxKey::Edited, "a\tb"),
+        (BoxKey::Edited, "one"),
+    ] {
+        assert_eq!((typist.up(), typist.text()), (did, text));
+    }
+    let mut none = Typist::with(&["a\u{1b}b"]);
     assert_eq!(none.up(), BoxKey::WalkBegins { is_edited: false });
 }
 

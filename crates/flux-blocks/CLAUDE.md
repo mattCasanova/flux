@@ -84,7 +84,7 @@ a plain cell, as the library's own wrap makes it. Every row but
 the last is the width's cells and says it wraps; the last is
 what is left, and one row of no cells for an empty line; an
 open line's last row says it wraps too. A width under two is
-taken as two (`LEAST_WIDTH`). `rows_at` says how many rows a
+taken as two (`GridSize::LEAST_COLUMNS`). `rows_at` says how many rows a
 line is at a width with none made, counted a span at a time.
 A `Scrollback` (`scrollback.rs`) is the store: lines oldest
 first. `keep` takes rows a screen gave up and joins them on,

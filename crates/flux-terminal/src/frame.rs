@@ -142,7 +142,7 @@ impl Under {
 
 // How many of the screen's rows a program has come to: down to the
 // lower of the cursor's and the last with anything on it.
-fn live_rows(screen: &[Row], cursor: Cursor) -> usize {
+pub(crate) fn live_rows(screen: &[Row], cursor: Cursor) -> usize {
     written_rows(screen).max(usize::from(cursor.row()) + 1)
 }
 

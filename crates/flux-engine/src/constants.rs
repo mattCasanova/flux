@@ -62,12 +62,14 @@ pub const SAME_PRESS: Duration = Duration::from_millis(30);
 // (Claude Code) reads the clipboard itself when Ctrl+V reaches it.
 // The second is the old Flux's too, for a file whose name is not
 // text or holds a control character. The others are for a paste
-// its program is not reading, and for files pasted to what takes
+// its program is not reading, for one that would make a command longer
+// than any shell's mark says of one, and for files pasted to what takes
 // none, which today is the sidebar's search field.
 pub(crate) const PICTURE_ONLY: &str =
     "the clipboard holds a picture: Ctrl+V pastes it into a program that takes pictures";
 pub(crate) const NAME_NOT_TYPED: &str = "that file's name cannot be typed";
 pub(crate) const PASTE_NOT_SENT: &str = "the program is not reading: the paste was not sent";
+pub(crate) const PASTE_TOO_LONG: &str = "too long to paste: a command holds 64 KB at most";
 pub(crate) const FILES_NOT_TAKEN: &str = "files cannot be pasted here";
 
 // The old Flux's: a notch of a wheel that counts in lines is one

@@ -1,10 +1,10 @@
 use flux_blocks::{Headed, Scrollback};
-use flux_math::{PaneHeights, RowsDown, RowsTall};
+use flux_math::{PaneHeights, RowsTall};
 use flux_paneframe::{BoxRoom, BoxStands};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
 use crate::cuts::Prompt;
-use crate::frame::written_rows;
+use crate::frame::{live_rows, written_rows};
 use crate::marks::Marks;
 
 // Whether the box may have its room at the pane's foot, from one prompt
@@ -77,13 +77,14 @@ fn room(
         && screen.in_front() == Screen::Main
         && above(heights, screen) >= RowsTall::ROW;
     let prompt = has_room.then(|| scrollback.newest_prompt()).flatten()?;
+    let (stands, grows) = if marks.prompt() == Prompt::Open {
+        (BoxStands::Open, heights.box_grows)
+    } else {
+        (BoxStands::Dim, left_of(marks.box_stays(), screen))
+    };
     Some(BoxRoom {
-        stands: if marks.prompt() == Prompt::Open {
-            BoxStands::Open
-        } else {
-            BoxStands::Dim
-        },
-        tall: heights.input_box,
+        stands,
+        tall: heights.input_box.and(grows),
         heads: Headed {
             prompt,
             command: None,
@@ -91,6 +92,22 @@ fn room(
     })
 }
 
+// A line that is taken goes from the box to the shell's rows, drawn there a
+// moment after. The box gives a row up for each it is drawn on past the
+// first, which the column has already: so all above it moves up once, as the
+// line is taken, and never back down.
+fn left_of(stays: RowsTall, screen: &ScreenBuffer) -> RowsTall {
+    if stays.is_none() {
+        return stays;
+    }
+    let live = live_rows(&screen.rows(), screen.cursor());
+    let first = screen.prompt_row().unwrap_or(0);
+    let past_the_first = live.saturating_sub(first).saturating_sub(1);
+    stays.less(RowsTall::of_rows(past_the_first))
+}
+
+// A box of one row, whatever is typed in it: a command that runs has no
+// other, and is not to lose it for a line that was tall.
 fn above(heights: PaneHeights, screen: &ScreenBuffer) -> RowsTall {
     screen.size().room(heights.over).less(heights.input_box)
 }
@@ -103,6 +120,6 @@ pub(crate) fn needs_all_of(heights: PaneHeights, screen: &ScreenBuffer) -> bool 
     if heights.input_box.is_none() || screen.in_front() == Screen::Alternate {
         return false;
     }
-    let (fit, _) = RowsDown::from(above(heights, screen)).among(RowsTall::ROW);
+    let fit = above(heights, screen).whole_rows();
     usize::from(screen.cursor().row()) >= fit || written_rows(&screen.rows_from(fit)) > 0
 }

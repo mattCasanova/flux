@@ -5,13 +5,13 @@ use flux_cells::{Cell, CellKind, Cursor, CursorShape, Row};
 use flux_drawlist::{CellGrid, CellText, DrawList, Fill, FillKind, Item};
 use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers, NamedKey, Press};
-use flux_math::{GridSize, Padding, Rect, RowPart, RowsTall, Size};
+use flux_math::{GridSize, Padding, PaneHeights, Rect, RowPart, RowsTall, Size};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::{BoxRoom, BoxStands, BranchTold, Headed, PaneFrame};
 use flux_testscene::{CELL, Given, STRIP_HEIGHT, TERMINAL_FONT, given, named, typed};
 use flux_views::{
-    BoxKey, BoxShown, Context, Frames, Hit, InputBox, MainArea, RowSays, TerminalStyle, View as _,
-    input_box_height,
+    BoxKey, BoxPaste, BoxShown, Context, Frames, Hit, InputBox, MainArea, RowSays, TerminalStyle,
+    View as _, input_box_height,
 };
 
 use crate::helpers::AsContext as _;
@@ -27,7 +27,7 @@ const TALL: f32 = 46.0;
 const BOX: Rect = Rect::new(230.0, 148.0, 320.0, TALL);
 const FOLDER: &[u8] = b"/Users/someone/src";
 
-fn heads() -> Headed {
+pub(crate) fn heads() -> Headed {
     let mut kept = Scrollback::new(9);
     kept.start_prompt(0, Some(FOLDER.to_vec().into()));
     let prompt = kept.newest_prompt().expect("a prompt").block;
@@ -63,7 +63,7 @@ fn drawn(context: Context<'_>) -> DrawList {
     list
 }
 
-fn grids(list: &DrawList) -> Vec<(&CellGrid, Rect)> {
+pub(crate) fn grids(list: &DrawList) -> Vec<(&CellGrid, Rect)> {
     list.clipped()
         .filter_map(|(item, clip)| match item {
             Item::CellGrid(grid) => Some((grid, clip.expect("a pane clips"))),
@@ -236,11 +236,13 @@ fn each_pane_is_told_how_tall_its_box_is() {
 }
 
 // Made up, and near enough to a terminal's own: every character from Hangul on
-// takes two cells.
-fn cells_of(text: &str) -> Vec<Cell> {
+// takes two cells, and an accent that combines none.
+pub(crate) fn cells_of(text: &str) -> Vec<Cell> {
     let cells = text.chars().flat_map(|character| {
         let cell = Cell::new(character);
-        if character < '\u{1100}' {
+        if character == '\u{301}' {
+            Vec::new()
+        } else if character < '\u{1100}' {
             vec![cell]
         } else {
             let second = Cell::BLANK.of_kind(CellKind::WideSpacer);
@@ -252,12 +254,14 @@ fn cells_of(text: &str) -> Vec<Cell> {
 
 fn holding(text: &str, back: usize) -> InputBox {
     let mut input_box = InputBox::new(cells_of);
-    assert_eq!(input_box.paste(text), !text.is_empty());
+    let did = input_box.paste(text);
+    assert_eq!(did == BoxPaste::Edited, !text.is_empty());
     for _ in 0..back {
         let left = input_box.key(
             &named(NamedKey::ArrowLeft),
             Modifiers::default(),
             &History::new(),
+            SIZE.columns,
         );
         assert_eq!(left, BoxKey::Edited);
     }
@@ -266,11 +270,11 @@ fn holding(text: &str, back: usize) -> InputBox {
 
 // The one pane's frame, and its box as a shell's keeper has it.
 #[derive(Debug)]
-struct Kept<'a> {
-    frame: &'a PaneFrame,
-    input_box: &'a InputBox,
-    has_keys: bool,
-    is_dim: bool,
+pub(crate) struct Kept<'a> {
+    pub(crate) frame: &'a PaneFrame,
+    pub(crate) input_box: &'a InputBox,
+    pub(crate) has_keys: bool,
+    pub(crate) is_dim: bool,
 }
 
 impl Frames for Kept<'_> {
@@ -386,49 +390,6 @@ fn a_line_is_drawn_a_cell_a_column_with_the_caret_on_its_character() {
     }
 }
 
-// As far as its end with a column for the caret there, and from its caret on
-// where that is further back.
-#[test]
-fn a_line_wider_than_its_pane_shows_its_caret_and_no_blank_while_there_is_text() {
-    let long: String = ('a'..='z').chain('0'..='9').chain('A'..='Z').collect();
-    let from = |start: usize| -> String { long.chars().skip(start).take(40).collect() };
-    let fit: String = long.chars().take(39).collect();
-    for (back, start, caret) in [
-        (0, 23, 39),
-        (1, 23, 38),
-        (39, 23, 0),
-        (40, 22, 0),
-        (50, 12, 0),
-        (62, 0, 0),
-    ] {
-        let seen = Seen::with_the_keys(&holding(&long, back));
-        let expected = (from(start), Some((caret, caret + 1)));
-        assert_eq!(seen.line(), expected, "{back} from its end");
-    }
-    let fits = Seen::with_the_keys(&holding(&fit, 0));
-    assert_eq!(fits.line(), (fit, Some((39, 40))));
-}
-
-#[test]
-fn a_wide_character_half_out_of_view_leaves_a_blank_and_one_under_the_caret_is_whole() {
-    let wide = "\u{6f22}".repeat(30);
-    let (shown, caret) = Seen::with_the_keys(&holding(&wide, 0)).line();
-    assert_eq!(
-        shown,
-        [".", &*"\u{6f22}.".repeat(19)]
-            .concat()
-            .trim_end_matches('.')
-    );
-    assert_eq!(caret, Some((39, 40)));
-    let (_, on_one) = Seen::with_the_keys(&holding(&wide, 1)).line();
-    assert_eq!(on_one, Some((37, 39)));
-    // At the other end, the twentieth has one column of the forty.
-    let at_its_start = holding(&format!("a{wide}"), 31);
-    let (cut_at_its_end, _) = Seen::with_the_keys(&at_its_start).line();
-    let whole_ones = ["a", &*"\u{6f22}.".repeat(19)].concat();
-    assert_eq!(cut_at_its_end, whole_ones.trim_end_matches('.'));
-}
-
 #[test]
 fn text_is_in_the_colors_the_theme_has_for_it_and_has_no_caret_without_the_keys() {
     let ui = given().theme.ui;
@@ -447,7 +408,7 @@ fn text_is_in_the_colors_the_theme_has_for_it_and_has_no_caret_without_the_keys(
     }
 }
 
-fn composing(text: &str, marked: std::ops::Range<usize>) -> Composing {
+pub(crate) fn composing(text: &str, marked: std::ops::Range<usize>) -> Composing {
     Composing {
         text: text.to_owned(),
         marked: Some(marked),
@@ -508,12 +469,12 @@ fn what_a_key_is_for_is_said_and_a_key_let_go_is_for_nothing() {
             ..key.clone()
         };
         assert_eq!(
-            input_box.key(&let_go, held, &History::new()),
+            input_box.key(&let_go, held, &History::new(), SIZE.columns),
             BoxKey::Nothing,
             "{key:?}"
         );
         assert_eq!(
-            input_box.key(&key, held, &History::new()),
+            input_box.key(&key, held, &History::new(), SIZE.columns),
             is_for,
             "{key:?}"
         );
@@ -525,9 +486,10 @@ fn what_a_key_is_for_is_said_and_a_key_let_go_is_for_nothing() {
 fn a_box_prints_nothing_of_what_is_in_it() {
     let mut input_box = holding("secret", 0);
     assert!(input_box.compose(&composing("unsaid", 0..0)));
+    let _grows = input_box.fit(SIZE, PaneHeights::NONE);
     let printed = format!("{input_box:?}");
     assert!(
-        !printed.contains("secret") && !printed.contains("unsaid"),
+        !printed.contains("secret") && !printed.contains("unsaid") && !printed.contains("'s'"),
         "{printed}"
     );
 }

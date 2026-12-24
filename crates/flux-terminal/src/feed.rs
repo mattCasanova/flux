@@ -35,8 +35,8 @@ pub(crate) fn feed(
         match happened {
             Happened::Osc { payload, ended } => {
                 answers.colors_answered(osc(&payload, ended, palette));
-                if let Some(Marked { marks, .. }) = &mut marked {
-                    marks.osc(&payload, &mut feed, scrollback);
+                if let Some(Marked { marks, heights }) = &mut marked {
+                    marks.osc(&payload, *heights, &mut feed, scrollback);
                 }
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),

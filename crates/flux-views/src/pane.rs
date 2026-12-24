@@ -57,13 +57,15 @@ pub(crate) fn grid_size(place: Rect, cell: CellSize) -> GridSize {
 
 // What its place has past its whole rows, which is none where a room a
 // hair short, or shorter than a row, was given one all the same; and how
-// much of it a command's header takes, and the box.
+// much of it a command's header takes, and the box. What is typed in that is
+// whoever has its text to add (`InputBox::fit`).
 pub(crate) fn heights(place: Rect, cell: CellSize) -> PaneHeights {
     let whole = f32::from(grid_size(place, cell).rows);
     PaneHeights {
         over: RowPart::new(place.size.height / cell.height - whole),
         strip: RowsTall::new(HEADER_HEIGHT / cell.height),
         input_box: input_box_height(cell),
+        box_grows: RowsTall::NONE,
     }
 }
 

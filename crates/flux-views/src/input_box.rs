@@ -1,30 +1,45 @@
+use std::borrow::Cow;
+
 use flux_cells::Cell;
 use flux_history::History;
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_math::{GridSize, PaneHeights, RowsTall};
 
-use crate::constants::{CTRL_C, CTRL_D, CTRL_L, LINE_BREAKS};
-use crate::line_edit::{Answer, LineEdit, control_letter};
+use crate::constants::{CTRL_C, CTRL_D, CTRL_L, MOST_BOX_ROWS};
+use crate::line_edit::{Answer, Holds, LineEdit, control_letter};
 
 mod draw;
 mod laid;
 mod walk;
+mod wrapped;
 
 pub use draw::input_box_height;
 pub(crate) use draw::{BoxView, points_tall};
+use laid::{Kept, Laid};
 use walk::Walk;
 
-// Which cells a line of text takes in a terminal. The terminal's own to say,
-// so a line stands in the box as it will in the column once it has run.
+// Which cells a line of text takes in a terminal, with no control character
+// in it. The terminal's own to say, so a line stands in the box as it will
+// in the column once it has run.
 pub type CellsOf = fn(&str) -> Vec<Cell>;
 
-// The box a line for the shell is typed in, at a pane's foot, and one
-// object: it holds the text and the caret, takes the keys and draws itself
-// (`draw.rs`). Whether they are its to take is whose it is to say, as that
-// turns on the shell.
+// The box a command for the shell is typed in, of one line or several, at a
+// pane's foot, and one object: it holds the text and the caret, takes the
+// keys and draws itself (`draw.rs`). Whether they are its to take is whose it
+// is to say, as that turns on the shell; and so are its pane's columns, which
+// it is wrapped at (`wrapped.rs`).
 #[derive(Clone, Debug)]
 pub struct InputBox {
     line: LineEdit,
-    // While its line is one of the commands run before.
+    // The column that Up and Down keep to over shorter rows, from the first of
+    // them to the next other key.
+    column: Option<usize>,
+    // The first byte in view, where its rows are more than it shows: it is
+    // another only where the caret would else be out of view.
+    top: usize,
+    // As it was last fitted.
+    kept: Option<Kept>,
+    // While its text is one of the commands run before.
     walk: Option<Walk>,
     cells_of: CellsOf,
 }
@@ -32,14 +47,14 @@ pub struct InputBox {
 // What a key did at the box, for whoever has the shell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoxKey {
-    // The line, or where its caret is, is another.
+    // The text, or where its caret is, is another.
     Edited,
     Nothing,
     // Up, which starts a walk back through the history: whoever has that is
-    // to see whether there is more of it. The line is another but where there
+    // to see whether there is more of it. The text is another but where there
     // was nothing to go back to.
     WalkBegins { is_edited: bool },
-    // The line is to be run.
+    // The text is to be run, all of it.
     Submit,
     // The key is the shell's: an interrupt, which empties the box too, an end
     // of input where the box is empty, or a clear of the screen. By the one
@@ -47,11 +62,23 @@ pub enum BoxKey {
     ToTheShell(u8),
 }
 
+// What became of a paste.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxPaste {
+    Edited,
+    Nothing,
+    // There is no room for all of it, and none went in.
+    TooLong,
+}
+
 impl InputBox {
     #[must_use]
     pub const fn new(cells_of: CellsOf) -> Self {
         Self {
-            line: LineEdit::new(),
+            line: LineEdit::new(Holds::Lines),
+            column: None,
+            top: 0,
+            kept: None,
             walk: None,
             cells_of,
         }
@@ -62,25 +89,99 @@ impl InputBox {
         self.line.text()
     }
 
-    // The history is every pane's, and lent with the key.
-    pub fn key(&mut self, key: &KeyInput, held: Modifiers, history: &History) -> BoxKey {
-        let is_for_a_walk = self.line.composing().is_none()
-            && key.press == Press::Pressed
-            && held == Modifiers::default();
-        match key.logical {
-            Key::Named(NamedKey::ArrowUp) if is_for_a_walk => walk::back(self, history),
-            Key::Named(NamedKey::ArrowDown) if is_for_a_walk => walk::forward(self, history),
-            Key::Named(NamedKey::Escape) if is_for_a_walk => walk::leave(self),
-            _ => self.key_in_the_line(key, held),
+    // Wrapped for a pane of this size, and its view of itself moved where the
+    // caret would be out of it: asked after each change of the box or the pane,
+    // and quick where there was none. It says how much taller than for one row
+    // the pane's foot is to be: a row for each of its own, up to the most there
+    // are or half the pane.
+    pub fn fit(&mut self, size: GridSize, heights: PaneHeights) -> RowsTall {
+        let half = size.room(heights.over).half();
+        let most = half.less(heights.input_box).whole_rows();
+        let kept = match self.kept.take() {
+            Some(kept) if kept.is_of(&self.line, size.columns) => kept,
+            _ => Kept::of(&self.line, size.columns, self.cells_of),
+        };
+        let more = kept.wrapped.rows.len().saturating_sub(1);
+        let grows = more.min(most).min(MOST_BOX_ROWS - 1);
+        self.top = kept.top_byte(self.top, grows + 1);
+        self.kept = Some(kept);
+        RowsTall::of_rows(grows)
+    }
+
+    fn kept(&self, columns: u16) -> Cow<'_, Kept> {
+        match &self.kept {
+            Some(kept) if kept.is_of(&self.line, columns) => Cow::Borrowed(kept),
+            _ => Cow::Owned(Kept::of(&self.line, columns, self.cells_of)),
         }
     }
 
-    // Enter alone submits: with a modifier it is kept for a line break, once
-    // the box holds more than one line. The line is a person's own once they
+    fn laid(&self, columns: u16, count: usize) -> Laid {
+        self.kept(columns).laid(self.top, count)
+    }
+
+    // The history is every pane's, and lent with the key.
+    pub fn key(
+        &mut self,
+        key: &KeyInput,
+        held: Modifiers,
+        history: &History,
+        columns: u16,
+    ) -> BoxKey {
+        if key.press != Press::Pressed {
+            return BoxKey::Nothing;
+        }
+        let column = self.column.take();
+        let is_alone = self.line.composing().is_none() && held == Modifiers::default();
+        match key.logical {
+            Key::Named(NamedKey::ArrowUp) if is_alone => {
+                if self.goes_to_a_row(|row| row.checked_sub(1), column, columns) {
+                    BoxKey::Edited
+                } else {
+                    walk::back(self, history)
+                }
+            }
+            Key::Named(NamedKey::ArrowDown) if is_alone => {
+                if self.goes_to_a_row(|row| row.checked_add(1), column, columns) {
+                    BoxKey::Edited
+                } else {
+                    walk::forward(self, history)
+                }
+            }
+            Key::Named(NamedKey::Escape) if is_alone => walk::leave(self),
+            _ => self.key_in_the_text(key, held),
+        }
+    }
+
+    // To the caret's column there, or the last before it. False where there is
+    // no such row.
+    fn goes_to_a_row(
+        &mut self,
+        to: impl FnOnce(usize) -> Option<usize>,
+        column: Option<usize>,
+        columns: u16,
+    ) -> bool {
+        let caret = self.line.before_caret().len();
+        let kept = self.kept(columns);
+        let wrapped = &kept.wrapped;
+        let Some(from) = wrapped.place_of(caret) else {
+            return false;
+        };
+        let column = column.unwrap_or(from.column);
+        let there = to(from.row).and_then(|row| wrapped.nearest(row, column));
+        drop(kept);
+        let Some(place) = there else {
+            return false;
+        };
+        self.column = Some(column);
+        self.line.move_to(place.at)
+    }
+
+    // Enter alone submits, and with Shift, whatever else is held, it is a
+    // line's end, as in the old Flux. The text is a person's own once they
     // edit it, wherever it came from.
-    fn key_in_the_line(&mut self, key: &KeyInput, held: Modifiers) -> BoxKey {
-        let is_the_lines_alone = self.line.composing().is_some() || key.press != Press::Pressed;
-        let did = match control_letter(key, held).filter(|_| !is_the_lines_alone) {
+    fn key_in_the_text(&mut self, key: &KeyInput, held: Modifiers) -> BoxKey {
+        let is_composing = self.line.composing().is_some();
+        let did = match control_letter(key, held).filter(|_| !is_composing) {
             Some('c') => {
                 self.clear();
                 return BoxKey::ToTheShell(CTRL_C);
@@ -92,6 +193,11 @@ impl InputBox {
             _ => self.line.key(key, held),
         };
         match did {
+            Answer::Enter if held.shift && !self.line.insert("\n") => BoxKey::Nothing,
+            Answer::Enter if held.shift => {
+                self.walk = None;
+                BoxKey::Edited
+            }
             Answer::Edited => {
                 self.walk = None;
                 BoxKey::Edited
@@ -110,6 +216,7 @@ impl InputBox {
     }
 
     pub fn composed(&mut self, text: &str) -> bool {
+        self.column = None;
         let ended = self.line.stop_composing();
         let is_edited = self.line.insert(text);
         if is_edited {
@@ -123,23 +230,31 @@ impl InputBox {
         self.line.stop_composing()
     }
 
-    // At the caret. It holds one line, so a line's end is a space there, and
-    // so is a tab.
-    pub fn paste(&mut self, text: &str) -> bool {
-        self.composed(&on_one_line(text))
+    // At the caret, with its line ends as Shift+Enter's. All of it, or, where
+    // that would be more than the box is typed full with, none.
+    pub fn paste(&mut self, text: &str) -> BoxPaste {
+        let lines = text.replace("\r\n", "\n").replace('\r', "\n");
+        if self.line.is_too_full_for(&lines) {
+            BoxPaste::TooLong
+        } else if self.composed(&lines) {
+            BoxPaste::Edited
+        } else {
+            BoxPaste::Nothing
+        }
     }
 
     // What was typed before there was a box to type in: before what is being
-    // typed, which a walk through the history has put away. True when what is
-    // shown changed.
+    // typed, which a walk through the history has put away. It is a line's most
+    // at most, and the two may be more: nothing of either is lost for that. All
+    // of it runs, and keys only take from it until it is under the most. True
+    // when what is shown changed.
     pub fn put_in_front(&mut self, text: &str) -> bool {
-        let text = on_one_line(text);
         match &mut self.walk {
             Some(walk) => {
-                walk.put_in_front(&text);
+                walk.put_in_front(text);
                 false
             }
-            None => self.line.put_in_front(&text),
+            None => self.line.put_in_front(text),
         }
     }
 
@@ -147,11 +262,4 @@ impl InputBox {
         self.line.clear();
         self.walk = None;
     }
-}
-
-fn on_one_line(text: &str) -> String {
-    let breaks = |character: char| {
-        matches!(character, '\n' | '\r' | '\t') || LINE_BREAKS.contains(&character)
-    };
-    text.replace("\r\n", "\n").replace(breaks, " ")
 }

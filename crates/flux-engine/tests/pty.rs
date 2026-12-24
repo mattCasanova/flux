@@ -19,7 +19,7 @@
 // Each test waits for news up to a deadline: none sleeps for a
 // while and hopes.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::error::Error as _;
 use std::ffi::OsStr;
 use std::fs;
@@ -54,7 +54,7 @@ use flux_testpty::{
     BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip,
 };
 use flux_testscene::{
-    CELL, HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
+    HalfItsSize, KEYBOARD, TERMINAL_FONT, WithPixels, default_theme, named, typed,
 };
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
@@ -1120,6 +1120,28 @@ impl Road {
         }
     }
 
+    // Lines, with Shift+Enter between two.
+    fn types_lines(&mut self, lines: &[&str]) {
+        for (nth, line) in lines.iter().enumerate() {
+            if nth > 0 {
+                let shift = |shift| {
+                    Input::Modifiers(Modifiers {
+                        shift,
+                        ..Modifiers::default()
+                    })
+                };
+                for input in [
+                    shift(true),
+                    Input::Key(named(NamedKey::Enter)),
+                    shift(false),
+                ] {
+                    let _drawn = self.router.input(input, handed());
+                }
+            }
+            self.types(line);
+        }
+    }
+
     fn enters(&mut self, line: &str) {
         type_a_line(&mut self.router, line);
     }
@@ -1152,14 +1174,15 @@ impl Road {
         has_an_open_box(&self.router) && self.has_a_box()
     }
 
-    // The box is the one line drawn under a header with no row over it.
+    // Its rows end a little over the foot of the one pane.
     fn has_a_box(&self) -> bool {
+        let foot = WINDOW.size.height - 8.0;
         self.router
             .draw_list(handed())
             .clipped()
             .any(|(item, clip)| {
                 matches!(item, Item::CellGrid(_))
-                    && clip.is_some_and(|clip| clip.size.height <= CELL.height)
+                    && clip.is_some_and(|clip| (clip.bottom() - foot).abs() < 0.01)
             })
     }
 
@@ -1167,7 +1190,7 @@ impl Road {
         let mut grids = grids(&self.router.draw_list(handed()));
         let line = if self.has_a_box() { grids.pop() } else { None };
         let rows = grids.into_iter().flatten().collect();
-        (rows, line.map(|line| line.concat()))
+        (rows, line.map(|line| line.join("\n")))
     }
 
     fn above(&self) -> Vec<String> {
@@ -1301,6 +1324,107 @@ fn other_readers(road: &mut Road) {
     road.types("q");
     road.until("the box again", Road::is_open);
     assert_eq!(road.last_above(), "row-60");
+}
+
+// What stands in for the clipboard of a test that copies more than once.
+#[derive(Debug)]
+struct OnTheBoard(Rc<RefCell<String>>);
+
+impl EngineClipboard for OnTheBoard {
+    fn read(&mut self) -> Result<Held, ClipboardError> {
+        Ok(Held::Text(self.0.borrow().clone()))
+    }
+}
+
+// What a person puts in a box, and what it prints.
+struct Lines {
+    typed: &'static [&'static str],
+    pasted: &'static str,
+    printed: &'static [&'static str],
+}
+
+const SEVERAL_LINES: [Lines; 4] = [
+    Lines {
+        typed: &["for i in 1 2; do", "  echo got-$i", "done"],
+        pasted: "",
+        printed: &["got-1", "got-2"],
+    },
+    Lines {
+        typed: &[],
+        pasted: "greet() {\r\n\techo hello-$1\r\n}\r\ngreet you",
+        printed: &["hello-you"],
+    },
+    Lines {
+        typed: &["echo \"one", "two\""],
+        pasted: "",
+        printed: &["one", "two"],
+    },
+    // It is a tab still once it is run.
+    Lines {
+        typed: &[],
+        pasted: "echo 'a\tb' |\n\ttr '\\t' '>'",
+        printed: &["a>b"],
+    },
+];
+
+// What the box held.
+fn run_once(road: &mut Road, board: &RefCell<String>, lines: &Lines) -> String {
+    let before = road.above().len();
+    if lines.typed.is_empty() {
+        lines.pasted.clone_into(&mut board.borrow_mut());
+        road.router.run(Action::Paste, handed());
+    } else {
+        road.types_lines(lines.typed);
+    }
+    let held = road.in_the_box().expect("a box");
+    assert!(held.contains('\n'), "{held}");
+    assert_eq!(road.above().len(), before, "nothing runs before the Enter");
+    road.enters("");
+    let last = lines.printed.last().expect("it prints");
+    road.until(last, |now| now.is_open() && now.last_above() == *last);
+    let rows: Vec<&str> = held.split('\n').collect();
+    assert_eq!(road.above()[before..], [&rows, lines.printed].concat());
+    held
+}
+
+// Each is in the box until its one Enter, runs once, is drawn by zsh as it
+// stood in the box, and is there again on Up: run once more, it does the
+// same. All the while the box is of one height and another, and the shell's
+// program is sent no signal of that.
+#[test]
+fn several_lines_typed_or_pasted_in_a_box_run_once_in_a_real_zsh_and_come_back_whole() {
+    let test = Scratch::for_this_test(&[]);
+    let board = Rc::new(RefCell::new(String::new()));
+    let holding = |start| StateStart {
+        clipboard: Box::new(OnTheBoard(Rc::clone(&board))),
+        ..start
+    };
+    let Some((router, news, _said)) = with_a_real_zsh_and(test.path(), holding, |_| {}) else {
+        return;
+    };
+    let mut road = Road { router, news };
+    road.until("an open box", Road::is_open);
+    road.runs("trap 'echo sig''nalled' WINCH; echo set", "set");
+    let held = SEVERAL_LINES.map(|lines| run_once(&mut road, &board, &lines));
+
+    for in_the_box in held.iter().rev() {
+        // To it, and up over its rows to its first.
+        for _ in in_the_box.split('\n') {
+            assert_eq!(&road.up(), in_the_box);
+        }
+    }
+    road.holds_ctrl_and_types("c");
+    road.until("another prompt", |now| {
+        now.is_open() && now.in_the_box().as_deref() == Some("")
+    });
+    road.up();
+    road.runs("", "a>b");
+    let is_signalled = |now: &Road| now.above().iter().any(|row| row.contains("signalled"));
+    assert!(!is_signalled(&road));
+    road.router.resize(Size::new(900.0, 600.0), handed());
+    road.until("a signal, for a new width", is_signalled);
+    drop(road.router);
+    until_the_shell_is_gone(&road.news);
 }
 
 const ZSHRC_WITH_A_HISTORY: &str = "\

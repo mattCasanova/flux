@@ -2,7 +2,7 @@ use std::fmt::{self, Debug, Formatter};
 
 use flux_input::Composing;
 
-use super::one_line;
+use super::Holds;
 
 // What an input method is putting together in a line, as the line
 // shows it: split where its marked part is when it comes, so nothing
@@ -68,9 +68,9 @@ impl Parts {
             }),
         };
         let parts = Self {
-            before: one_line(before),
-            marked: one_line(marked),
-            after: one_line(after),
+            before: Holds::OneLine.of(before),
+            marked: Holds::OneLine.of(marked),
+            after: Holds::OneLine.of(after),
             caret,
         };
         let any = !(parts.before.is_empty() && parts.marked.is_empty() && parts.after.is_empty());

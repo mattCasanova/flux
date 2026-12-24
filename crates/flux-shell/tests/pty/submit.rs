@@ -6,7 +6,7 @@ use std::time::Duration;
 use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_terminal::Prompt;
 
-use crate::running::{HOW, How, PLAIN, Zsh, is_start};
+use crate::running::{HOW, How, PLAIN, SIZE, Zsh, is_start};
 
 // What is on the prompt's rows as each command starts: the last blocks of
 // no command that hold anything.
@@ -602,4 +602,77 @@ fn a_program_that_is_no_shell_shows_a_line_that_strays_and_runs_none_of_it() {
     zsh.send("\x04");
     zsh.until_prompts(2);
     assert!(zsh.rows().contains(&"done".to_owned()), "{zsh}");
+}
+
+// What the box shows of a text before it runs is held to this by
+// `flux-views`' tests: a tab goes to the next eighth column, and one whose
+// stop is at the pane's edge or past it to the next row.
+#[test]
+fn several_lines_are_drawn_a_row_or_more_each_and_kept_as_lines() {
+    let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
+        return;
+    };
+    let full = format!(": {}", "x".repeat(78));
+    let to_a_stop = format!(": {}", "x".repeat(66));
+    let near_the_edge = format!(": {}", "x".repeat(72));
+    for (submitted, drawn) in [
+        (
+            "for i in 1 2; do\n\tprint $i\ndone".to_owned(),
+            vec!["for i in 1 2; do", "        print $i", "done"],
+        ),
+        (": 'a\n\nb'".to_owned(), vec![": 'a", "", "b'"]),
+        // A full row leaves none after it.
+        (format!("{full}\n: b"), vec![&full, ": b"]),
+        (
+            format!("{to_a_stop}\tb"),
+            vec![&format!("{to_a_stop}    b")],
+        ),
+        (
+            format!("{near_the_edge}\tb\tc"),
+            vec![&near_the_edge, "b       c"],
+        ),
+    ] {
+        let count = zsh.moments.len();
+        zsh.submit(&submitted);
+        assert_eq!(zsh.told_since(count)[0], format!("C {submitted}"));
+        let blocks = drawn_at_the_last_prompts(&zsh);
+        assert_eq!(blocks[blocks.len() - 2], drawn, "{submitted:?}");
+    }
+}
+
+// A limit, and zsh's own: of a line of more rows than the terminal has it
+// draws the last, under a mark. Its start says all of it.
+#[test]
+fn a_line_taller_than_the_pane_runs_whole_and_only_its_last_rows_are_kept() {
+    let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
+        return;
+    };
+    let lines: Vec<String> = (1..=40_u8).map(|line| format!(": {line}")).collect();
+    let whole = lines.join("\n");
+    let count = zsh.moments.len();
+    zsh.submit(&whole);
+    assert_eq!(
+        zsh.told_since(count),
+        [&format!("C {whole}"), "D 0", "A", "B"]
+    );
+    let blocks = drawn_at_the_last_prompts(&zsh);
+    let kept = &blocks[blocks.len() - 2];
+    let rows = usize::from(SIZE.rows);
+    assert_eq!(kept.len(), rows);
+    assert_eq!(kept[1..], lines[40 - (rows - 1)..]);
+    assert!(kept[0].starts_with('>'), "{kept:?}");
+}
+
+// As where what was typed ahead comes before a full box. It is no line a mark
+// says, nor one a history keeps.
+#[test]
+fn a_line_of_more_than_a_mark_says_runs_whole() {
+    let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
+        return;
+    };
+    let long = format!(": {}; print -rn -- done > kept", "x".repeat(128 * 1024));
+    let count = zsh.moments.len();
+    zsh.submit(&long);
+    assert_eq!(zsh.told_since(count)[1..], ["D 0", "A", "B"]);
+    assert_eq!(zsh.read_home("kept"), "done");
 }

@@ -9,7 +9,7 @@ use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_testscene::{named, typed};
 
 use crate::box_pane::{ASKS_AFTER, Pane, broken, ctrl, ends, mark, opens, replies, runs, takes};
-use crate::drive::{WINDOW, handed};
+use crate::drive::WINDOW;
 use crate::headers::mark_saying;
 
 // The text stays until the shell says it has it, and the keys are the
@@ -110,11 +110,11 @@ fn what_was_on_the_shells_line_goes_in_front_and_the_caret_stays_on_its_characte
     pane.writes(&replies(1, None, "line=one%0A%09more%20"));
     assert_eq!(
         (pane.text().as_str(), pane.caret()),
-        ("one  more two", Some(12))
+        ("one\n        more two", Some(15))
     );
     pane.sent();
     pane.enters();
-    let line = b"one  more two";
+    let line = b"one\n\tmore two";
     assert_eq!(
         pane.sent(),
         [submit_bytes(2, line, None)],
@@ -323,9 +323,9 @@ fn what_is_typed_past_the_box_at_an_open_prompt_is_asked_for_before_the_next_lin
             pane.types("a");
             let next = match hides {
                 "a small window" => {
-                    pane.router.resize(small, handed(pane.now));
+                    pane.resizes(small);
                     pane.types("b");
-                    pane.router.resize(WINDOW.size, handed(pane.now));
+                    pane.resizes(WINDOW.size);
                     2
                 }
                 "the alternate screen" => {

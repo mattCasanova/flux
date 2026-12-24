@@ -370,7 +370,7 @@ Nothing on this path is in the log,
 at any level, not a count. A key sent changes nothing drawn by
 itself: the shell's echo comes back as news. One thing typed
 does: whatever is sent a program as typed finds its pane's
-view at rest, as in the old Flux (`PaneShell::typed`; what sends nothing leaves the
+view at rest, as in the old Flux (`pane_shell/typed.rs`; what sends nothing leaves the
 view where it is). So where the wheel has turned the view
 since it was last put at rest, the shell is told to rest
 before the bytes are sent, and then asked what it has, and
@@ -390,9 +390,10 @@ Claude's, not yet read by Matt) holds the views' `InputBox`, what passes
 between that and the shell (`handover.rs`, `Handover`), and who has the
 keys. `PaneBox::has_keys` is the one answer to that: a key, a paste, an
 input method, the caret drawn and its place for the system all go by it.
-- Enter hands the shell the line. The caret goes and the keys are the
-  program's at once; the text stays until the shell says it has it, and is
-  then in the column. After 150 ms without the keys the box looks dim.
+- Enter hands the shell all its lines as one. The caret goes and the keys are
+  the program's at once; the text stays until the shell has it, and is then in
+  the column. After 150 ms without the keys the box is dim.
+- The shell is told the box's height in the change that gave it other rows.
 - A line cut on its way or refused is there to edit, with no word on screen.
 - With no word of it the text stays, dim, and the keys are the program's,
   Ctrl+C and a second Enter too. The ask at the next prompt settles whether it
@@ -401,9 +402,8 @@ input method, the caret drawn and its place for the system all go by it.
   of the box's text. Sooner, a command typed ahead would have the ask in its
   output. Typing waits for none of it. An Enter before that takes the ask
   along. What is sent past the box has the prompt asked again.
-- Ctrl+C, Ctrl+D on an empty box and Ctrl+L are sent the shell. A key the box
-  has no use for does nothing: until later steps that is Tab and Ctrl+R too.
-- Up and Down walk through the history (below, "The history").
+- Ctrl+C, Ctrl+D on an empty box and Ctrl+L are sent the shell. A key it has
+  no use for does nothing: Tab and Ctrl+R too, until later steps.
 - Typing in the box leaves a scrolled view where it is; what is sent rests it.
 A turn of the wheel (`Input::Wheel`) goes to what is under the
 pointer, by what the views say is there (`router/wheel.rs`,
@@ -1026,7 +1026,7 @@ copied: `Typing::Paste` holds a `Pasted`, text or files
 (`Pasted::Text`, `Pasted::Files`, whose `Debug` prints neither),
 and goes to whoever has the keys (`typist`) down the road a
 key travels. The taker says what it is typed as and whether it
-takes it. A pane's shell (`PaneShell::paste`) writes files as
+takes it. A pane's shell (its `paste`) writes files as
 their paths (`flux-keys`' `paths_as_typed`) and text as it is,
 each through `paste_bytes`, in marks where its program asks,
 with the view put at rest first as for any typing. It asks its
@@ -1039,8 +1039,8 @@ before. The sidebar's search field takes text at its caret,
 one line, and takes no files (`keys.rs`, `in_the_sidebar`).
 What came of it comes back up as one value, `Typed`'s
 `outcome` (`Outcome`, in `typing.rs`): `Nothing`, `Taken`,
-`Refused` (the shell took none of it, from
-`EngineShell::send`'s answer), `FilesNotTaken`, or
+`Refused` (the shell took none of it), `TooLong` (the box has no
+room for all of it, and a notice says so), `FilesNotTaken`, or
 `NamesLeftOut`; the worst of what happened, so files a shell
 refused are `Refused` though a name was left out too.
 `router/paste.rs` matches on it with every kind named. A paste
@@ -1157,7 +1157,7 @@ window is taller (`Step::Hold`), and `scrolled` the wheel turned five rows
 and a half up over them. `mascot` and `boxes` are block elements and
 the borders programs draw, and `wide` words of two cells a
 character. `header`, `header-running`, `-scrolled` and `-panes`, and `box`,
-`box-empty`, `-running`, `-long` and `-panes`, are made-up sessions of a shell
-with marks (`headers.rs`), the last with a line typed. A name with `-tall`
+`box-empty`, `-running`, `-lines`, `-wrapped`, `-most` and `-panes`, are made-up
+sessions of a shell with marks (`headers.rs`). A name with `-tall`
 after it is the same at a line height of 3. Three, `rows`, `rows-rail` and `rows-opening`, are six tabs with
 such sessions, some of which go on once their tab is behind.

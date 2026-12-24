@@ -1,14 +1,14 @@
 use alacritty_terminal::grid::Dimensions;
 use flux_math::GridSize;
 
-use crate::constants::{LEAST_COLUMNS, LEAST_ROWS};
+use crate::constants::LEAST_ROWS;
 
 // A size the library can hold: a size under its least is held at
 // its least, as a pane may be narrower than two cells and the
 // library may not.
 pub(crate) fn held(asked: GridSize) -> GridSize {
     GridSize {
-        columns: asked.columns.max(LEAST_COLUMNS),
+        columns: asked.columns.max(GridSize::LEAST_COLUMNS),
         rows: asked.rows.max(LEAST_ROWS),
     }
 }

@@ -2,10 +2,11 @@ use std::time::Instant;
 
 use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers};
+use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{Facts, Reply};
 use flux_terminal::cells_of;
-use flux_views::{BoxKey, BoxShown, InputBox};
+use flux_views::{BoxKey, BoxPaste, BoxShown, InputBox};
 
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
@@ -116,8 +117,24 @@ impl PaneBox {
         }
     }
 
-    pub(crate) fn key(&mut self, key: &KeyInput, held: Modifiers, history: &History) -> BoxKey {
-        self.input_box.key(key, held, history)
+    pub(crate) fn key(
+        &mut self,
+        key: &KeyInput,
+        held: Modifiers,
+        history: &History,
+        columns: u16,
+    ) -> BoxKey {
+        self.input_box.key(key, held, history, columns)
+    }
+
+    // A pane's size with the height its foot is to have for what the box
+    // holds.
+    pub(crate) fn fitted(&mut self, size: TerminalSize) -> TerminalSize {
+        let heights = PaneHeights {
+            box_grows: self.input_box.fit(size.grid, size.heights),
+            ..size.heights
+        };
+        TerminalSize { heights, ..size }
     }
 
     pub(crate) fn compose(&mut self, composing: &Composing) -> bool {
@@ -128,7 +145,7 @@ impl PaneBox {
         self.input_box.composed(text)
     }
 
-    pub(crate) fn paste(&mut self, text: &str) -> bool {
+    pub(crate) fn paste(&mut self, text: &str) -> BoxPaste {
         self.input_box.paste(text)
     }
 
@@ -136,7 +153,7 @@ impl PaneBox {
         let _dropped = self.input_box.stop_composing();
     }
 
-    // Its line, for the shell. The text stays until the shell has it.
+    // All of it, for the shell. The text stays until the shell has it.
     pub(crate) fn submit(&self) -> Sending {
         self.handover.submit(self.input_box.text())
     }

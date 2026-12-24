@@ -224,6 +224,148 @@ fn a_command_that_comes_to_more_rows_than_are_above_the_box_has_the_pane_until_t
     }
 }
 
+const fn grown(by: usize) -> PaneHeights {
+    PaneHeights {
+        box_grows: RowsTall::of_rows(by),
+        ..with_a_box(0.0, STRIP, 1.5)
+    }
+}
+
+// Of a pane of five rows, one and a half are the box's with one row.
+#[test]
+fn an_open_box_is_as_much_taller_as_was_said_and_less_of_the_output_is_in_view() {
+    let mut terminal = pane();
+    terminal.resize_in_pane(PANE, grown(0));
+    let ran = [&*opens(), "ls\r\n", &start(), "1\r\n2\r\n3\r\n4\r\n"].concat();
+    let _at_a_prompt = after(&mut terminal, &[&*ran, &ends(), &opens()].concat());
+    for (by, tall, rows) in [
+        (
+            0,
+            1.5,
+            at([("1", -0.5), ("2", 0.5), ("3", 1.5), ("4", 2.5)]),
+        ),
+        (2, 3.5, at([("3", -0.5), ("4", 0.5)])),
+        (1, 2.5, at([("2", -0.5), ("3", 0.5), ("4", 1.5)])),
+    ] {
+        terminal.resize_in_pane(PANE, grown(by));
+        let now = after(&mut terminal, "\x1b[m");
+        assert_eq!(
+            now.input_box().map(|room| room.tall),
+            Some(RowsTall::new(tall))
+        );
+        assert_eq!((stands(&now), shown(&now)), (OPEN, rows), "{by}");
+        assert_eq!(terminal.size(), PANE, "the program has every row");
+    }
+    terminal.scroll(RowsUp::new(1.0));
+    assert_eq!(
+        shown(&take(&mut terminal)),
+        at([("1", -0.5), ("2", 0.5), ("3", 1.5)]),
+        "it scrolls all the same"
+    );
+}
+
+fn tall_of(frame: &PaneFrame) -> RowsTall {
+    frame.input_box().expect("a box").tall
+}
+
+fn is_near(one: f32, other: f32) -> bool {
+    (one - other).abs() < 0.01
+}
+
+// Else a command would lose the box for good to the line it was run by, where
+// its output comes before whoever holds that has heard that it is taken.
+#[test]
+fn a_command_runs_over_a_box_of_one_row_however_tall_its_line_was() {
+    let taken = ours("R", "to=1;last=1;taken;");
+    for said in [&*taken, ""] {
+        let mut terminal = pane();
+        terminal.resize_in_pane(PANE, grown(2));
+        let _open = after(&mut terminal, &opens());
+        let run = [said, "a\r\nb\r\nc\r\n", &start(), "1\r\n2\r\n3"].concat();
+        let runs = after(&mut terminal, &run);
+        assert_eq!((stands(&runs), tall_of(&runs)), (DIM, RowsTall::new(1.5)));
+        terminal.resize_in_pane(PANE, grown(0));
+        assert_eq!(terminal.latest().frame, None, "it shows no other");
+        assert_eq!(stands(&after(&mut terminal, "\r\n4")), None);
+    }
+}
+
+// How far down the pane the last row with this on it is.
+fn down_of(frame: &PaneFrame, text: &str) -> f32 {
+    let rows = shown(frame).into_iter();
+    let row = rows.rev().find(|(row, _)| row == text);
+    row.expect("it is in view").1
+}
+
+// A take may fall at any byte from an Enter on. The text goes at once, as
+// whoever holds it hears of it, and what was printed before moves up and never
+// back down.
+#[test]
+fn from_a_line_taken_to_its_command_what_is_above_the_box_only_goes_up() {
+    let tall_pane = size(10, 20);
+    let taken = ours("R", "to=1;last=1;taken;");
+    let before: Vec<String> = (0..30_u8).map(|row| format!("o{row}\r\n")).collect();
+    let ran = [
+        &*opens(),
+        "ls\r\n",
+        &start(),
+        &before.concat(),
+        &ends(),
+        &opens(),
+    ]
+    .concat();
+    for lines in 1..=6_usize {
+        let mut terminal = pane();
+        terminal.resize_in_pane(tall_pane, grown(lines - 1));
+        let open = after(&mut terminal, &ran);
+        let mut last = down_of(&open, "o29");
+        let now = after(&mut terminal, &taken);
+        assert_eq!(tall_of(&now), tall_of(&open), "as it was");
+        terminal.resize_in_pane(tall_pane, grown(0));
+        assert_eq!(terminal.latest().frame, None, "the text goes, and no room");
+        let run = ["l\r\n".repeat(lines), start(), "out".to_owned()].concat();
+        for byte in run.as_bytes() {
+            let _none = terminal.feed(&[*byte]);
+            let down = down_of(&take(&mut terminal), "o29");
+            assert!(down < last + 0.01, "{lines} lines: {last}, then {down}");
+            last = down;
+        }
+        assert_eq!(tall_of(&after(&mut terminal, "put")), RowsTall::new(1.5));
+    }
+}
+
+#[test]
+fn a_box_kept_tall_for_a_line_taken_falls_at_the_next_prompt_and_in_another_pane() {
+    let taken = ours("R", "to=1;last=1;taken;");
+    for next in [ours("A", ""), ours("B", ""), ours("S", "")] {
+        let mut terminal = pane();
+        terminal.resize_in_pane(PANE, grown(2));
+        let _open = after(&mut terminal, &opens());
+        assert!(is_near(tall_of(&after(&mut terminal, &taken)).get(), 3.5));
+        terminal.resize_in_pane(PANE, grown(0));
+        let now = tall_of(&after(&mut terminal, &next));
+        assert_eq!(now, RowsTall::new(1.5), "{next:?}");
+    }
+    let mut terminal = pane();
+    terminal.resize_in_pane(PANE, grown(2));
+    let _open = after(&mut terminal, &[opens(), taken].concat());
+    terminal.resize_in_pane(size(10, 6), grown(0));
+    assert_eq!(tall_of(&take(&mut terminal)), RowsTall::new(1.5));
+}
+
+#[test]
+fn another_height_of_an_open_box_is_a_frame_once() {
+    let mut terminal = pane();
+    let _open = after(&mut terminal, &opens());
+    terminal.resize_in_pane(PANE, grown(0));
+    let _first = take(&mut terminal);
+    terminal.resize_in_pane(PANE, grown(1));
+    let tall = take(&mut terminal).input_box().map(|room| room.tall);
+    assert_eq!(tall, Some(RowsTall::new(2.5)));
+    terminal.resize_in_pane(PANE, grown(1));
+    assert_eq!(terminal.latest().frame, None);
+}
+
 #[test]
 fn a_pane_made_shorter_while_a_command_runs_gives_it_the_room_its_rows_need() {
     let mut terminal = pane();

@@ -104,10 +104,12 @@ impl Output {
     }
 
     // Whether heights other than those it has change what the pane shows
-    // now: the alternate screen is laid out by none.
+    // now: the alternate screen is laid out by none, and only an open box
+    // grows.
     pub(crate) fn is_laid_out_anew_by(&self, heights: PaneHeights) -> bool {
-        let ours_differ =
-            heights.strip != self.told.strip || heights.input_box != self.told.input_box;
+        let ours_differ = heights.strip != self.told.strip
+            || heights.input_box != self.told.input_box
+            || (heights.box_grows != self.told.box_grows && self.laid().is_open());
         self.screen.in_front() == Screen::Main
             && (heights.over != self.told.over || (self.marks.is_some() && ours_differ))
     }
@@ -177,6 +179,17 @@ impl Output {
     // screen. The pane's new heights come with it, so a view scrolled
     // is looked at once, with both.
     pub(crate) fn resize(&mut self, size: GridSize, heights: PaneHeights) {
+        // A pane of another size is laid out anew, and what is typed in it
+        // is not that.
+        let is_the_boxs = size == self.size()
+            && heights
+                == PaneHeights {
+                    box_grows: heights.box_grows,
+                    ..self.told
+                };
+        if let Some(marks) = self.marks.as_mut().filter(|_| !is_the_boxs) {
+            marks.box_falls();
+        }
         self.told = heights;
         let past = self.screen.resize(size);
         self.keep_what_the_pane_shows();

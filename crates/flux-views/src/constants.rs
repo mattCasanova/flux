@@ -108,6 +108,15 @@ pub(crate) const CTRL_D: u8 = 0x04;
 pub(crate) const CTRL_L: u8 = 0x0c;
 // The old Flux's, of the room under the line of its input bar.
 pub(crate) const INPUT_BOX_FOOT: f32 = 8.0;
+// The most rows a box shows of what is typed in it, where half the pane is
+// no less (Matt, 2026-12-22).
+pub(crate) const MOST_BOX_ROWS: usize = 10;
+// How far apart zsh has a line's tab stops.
+pub(crate) const TAB_STOP: usize = 8;
+// How many characters are asked the cells of at a time: each ask is a screen
+// of one row, whose cost grows faster than its length, and whose columns are
+// counted in a `u16`.
+pub(crate) const CELLS_ASKED_AT_ONCE: usize = 1_000;
 // What the old Flux put round a branch, as zsh's best known theme does.
 pub(crate) const HEADER_BRANCH: [&str; 2] = ["git:(", ")"];
 // The old Flux's, of its line over a command that did not fail.

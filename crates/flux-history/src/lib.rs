@@ -7,7 +7,7 @@ mod own_file;
 mod runs;
 mod zsh_file;
 
-pub use constants::{ENDS_A_CUT_LINE, MOST_COMMANDS};
+pub use constants::{ENDS_A_CUT_LINE, MOST_COMMAND_BYTES, MOST_COMMANDS};
 pub use entry::Entry;
 pub use history::History;
 pub use lines::Begins;

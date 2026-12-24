@@ -32,6 +32,11 @@ pub struct GridSize {
 }
 
 impl GridSize {
+    // The fewest a terminal has, and a line is wrapped at: its library needs
+    // two for a wide character, and says of fewer that they "can cause all
+    // kind of bugs" (`MIN_COLUMNS`, `term/mod.rs`). A pane may be narrower.
+    pub const LEAST_COLUMNS: u16 = 2;
+
     // How tall a pane of these rows and the part of one over is.
     #[must_use]
     pub fn room(self, over: RowPart) -> RowsTall {
@@ -44,11 +49,16 @@ impl GridSize {
 // in at its foot, in rows of its cell: so the same points are another
 // height in another cell. A view of the pane is laid out by them, and no
 // program is told any.
+//
+// The box's is that of a box of one row, which it has while a command runs.
+// `box_grows` is how much taller it is at an open prompt, for the rows of
+// what is typed in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaneHeights {
     pub over: RowPart,
     pub strip: RowsTall,
     pub input_box: RowsTall,
+    pub box_grows: RowsTall,
 }
 
 impl PaneHeights {
@@ -57,6 +67,7 @@ impl PaneHeights {
         over: RowPart::NONE,
         strip: RowsTall::NONE,
         input_box: RowsTall::NONE,
+        box_grows: RowsTall::NONE,
     };
 }
 

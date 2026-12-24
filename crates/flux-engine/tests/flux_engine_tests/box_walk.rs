@@ -13,12 +13,13 @@ use flux_testscene::{named, typed};
 
 use crate::box_pane::{Pane, broken, ctrl, ends, mark, opens, replies, runs_line};
 use crate::dice::Dice;
-use crate::drive::{WINDOW, handed};
+use crate::drive::WINDOW;
 
 const SEEDS: u64 = 60;
 const STEPS: usize = 200;
-// So few that a box shows all of its line.
+// So few that a box shows all of its lines.
 const MOST_WORDS_ABOUT: usize = 12;
+const MOST_ROWS_TYPED: usize = 6;
 const LEAST_OF_EACH: usize = 20;
 // Only where a whole line was typed ahead. It is 12 times.
 const LEAST_LOOKING: usize = 5;
@@ -59,6 +60,8 @@ struct Wrongs {
     // under way as the keys went to the shell.
     looked_back: usize,
     looking_as_the_keys_went: usize,
+    lines_ended: usize,
+    lines_submitted_as_one: usize,
 }
 
 // As `flux-shell`'s script does it, by its own tests.
@@ -82,6 +85,9 @@ struct Walk {
     is_small: bool,
     // The box shows a command run before, and what was typed is put away.
     looks_back: bool,
+    // How many it had when it last had the keys: while a command runs the box
+    // shows one of them.
+    rows: usize,
     words: Vec<String>,
     given_up: Vec<String>,
     wrongs: Wrongs,
@@ -94,7 +100,11 @@ fn words(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 fn unescaped(escaped: &str) -> String {
-    escaped.replace("%20", " ")
+    escaped.replace("%20", " ").replace("%0A", "\n")
+}
+
+fn escaped(line: &str) -> String {
+    line.replace('\n', "%0A")
 }
 
 impl Shell {
@@ -129,7 +139,7 @@ impl Shell {
         }
         self.ran.extend(words(line));
         self.runs = true;
-        self.said.push_str(&runs_line(line));
+        self.said.push_str(&runs_line(&escaped(line)));
     }
 
     // What is sent now lies behind a command, or a line typed ahead.
@@ -186,6 +196,7 @@ impl Walk {
             is_well: false,
             is_small: false,
             looks_back: false,
+            rows: 1,
             words: Vec::new(),
             given_up: Vec::new(),
             wrongs: Wrongs::default(),
@@ -238,6 +249,7 @@ impl Walk {
                 return rest;
             }
             self.wrongs.behind_another += usize::from(self.shell.is_busy());
+            self.wrongs.lines_submitted_as_one += usize::from(parts[2].contains("%0A"));
             Unread::Submit {
                 number,
                 awaited,
@@ -363,6 +375,18 @@ impl Walk {
         let word = format!("w{}", self.words.len());
         self.pane.types(&format!("{word} "));
         self.words.push(word);
+        // Past the box it would be an Enter.
+        if self.dice.below(3) == 0
+            && self.box_has_the_keys()
+            && self.pane.box_rows() < MOST_ROWS_TYPED
+        {
+            let shift = Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            };
+            assert!(self.pane.presses(named(NamedKey::Enter), shift));
+            self.wrongs.lines_ended += 1;
+        }
         self.sends();
     }
 
@@ -416,12 +440,15 @@ impl Walk {
         }
     }
 
-    // Down until there is no more of that.
+    // Down until there is no more of that, and to the end of what was typed,
+    // where all typing here is done.
     fn comes_back(&mut self) {
         while self
             .pane
             .presses(named(NamedKey::ArrowDown), Modifiers::default())
         {}
+        self.pane
+            .presses(named(NamedKey::End), Modifiers::default());
         self.looks_back = false;
         assert_eq!(self.pane.sent(), [b""; 0], "a walk sends nothing");
     }
@@ -429,7 +456,7 @@ impl Walk {
     fn resizes(&mut self) {
         self.is_small = !self.is_small;
         let size = if self.is_small { SMALL } else { WINDOW.size };
-        self.pane.router.resize(size, handed(self.pane.now));
+        self.pane.resizes(size);
         self.sends();
     }
 
@@ -494,7 +521,7 @@ impl Walk {
         }
     }
 
-    fn check(&self, when: &str) {
+    fn check(&mut self, when: &str) {
         for word in &self.words {
             let times = self.shell.ran.iter().filter(|ran| *ran == word).count();
             assert!(
@@ -503,7 +530,11 @@ impl Walk {
                 self.story
             );
         }
-        if self.pane.line().is_none() || self.looks_back {
+        if self.box_has_the_keys() {
+            self.rows = self.pane.box_rows();
+        }
+        let hides_some = !self.box_has_the_keys() && self.rows > 1;
+        if self.pane.line().is_none() || self.looks_back || hides_some {
             return;
         }
         let mut held = self.box_holds();
@@ -588,6 +619,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         all.typed_past += walk.wrongs.typed_past;
         all.looked_back += walk.wrongs.looked_back;
         all.looking_as_the_keys_went += walk.wrongs.looking_as_the_keys_went;
+        all.lines_ended += walk.wrongs.lines_ended;
+        all.lines_submitted_as_one += walk.wrongs.lines_submitted_as_one;
     }
     let Wrongs {
         cut,
@@ -598,6 +631,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         typed_past,
         looked_back,
         looking_as_the_keys_went,
+        lines_ended,
+        lines_submitted_as_one,
     } = all;
     for count in [
         cut,
@@ -607,6 +642,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         behind_another,
         typed_past,
         looked_back,
+        lines_ended,
+        lines_submitted_as_one,
     ] {
         assert!(count >= LEAST_OF_EACH, "{all:?}");
     }

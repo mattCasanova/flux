@@ -1,6 +1,6 @@
 use flux_blocks::{HiddenBytes, Scrollback};
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
-use flux_math::PaneHeights;
+use flux_math::{PaneHeights, RowsTall};
 use flux_paneframe::Reply;
 use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
@@ -24,7 +24,13 @@ impl Marks {
     }
 
     // An OSC, the screen as it was at its last byte.
-    pub(crate) fn osc(&mut self, payload: &[u8], feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+    pub(crate) fn osc(
+        &mut self,
+        payload: &[u8],
+        heights: PaneHeights,
+        feed: &mut Feed<'_>,
+        scrollback: &mut Scrollback,
+    ) {
         match self.reader.osc(payload) {
             Some(MarkRead::Whole(mark)) => {
                 let cursor = feed.screen().cursor();
@@ -33,7 +39,7 @@ impl Marks {
                     cursor.column(),
                     cursor.row()
                 );
-                self.cuts.whole(mark, feed, scrollback);
+                self.cuts.whole(mark, heights, feed, scrollback);
             }
             Some(MarkRead::Broken(kind)) => self.cuts.broken(kind, feed, scrollback),
             None => {}
@@ -62,6 +68,14 @@ impl Marks {
 
     pub(crate) const fn box_has_room(&self) -> BoxHasRoom {
         self.cuts.box_has_room()
+    }
+
+    pub(crate) const fn box_stays(&self) -> RowsTall {
+        self.cuts.box_stays()
+    }
+
+    pub(crate) const fn box_falls(&mut self) {
+        self.cuts.box_falls();
     }
 
     // Only a command that runs may need the box's room: what is on the

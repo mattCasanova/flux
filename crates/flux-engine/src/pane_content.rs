@@ -53,7 +53,7 @@ impl PaneContent {
         start: ShellStart<'_>,
         on_screen: bool,
     ) -> Result<Self, NoShell> {
-        let (shell, first) = PaneShell::start(start.pane, maker.make(start)?);
+        let (shell, first) = PaneShell::start(start.pane, maker.make(start)?, start.size);
         let mut content = Self {
             fills: Fills::Shell(Box::new(shell)),
             told: start.size,

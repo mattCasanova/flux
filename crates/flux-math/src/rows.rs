@@ -120,6 +120,22 @@ impl RowsTall {
         Self::new(self.0 - taken.0)
     }
 
+    #[must_use]
+    pub const fn and(self, more: Self) -> Self {
+        Self::new(self.0 + more.0)
+    }
+
+    #[must_use]
+    pub const fn half(self) -> Self {
+        Self::new(self.0 / 2.0)
+    }
+
+    // How many whole rows one under another it holds.
+    #[must_use]
+    pub fn whole_rows(self) -> usize {
+        RowsDown::from(self).among(Self::ROW).0
+    }
+
     // How many rows one under another cover it.
     #[must_use]
     pub fn covered_by(self) -> usize {

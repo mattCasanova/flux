@@ -4,21 +4,23 @@ use std::ops::Range;
 
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 
-use crate::constants::LINE_BREAKS;
-
 mod composing;
+mod holds;
 
 use composing::Composition;
 pub(crate) use composing::Parts;
+pub(crate) use holds::Holds;
 
-// One line being typed and its caret, for whatever on screen is typed in:
-// the search field and a pane's box edit alike. The editing is the old
-// Flux's line editing, less its history, undo and completion, and four of
-// a shell's own keys. A character is a `char`, as it was there. What an
+// A text being typed and its caret, for whatever on screen is typed in:
+// the search field, of one line, and a pane's box, of several, edit alike.
+// The editing is the old Flux's, less its history, undo and completion, and
+// some of a shell's own keys. A line is what lies between two line ends: how
+// it is wrapped is whoever draws it to say. A character is a `char`, as it was there. What an
 // input method is putting together is shown at the caret and is no part of
 // the text (`composing.rs`): the old Flux had no input methods.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct LineEdit {
+    holds: Holds,
     text: String,
     // In bytes, and always at the start of a character.
     caret: usize,
@@ -55,21 +57,21 @@ enum Does {
 }
 
 impl LineEdit {
-    pub(crate) const fn new() -> Self {
+    pub(crate) const fn new(holds: Holds) -> Self {
         Self {
+            holds,
             text: String::new(),
             caret: 0,
             composing: Composition::none(),
         }
     }
 
-    // With the caret at its end. None for a text that one line cannot hold
-    // as it is.
-    pub(crate) fn holding(text: &str) -> Option<Self> {
-        holds(text).then(|| Self {
+    // With the caret at its end. None for a text it cannot hold as it is.
+    pub(crate) fn holding(holds: Holds, text: &str) -> Option<Self> {
+        holds.takes(text).then(|| Self {
             text: text.to_owned(),
             caret: text.len(),
-            composing: Composition::none(),
+            ..Self::new(holds)
         })
     }
 
@@ -108,10 +110,11 @@ impl LineEdit {
         self.composing.end()
     }
 
-    // The old Flux's keys for a one-line field. Enter and Escape are
-    // the owner's, with any modifiers. With Cmd or Ctrl held,
-    // Backspace empties the line, and with Ctrl a shell's own five edit
-    // it; no other key is the line's then. A held key repeats.
+    // The old Flux's keys. Enter and Escape are the owner's, with any
+    // modifiers. With Cmd or Ctrl held, Backspace empties all of it, and
+    // with Ctrl a shell's own five edit: four the line the caret is in, and
+    // W the word before it, over a line's end too. No other key is its own
+    // then. A held key repeats.
     pub(crate) fn key(&mut self, key: &KeyInput, modifiers: Modifiers) -> Answer {
         if key.press != Press::Pressed {
             return Answer::Nothing;
@@ -141,7 +144,10 @@ impl LineEdit {
             Key::Named(NamedKey::Home) => Does::Move(Self::home),
             Key::Named(NamedKey::End) => Does::Move(Self::end),
             Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified => {
-                let typed = key.text.as_deref().is_some_and(|text| self.insert(text));
+                // A key types no tab and no line end, though Tab comes
+                // with one: they are pasted, or its owner puts them in.
+                let typed = key.text.as_deref().map(|text| Holds::OneLine.of(text));
+                let typed = typed.is_some_and(|text| self.insert(&text));
                 return if typed {
                     Answer::Edited
                 } else {
@@ -171,11 +177,17 @@ impl LineEdit {
         }
     }
 
-    // At the caret, less what one line cannot hold. True when any of
-    // it went in.
+    // Whether there is no room for all of a text beside what there is.
+    pub(crate) fn is_too_full_for(&self, text: &str) -> bool {
+        let both = self.text.len().saturating_add(self.holds.of(text).len());
+        both > self.holds.most()
+    }
+
+    // At the caret, less what it cannot hold, and all of that or nothing.
+    // True when any of it went in.
     pub(crate) fn insert(&mut self, typed: &str) -> bool {
-        let kept = one_line(typed);
-        if kept.is_empty() {
+        let kept = self.holds.of(typed);
+        if kept.is_empty() || self.is_too_full_for(&kept) {
             return false;
         }
         self.settle();
@@ -184,10 +196,10 @@ impl LineEdit {
         true
     }
 
-    // Before all there is, the caret staying on its character. True when
-    // any of it went in.
+    // Before all there is, the caret staying on its character. It was typed
+    // already, so it goes in however much there is. True when any of it did.
     pub(crate) fn put_in_front(&mut self, typed: &str) -> bool {
-        let kept = one_line(typed);
+        let kept = self.holds.of(typed);
         self.settle();
         self.text.insert_str(0, &kept);
         self.caret += kept.len();
@@ -208,14 +220,20 @@ impl LineEdit {
         next.is_some_and(|next| self.delete(self.caret..self.caret + next.len_utf8()))
     }
 
+    // At its line's end it is the end that goes, and the next line joins it.
     fn delete_to_end(&mut self) -> bool {
         self.settle();
-        self.delete(self.caret..self.text.len())
+        let end = self.line_end();
+        if end == self.caret {
+            self.delete_forward()
+        } else {
+            self.delete(self.caret..end)
+        }
     }
 
     fn delete_to_start(&mut self) -> bool {
         self.settle();
-        self.delete_from(0)
+        self.delete_from(self.line_start())
     }
 
     // Back over the blanks before the caret and the word before those, a
@@ -253,15 +271,27 @@ impl LineEdit {
         next.is_some_and(|next| self.move_to(self.caret + next.len_utf8()))
     }
 
-    pub(crate) const fn home(&mut self) -> bool {
-        self.move_to(0)
+    pub(crate) fn home(&mut self) -> bool {
+        self.settle();
+        self.move_to(self.line_start())
     }
 
-    pub(crate) const fn end(&mut self) -> bool {
-        self.move_to(self.text.len())
+    pub(crate) fn end(&mut self) -> bool {
+        self.settle();
+        self.move_to(self.line_end())
     }
 
-    const fn move_to(&mut self, caret: usize) -> bool {
+    fn line_start(&self) -> usize {
+        self.before_caret().rfind('\n').map_or(0, |end| end + 1)
+    }
+
+    fn line_end(&self) -> usize {
+        let to_the_end = self.after_caret().find('\n');
+        to_the_end.map_or(self.text.len(), |ahead| self.caret + ahead)
+    }
+
+    // To the start of a character, in bytes.
+    pub(crate) const fn move_to(&mut self, caret: usize) -> bool {
         mem::replace(&mut self.caret, caret) != caret
     }
 
@@ -312,28 +342,13 @@ fn only_character(text: &str) -> Option<char> {
     characters.next().filter(|_| characters.next().is_none())
 }
 
-fn is_of_one_line(character: char) -> bool {
-    !character.is_control() && !LINE_BREAKS.contains(&character)
-}
-
-pub(crate) fn holds(text: &str) -> bool {
-    text.chars().all(is_of_one_line)
-}
-
-// What is typed or made is less what one line cannot hold.
-fn one_line(text: &str) -> String {
-    text.chars()
-        .filter(|&typed| is_of_one_line(typed))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use flux_input::{KeyInput, Modifiers, NamedKey};
     use flux_testlog::logged;
     use flux_testscene::{named, typed};
 
-    use super::{Answer, LineEdit};
+    use super::{Answer, Holds, LineEdit};
 
     const NONE: Modifiers = Modifiers {
         shift: false,
@@ -355,7 +370,7 @@ mod tests {
     };
 
     fn holding(text: &str) -> LineEdit {
-        let mut edit = LineEdit::new();
+        let mut edit = LineEdit::new(Holds::OneLine);
         assert!(edit.insert(text));
         edit
     }
@@ -386,7 +401,7 @@ mod tests {
 
     #[test]
     fn what_one_line_cannot_hold_is_left_out() {
-        let mut edit = LineEdit::new();
+        let mut edit = LineEdit::new(Holds::OneLine);
         assert!(edit.insert("a\nb\tc\u{2028}d\u{85}e\u{1b}"));
         assert_eq!(edit.text(), "abcde");
         assert!(!edit.insert("\r\n"));
@@ -563,7 +578,7 @@ mod tests {
         assert!(edit.put_in_front("a\nbc"));
         assert_eq!(shown(&edit), "abcde|f");
         assert!(!edit.put_in_front("\n"));
-        let mut empty = LineEdit::new();
+        let mut empty = LineEdit::new(Holds::OneLine);
         assert!(empty.put_in_front("ab"));
         assert_eq!(shown(&empty), "ab|");
     }

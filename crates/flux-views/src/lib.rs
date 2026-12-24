@@ -25,7 +25,7 @@ mod wide;
 
 pub use frames::{BoxShown, Frames};
 pub use hit::{Hit, SidebarHit};
-pub use input_box::{BoxKey, CellsOf, InputBox, input_box_height};
+pub use input_box::{BoxKey, BoxPaste, CellsOf, InputBox, input_box_height};
 pub use line_edit::Answer;
 pub use main_area::{MainArea, PaneSize};
 pub use root::Root;

@@ -19,7 +19,7 @@ use crate::box_pane::{
 use crate::drive::{any_moment, every_pane, handed};
 use crate::headers::mark_saying;
 
-fn entries(commands: &[&str]) -> Vec<Entry> {
+pub(crate) fn entries(commands: &[&str]) -> Vec<Entry> {
     let entry = |command: &&str| Entry::of(command.as_bytes().to_vec(), Some(1));
     commands.iter().filter_map(entry).collect()
 }
@@ -229,7 +229,9 @@ fn each_command_a_shell_starts_is_kept_as_it_ran_with_when_two_between_two_takes
             ("printf %s\n 1".to_owned(), when)
         ]
     );
-    assert_eq!(up(&mut pane), "echo aheadls", "the other is of two lines");
+    assert_eq!(up(&mut pane), "printf %s\n 1");
+    assert_eq!(up(&mut pane), "printf %s\n 1", "to its first row");
+    assert_eq!(up(&mut pane), "echo aheadls");
 }
 
 #[test]

@@ -4,15 +4,16 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use flux_config::Config;
-use flux_drawlist::{CellGrid, CellText, Fill, Item};
+use flux_drawlist::{CellGrid, CellRow, CellText, Fill, Item};
 use flux_engine::{News, Router, StateStart};
 use flux_input::{Input, KeyInput, Modifiers, NamedKey};
 use flux_keys::Keymap;
+use flux_math::{Rect, Size};
 use flux_mux::PaneId;
 use flux_shell::hand_back_bytes;
 use flux_testscene::{CELL, named, typed};
 
-use crate::drive::{WINDOW, every_pane, handed, start_with};
+use crate::drive::{WINDOW, every_pane, handed, places, start_with};
 use crate::fakes::{Board, Desk, DeskShells, Keeper};
 use crate::headers::{mark_saying, nonce};
 
@@ -26,6 +27,7 @@ pub(crate) struct Pane {
     pub(crate) keeper: Rc<Keeper>,
     pub(crate) id: PaneId,
     pub(crate) now: Instant,
+    window: Size,
 }
 
 pub(crate) fn mark(before: &str) -> String {
@@ -84,10 +86,9 @@ pub(crate) const fn ctrl() -> Modifiers {
     }
 }
 
-pub(crate) fn text_of(line: &CellGrid) -> String {
-    let cells = line.rows.iter().flat_map(|row| &row.cells);
+fn text_of_row(row: &CellRow) -> String {
     let mut text = String::new();
-    for cell in cells {
+    for cell in &row.cells {
         while text.chars().count() < usize::from(cell.column) {
             text.push(' ');
         }
@@ -97,6 +98,16 @@ pub(crate) fn text_of(line: &CellGrid) -> String {
         }
     }
     text
+}
+
+// A box's rows, with a line's end between two of them.
+pub(crate) fn text_of(drawn: &CellGrid) -> String {
+    let mut rows: Vec<String> = Vec::new();
+    for row in &drawn.rows {
+        rows.resize(row.row.into(), String::new());
+        rows.push(text_of_row(row));
+    }
+    rows.join("\n")
 }
 
 impl Pane {
@@ -120,6 +131,7 @@ impl Pane {
             keeper,
             id,
             now,
+            window: WINDOW.size,
         }
     }
 
@@ -173,22 +185,43 @@ impl Pane {
             .collect()
     }
 
-    // The box's line, as the last pane on screen draws it.
+    // The box's rows, as the last pane on screen draws them.
     pub(crate) fn line(&self) -> Option<CellGrid> {
         self.lines().pop()
     }
 
     // Of each pane that has a box, left to right.
     pub(crate) fn lines(&self) -> Vec<CellGrid> {
+        self.boxes().into_iter().map(|(rows, _)| rows).collect()
+    }
+
+    // The rows of each, and where they are: over the room at its pane's foot.
+    pub(crate) fn boxes(&self) -> Vec<(CellGrid, Rect)> {
+        let feet: Vec<f32> = places(&self.router, self.window)
+            .iter()
+            .map(|(_, place)| place.bottom() - 8.0)
+            .collect();
+        let is_a_foot = |at: f32| feet.iter().any(|foot| (foot - at).abs() < 0.01);
         let list = self.router.draw_list(handed(self.now));
         list.clipped()
             .filter_map(|(item, clip)| match item {
                 Item::CellGrid(grid) => clip
-                    .filter(|clip| clip.size.height <= CELL.height)
-                    .map(|_| grid.clone()),
+                    .filter(|clip| is_a_foot(clip.bottom()))
+                    .map(|clip| (grid.clone(), clip)),
                 Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })
             .collect()
+    }
+
+    // How many rows of its text the box has room for.
+    pub(crate) fn box_rows(&self) -> usize {
+        let (_, place) = self.boxes().pop().expect("a box");
+        CELL.fit(place.size).rows.into()
+    }
+
+    pub(crate) fn resizes(&mut self, size: Size) {
+        self.window = size;
+        self.router.resize(size, handed(self.now));
     }
 
     pub(crate) fn text(&self) -> String {
@@ -197,8 +230,15 @@ impl Pane {
 
     // The column it is in. None is none.
     pub(crate) fn caret(&self) -> Option<u16> {
+        self.caret_at().map(|(column, _)| column)
+    }
+
+    // And its row.
+    pub(crate) fn caret_at(&self) -> Option<(u16, u16)> {
         let fills = self.line().map_or_default(|line| line.fills);
-        fills.first().map(|fill: &Fill| fill.columns.start)
+        fills
+            .first()
+            .map(|fill: &Fill| (fill.columns.start, fill.row))
     }
 
     pub(crate) fn is_dim(&self) -> bool {

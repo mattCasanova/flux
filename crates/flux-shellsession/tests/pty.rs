@@ -617,6 +617,7 @@ fn a_new_size_that_differs_in_its_panes_heights_alone_signals_nothing() {
             over: RowPart::new(f32::from(tenths) / 10.0),
             strip: RowsTall::new(1.0 + f32::from(tenths) / 10.0),
             input_box: RowsTall::new(2.0 + f32::from(tenths) / 10.0),
+            box_grows: RowsTall::of_rows(tenths.into()),
         };
         let told = running.session.resize(TerminalSize { heights, ..SIZE });
         told.expect("a shell that runs takes a size");

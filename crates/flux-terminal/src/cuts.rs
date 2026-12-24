@@ -1,5 +1,6 @@
 use flux_blocks::{CommandLine, End, HiddenBytes, Scrollback};
 use flux_marks::{MarkKind, ShellMark};
+use flux_math::{PaneHeights, RowsTall};
 use flux_paneframe::{Replied, Reply};
 use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
@@ -39,6 +40,9 @@ pub(crate) struct Cuts {
     prompt: Prompt,
     prompts_opened: usize,
     box_has_room: BoxHasRoom,
+    // How much taller than for one row the box still is for a line that was
+    // taken at it, until that has run or another prompt is there.
+    box_stays: RowsTall,
     // Since the last take.
     replies: Vec<Reply>,
     started: Vec<HiddenBytes>,
@@ -77,6 +81,14 @@ impl Cuts {
         }
     }
 
+    pub(crate) const fn box_stays(&self) -> RowsTall {
+        self.box_stays
+    }
+
+    pub(crate) const fn box_falls(&mut self) {
+        self.box_stays = RowsTall::NONE;
+    }
+
     pub(crate) const fn folder(&self) -> Option<&HiddenBytes> {
         self.folder.as_ref()
     }
@@ -96,6 +108,7 @@ impl Cuts {
     pub(crate) fn whole(
         &mut self,
         mark: ShellMark,
+        heights: PaneHeights,
         feed: &mut Feed<'_>,
         scrollback: &mut Scrollback,
     ) {
@@ -110,11 +123,14 @@ impl Cuts {
             ShellMark::Reply(flux_marks::Reply { to, last, said }) => {
                 let said = replied(said);
                 if said == Replied::Taken {
+                    if self.prompt == Prompt::Open {
+                        self.box_stays = heights.box_grows;
+                    }
                     self.line_is_taken();
                 }
                 self.replies.push(Reply { to, last, said });
             }
-            ShellMark::LineGoesOn => self.line_is_taken(),
+            ShellMark::LineGoesOn => self.line_goes_on(),
         }
     }
 
@@ -134,7 +150,7 @@ impl Cuts {
             }
             Some(MarkKind::CommandEnd) => self.command_ends(End::NotKnown, feed, scrollback),
             Some(MarkKind::Folder) => self.folder = None,
-            Some(MarkKind::LineGoesOn) => self.line_is_taken(),
+            Some(MarkKind::LineGoesOn) => self.line_goes_on(),
             // What it was to is not known, nor what it said.
             Some(MarkKind::Reply) | None => {}
         }
@@ -167,6 +183,7 @@ impl Cuts {
             self.cut(Cut::End(End::NotKnown), feed, scrollback);
         }
         self.prompt = Prompt::Drawing;
+        self.box_falls();
         self.prompt_is_here(feed, scrollback);
     }
 
@@ -178,6 +195,7 @@ impl Cuts {
             self.prompt_is_here(feed, scrollback);
         }
         self.prompt = Prompt::Open;
+        self.box_falls();
         self.prompts_opened += 1;
     }
 
@@ -185,6 +203,12 @@ impl Cuts {
         if matches!(self.prompt, Prompt::Open) {
             self.prompt = Prompt::LineTaken;
         }
+    }
+
+    // The rest of it is read at a prompt too.
+    const fn line_goes_on(&mut self) {
+        self.box_falls();
+        self.line_is_taken();
     }
 
     // Nothing is taken off the screen for it: its shell may erase what is
@@ -215,6 +239,7 @@ impl Cuts {
     fn prompt_closes(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
         follow_the_prompt(feed.screen(), scrollback);
         self.prompt = Prompt::Closed;
+        self.box_falls();
         feed.prompt_is_left();
     }
 

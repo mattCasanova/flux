@@ -1,8 +1,8 @@
 use std::mem;
 
 use flux_cells::{Cell, CellKind, Row};
+use flux_math::GridSize;
 
-use crate::constants::LEAST_WIDTH;
 use crate::line::{Line, Span};
 
 // A line as rows of a screen `width` cells wide, top first: every
@@ -30,7 +30,7 @@ use crate::line::{Line, Span};
 // A width under two cells is taken as two.
 #[must_use]
 pub fn wrap(line: &Line, width: u16) -> Vec<Row> {
-    let width = usize::from(width.max(LEAST_WIDTH));
+    let width = usize::from(width.max(GridSize::LEAST_COLUMNS));
     let mut rows = Vec::with_capacity(line.cells().div_ceil(width).max(1));
     let mut cells = Vec::with_capacity(width.min(line.cells()));
     for (character, span) in line.characters() {
@@ -66,7 +66,7 @@ pub fn wrap(line: &Line, width: u16) -> Vec<Row> {
 // one division.
 #[must_use]
 pub fn rows_at(line: &Line, width: u16) -> usize {
-    let width = usize::from(width.max(LEAST_WIDTH));
+    let width = usize::from(width.max(GridSize::LEAST_COLUMNS));
     let mut rows: usize = 1;
     let mut column: usize = 0;
     for span in line.spans() {
@@ -82,7 +82,7 @@ pub fn rows_at(line: &Line, width: u16) -> usize {
 // line is not that long. As `wrap` would say with no row made,
 // counted a span at a time.
 pub(crate) fn row_of(line: &Line, width: u16, cells: usize) -> usize {
-    let width = usize::from(width.max(LEAST_WIDTH));
+    let width = usize::from(width.max(GridSize::LEAST_COLUMNS));
     let mut row: usize = 0;
     let mut column: usize = 0;
     let mut before: usize = 0;
@@ -105,7 +105,7 @@ pub(crate) fn row_of(line: &Line, width: u16, cells: usize) -> usize {
 // its last. As `wrap` would say with no row made, counted a span
 // at a time.
 pub(crate) fn start_of(line: &Line, width: u16, row: usize) -> usize {
-    let width = usize::from(width.max(LEAST_WIDTH));
+    let width = usize::from(width.max(GridSize::LEAST_COLUMNS));
     let mut at_row: usize = 0;
     let mut column: usize = 0;
     let mut before: usize = 0;

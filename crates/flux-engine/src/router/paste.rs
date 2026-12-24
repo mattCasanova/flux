@@ -4,7 +4,9 @@ use flux_clipboard::Held;
 use flux_notices::Notice;
 
 use super::{State, keys, refusal};
-use crate::constants::{FILES_NOT_TAKEN, NAME_NOT_TYPED, PASTE_NOT_SENT, PICTURE_ONLY};
+use crate::constants::{
+    FILES_NOT_TAKEN, NAME_NOT_TYPED, PASTE_NOT_SENT, PASTE_TOO_LONG, PICTURE_ONLY,
+};
 use crate::typing::{Outcome, Pasted};
 
 // What the clipboard holds is read, handed to whoever has the keys,
@@ -47,6 +49,10 @@ pub(super) fn paste(state: &mut State, now: Instant) {
         // arrive. A key refused is the log's alone, as the next key
         // says the same.
         Outcome::Refused => refusal::refuse(state, "nothing is pasted", &PASTE_NOT_SENT, now),
+        Outcome::TooLong => {
+            log::info!("nothing is pasted: it is too long for the box");
+            refusal::show(state, &PASTE_TOO_LONG, now);
+        }
         Outcome::FilesNotTaken => {
             log::info!("files are not pasted: what has the keys takes none");
             refusal::show(state, &FILES_NOT_TAKEN, now);

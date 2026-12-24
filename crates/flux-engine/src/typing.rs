@@ -90,6 +90,8 @@ pub(crate) enum Outcome {
     Taken,
     // The pane's shell took none of it: its program is not reading.
     Refused,
+    // More than there is room for where it was to go: none of it went in.
+    TooLong,
     // Files, handed to what takes none.
     FilesNotTaken,
     // Files, some with names that cannot be typed. Those were left

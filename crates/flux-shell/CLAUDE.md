@@ -105,7 +105,7 @@ with a number and a count. The shell replies (`R`) to each, in order.
 - No reply comes to one whose key was lost: cut within it, or after half a
   key of theirs (Ctrl+X). Each reply says which submit was taken last.
 - A marked paste can hold neither key. One not marked can.
-- 64 KiB takes 0.1 s, and all of escapes 0.9 s.
+- 64 KiB takes 0.1 s, all of escapes 0.9 s. Of more rows than the screen, zsh draws the last.
 Its public tests are `tests/flux_shell_tests.rs`, and `tests/pty/`,
 which start a real `/bin/zsh` with a made-up home. `screens.rs` is the proof
 the design of blocks stands on (T2c). `startup.rs` and much of `hooks.rs` run

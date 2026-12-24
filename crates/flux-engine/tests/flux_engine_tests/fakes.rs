@@ -297,11 +297,11 @@ impl SaidBox {
     }
 
     fn room(&self, size: TerminalSize) -> Option<BoxRoom> {
-        let tall = size.heights.input_box;
-        let above = size.grid.room(size.heights.over).less(tall);
+        let one_row = size.heights.input_box;
+        let above = size.grid.room(size.heights.over).less(one_row);
         (above >= RowsTall::ROW).then(|| BoxRoom {
             stands: BoxStands::Open,
-            tall,
+            tall: one_row.and(size.heights.box_grows),
             heads: Headed {
                 prompt: self.prompts.newest_prompt().expect("it has one"),
                 command: None,
@@ -661,9 +661,11 @@ impl ShellsRecord {
             return false;
         };
         let mut replies = said.replies.iter();
-        !self.runs_a_command(pane)
-            && replies.all(|reply| reply.said != Replied::Taken)
-            && said.room(size).is_some()
+        let is_taken = replies.any(|reply| reply.said == Replied::Taken);
+        // A line of several rows that is taken leaves a lower box, whose frame
+        // is another take: by that one the next prompt is there.
+        let is_taken_again = !size.heights.box_grows.is_none();
+        !self.runs_a_command(pane) && (!is_taken || is_taken_again) && said.room(size).is_some()
     }
 
     // Whether the last frame it gave has room for one.

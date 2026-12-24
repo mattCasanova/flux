@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod box_handover;
+mod box_lines;
 mod box_pane;
 mod box_walk;
 mod branches;

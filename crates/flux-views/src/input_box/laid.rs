@@ -1,92 +1,149 @@
+use std::fmt::{self, Debug, Formatter};
 use std::ops::Range;
 
-use flux_cells::{Cell, CellKind};
+use flux_cells::Row;
 
-use super::InputBox;
+use super::CellsOf;
+use super::wrapped::Wrapped;
+use crate::line_edit::LineEdit;
 
-// As much of a box's line as its columns show.
+// As much of what a box holds as its rows show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Laid {
-    pub(super) cells: Vec<Cell>,
-    // None where an input method has its own, or shows none.
-    pub(super) caret: Option<u16>,
-    pub(super) composing: Option<Composed>,
+    pub(super) rows: Vec<Row>,
+    // Its column and its row. None where an input method has its own, or
+    // shows none.
+    pub(super) caret: Option<(u16, u16)>,
+    // Top first.
+    pub(super) composing: Vec<Composed>,
 }
 
-// The columns of text an input method is putting together, and those of the
-// part it marks.
+// The columns of text an input method is putting together, on one of the
+// rows it is on, and those of the part it marks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Composed {
+    pub(super) row: u16,
     pub(super) all: Range<u16>,
     pub(super) marked: Range<u16>,
 }
 
-// A line longer than its columns is shown as far as its end, with a
-// column for a caret there, and from its caret on where that is further
-// back: the caret is always in view, and there is no blank while there
-// is text. Only the text that could be in view is laid.
-pub(super) fn laid(input_box: &InputBox, columns: u16) -> Laid {
-    let InputBox { line, cells_of, .. } = input_box;
-    let wide = usize::from(columns.max(1));
-    let parts = line.composing();
-    let text = |part: Option<&String>| part.map_or_default(|text| cells_of(text));
-    let mut cells = cells_of(last(line.before_caret(), 2 * wide));
-    let start = cells.len();
-    cells.extend(text(parts.map(|parts| &parts.before)));
-    let marked = cells.len();
-    cells.extend(text(parts.map(|parts| &parts.marked)));
-    let caret = cells.len();
-    cells.extend(text(parts.map(|parts| &parts.after)));
-    let end = cells.len();
-    cells.extend(cells_of(first(line.after_caret(), wide)));
-
-    let off = caret.min((cells.len() + 1).saturating_sub(wide));
-    let column = |cell: usize| column(cell.saturating_sub(off).min(wide));
-    let composing = parts.map(|_| Composed {
-        all: column(start)..column(end),
-        marked: column(marked)..column(caret),
-    });
-    let has_caret = parts.is_none_or(|parts| parts.caret);
-    let caret = has_caret.then(|| column(caret));
-    cells.drain(..off);
-    cells.truncate(wide);
-    // Half of one whose other half is out of view.
-    if let Some(cell) = cells
-        .first_mut()
-        .filter(|cell| is(**cell, CellKind::WideSpacer))
-    {
-        *cell = Cell::BLANK;
-    }
-    if let Some(cell) = cells
-        .get_mut(wide - 1)
-        .filter(|cell| is(**cell, CellKind::Wide))
-    {
-        *cell = Cell::BLANK;
-    }
-    Laid {
-        cells,
-        caret,
-        composing,
+impl Laid {
+    pub(super) const fn empty() -> Self {
+        Self {
+            rows: Vec::new(),
+            caret: Some((0, 0)),
+            composing: Vec::new(),
+        }
     }
 }
 
-fn is(cell: Cell, kind: CellKind) -> bool {
-    cell.kind() == kind
+// A box's text wrapped, with what is being composed at the caret, beside the
+// very text, caret and columns it was made of: so it is known to be that of
+// a box still, and is made again only where one of them is another.
+#[derive(Clone)]
+pub(super) struct Kept {
+    of: LineEdit,
+    columns: u16,
+    pub(super) wrapped: Wrapped,
+    // In bytes of what is shown.
+    caret: usize,
+    composing: Range<usize>,
+    marked: Range<usize>,
+    has_caret: bool,
 }
 
-// Never more than a pane's columns.
-fn column(cell: usize) -> u16 {
-    u16::try_from(cell).unwrap_or(u16::MAX)
+// It is what a person typed.
+impl Debug for Kept {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("hidden")
+    }
 }
 
-fn last(text: &str, characters: usize) -> &str {
-    let start = characters
-        .checked_sub(1)
-        .and_then(|nth| text.char_indices().rev().nth(nth));
-    start.map_or(text, |(at, _)| text.split_at(at).1)
+impl Kept {
+    pub(super) fn of(line: &LineEdit, columns: u16, cells_of: CellsOf) -> Self {
+        let (before, after) = (line.before_caret(), line.after_caret());
+        let start = before.len();
+        let made = |text: &str, marked: Range<usize>, end: usize, has_caret| Self {
+            of: line.clone(),
+            columns,
+            wrapped: Wrapped::of(text, marked.end, columns, cells_of),
+            caret: marked.end,
+            composing: start..end,
+            marked,
+            has_caret,
+        };
+        let Some(parts) = line.composing() else {
+            return made(line.text(), start..start, start, true);
+        };
+        let marked = start + parts.before.len();
+        let caret = marked + parts.marked.len();
+        let text = [before, &parts.before, &parts.marked, &parts.after, after].concat();
+        made(&text, marked..caret, caret + parts.after.len(), parts.caret)
+    }
+
+    pub(super) fn is_of(&self, line: &LineEdit, columns: u16) -> bool {
+        self.columns == columns && self.of == *line
+    }
+
+    // The first of so many rows in view: the one with this byte in it, but
+    // where the caret would be out of view, or there would be blank rows while
+    // there is text for them.
+    fn top(&self, byte: usize, count: usize) -> usize {
+        let caret = self.wrapped.row_of(self.caret);
+        let lowest = self.wrapped.rows.len().saturating_sub(count);
+        let least = (caret + 1).saturating_sub(count);
+        let top = self.wrapped.row_of(byte).max(least);
+        top.min(caret).min(lowest)
+    }
+
+    // And the byte that row starts with.
+    pub(super) fn top_byte(&self, byte: usize, count: usize) -> usize {
+        self.wrapped.start_of(self.top(byte, count))
+    }
+
+    pub(super) fn laid(&self, top_byte: usize, count: usize) -> Laid {
+        let top = self.top(top_byte, count);
+        let in_view = top..self.wrapped.rows.len().min(top + count);
+        let composing = in_view.clone().filter_map(|row| {
+            let all = self.columns_on(row, &self.composing)?;
+            Some(Composed {
+                row: count_of(row - top),
+                marked: self
+                    .columns_on(row, &self.marked)
+                    .unwrap_or(all.start..all.start),
+                all,
+            })
+        });
+        let caret = self
+            .wrapped
+            .place_of(self.caret)
+            .filter(|_| self.has_caret)
+            .map(|caret| (count_of(caret.column), count_of(caret.row - top)));
+        Laid {
+            composing: composing.collect(),
+            caret,
+            rows: self
+                .wrapped
+                .rows
+                .get(in_view)
+                .map_or_default(<[Row]>::to_vec),
+        }
+    }
+
+    // Those that the characters of a range of what is shown take on a row.
+    fn columns_on(&self, row: usize, range: &Range<usize>) -> Option<Range<u16>> {
+        let mut on_it = self
+            .wrapped
+            .places_on(row)
+            .iter()
+            .filter(|place| range.contains(&place.at));
+        let first = on_it.next()?;
+        let last = on_it.next_back().unwrap_or(first);
+        Some(count_of(first.column)..count_of(last.column + last.takes))
+    }
 }
 
-fn first(text: &str, characters: usize) -> &str {
-    let end = text.char_indices().nth(characters);
-    end.map_or(text, |(at, _)| text.split_at(at).0)
+// Never more than a pane's columns or rows.
+fn count_of(cells: usize) -> u16 {
+    u16::try_from(cells).unwrap_or(u16::MAX)
 }

@@ -1,0 +1,172 @@
+use std::mem;
+
+use flux_keys::{key_bytes, paste_bytes, paths_as_typed};
+use flux_views::{BoxKey, BoxPaste};
+
+use super::PaneShell;
+use crate::asks::read;
+use crate::shell::Sent;
+use crate::typing::{NewInPane, Outcome, Pasted, Typed, Typing, in_the_box, with_the_box};
+
+// What is typed goes to the pane's box while that has the keys, and else
+// is sent the shell's program. What is given back is what the pane then
+// shows, where that is new: what is sent puts the view at rest. What the
+// shell echoes comes back as news of it, and is no part of this.
+pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane> {
+    match typing {
+        Typing::Paste(pasted) => paste(pane, pasted),
+        _ if pane.pane_box.has_keys() => {
+            let typed = type_in_the_box(pane, typing);
+            with_the_box_fitted(pane, typed)
+        }
+        // What a key sends is the encoder's to say, by what the
+        // program asked: nothing above this knows what Enter
+        // sends.
+        Typing::Key {
+            key,
+            held,
+            keyboard,
+            ..
+        } => match key_bytes(key, held, keyboard, read(pane.modes).keys) {
+            Some(bytes) => typed(pane, bytes),
+            None => Typed::nothing(),
+        },
+        Typing::Composed(composed) => typed(pane, composed.text.as_bytes().to_vec()),
+        // Text still being put together is not shown at a program's
+        // cursor yet, and none of it is its shell's: the method sends
+        // what it made as text composed, and the keys it took
+        // are not sent as keys at all.
+        Typing::Composing(_) => Typed::nothing(),
+    }
+}
+
+// An Enter hands the shell the line, and the keys are the program's from
+// then on. What the box has no use for is no key of the program's: it
+// reads none now.
+fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane> {
+    let edited = match typing {
+        Typing::Key {
+            key, held, history, ..
+        } => match pane
+            .pane_box
+            .key(key, held, history, pane.size.grid.columns)
+        {
+            BoxKey::Edited => true,
+            BoxKey::Nothing => false,
+            BoxKey::WalkBegins { is_edited } => {
+                pane.walk_began = true;
+                is_edited
+            }
+            BoxKey::Submit => return submit(pane),
+            BoxKey::ToTheShell(byte) => {
+                return with_the_box(typed_by(pane, |pane| pane.send(vec![byte])));
+            }
+        },
+        Typing::Composing(composing) => pane.pane_box.compose(composing),
+        Typing::Composed(composed) => pane.pane_box.composed(&composed.text),
+        Typing::Paste(pasted) => return paste(pane, pasted),
+    };
+    in_the_box(edited)
+}
+
+// The frame has room for the rows the box has now, and comes with them: a
+// pane is drawn from neither without the other.
+fn with_the_box_fitted(pane: &mut PaneShell, typed: Typed<NewInPane>) -> Typed<NewInPane> {
+    if !pane.fits_the_box() {
+        return typed;
+    }
+    let fitted = pane.take();
+    typed.map(|new| NewInPane {
+        frame: fitted.or(new.frame),
+        ..new
+    })
+}
+
+fn submit(pane: &mut PaneShell) -> Typed<NewInPane> {
+    let line = pane.pane_box.submit();
+    // Its caret goes.
+    with_the_box(typed_by(pane, |pane| pane.hand_over(line)))
+}
+
+// What a paste sends is the encoder's to say, as a key's is:
+// in its marks where the program asked for them. That is asked
+// of the shell now, with a take, as a turn of the wheel asks
+// it, and not read as the last take left it: a paste that lands
+// just after vim asked for marks, with news of that still on
+// its way, would else go in as keys typed, and one just after
+// vim left would hand a shell that asked for none the marks. A
+// key does not ask: it goes by the last take, as it always did.
+//
+// Files are written here, as paths typed to a program: a shell
+// or a program whose own line cannot be seen, so each path is
+// spelled for no quote open (`paths_as_typed`). The paths go in
+// the marks too, and in the box as they are.
+fn paste(pane: &mut PaneShell, pasted: Pasted<'_>) -> Typed<NewInPane> {
+    let written = pane.take();
+    let (text, left_out) = match pasted {
+        Pasted::Text(text) => (text.to_owned(), 0),
+        Pasted::Files(files) => {
+            let paths = paths_as_typed(files);
+            (paths.text, paths.left_out)
+        }
+    };
+    let typed = if pane.pane_box.has_keys() {
+        let typed = match pane.pane_box.paste(&text) {
+            BoxPaste::Edited => in_the_box(true),
+            BoxPaste::Nothing => in_the_box(false),
+            BoxPaste::TooLong => Typed {
+                outcome: Outcome::TooLong,
+                ..Typed::nothing()
+            },
+        };
+        with_the_box_fitted(pane, typed)
+    } else {
+        let marked = read(pane.modes).marked_paste;
+        typed(pane, paste_bytes(&text, marked))
+    };
+    let outcome = match typed.outcome {
+        nothing_went @ (Outcome::Refused | Outcome::TooLong) => nothing_went,
+        _ if left_out > 0 => Outcome::NamesLeftOut,
+        other => other,
+    };
+    Typed { outcome, ..typed }.map(|new| NewInPane {
+        frame: new.frame.or(written),
+        ..new
+    })
+}
+
+// Whatever is sent a program as typed finds the view at rest,
+// as in the old Flux: what is typed is echoed at the cursor,
+// and a view scrolled up would show none of it. A key that
+// sends nothing (Cmd held, a key let go) leaves the view where
+// it is. Where no wheel has turned the view, the shell is asked
+// nothing, and the key is sent as it always was: nothing here
+// waits on the shell then. Nothing to send is nothing typed:
+// text of no characters, from an input method or a paste.
+//
+// What became of the send comes back with the frame: a paste
+// refused is said on screen by whoever pasted.
+fn typed(pane: &mut PaneShell, bytes: Vec<u8>) -> Typed<NewInPane> {
+    if bytes.is_empty() {
+        return Typed::nothing();
+    }
+    typed_by(pane, |pane| pane.send_past_the_box(bytes))
+}
+
+fn typed_by(pane: &mut PaneShell, send: impl FnOnce(&mut PaneShell) -> Sent) -> Typed<NewInPane> {
+    let rested = mem::take(&mut pane.wheel_turned);
+    if rested {
+        pane.shell.rest();
+    }
+    let outcome = match send(pane) {
+        Sent::Taken => Outcome::Taken,
+        Sent::Refused => Outcome::Refused,
+    };
+    Typed {
+        new: NewInPane {
+            frame: if rested { pane.take() } else { None },
+            in_the_box: false,
+        },
+        outcome,
+    }
+}
