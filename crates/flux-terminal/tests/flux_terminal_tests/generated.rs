@@ -1,5 +1,5 @@
 use flux_cells::Row;
-use flux_math::GridSize;
+use flux_math::{GridSize, RowPart, RowsUp};
 use flux_paneframe::PaneFrame;
 use flux_screenbuffer::ScreenBuffer;
 use flux_terminal::Terminal;
@@ -20,6 +20,13 @@ use crate::helpers::{Dice, setup};
 // column: every line kept, wrapped at that width, the rows that
 // wait, and its screen. The two are held to be the same rows, and
 // the two cursors the same place.
+//
+// On the way, at each write and each new size, the terminal's view
+// is scrolled to anywhere in its column, a quarter of a row at a
+// time, and its frame held to the same rows of the second screen's
+// column: what that screen keeps above it, and its own rows. A view
+// left scrolled is held to the same rows of that column after the
+// next write, as a view scrolled up stays on its lines.
 //
 // The runs are short enough that the second screen loses no row to
 // its bound, which it says itself.
@@ -73,11 +80,20 @@ fn any_size(dice: &mut Dice) -> GridSize {
     }
 }
 
+// Where a view's top is in a column: so many quarters of a row
+// down from the column's first.
+const QUARTERS: usize = 4;
+const SCROLLS: u64 = 0x5c50_11ed;
+
 #[derive(Debug)]
 struct Pair {
     lifts: Terminal,
     never_lifted: ScreenBuffer,
     size: GridSize,
+    // Where the terminal's view was scrolled to, in quarters of a
+    // row from the top of its column, and none at rest.
+    scrolled: Option<usize>,
+    shown: Option<PaneFrame>,
 }
 
 impl Pair {
@@ -86,7 +102,79 @@ impl Pair {
             lifts: Terminal::new(size, setup()),
             never_lifted: ScreenBuffer::new(size),
             size,
+            scrolled: None,
+            shown: None,
         }
+    }
+
+    // All the second screen has, as one column, and which row of it
+    // its cursor is on: the rows it keeps above it, and its own
+    // down to the lower of its cursor's row and its last row with
+    // anything on it.
+    fn their_column(&self) -> (Vec<Row>, usize) {
+        let mut column = self.never_lifted.above(usize::MAX);
+        let above = column.len();
+        let rows = self.never_lifted.rows();
+        let cursor = usize::from(self.never_lifted.cursor().row());
+        let written = rows
+            .iter()
+            .rposition(|row| !row.cells().is_empty())
+            .map_or(0, |last| last + 1);
+        column.extend(rows.into_iter().take(written.max(cursor + 1)));
+        (column, above + cursor)
+    }
+
+    // Where a view at rest has its top in a column, in quarters.
+    fn rest_of(&self, column: &[Row]) -> usize {
+        column.len().saturating_sub(usize::from(self.size.rows)) * QUARTERS
+    }
+
+    // The view is scrolled to anywhere in the column, and past its
+    // rest now and then, from wherever it is.
+    fn scroll(&mut self, dice: &mut Dice) {
+        let (column, _) = self.their_column();
+        let rest = self.rest_of(&column);
+        let from = self.scrolled.unwrap_or(rest);
+        let to = dice.roll(rest + 2 * QUARTERS);
+        let quarters = |place: usize| f32::from(u16::try_from(place).expect("a short column"));
+        let up = (quarters(from) - quarters(to)) / quarters(QUARTERS);
+        self.lifts.scroll(RowsUp::new(up));
+        self.scrolled = (to / QUARTERS < rest / QUARTERS).then_some(to);
+    }
+
+    fn rest(&mut self) {
+        self.lifts.rest();
+        self.scrolled = None;
+    }
+
+    // The terminal's frame is held to the second screen's column
+    // from where the view is: at rest its foot, and scrolled the
+    // rows from the place scrolled to, one more where a part of
+    // the first is off the top.
+    fn view_is_alike(&mut self, said: &str) {
+        let (column, cursor_at) = self.their_column();
+        let pane = usize::from(self.size.rows);
+        let at = self.scrolled.unwrap_or_else(|| self.rest_of(&column));
+        let (top, part) = (at / QUARTERS, at % QUARTERS);
+        let most = pane + usize::from(part > 0);
+        let mut rows: Vec<Row> = column.iter().skip(top).take(most).cloned().collect();
+        if rows.len() < pane {
+            rows.resize_with(pane, Row::default);
+        }
+        let off = f32::from(u8::try_from(part).expect("under four")) / 4.0;
+        let cursor = cursor_at
+            .checked_sub(top)
+            .filter(|row| *row < most)
+            .map(|row| {
+                self.never_lifted
+                    .cursor()
+                    .on_row(u16::try_from(row).expect("a row of a pane"))
+            });
+        let frame = self.frame();
+        let size = self.size;
+        assert_eq!(frame.rows(), rows, "{said}: at {at} quarters, {size:?}");
+        assert_eq!(frame.scrolled_off(), RowPart::new(off), "{said}");
+        assert_eq!(frame.cursor(), cursor, "{said}: at {at} quarters");
     }
 
     fn write(&mut self, bytes: &[u8]) {
@@ -121,10 +209,17 @@ impl Pair {
         goes_on && first && new.columns > self.size.columns
     }
 
+    // What the terminal shows now: the frame of this take, and the
+    // last one given where this take has none, as nothing changed
+    // since. Nothing is fed to have a frame: what would be fed to
+    // one screen and not the other would tell them apart.
     fn frame(&mut self) -> PaneFrame {
-        // A size told twice is no change, so a take may give none.
-        let _answers = self.lifts.feed(b"\x1b[m");
-        self.lifts.latest().frame.expect("a frame after a feed")
+        if let Some(frame) = self.lifts.latest().frame {
+            self.shown = Some(frame);
+        }
+        self.shown
+            .clone()
+            .expect("a terminal's first take gives a frame")
     }
 
     // Both made tall, and held to show the same rows and the same
@@ -158,6 +253,9 @@ impl Pair {
 // held to be the foot of that same column.
 fn run(seed: u64) {
     let mut dice = Dice::new(seed);
+    // The view is scrolled by dice of its own, so what is written
+    // and the sizes are the same run with it or without.
+    let mut scrolls = Dice::new(seed ^ SCROLLS);
     let mut pair = Pair::new(any_size(&mut dice));
     let mut steps = Vec::new();
     for _ in 0..=dice.roll(14) {
@@ -169,12 +267,22 @@ fn run(seed: u64) {
             }
             pair.resize(size);
             steps.push(format!("{}x{}", size.columns, size.rows));
+            // Where a view is after a new width has tests of its
+            // own: here it is put at rest.
+            pair.rest();
         } else {
             let text = written(&mut dice);
             pair.write(text.as_bytes());
             steps.push(format!("{text:?}"));
         }
+        pair.view_is_alike(&steps.join(" "));
+        if scrolls.roll(2) == 0 {
+            pair.scroll(&mut scrolls);
+            steps.push(format!("(scrolled to {:?})", pair.scrolled));
+            pair.view_is_alike(&steps.join(" "));
+        }
     }
+    pair.rest();
     // The cursor on a row of its own, under everything written.
     pair.write(END_OF_LINE);
     let said = format!("seed {seed}: {}", steps.join(" "));

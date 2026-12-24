@@ -16,13 +16,14 @@ pub(crate) struct DrawnCursor {
     pub(crate) kind: FillKind,
 }
 
-// What a pane's cursor is drawn from, besides the cursor: the
-// screen's size and its cell, the settings' shape, and whether a
-// key typed now goes to this pane of a window that has the
-// keyboard.
+// What a pane's cursor is drawn from, besides the cursor: how many
+// columns and rows of its frame are drawn (`PaneFrame::drawn`: a
+// row more than the screen has, for a view between two rows) and
+// their cell, the settings' shape, and whether a key typed now
+// goes to this pane of a window that has the keyboard.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DrawnIn {
-    pub(crate) screen: GridSize,
+    pub(crate) drawn: GridSize,
     pub(crate) cell: CellSize,
     pub(crate) settings: CursorShape,
     pub(crate) typed_at: bool,
@@ -30,7 +31,7 @@ pub(crate) struct DrawnIn {
 
 impl DrawnCursor {
     // None where the frame has no cursor, where its program hid it,
-    // and where it is on no cell of the screen's own size.
+    // and where it is on no cell that is drawn.
     //
     // Where it is typed at, it is the shape its program asked for,
     // and the settings' where the program asked for none. Anywhere
@@ -40,9 +41,7 @@ impl DrawnCursor {
     // no cursor at all in a pane without the focus.
     pub(crate) fn of(cursor: Option<Cursor>, pane: DrawnIn) -> Option<Self> {
         let cursor = cursor.filter(|cursor| {
-            cursor.shown()
-                && cursor.column() < pane.screen.columns
-                && cursor.row() < pane.screen.rows
+            cursor.shown() && cursor.column() < pane.drawn.columns && cursor.row() < pane.drawn.rows
         })?;
         // How thick a line is, is a look, and so said here, in
         // points: it grows with the cell, and is the same on every

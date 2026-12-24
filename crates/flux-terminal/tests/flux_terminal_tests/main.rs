@@ -7,4 +7,5 @@ mod generated;
 mod helpers;
 mod library;
 mod scrollback;
+mod scrolling;
 mod terminal;

@@ -617,6 +617,7 @@ name = "flux-blocks"
 version = "0.7.0"
 dependencies = [
  "flux-cells",
+ "flux-math",
  "flux-testlog",
  "log",
 ]

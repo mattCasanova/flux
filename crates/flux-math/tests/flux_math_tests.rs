@@ -3,10 +3,10 @@
 #![cfg(test)]
 
 use flux_math::num::{
-    f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_u16, nearest_u8, usize_from_u32,
-    whole_i64, whole_pixels,
+    f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_isize, floor_u16, nearest_u8,
+    usize_from_u32, whole_i64, whole_pixels,
 };
-use flux_math::{Padding, Point, Rect, Scale};
+use flux_math::{Padding, Point, Rect, RowPart, RowsUp, Scale};
 
 const RETINA: Scale = Scale(2.0);
 const RECT: Rect = Rect::new(10.0, 20.0, 30.0, 40.0);
@@ -200,4 +200,135 @@ fn a_side_below_zero_or_not_a_number_is_no_pixels() {
 #[test]
 fn a_side_too_big_for_a_u32_is_the_biggest_one() {
     assert_eq!(whole_pixels(f32::INFINITY), u32::MAX);
+}
+
+#[test]
+fn a_number_of_rows_is_rounded_down_below_zero_too() {
+    assert_eq!(floor_isize(2.9), 2);
+    assert_eq!(floor_isize(-0.25), -1);
+    assert_eq!(floor_isize(-3.0), -3);
+    assert_eq!(floor_isize(f32::NAN), 0);
+    assert_eq!(floor_isize(f32::INFINITY), isize::MAX);
+}
+
+#[test]
+fn a_part_of_a_row_is_from_none_to_just_under_a_whole_row() {
+    assert_eq!(RowPart::new(0.25).get().to_bits(), 0.25_f32.to_bits());
+    assert_eq!(RowPart::new(-0.5), RowPart::NONE);
+    assert_eq!(RowPart::new(f32::NAN), RowPart::NONE);
+    assert!(RowPart::new(1.0).get() < 1.0);
+    assert!(RowPart::new(7.0).get() > 0.999);
+    assert!(RowPart::NONE.is_none());
+    assert!(RowPart::default().is_none());
+    assert!(!RowPart::new(0.01).is_none());
+}
+
+#[test]
+fn rows_with_no_end_or_that_are_no_number_are_no_way_at_all() {
+    assert_eq!(RowsUp::new(f32::NAN), RowsUp::new(0.0));
+    assert_eq!(RowsUp::new(f32::INFINITY), RowsUp::new(0.0));
+    assert_eq!(RowsUp::new(-2.5).get().to_bits(), (-2.5_f32).to_bits());
+    assert!(RowsUp::new(1.0e30).get() < 1.0e8);
+}
+
+// Up is toward older lines: the row then at the top is counted
+// down from the one that was, so it is under none.
+#[test]
+fn going_up_from_a_row_is_whole_rows_above_it_and_what_is_left_as_a_part() {
+    let none = RowPart::NONE;
+    assert_eq!(RowsUp::new(2.0).applied_to(none), (-2, none));
+    assert_eq!(RowsUp::new(-3.0).applied_to(none), (3, none));
+    assert_eq!(RowsUp::new(0.0).applied_to(none), (0, none));
+    assert_eq!(
+        RowsUp::new(0.25).applied_to(none),
+        (-1, RowPart::new(0.75)),
+        "a quarter of the row above shows, so three quarters of it is off"
+    );
+    assert_eq!(RowsUp::new(-0.25).applied_to(none), (0, RowPart::new(0.25)));
+    assert_eq!(
+        RowsUp::new(0.25).applied_to(RowPart::new(0.75)),
+        (0, RowPart::new(0.5))
+    );
+    assert_eq!(RowsUp::new(0.5).applied_to(RowPart::new(0.5)), (0, none));
+    assert_eq!(RowsUp::new(-0.5).applied_to(RowPart::new(0.5)), (1, none));
+    assert_eq!(
+        RowsUp::new(2.5).applied_to(RowPart::new(0.25)),
+        (-3, RowPart::new(0.75))
+    );
+}
+
+// A hair above a row is that row: a part is never a whole row.
+#[test]
+fn a_part_that_rounds_to_a_whole_row_is_the_next_row_with_none_of_it_off() {
+    let (rows, part) = RowsUp::new(1.0e-9).applied_to(RowPart::NONE);
+    assert_eq!((rows, part), (0, RowPart::NONE));
+}
+
+// Each step as a view takes it: the row it is at, counted down from
+// where it started, and the part of that row off its top.
+fn stepped(steps: &[f32]) -> (isize, RowPart) {
+    steps.iter().fold((0, RowPart::NONE), |(row, part), step| {
+        let (more, left) = RowsUp::new(*step).applied_to(part);
+        (row + more, left)
+    })
+}
+
+// Tenths and thirds are no f32s: added and taken away again they
+// come out a hair off the row. A trackpad sends such parts.
+#[test]
+fn parts_that_do_not_add_up_in_an_f32_still_come_back_to_the_row_they_left() {
+    let none = RowPart::NONE;
+    assert_eq!(stepped(&[0.1, 0.1, 0.1, -0.3]), (0, none));
+    assert_eq!(stepped(&[-0.1, -0.1, -0.1, 0.3]), (0, none));
+    let third = 1.0 / 3.0;
+    assert_eq!(stepped(&[third, third, third]), (-1, none), "a row up");
+    assert_eq!(stepped(&[-third, -third, -third]), (1, none), "a row down");
+    assert_eq!(
+        stepped(&[third, third, third, -third, -third, -third]),
+        (0, none)
+    );
+    assert_eq!(stepped(&[0.1; 10]), (-1, none), "ten tenths are a row");
+    assert_eq!(stepped(&[17.0 / 34.0, 5.0 / 34.0, -22.0 / 34.0]), (0, none));
+}
+
+#[test]
+fn a_view_within_a_hair_of_a_row_is_at_that_row_and_one_further_is_not() {
+    let none = RowPart::NONE;
+    assert_eq!(RowsUp::new(0.0005).applied_to(none), (0, none));
+    assert_eq!(RowsUp::new(-0.0005).applied_to(none), (0, none));
+    assert_eq!(RowsUp::new(0.9995).applied_to(none), (-1, none));
+    assert_eq!(RowsUp::new(-0.9995).applied_to(none), (1, none));
+    let (row, part) = RowsUp::new(0.01).applied_to(none);
+    assert_eq!(row, -1);
+    assert!(part.get() > 0.98 && part.get() < 1.0, "{part:?}");
+    let (same_row, small) = RowsUp::new(-0.01).applied_to(none);
+    assert_eq!(same_row, 0);
+    assert!(small.get() > 0.0 && small.get() < 0.02, "{small:?}");
+}
+
+#[test]
+fn ten_tenths_of_a_row_are_one_whole_row() {
+    let tenths = (0_u8..10).fold(RowsUp::NONE, |sum, _| sum.and(RowsUp::new(0.1)));
+    let (rows, left) = tenths.whole();
+    assert_eq!(rows, 1);
+    assert!(left.get().abs() < 0.001, "{left:?}");
+    let down = (0_u8..10).fold(RowsUp::NONE, |sum, _| sum.and(RowsUp::new(-0.1)));
+    assert_eq!(down.whole().0, -1);
+}
+
+#[test]
+fn the_whole_rows_of_a_way_are_counted_toward_none_and_the_rest_is_left_over() {
+    assert_eq!(RowsUp::new(3.5).whole(), (3, RowsUp::new(0.5)));
+    assert_eq!(RowsUp::new(-3.5).whole(), (-3, RowsUp::new(-0.5)));
+    assert_eq!(RowsUp::new(0.75).whole(), (0, RowsUp::new(0.75)));
+    assert_eq!(RowsUp::new(-0.75).whole(), (0, RowsUp::new(-0.75)));
+    assert_eq!(RowsUp::new(2.0).whole(), (2, RowsUp::NONE));
+    assert_eq!(RowsUp::NONE.whole(), (0, RowsUp::NONE));
+}
+
+#[test]
+fn one_way_and_another_after_it_is_the_two_together() {
+    assert_eq!(RowsUp::new(0.75).and(RowsUp::new(0.5)), RowsUp::new(1.25));
+    assert_eq!(RowsUp::new(0.75).and(RowsUp::new(-1.0)), RowsUp::new(-0.25));
+    assert_eq!(RowsUp::NONE.and(RowsUp::new(2.0)), RowsUp::new(2.0));
 }

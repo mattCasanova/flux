@@ -30,5 +30,6 @@ mod start;
 mod tabs;
 mod terminals;
 mod typing;
+mod wheel;
 mod window;
 mod woken;

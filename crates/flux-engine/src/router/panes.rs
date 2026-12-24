@@ -3,8 +3,9 @@ use std::time::Instant;
 use flux_mux::PaneId;
 
 use super::{State, refusal, scene, way_out};
-use crate::contents::{KeepWith, Kept, Round, Unfilled};
+use crate::contents::KeepWith;
 use crate::handed::Handed;
+use crate::kept::{Kept, Round, Unfilled};
 
 // What fills the panes is brought back in step with the mux and the
 // layout, and where a pane's shell has ended, or could not be

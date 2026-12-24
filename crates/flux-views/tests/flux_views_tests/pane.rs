@@ -1,8 +1,8 @@
-use flux_cells::{Ansi, Cell as Written, CellColor, Mark, Row};
+use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Mark, Row};
 use flux_color::Color;
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_font::{CellSize, Font, Slant, Weight};
-use flux_math::{GridSize, Padding, Rect};
+use flux_math::{GridSize, Padding, Point, Rect, RowPart};
 use flux_mux::{Axis, PaneId};
 use flux_paneframe::PaneFrame;
 use flux_testlog::logged;
@@ -571,5 +571,70 @@ fn each_pane_holds_the_whole_cells_of_its_whole_place() {
             .map(|(pane, _)| pane)
             .collect::<Vec<_>>(),
         "in the order the panes lie"
+    );
+}
+
+// The made-up cell is 16 points tall: with half of the first row
+// scrolled off, the grid starts 8 points above the pane.
+#[test]
+fn a_frame_between_two_rows_puts_its_grid_that_part_of_a_cell_above_the_pane_and_is_cut_to_it() {
+    let mut given = given();
+    let (pane, place) = places(&given)[0];
+    let between = frame(80, 2, &["ab", "cd", "ef"]).with_scrolled_off(RowPart::new(0.5));
+    given.frames.insert(pane, between);
+    let list = drawn(&given);
+    let all = grids(&list);
+    let (grid, clip) = all[0];
+    assert_eq!(
+        grid.origin,
+        Point::new(BOUNDS.origin.x, BOUNDS.origin.y - 8.0)
+    );
+    assert_eq!(clip, Some(place), "what is above the pane is cut off");
+    assert_eq!(
+        written(grid),
+        [
+            (0, "ab".to_owned()),
+            (1, "cd".to_owned()),
+            (2, "ef".to_owned())
+        ],
+        "one row more than the screen has, as a part of it is in view at the foot"
+    );
+}
+
+#[test]
+fn a_frame_at_a_whole_row_draws_no_row_past_its_screens_own_whatever_it_holds() {
+    let mut given = given();
+    let (pane, _) = places(&given)[0];
+    given.frames.insert(pane, frame(80, 2, &["ab", "cd", "ef"]));
+    let list = drawn(&given);
+    let all = grids(&list);
+    let (grid, _) = all[0];
+    assert_eq!(grid.origin, BOUNDS.origin);
+    assert_eq!(written(grid), [(0, "ab".to_owned()), (1, "cd".to_owned())]);
+}
+
+// The frame says the cursor's row among its own rows, and the row
+// one more than the screen has is one of them between two rows.
+#[test]
+fn a_cursor_on_the_row_a_frame_between_two_rows_has_more_is_drawn_there() {
+    let mut given = given();
+    let (pane, _) = places(&given)[0];
+    let between = frame(80, 2, &["ab", "cd", "ef"])
+        .with_scrolled_off(RowPart::new(0.25))
+        .with_cursor(Cursor::at(2, 2));
+    given.frames.insert(pane, between.clone());
+    let list = drawn(&given);
+    let all = grids(&list);
+    let (grid, _) = all[0];
+    assert_eq!(grid.fills, [Fill::new(2, 2..3, given.theme.cursor)]);
+
+    let whole = between.with_scrolled_off(RowPart::NONE);
+    given.frames.insert(pane, whole);
+    let at_a_row = drawn(&given);
+    let (no_cursor, _) = grids(&at_a_row)[0];
+    assert_eq!(
+        no_cursor.fills,
+        [],
+        "a row past the screen's own is not drawn"
     );
 }

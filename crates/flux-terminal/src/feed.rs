@@ -20,8 +20,9 @@ pub(crate) fn feed(
     scrollback: &mut Scrollback,
     palette: &Palette,
     bytes: &[u8],
-) -> Vec<u8> {
+) -> Fed {
     let mut answers = Answers::default();
+    let mut wiped = false;
     let mut feed = screen.feed(bytes);
     while let Some(happened) = feed.step() {
         match happened {
@@ -29,15 +30,30 @@ pub(crate) fn feed(
                 answers.colors_answered(osc(&payload, ended, palette));
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
-            Happened::Cleared(what) => cleared(what, &mut feed, scrollback),
-            Happened::Reset => reset(scrollback),
+            Happened::Cleared(what) => wiped |= cleared(what, &mut feed, scrollback),
+            Happened::Reset => {
+                reset(scrollback);
+                wiped = true;
+            }
             Happened::Switched(to) => switched(to),
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
             Happened::RowsWait => keep_waiting(&mut feed, scrollback),
         }
     }
-    answers.into_bytes()
+    Fed {
+        answers: answers.into_bytes(),
+        wiped,
+    }
+}
+
+// What a feed came to, for the one who owns the screen and the
+// lines kept: what the program is answered, and whether the lines
+// kept were wiped in it, which a view scrolled back among them is
+// put at rest for.
+pub(crate) struct Fed {
+    pub(crate) answers: Vec<u8>,
+    pub(crate) wiped: bool,
 }
 
 // What a program is to be answered for an OSC. A question about a
@@ -84,17 +100,22 @@ fn keep_waiting(feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
 // program has just cleared.
 //
 // An erase of the scrollback empties the lines kept: the screen
-// has already let go of the rows that waited above it.
-fn cleared(what: Cleared, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+// has already let go of the rows that waited above it. True where
+// the lines kept were wiped.
+fn cleared(what: Cleared, feed: &mut Feed<'_>, scrollback: &mut Scrollback) -> bool {
     if feed.screen().in_front() == Screen::Alternate {
-        return;
+        return false;
     }
     match what {
         Cleared::Screen => {
             keep_waiting(feed, scrollback);
             scrollback.floor_here();
+            false
         }
-        Cleared::Scrollback => scrollback.wipe(),
+        Cleared::Scrollback => {
+            scrollback.wipe();
+            true
+        }
     }
 }
 

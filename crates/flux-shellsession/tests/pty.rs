@@ -19,7 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
-use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsUp, TerminalSize};
 use flux_palette::Palette;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
@@ -367,6 +367,38 @@ fn a_flood_read_in_many_reads_is_one_wake_until_what_is_new_is_taken() {
     running.typed(": > taken; echo after");
     running.until_file("taken");
     running.until_woken("what came once the flood was taken");
+}
+
+// The flood's last 23 lines and the prompt are the screen. Ten
+// rows up, the view's first row is the line ten before the
+// screen's first, from the lines the terminal keeps, and the
+// prompt is ten rows under its foot.
+#[test]
+fn a_view_scrolled_up_is_taken_as_lines_that_left_the_screen_and_at_rest_as_the_screen_again() {
+    let Some(mut running) = shell() else { return };
+    running.typed(FLOOD);
+    running.until_row(LAST_OF_THE_FLOOD);
+    running.until_prompt();
+    let of_the_flood = |number: u16| {
+        format!("{number} of a flood, each line some sixty characters long, as these are")
+    };
+    assert_eq!(running.rows.first(), Some(&of_the_flood(2977)));
+
+    running.session.scroll(RowsUp::new(10.0));
+    assert!(running.take(), "a view that moved is a frame");
+    assert_eq!(running.rows.first(), Some(&of_the_flood(2967)));
+    assert_eq!(running.rows.last(), Some(&of_the_flood(2990)));
+
+    running.session.scroll(RowsUp::new(0.0));
+    assert!(!running.take(), "a view that did not move is none");
+
+    running.session.rest();
+    assert!(running.take(), "and so is a view put back at rest");
+    assert_eq!(running.rows.first(), Some(&of_the_flood(2977)));
+    assert_eq!(
+        running.written().last().map(|row| row.as_str()),
+        Some(PROMPT)
+    );
 }
 
 #[test]

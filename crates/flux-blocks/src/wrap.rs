@@ -3,7 +3,7 @@ use std::mem;
 use flux_cells::{Cell, CellKind, Row};
 
 use crate::constants::{LEAST_WIDTH, WIDE_CELLS};
-use crate::line::Line;
+use crate::line::{Line, Span};
 
 // A line as rows of a screen `width` cells wide, top first: every
 // row but the last says the line goes on, and is `width` cells.
@@ -64,15 +64,90 @@ pub fn rows_at(line: &Line, width: u16) -> usize {
     let mut rows: usize = 1;
     let mut column: usize = 0;
     for span in line.spans() {
-        let (more, at) = if span.is_wide() {
-            after_wide(span.characters(), column, width)
-        } else {
-            after_ordinary(span.characters(), column, width)
-        };
+        let (more, at) = after(*span, column, width);
         rows += more;
         column = at;
     }
     rows
+}
+
+// Which of a line's rows at a width holds the cell `cells` into
+// the line, the first row being row nought: the last row where the
+// line is not that long. As `wrap` would say with no row made,
+// counted a span at a time.
+pub(crate) fn row_of(line: &Line, width: u16, cells: usize) -> usize {
+    let width = usize::from(width.max(LEAST_WIDTH));
+    let mut row: usize = 0;
+    let mut column: usize = 0;
+    let mut before: usize = 0;
+    for span in line.spans() {
+        let in_span = span.characters() * span.cells_each();
+        if cells < before + in_span {
+            let character = (cells - before) / span.cells_each();
+            return row + rows_on(span.is_wide(), character, column, width);
+        }
+        let (more, at) = after(*span, column, width);
+        row += more;
+        column = at;
+        before += in_span;
+    }
+    row
+}
+
+// How many cells into its line a row of it at a width starts, the
+// first row being row nought: all the line's cells for a row past
+// its last. As `wrap` would say with no row made, counted a span
+// at a time.
+pub(crate) fn start_of(line: &Line, width: u16, row: usize) -> usize {
+    let width = usize::from(width.max(LEAST_WIDTH));
+    let mut at_row: usize = 0;
+    let mut column: usize = 0;
+    let mut before: usize = 0;
+    for span in line.spans() {
+        let (more, at) = after(*span, column, width);
+        if row > at_row && row <= at_row + more {
+            let first = first_on(span.is_wide(), row - at_row, column, width);
+            return before + first * span.cells_each();
+        }
+        at_row += more;
+        column = at;
+        before += span.characters() * span.cells_each();
+    }
+    if row == 0 { 0 } else { before }
+}
+
+const fn after(span: Span, column: usize, width: usize) -> (usize, usize) {
+    if span.is_wide() {
+        after_wide(span.characters(), column, width)
+    } else {
+        after_ordinary(span.characters(), column, width)
+    }
+}
+
+// How many rows on from the row a span starts in its character
+// `index` is, the span's first being nought, where the span starts
+// at `column` of its row.
+const fn rows_on(wide: bool, index: usize, column: usize, width: usize) -> usize {
+    if !wide {
+        return (column + index) / width;
+    }
+    let fit = (width - column) / WIDE_CELLS;
+    if index < fit {
+        0
+    } else {
+        1 + (index - fit) / (width / WIDE_CELLS)
+    }
+}
+
+// The other way: which of a span's characters is the first of the
+// row `rows` on from the row the span starts in, for one row on or
+// more that the span reaches.
+const fn first_on(wide: bool, rows: usize, column: usize, width: usize) -> usize {
+    if wide {
+        (width - column) / WIDE_CELLS + (rows - 1) * (width / WIDE_CELLS)
+    } else {
+        rows * width - column
+    }
 }
 
 // How many rows more a span of ordinary characters takes from a
@@ -96,4 +171,67 @@ const fn after_wide(characters: usize, column: usize, width: usize) -> (usize, u
     let a_row = width / WIDE_CELLS;
     let rest = characters - fit;
     (rest.div_ceil(a_row), ((rest - 1) % a_row + 1) * WIDE_CELLS)
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_cells::{Cell, CellKind, Row};
+
+    use super::{row_of, start_of, wrap};
+    use crate::join::join;
+    use crate::line::{Line, cells_in};
+
+    // Runs of ordinary and of wide characters, of these lengths in
+    // turn, as one line.
+    fn line(runs: &[usize]) -> Line {
+        let mut cells = Vec::new();
+        for (index, characters) in runs.iter().enumerate() {
+            for _ in 0..*characters {
+                if index % 2 == 0 {
+                    cells.push(Cell::new('x'));
+                } else {
+                    cells.push(Cell::new('\u{4e16}').of_kind(CellKind::Wide));
+                    cells.push(Cell::BLANK.of_kind(CellKind::WideSpacer));
+                }
+            }
+        }
+        join(None, &[Row::new(cells)])
+            .pop()
+            .expect("a row is a line")
+    }
+
+    // What is counted is what `wrap` makes: every row's start, and
+    // the row of every cell, at each width a wide character does
+    // and does not fit a row's end at.
+    #[test]
+    fn a_rows_start_and_a_cells_row_are_counted_as_wrap_makes_them() {
+        let lines = [
+            line(&[]),
+            line(&[7]),
+            line(&[0, 5]),
+            line(&[3, 2, 4, 3, 1]),
+            line(&[1, 1, 1, 1, 6, 4]),
+            line(&[12, 1, 12]),
+        ];
+        for one in &lines {
+            for width in 2..=9 {
+                let rows = wrap(one, width);
+                let mut start: usize = 0;
+                for (index, row) in rows.iter().enumerate() {
+                    assert_eq!(start_of(one, width, index), start, "width {width}");
+                    for cell in start..start + cells_in(row) {
+                        assert_eq!(row_of(one, width, cell), index, "width {width}");
+                    }
+                    start += cells_in(row);
+                }
+                assert_eq!(start, one.cells());
+                assert_eq!(
+                    row_of(one, width, start + 5),
+                    rows.len() - 1,
+                    "past its end"
+                );
+                assert_eq!(start_of(one, width, rows.len() + 5), start, "past its end");
+            }
+        }
+    }
 }

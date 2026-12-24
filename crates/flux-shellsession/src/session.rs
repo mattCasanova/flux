@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::thread;
 
-use flux_math::TerminalSize;
+use flux_math::{RowsUp, TerminalSize};
 use flux_paneframe::Latest;
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
@@ -157,6 +157,29 @@ impl ShellSession {
     )]
     pub fn show(&mut self, shown: bool) {
         self.shared.show(shown);
+    }
+
+    // Its pane's view goes some rows through what its program
+    // wrote: up, toward older lines, where `by` is more than none.
+    // It waits for the lock as a new size does, for one step of
+    // the reader at most. The take after it gives the frame, where
+    // the view moved.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: where a pane's view is is one caller's to say"
+    )]
+    pub fn scroll(&mut self, by: RowsUp) {
+        self.shared.scroll(by);
+    }
+
+    // The view is put back at rest, where it follows what the
+    // program writes.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: where a pane's view is is one caller's to say"
+    )]
+    pub fn rest(&mut self) {
+        self.shared.rest();
     }
 
     // What is typed to the shell. It is queued and written by a

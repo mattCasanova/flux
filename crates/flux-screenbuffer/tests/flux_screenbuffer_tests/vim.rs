@@ -107,9 +107,16 @@ fn while_vim_shows_the_files_text_is_in_the_default_color_and_its_tildes_in_brig
 fn vim_asks_for_the_cursor_keys_while_it_shows_and_not_once_it_has_quit() {
     let mut screen = screen(80, 24);
     let _shown = happened(&mut screen, &TAPE[..at_rest()]);
-    assert_eq!(screen.modes(), Modes { app_cursor: true });
+    assert_eq!(
+        screen.modes(),
+        Modes {
+            app_cursor: true,
+            in_front: Screen::Alternate,
+            ..Modes::default()
+        }
+    );
     let _quit = happened(&mut screen, &TAPE[at_rest()..]);
-    assert_eq!(screen.modes(), Modes { app_cursor: false });
+    assert_eq!(screen.modes(), Modes::default());
 }
 
 #[test]

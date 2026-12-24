@@ -1,12 +1,13 @@
-use flux_blocks::{Scrollback, View};
-use flux_math::GridSize;
+use flux_blocks::{Scrollback, ViewTop};
+use flux_math::{GridSize, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Modes, PaneFrame};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
-use crate::feed::feed;
+use crate::feed::{Fed, feed};
 use crate::frame::{frame, room};
 use crate::lost::Lost;
+use crate::scrolled::Under;
 
 // All that is kept of what a program wrote: its screen, and the
 // lines kept of what has left the screen's top. A row is in one of
@@ -18,12 +19,24 @@ use crate::lost::Lost;
 // screen kept and the rows the screen lost counted. So whoever
 // holds one cannot feed its screen and leave rows waiting, nor
 // forget to look for a loss: there is no way to write it. The
-// rest is reading.
+// rest is reading, and the view.
+//
+// The view is which of all that a pane shows. It is at rest, where
+// it follows what the program writes, or scrolled to a place above
+// that, where it stays while the program writes on: the place is
+// a line's, so what is in view does not move. Each change to the
+// screen ends with the view looked at too: one whose place is no
+// longer above the rest is at rest.
 #[derive(Debug)]
 pub(crate) struct Output {
     screen: ScreenBuffer,
     scrollback: Scrollback,
     lost: Lost,
+    // Where the view's top is while it is scrolled, and none at
+    // rest. It is a place among the main screen's lines, and is
+    // kept behind the alternate screen, which has nothing to
+    // scroll through.
+    scrolled: Option<ViewTop>,
 }
 
 impl Output {
@@ -32,6 +45,7 @@ impl Output {
             screen: ScreenBuffer::new(size),
             scrollback: Scrollback::new(scrollback_lines),
             lost: Lost::default(),
+            scrolled: None,
         }
     }
 
@@ -40,7 +54,10 @@ impl Output {
     // must be (`feed.rs`), and what the feed left above the screen
     // is kept here, after it.
     pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
-        let answers = feed(&mut self.screen, &mut self.scrollback, palette, bytes);
+        let Fed { answers, wiped } = feed(&mut self.screen, &mut self.scrollback, palette, bytes);
+        if wiped {
+            self.scrolled = None;
+        }
         self.settle();
         answers
     }
@@ -54,6 +71,31 @@ impl Output {
         self.settle();
     }
 
+    // The view goes `by` rows, up through the lines kept where
+    // that is more than none. It stops at the oldest row there is,
+    // and going down it comes to rest where the rest is reached.
+    // True when the view moved. On the alternate screen there is
+    // nothing to scroll through, and nothing moves.
+    pub(crate) fn scroll(&mut self, by: RowsUp) -> bool {
+        if self.screen.in_front() == Screen::Alternate {
+            return false;
+        }
+        let was = self.scrolled;
+        let under = Under::of(&self.screen);
+        let column = under.column(&self.scrollback);
+        let rest = under.rest(&self.scrollback, &column);
+        if let Some(to) = column.moved(was.unwrap_or_else(|| ViewTop::at(rest)), by) {
+            self.scrolled = Under::scrolled_to(&column, to, rest);
+        }
+        self.scrolled != was
+    }
+
+    // The view is put back at rest, whichever screen is in front.
+    // True when that changes what the pane shows.
+    pub(crate) fn rest(&mut self) -> bool {
+        self.scrolled.take().is_some() && self.screen.in_front() == Screen::Main
+    }
+
     // The size the screen really took.
     pub(crate) const fn size(&self) -> GridSize {
         self.screen.size()
@@ -65,32 +107,58 @@ impl Output {
     // field by name, so one the screen comes to tell stops the
     // build here and is not left unsaid.
     pub(crate) fn modes(&self) -> Modes {
-        let flux_screenbuffer::Modes { app_cursor } = self.screen.modes();
-        Modes { app_cursor }
+        let flux_screenbuffer::Modes {
+            app_cursor,
+            in_front,
+            mouse_reports,
+            alternate_scroll,
+        } = self.screen.modes();
+        Modes {
+            app_cursor,
+            in_front: match in_front {
+                Screen::Main => flux_paneframe::Screen::Main,
+                Screen::Alternate => flux_paneframe::Screen::Alternate,
+            },
+            mouse_reports,
+            alternate_scroll,
+        }
     }
 
-    // What a pane shows (`frame.rs` is the rule). Where the screen
-    // is full, or the alternate one is in front, no line kept is
-    // read; else only as many rows as there is room for are asked
-    // for, of the rows that wait above the screen first and then
-    // of the lines kept.
+    // What a pane shows. The alternate screen is the frame. On the
+    // main one a view scrolled to a place shows the rows from
+    // there (`scrolled.rs`), and a view at rest what `frame.rs`
+    // says: where the screen is full no line kept is read, and
+    // else only as many rows as there is room for are asked for,
+    // of the rows that wait above the screen first and then of
+    // the lines kept.
     pub(crate) fn frame(&self) -> PaneFrame {
+        match (self.screen.in_front(), self.scrolled) {
+            (Screen::Main, Some(top)) => {
+                let under = Under::of(&self.screen);
+                under.frame(&under.column(&self.scrollback), top)
+            }
+            (Screen::Main, None) => self.at_rest(),
+            (Screen::Alternate, _) => frame(
+                self.screen.size(),
+                self.screen.rows(),
+                self.screen.cursor(),
+                Vec::new(),
+            ),
+        }
+    }
+
+    fn at_rest(&self) -> PaneFrame {
         let size = self.screen.size();
         let rows = self.screen.rows();
         let cursor = self.screen.cursor();
-        let room = match self.screen.in_front() {
-            Screen::Main => usize::from(room(size, &rows, cursor)),
-            Screen::Alternate => 0,
-        };
+        let room = usize::from(room(size, &rows, cursor));
         if room == 0 {
             return frame(size, rows, cursor, Vec::new());
         }
         let mut waiting = self.screen.above(room);
-        let mut above = self.scrollback.in_view(View {
-            width: size.columns,
-            rows: room.saturating_sub(waiting.len()),
-            up: 0,
-        });
+        let mut above = self
+            .scrollback
+            .foot(size.columns, room.saturating_sub(waiting.len()));
         above.append(&mut waiting);
         frame(size, rows, cursor, above)
     }
@@ -103,5 +171,25 @@ impl Output {
         let rows = self.screen.lift();
         self.scrollback.keep(&rows);
         self.lost.look(self.screen.lost());
+        self.hold_the_view();
+    }
+
+    // A view scrolled stays where it is while its place is above
+    // the rest, and is at rest once it is not: the screen was made
+    // taller, or its program erased what was under the view. It is
+    // not looked at behind the alternate screen: the main screen's
+    // rows are out of reach there, and the view is as it was once
+    // that screen is back.
+    fn hold_the_view(&mut self) {
+        let Some(top) = self.scrolled else {
+            return;
+        };
+        if self.screen.in_front() == Screen::Alternate {
+            return;
+        }
+        let under = Under::of(&self.screen);
+        let column = under.column(&self.scrollback);
+        let rest = under.rest(&self.scrollback, &column);
+        self.scrolled = Under::scrolled_to(&column, top, rest);
     }
 }

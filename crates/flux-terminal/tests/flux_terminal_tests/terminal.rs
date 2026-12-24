@@ -1,6 +1,6 @@
 use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
 use flux_math::GridSize;
-use flux_paneframe::{Latest, Modes, PaneFrame};
+use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
@@ -12,7 +12,12 @@ const WIDER: GridSize = GridSize {
     rows: 3,
 };
 
-const NOTHING_ASKED: Modes = Modes { app_cursor: false };
+const NOTHING_ASKED: Modes = Modes {
+    app_cursor: false,
+    in_front: Screen::Main,
+    mouse_reports: false,
+    alternate_scroll: true,
+};
 
 // A screen of `rows` with its cursor at `column` and `row`.
 fn frame(rows: [&str; 3], (column, row): (u16, u16)) -> Latest {
@@ -275,7 +280,10 @@ fn a_new_size_the_screen_could_not_take_is_still_a_frame_at_the_take_after() {
 // turned into bytes by what the last take said.
 #[test]
 fn the_cursor_key_mode_a_program_set_is_said_at_the_take_after_and_at_every_take_until_reset() {
-    let asked = Modes { app_cursor: true };
+    let asked = Modes {
+        app_cursor: true,
+        ..NOTHING_ASKED
+    };
     let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.latest().modes, NOTHING_ASKED);
     assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
@@ -308,7 +316,10 @@ fn a_mode_set_and_reset_between_two_takes_is_not_said_at_all() {
 
 #[test]
 fn what_was_asked_outlives_the_shells_end_and_a_new_size() {
-    let asked = Modes { app_cursor: true };
+    let asked = Modes {
+        app_cursor: true,
+        ..NOTHING_ASKED
+    };
     let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"\x1b[?1h"), b"");
     terminal.end();
@@ -389,7 +400,18 @@ fn a_terminal_made_or_told_one_by_one_says_the_two_by_one_it_really_is() {
 fn the_frame_is_of_the_screen_in_front() {
     let mut terminal = Terminal::new(SIZE, setup());
     assert_eq!(terminal.feed(b"main\x1b[?1049h\x1b[Halt"), b"");
-    assert_eq!(terminal.latest(), frame(["alt", "", ""], (3, 0)));
+    let alternate = Modes {
+        in_front: Screen::Alternate,
+        ..NOTHING_ASKED
+    };
+    assert_eq!(
+        terminal.latest(),
+        Latest {
+            modes: alternate,
+            ..frame(["alt", "", ""], (3, 0))
+        },
+        "and the take says which"
+    );
     assert_eq!(terminal.feed(b"\x1b[?1049l"), b"");
     assert_eq!(terminal.latest(), frame(["main", "", ""], (4, 0)));
 }

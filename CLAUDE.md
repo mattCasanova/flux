@@ -56,8 +56,24 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the terminal's cell on its way to a PTY); `TerminalSize` (a
   shell's size as its PTY is told it: its `grid`, a `GridSize`,
   and its `cell_pixels`, one cell of it as a `PixelSize`, named
-  for its unit as a cell elsewhere is in points); and `num`, every number conversion that needs an `as`. It
-  depends on nothing.
+  for its unit as a cell elsewhere is in points); two of a
+  terminal's rows, each its own type so a part of a row is no
+  bare number (`rows.rs`): `RowPart`, a part of one row, from none
+  to just under all of it, and `RowsUp`, how far a view is
+  scrolled, in rows and parts of one, toward older lines where it
+  is more than none (`applied_to` says where a view is once it has
+  gone that far, `and` adds two, `whole` gives the whole rows and
+  what is left over); and `num`, every number conversion that
+  needs an `as`. Parts of a row do not add up in an `f32`: a
+  tenth up three times and three tenths down leaves a hair of the
+  row above, and a trackpad sends such parts, its points over a
+  cell's height. So `applied_to` takes a view within a thousandth
+  of a whole row as at that row, with none of it off
+  (`NEAR_A_ROW` in `constants.rs`: far more than the sums are off
+  by, far less than a pixel), and `whole` counts a row a
+  thousandth short as whole. No view is left a hair off a row. It
+  depends on nothing. (The two row types, that they are here, and
+  the thousandth are Claude's, not yet read by Matt.)
 - `flux-input`: Flux's own events, pure: `Input` (`input.rs`), keys
   and `Modifiers` (`key.rs`), mouse buttons and the wheel
   (`pointer.rs`), and what an input method sends in place of the
@@ -529,7 +545,16 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   own: where the screen has room, the first of them are lines
   kept from above it, and the cursor's row is counted from the
   frame's top (`flux-terminal`, "The frame"). A frame says
-  nothing of which rows are which. It also holds the program's cursor
+  nothing of which rows are which. A frame of a view scrolled to
+  between two rows says how much of its first row is off the
+  view's top (`scrolled_off`, a `flux-math` `RowPart`, none
+  unless `with_scrolled_off` says), and holds one row more than
+  its screen has, as that much of the row after the last is in
+  view. That rule is said once, by the frame: `rows_drawn` gives
+  how many rows are drawn of a screen of so many with a part off
+  its top, for whoever makes a frame, and `drawn` gives a
+  frame's own columns and rows drawn, for whoever draws one. It
+  also holds the program's cursor
   (`cursor`, a `flux-cells` `Cursor`, or none): `PaneFrame::new`
   makes a frame with none, as what stands where a shell could not
   be started has no program, and `with_cursor` gives the frame
@@ -542,10 +567,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `Option`: none says the screen shows what the last frame given
   did, so a shell with nothing new copies no rows. It also says
   what the shell's program has asked for (`modes`, a `Modes`:
-  today `app_cursor`, the arrows in their application form), at
+  `app_cursor`, the arrows in their application form; `in_front`,
+  which `Screen` is in front, the crate's own enum; `mouse_reports`,
+  whether it asked to be told of the mouse; and `alternate_scroll`,
+  whether the wheel is arrows on the alternate screen), at
   every take, with a frame or with none: whoever holds the pane
-  keeps the last and turns a key into bytes by it, on the thread
-  that draws, with nothing asked of the shell. `Modes` is this
+  keeps the last and turns a key into bytes by it, and says where
+  a turn of the wheel goes, on the thread
+  that draws, with nothing asked of the shell. `Modes::default()`
+  is what a new screen has, the wheel as arrows on. `Modes` is this
   crate's own type and not the encoder's `Asked`, so this crate
   names no `flux-keys`, and not the screen's, so the views name
   no screen. Of Flux's crates
@@ -612,10 +642,18 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`said_once.rs`, `SaidOnce`): the cursor is read at every
   frame, as the rows are.
   `modes` says what a program has asked for that outlasts the
-  bytes that asked (`Modes`, `modes.rs`, the screen's own type):
-  today `app_cursor`, the cursor-key mode (DECCKM, `CSI ? 1 h` and
-  `l`), read from the library's own mode bits. One mode is said
-  for both screens, and a full reset takes it back. The Kitty
+  bytes that asked (`Modes`, `modes.rs`, the screen's own type),
+  each read from the library's own mode bits: `app_cursor`, the
+  cursor-key mode (DECCKM, `CSI ? 1 h` and `l`); `in_front`, the
+  screen in front; `mouse_reports`, whether it asked to be told of
+  the mouse in any of the three ways (`CSI ? 1000 h`, `1002`,
+  `1003`: how a report is written, `1006`, asks for none); and
+  `alternate_scroll`, the wheel as arrows on the alternate screen
+  (`CSI ? 1007 h` and `l`). That last is on where no program
+  said: it is the library's default (`TermMode::default`), and
+  xterm's is off. `Modes::default()` is what a new screen has. Each
+  mode is said for both screens, and a full reset takes them
+  back. The Kitty
   keyboard protocol is off (the library's `kitty_keyboard`): a
   program that pushes flags changes nothing, and one that asks
   (`CSI ? u`) gets no answer, so it takes the terminal as having
@@ -1037,8 +1075,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   top, pure: rows joined into lines, a line wrapped at a width,
   and the store of them. It is the design's crate
   (`shell-design.md`), named for the blocks that join it at T2c;
-  today it holds no block. It names `flux-cells` of Flux's crates
-  and no other, reads no clock and starts no thread. (Everything
+  today it holds no block. Of Flux's crates it names `flux-cells`,
+  and `flux-math` for the two types of a terminal's rows, and no
+  other; it reads no clock and starts no thread. (Everything
   in it is Claude's, not yet read by Matt, where it is not the
   design's.)
   A `Line` (`line.rs`) is one line as a program wrote it, at no
@@ -1099,25 +1138,79 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   not once a line. A budget of none keeps nothing: no line, and
   no open part of a line still being written, so what comes of
   that line later is joined onto nothing and is not kept either.
+  A line kept has a number: how many lines were kept before it,
+  counted since the store was made, those since gone among them.
+  So a line's number outlives the budget, and outlives a `wipe`:
+  it is the number of the lines gone and the line's place among
+  those still kept, and none is stored with a line.
   It has a
   floor: `floor_here` puts it after the last line, and the lines
-  under it are kept and are in no view, which is what a program's
-  clear of its screen asks. The floor stays under the same line
-  as the oldest go. `wipe` empties the store, floor and all.
-  `in_view` gives the rows of a `View` (a width, how many rows,
-  and how many rows up from the last its foot is): of the lines
-  since the floor, wrapped at that width. Only the lines the view
-  shows are wrapped, so a view at the foot, which is the only
-  one asked for today, costs the same however many lines are
-  kept. Two costs are not bounded, and are the wheel step's to
-  own: a view some way up counts the rows of every line under it,
-  a span at a time and with none wrapped, so it costs more the
-  further up it is; and a line is wrapped whole, so one very long
-  line in view is wrapped in full for its last rows. Nothing asks
-  for a view some way up yet: scrolling is its own step, and it
-  will say how to go under the floor. `Scrollback`'s `Debug` says
+  under it are kept and are not where a view rests, which is what
+  a program's clear of its screen asks. The floor is a line's
+  number, so nothing changes it as the oldest lines go; `floor`
+  gives it as a `Place`, the oldest line kept where its own has
+  gone. `wipe` empties the store and puts the floor at its end.
+  `foot` gives the last rows of the lines since the floor at a
+  width, as many as asked for, with only the lines it shows
+  wrapped: what a view at rest draws above its screen.
+  A `Place` (`place.rs`) is a place in the text kept: a line's
+  number and how many cells into that line, and nothing else. It
+  has no part of a row and no `f32` in it, so two are equal or
+  one is before the other (`Eq`, `Ord`, an earlier line first and
+  in one line the fewer cells in): a block's start, a selection's
+  end and a search hit will each be one. Cells into its line, and
+  not a row of it, so it is in the same text at any width: at a
+  new width it is in the row that holds that cell. It is a value
+  that is only handed back. Where a view's top is, is a type of
+  its own, a `ViewTop` (`view_top.rs`): the place its first row
+  starts at, and how much of that row is off the view's top
+  (`part`, a `flux-math` `RowPart`); `ViewTop::at` makes one
+  with none off.
+  A `Column` (`column.rs`; `Scrollback::column` makes one; the
+  name is a stand-in until Matt chooses) is all
+  there is to scroll through at a width, top first: every line
+  kept, under the floor or not, wrapped at that width, and under
+  them rows it is handed as they are, which are the rows that
+  have not left the screen yet. Those rows have places too, each
+  the place it will have once kept (the number its line will
+  have, and its cells into that line, after the open line where
+  it goes on with one). So a place is the same place before a
+  lift and after, but only while the rows not yet lifted leave
+  the screen by its top as they are: a program that inserts or
+  deletes lines, scrolls a region or erases changes which line
+  each of them is. For scrolling that is harmless, a view a few
+  rows off; it will matter for a selection, which must stay on
+  its text. `rows_from` gives the rows from a place down,
+  as many as asked for (an `InView`, which also says which of
+  them a row of those handed in is, for a cursor). `moved` gives
+  the view's top so many rows from another (`flux-math`'s
+  `RowsUp`, parts of a row and all), or none where it stays: up
+  no further than the column's first row with none of it off,
+  and down no further than its last. `top_of_last` is the place
+  a view of so many rows has its top at with its foot at the
+  column's foot, and `is_above` says whether one place's row is
+  above another's. A
+  place is found as the last row that starts at or before it,
+  and the first row where none does: so a place whose line went
+  past the budget is the oldest row kept.
+  Nothing counts every line, and a line is wrapped only to be
+  shown. A place's line is found by its number, with nothing
+  walked, and its row of that line is counted, a span at a time
+  as `rows_at` counts (`wrap.rs`: `row_of`, the row that holds a
+  cell, and `start_of`, the cells a row starts at, each held to
+  what `wrap` makes by a test at that file's foot). A move walks
+  only the lines it crosses, counted and not wrapped. Rows from
+  a place wrap the lines in view, each once, and no others. So a
+  scroll, and the look at a scrolled view after each feed, wrap
+  nothing; a frame wraps what it shows. One cost is left: a line
+  is wrapped whole, so one very long line in view is wrapped in
+  full, once a frame, for the rows of it that show.
+  `Scrollback`'s `Debug` says
   how many lines and none of them, as a line is what a program
-  printed.
+  printed. (The floor is the design's, and that scrolling
+  reaches under it. How a place is made, the two types, and that
+  the rows under the lines kept have places, are Claude's, not
+  yet read by Matt.)
   What is lost on the way: a cell holds one character, so an
   accent that combines with a letter and a link are not in a
   lifted row, and do not reach the lines kept until a cell holds
@@ -1125,9 +1218,19 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   Its public tests are `tests/flux_blocks_tests/`, a file for
   each subject: `join.rs`, `wrap.rs` (among them that any line
   wrapped at any width and joined again is the line, with dice of
-  a fixed seed), `scrollback.rs` and `seam.rs`. Three at the foot
-  of `scrollback.rs` count the lines a view wraps, of a hundred
-  thousand kept.
+  a fixed seed), `scrollback.rs`, `seam.rs` and `column.rs`: a
+  line's number once older lines have gone, the floor after
+  that, a place at a new width, the rows under the lines kept
+  and their places before and after they are kept, a move up
+  and down across wrapped lines to both ends, tenths and thirds
+  of a row that come back to the row they left, a place whose
+  line has gone, and, with dice of a fixed seed, that a move
+  through any lines at any width lands on the row that many
+  away. Those at the foot of `scrollback.rs` and `column.rs`
+  count the lines wrapped: by a foot and by the rows from a
+  place, of a hundred thousand kept, and none to find a place in
+  a line of forty rows, which is wrapped once to show it. The
+  one at the foot of `wrap.rs` holds the two counts to `wrap`.
 - `flux-terminal`: one pane's shell with no thread and no lock:
   what whoever runs a shell wraps, and what a test holds bare. A
   `Terminal` holds its `Output` (`output.rs`), which is a
@@ -1166,7 +1269,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program is answered, the screen's own and a color's among them,
   in the order it asked, to be
   written to it. The frame is taken, not read: it is given once
-  for each change, a feed or a new size, and a take with neither
+  for each change, a feed, a new size or a scroll that moved the
+  view (below, "The view scrolled"), and a take with none of them
   since the last gives none. Each frame carries the screen's
   cursor as it then is (`PaneFrame`'s `cursor`), so a feed that
   only moves the cursor, hides it or asks for a shape is a change
@@ -1205,8 +1309,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   rows lost, in fields private to its file, as the engine's door
   holds the state. It changes the screen in two ways only, `feed`
   and `resize`, and each ends with the whole lines above the
-  screen kept and the loss counted (its one private function,
-  `settle`); a new size keeps the rows it gave back first. The
+  screen kept, the loss counted and a scrolled view looked at
+  (its one private function, `settle`); a new size keeps the
+  rows it gave back first. It holds where the view is scrolled
+  to besides, changed by `scroll` and `rest`. The
   rest is reading: the size, the modes and the frame. A
   `Terminal` holds the one value and cannot reach the screen
   past it, so it cannot feed and leave rows waiting. The switch
@@ -1264,9 +1370,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   kept is read. A screen made taller has empty rows at its foot,
   as the library has no rows above to take back, and the frame
   shows that many more kept rows above: what was at the pane's
-  foot stays there, as in a plain terminal. A frame is still as
-  many rows as the screen has, with its cursor, and the views
-  know of nothing else. With the alternate screen in front the
+  foot stays there, as in a plain terminal. A frame at rest is as
+  many rows as the screen has, with its cursor; only a view
+  scrolled to between two rows holds one more (below). With the alternate screen in front the
   frame is that screen and no more. A lift costs no frame of its
   own: one happens only inside a feed or a new size, which are
   changes already, and a frame is made only when one is taken.
@@ -1290,6 +1396,61 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   leaves it so the pane shows kept lines above. And with a very
   long line as the newest kept, a frame with room wraps all of
   that one line to show its last rows.
+  The view scrolled (`scrolled.rs`, and `Output`'s `scroll`,
+  `rest` and `hold_the_view`; each rule is Claude's, not yet read
+  by Matt, where it is not the design's). All there is to scroll
+  through is one column (`flux-blocks`' `Column`): every line
+  kept, under the floor or not, wrapped at the screen's width;
+  then the rows that wait above the screen; then the screen,
+  down to the lower of the cursor's row and its last row with
+  anything on it. A view at rest shows what the frame's rule
+  says, so its top is the floor where all that is over the floor
+  fits in the pane, and else as many rows above the column's
+  foot as the pane has. A view scrolled has its top (a
+  `flux-blocks` `ViewTop`) at a place above that, and is nothing
+  else: `Output` holds the top or none, and the test for "above
+  the rest, else none" is one function (`Under::scrolled_to`),
+  so there is no view scrolled to its own rest. The rest is so
+  said twice, by the room in `frame.rs` and by the place in
+  `Under::rest`, and a comment in `scrolled.rs` names the tests
+  that hold the two to one: `generated.rs`, and `scrolling.rs`
+  for the floor.
+  `Terminal::scroll` moves the view by a `flux-math` `RowsUp`, a
+  part of a row and all: up as far as the column's first row,
+  which is the oldest line kept, and no further, and down until
+  the rest is reached, where it is at rest again. The floor is
+  no bar: what a program erased is a scroll away (the design's).
+  `Terminal::rest` puts it back at rest. Each is a change, so
+  the next `latest` gives a frame, only where the view moved: a
+  scroll at the top, a scroll down at rest and a rest at rest
+  give none. Parts of a row that do not add up in an `f32` still
+  come to rest: a view within a thousandth of a row is at that
+  row (`flux-math`), so a tenth up three times and three tenths
+  down is the rest, and follows what is written.
+  A frame of a scrolled view is the rows from its place, as many
+  as `PaneFrame::rows_drawn` says, the pane's and one more where
+  a part of the first is off the top (`scrolled_off`); where the
+  column ends sooner, empty rows. The cursor is in it only where its row is, on that
+  row of the frame, so a cursor scrolled out of view is drawn
+  nowhere.
+  A scrolled view stays where it is while its program writes:
+  its place is a line's number and cells into it, so the same
+  text is at its top after a feed, after rows are kept, and at a
+  new width, where it is the row that holds that cell. (After
+  rows are kept, that is so while they left the screen by its
+  top as they were: `flux-blocks`, above.) New
+  output does not bring it back. After every feed and new size
+  it is looked at once: where its place is no longer above the
+  rest (a taller pane, or what was under it erased) it is at
+  rest. A place whose line went past the budget is the oldest
+  row kept. A wipe (`CSI 3 J`, `ESC c`) puts the view at rest,
+  as what it showed is gone (`Fed`'s `wiped`).
+  The alternate screen has nothing to scroll through: with it in
+  front a scroll moves nothing and gives no frame, and the frame
+  is that screen. The main screen's place is kept behind it,
+  neither looked at nor moved, and is where the view is once the
+  main screen is back; `rest` behind it puts it at rest all the
+  same, and is no change to what is shown.
   Where the lines kept are not, row for row, what the library
   would have kept had nobody lifted, each case with a test of
   its own (`library.rs`). A spacer at the edge of a colored row
@@ -1419,7 +1580,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   feed, which loses no line while the budget holds them and
   keeps exactly the budget's last lines past it, and a budget of
   none, which keeps no line and no part of a line of a thousand
-  rows still being written. `generated.rs`
+  rows still being written. `scrolling.rs` is the view scrolled:
+  up by rows and by a part of one, with the row more; both ends;
+  a scroll that moves nothing, which gives no frame; a view that
+  stays while lines are written under it, and `rest`; tenths,
+  thirds and a trackpad's seventeenths of a row, up and back to
+  rest; under the
+  floor; each wipe; a new width, a taller pane and the budget;
+  the rows that wait; the alternate screen, and a rest behind
+  it; and the modes at each take. `generated.rs`
   is the proof that the lines kept are the rows a terminal that
   kept its own would show: with dice of 300 fixed seeds a program
   writes text, wide characters, tabs, looks and long lines, and
@@ -1427,7 +1596,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   second screen, fed the same and never lifted from, is at the
   end made tall enough for all of it, and the terminal's frame
   is held to it row for row, cursor and all, with the frame
-  before that held to be the column's foot. It leaves out four
+  before that held to be the column's foot. The same run scrolls
+  too, with dice of its own so the bytes written are the same:
+  at half its steps the view is scrolled to a place a quarter
+  row at a time, and after every write and every new size the
+  frame is held to the second screen's rows from that place,
+  made tall enough: the same rows, the same part off the top,
+  and the cursor where its row is in view. It leaves out four
   things, each the library's and each pinned in `library.rs`
   (above): a wide character in a color, a background set, a
   line ended on a blank, and a new size that would join the
@@ -1552,8 +1727,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   took and the cell's pixels as they were handed in, in one
   telling, so a program is sent one signal for a size that differs
   in both; `show` says whether its pane is
-  on screen; `send` queues bytes typed to the shell. One holder is
-  meant, and the type says so: `resize`, `latest` and `show` take
+  on screen; `scroll` moves its pane's view some rows through what
+  its program wrote (`flux-math`'s `RowsUp`) and `rest` puts the
+  view back at rest, each `Terminal`'s own under the lock, as a
+  new size is told, so each waits for one step of the reader at
+  most, and neither wakes anyone: whoever asked takes the frame
+  after; `send` queues bytes typed to the shell. One holder is
+  meant, and the type says so: `resize`, `latest`, `show`,
+  `scroll` and `rest` take
   `&mut self`, as two sizes told at once could reach the PTY out
   of order (`send` takes `&self`: its queue keeps the order).
   The screen is told cells and never pixels: a size that differs
@@ -1685,7 +1866,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   shell's program asks its background and reads the one the
   session was started with, ended by a bell as it asked, and
   asks a gray of the 256 and reads it ended by ST
-  (`flux-testpty`'s script for the first). Those at
+  (`flux-testpty`'s script for the first). One is of the view:
+  after a flood, a view scrolled ten rows up is taken as the
+  lines ten before the screen's, a scroll of none gives no
+  frame, and at rest it is the screen again. Those at
   the foot of its files are of what is not public: the lock (two
   threads, counted in the holder's steps and not in time), the
   wakes, the reader's loop on made-up bytes, what waits, what a
@@ -1932,6 +2116,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   could have worked out. `TERMINAL` is the default settings'
   terminal face, for a test that draws with the real renderer.
   `TERMINAL_FONT` is the default settings' terminal font, 14 points.
+  `TERMINAL_SIZE` is a shell's size for a test that turns on
+  none: 80 columns by 24 rows of `CELL_PIXELS`.
   `KEYBOARD` is the keyboard of a test that turns on none, the
   same on every machine: a Mac's with neither Option as Alt.
   `default_theme` is the built-in default theme. A `Given` is what a view's `Context` borrows: that
@@ -2281,7 +2467,17 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (`pane.rs`), built for one draw from the pane's `PaneFrame`,
   adds one `CellGrid` from the pane's top left, clipped to the
   pane, at the size of the terminal's font; a blank cell adds
-  nothing, and no cell past the frame's own size is drawn. Each
+  nothing, and no cell past the columns and rows the frame says
+  are drawn (`PaneFrame::drawn`): its screen's, and a row more
+  for a frame scrolled to between two rows. Such a frame
+  (`scrolled_off`) has its
+  grid start that part of a cell's height above the pane's top,
+  in points: the clip cuts the first row's top and the last
+  row's foot. The view holds no rule of its own for the row
+  more, and the cursor is held to the same size (`DrawnIn`'s
+  `drawn`).
+  The view knows no pixel of it: the renderer puts the grid's
+  corner on a whole pixel, as it does any grid's. Each
   cell is drawn as its program asked. How is worked out in one
   place, `look.rs`, with no draw: `Looks` is the theme and the
   terminal's style (`TerminalStyle`, below), and its `of`
@@ -2361,12 +2557,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   shape that was asked for as blinking is drawn steady. Not drawn
   yet, each its own step's: text an input method is putting
   together, at the cursor; the cursor on a wide character's second
-  cell, which is drawn one cell wide where it is; and the cursor
-  among rows scrolled back to. `Root::caret_area` says nothing for
-  a pane. A pane
+  cell, which is drawn one cell wide where it is. In a view
+  scrolled the cursor is the frame's to say: it is drawn where
+  the frame has one, on the row the frame says, and a frame of
+  rows above the cursor's has none. `Root::caret_area` says
+  nothing for a pane. A pane
   has no inset of its own: its place is already
   inside the padding, so its clip is its whole place, and its last
-  column and row are whole. The views are
+  column and row are whole, but for a view scrolled to between
+  two rows. The views are
   handed frames as values and know no shell. They ask for one
   through a trait, `Frames` (`frames.rs`): `frame` gives a pane's
   `PaneFrame` by its id, or none, as `Measure` is all they ask of
@@ -2501,9 +2700,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   so the one pixel value that leaves the renderer goes round the
   views. The pixel tests are `tests/capture.rs` (among them that a
   cell's background is its color across the whole cell and no
-  pixel past it, that a red letter is red, and that a pane's
+  pixel past it, that a red letter is red, that a pane's
   block cursor is every pixel of its cell and no pixel more, at
-  scales 1 and 2).
+  scales 1 and 2, and that a frame half a row scrolled draws its
+  first row's lower half at the pane's top, each row after a
+  whole cell on, and no pixel above the pane, at scales 1 and
+  2).
   The tests left at
   the foot of a file are of what is not public: the views built for
   one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
@@ -2664,7 +2866,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   sends, `composing` and `composed`, is typing, goes where
   a key that types does and never to the keymap), `actions.rs` (the switch on
   `Action`), `pointer.rs` (a move, a press by what is under the
-  pointer, what holds it and what it is drawn as), `news.rs` (the
+  pointer, what holds it and what it is drawn as), `wheel.rs` (a
+  turn of the wheel, by what is under the pointer; below), `news.rs` (the
   switch on `News`, what another thread told), `panes.rs` (what
   fills the panes kept in step with the mux, and what becomes of a
   pane whose shell could not be started, or has ended) and
@@ -2774,12 +2977,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   told its pane is on screen, and the last frame it gave: what
   every pane has. `Fills` (`fills.rs`) is a shell or the reason
   there is none, and has a method for each thing that turns on
-  which (`tell`, `show`, `take`, `type_in`, `ended`), so
+  which (`tell`, `show`, `take`, `type_in`, `scroll`, `ended`), so
   `PaneContent` matches on neither and a new thing to ask is one
   method there. What only a pane with a shell has is one value,
   a `PaneShell` (`pane_shell.rs`): the shell, whether it has
-  ended, and what its program last asked for (`Latest`'s `modes`,
-  kept at each take). A `PaneContent`
+  ended, what its program last asked for (`Latest`'s `modes`,
+  kept at each take), and two things of the wheel (below): the
+  part of a row carried toward an arrow, and whether the wheel
+  has turned its view. A `PaneContent`
   is made from a `ShellStart` with its first frame (`start`),
   tells its shell a size only when that is not the size it has and
   then takes the frame again (`tell`), tells it whether its pane
@@ -2803,8 +3008,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   empty, and after a new size it keeps the frame it had.
   So a pane that has content has a frame, there is no second map
   to keep in step with the first, and what a pane comes to have
-  besides (a title, a place scrolled to) is a field
-  of `PaneShell`; its input box will be a type of its own that
+  besides (a title) is a field
+  of `PaneShell`; where its view is scrolled to is its shell's
+  own, in its terminal, and no field here; its input box will be a type of its own that
   `PaneShell` owns. A `Latest` is taken apart in one function,
   `PaneShell::take`, which names every field: one it gains stops
   the build there, so nothing a shell gives once is dropped
@@ -2827,7 +3033,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `PaneShell::type_in` matches on the message with every kind
   named. A key asks `flux-keys`' `key_bytes` with the keyboard
   that came with it and what the program asked
-  (`asked`, which names every field of `Modes`, and holds the
+  (`read`, which names every field of `Modes`, makes of them
+  what a key is turned into bytes by and where the wheel goes,
+  and holds the
   Kitty protocol's three off until T6c), and sends what it gives;
   a key that gives none sends nothing. The keyboard is a value
   handed in where the state is made (`StateStart.keyboard`), kept
@@ -2848,17 +3056,99 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   session is sent once its writing has ended it drops by itself.
   Nothing on this path is in the log,
   at any level, not a count. A key sent changes nothing drawn by
-  itself: the shell's echo comes back as news. A pane typed to
+  itself: the shell's echo comes back as news. One thing typed
+  does: whatever is sent a program as typed finds its pane's
+  view at rest, as in the old Flux, where typing went back to
+  the newest line (`PaneShell::typed`: a key that sends bytes,
+  and text an input method made; what sends nothing leaves the
+  view where it is). So where the wheel has turned the view
+  since it was last put at rest, the shell is told to rest
+  before the bytes are sent, and then asked what it has, and
+  `type_in` gives back the frame, one method a layer as the
+  answer always went: the pane is drawn at rest in the frame of
+  the key that did it. Where no wheel has turned it, a key asks
+  its shell nothing, as before: `PaneShell` keeps that one fact
+  (`wheel_turned`), which is not whether the view is away from
+  its rest, as only the shell knows that; a view the wheel
+  brought back down is told to rest once more, which moves
+  nothing. (That any typing rests the view is the old Flux's
+  rule, ported; that it is kept as a flag and not asked of the
+  shell at every key is Claude's, not yet read by Matt.) A pane
+  typed to
   that nothing fills is an error in the log, once a pane, without
-  what was typed. A shell is
+  what was typed.
+  A turn of the wheel (`Input::Wheel`) goes to what is under the
+  pointer, by what the views say is there (`router/wheel.rs`,
+  `turned`, a match on the `Hit` with every kind named): a pane
+  takes it, whichever pane has the focus, and the focus stays
+  where it is, as the design says; a button, the sidebar, a gap
+  and nothing at all ignore it, and while a part holds the
+  pointer nothing is under it. The router only routes. What a
+  turn comes to is one message, a `Scrolling` (`scrolling.rs`:
+  how far in rows, a `flux-math` `RowsUp`, and the keyboard, as
+  a key's message has it), and `Scrolling::of` is the one place
+  that says how far: a wheel that
+  says how far it moved, in points (`Wheel::Distance`, a
+  trackpad), goes that far, its points over the cell's height,
+  so a part of a row at a time, and nowhere over a cell of no
+  height; one that counts notches
+  (`Wheel::Lines`) goes `ROWS_A_NOTCH` rows a notch, which is 1,
+  the old Flux's figure. The sign is the window's own, kept: more
+  than none is what is on screen going down, the wheel turned
+  up, which shows older lines. Only up and down scroll: a turn
+  of none, a swipe sideways, is no `Scrolling` at all, so it is
+  handed to nobody, no shell is asked anything for it, and no
+  view is noted as turned. The message is handed to
+  `Contents::scroll` for the pane and carried down by one method
+  a layer (`scroll`), as what is typed is; the frame comes back
+  up the same way, and what is drawn changed only where a frame
+  came and the pane is on screen. A pane scrolled that nothing
+  fills is an error in the log, once a pane.
+  What becomes of it is `PaneShell`'s to say, by what the
+  program asks at that moment (`read`, a match on the screen in
+  front, the mouse reports and the alternate scroll, with a
+  `WheelGoes` for each of the four). It first asks the shell
+  what it has, a take, and goes by the modes that take gave and
+  not by those of the last news: a wheel goes on turning a
+  moment after the hand has left it, and a turn that lands once
+  `less` has gone and before news of that is handled would else
+  send arrows to the shell's prompt. What that take found
+  written is drawn with the wheel's own frame, or in its place
+  where the wheel moved nothing. With the main screen in front the shell
+  is told to scroll (`EngineShell::scroll`) and asked what it
+  has: the view goes through the lines kept, whatever the
+  program asked of the mouse, and no byte is sent. With the
+  alternate screen in front there is nothing to scroll through.
+  A program that asked to be told of the mouse is sent nothing
+  yet: the arm is empty, and the step that reports the mouse
+  (T6b) sends a wheel report from it; the old Flux sent one.
+  Else, where the alternate scroll is on, which it is until a
+  program says otherwise, the wheel is the arrows that move such
+  a program (`less`, `man`), the old Flux's rule: an arrow for
+  each whole row, up for a wheel turned up, each made by
+  `flux-keys`' `key_bytes` from an arrow key and what the
+  program asked, so in the form it asked its cursor keys in
+  (`ESC O A` or `ESC [ A`). `WheelArrows` (`wheel_arrows.rs`)
+  holds the part of a row left over and adds it to the next
+  turn, so a trackpad's slow turn still comes to an arrow; it is
+  forgotten at a wheel that is not sent as arrows. One turn is
+  sent as 1,000 arrows at most (`MOST_WHEEL_ARROWS`). Else the
+  wheel is nothing. (A row a notch, that mouse reports change
+  nothing on the main screen, the empty arm, and the most arrows
+  a turn are Claude's, not yet read by Matt.)
+  A shell is
   met at a trait (`shell.rs`), `EngineShell`: it is told its size
   (`resize`, a `TerminalSize`: its cells and one cell's pixels, in
   one telling), told whether its pane is on screen (`show`:
   shown from its making, and one not shown need not wake the
   engine for each change), asked what it has (`latest`, one
   call that gives one value, `flux-paneframe`'s `Latest`, whose
-  frame is none where nothing is new) and sent bytes for its
-  program (`send`: queued, and it never waits). What is read of a
+  frame is none where nothing is new), sent bytes for its
+  program (`send`: queued, and it never waits), told to move its
+  pane's view some rows through what its program wrote
+  (`scroll`, a `RowsUp`) and told to put the view back at rest
+  (`rest`): the take after either gives the frame, where the
+  view moved. What is read of a
   shell is a field of `Latest`; only what is written to one is a
   method. Who
   makes one
@@ -2992,7 +3282,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   it has, and may say then that its shell has ended too, with the
   news of it still on its way. What a round came to is a `Round`,
   which `Kept::after_closing` says of the keep and the panes that
-  were closed before it, a pure decision (`contents.rs`):
+  were closed before it, a pure decision (`kept.rs`, which holds
+  what a keep hands back, `Kept`, `Unfilled` and `Round`, and
+  nothing else):
   `Settled`, nothing is handed back; `More`, with the panes to
   close in the next round, only where every pane that was closed
   is gone; or `Stuck`, and no round follows. It is stuck where a
@@ -3002,7 +3294,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the panes whose shells ended that stay open with it, until the
   next change's first keep hands them back. Neither can come of
   the mux as it is, so both are tested with made-up values, at
-  the foot of `contents.rs`. As `More` is given only where the
+  the foot of `kept.rs`. As `More` is given only where the
   closed are gone and no keep opens a pane, there are never more
   rounds than there were panes: a change is one keep, two where a
   shell ended or did not start, and one more for each time the
@@ -3054,7 +3346,16 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the pane that had the focus and to no other, that nothing but
   an input sends a shell anything, and that keys did reach
   shells, and text an input method made, each counted by the kind
-  of input that sent it. Now and then in the walk no shell can be started,
+  of input that sent it. It moves the pointer and turns the wheel
+  too, and checks that a turn of the wheel sends no shell
+  anything (every shell of a walk is on its main screen),
+  scrolls the pane under the pointer and no other, whichever
+  has the focus, and that nothing but a wheel scrolls a pane;
+  that a view the wheel turned is put at rest by the first thing
+  typed to its pane, and no view by anything else; and that
+  nothing outside an input scrolls or rests one. It counts the
+  turns that scrolled a pane and the views put at rest. Now and
+  then in the walk no shell can be started,
   for a while, and a pane opened then must be closed again. And
   now and then a shell ends by itself, with news of it at once or
   with that news still on its way: after each call no pane is
@@ -3108,7 +3409,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   written no further left than past its row's number, so every
   row of a narrow card still has something written on it. The
   tests wrap it in a maker that
-  notes each shell made, told a size, shown or hidden, sent bytes
+  notes each shell made, told a size, shown or hidden, sent bytes,
+  scrolled, put at rest
   and dropped, that can be told to start none, and whose shells a
   test ends, then or before their first take (`fakes.rs`). A
   shell with no thread and no lock is `flux-terminal`'s `Terminal`
@@ -3121,8 +3423,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   terminals a test goes on feeding once the state holds them, as
   a shell's thread would, and which notes what each is sent and
   what each answered its program:
-  `shell_news.rs`, `shell_ends.rs`, `typing.rs`, `cursor.rs` and
-  `colors.rs`
+  `shell_news.rs`, `shell_ends.rs`, `typing.rs`, `cursor.rs`,
+  `colors.rs` and `wheel.rs`
   use it)
   and in the `picture` example.
   The engine names `flux-terminal` for the one value, the
@@ -3268,6 +3570,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   files under `router/` have no tests at their feet: every
   test of `Router` is public. Those left at the foot of
   `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
+  `kept.rs`, `wheel_arrows.rs`, `scrolling.rs`,
   `reason.rs`, `shell_sessions.rs`, `shell_choice.rs`,
   `keyboard.rs`, `run.rs` and
   `engine.rs` are
@@ -3276,9 +3579,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   window's config made of the settings; of `Contents`: a pane asked for or typed
   to that nothing fills, a pane of a tab behind, and where the
   person was, that a shell is started with the colors of the
-  theme its keep was handed and the contents' count of lines,
-  and what a round of closing came to,
-  each line it logs among them;
+  theme its keep was handed and the contents' count of lines;
+  of `kept.rs`: what a round of closing came to,
+  each line it logs among them; of `wheel_arrows.rs`: the part
+  of a row carried, that it is forgotten when told, and the most
+  arrows a turn is sent as; of `scrolling.rs`: a cell of no
+  height, which no measurer of a public test has, and a turn of
+  no rows;
   of `engine.rs`: a pane's wake; of the real maker:
   the `Launch` it makes of a pane, and the fall back to the home
   folder; of the shell's choice: what it says in the log); three of
@@ -3338,7 +3645,28 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   inputs) and prints the one it read, once; and in the sixth the
   shell prints 200 numbered lines, typed for as key inputs, and
   the window is made ten rows taller: the pane draws the ten
-  lines before those it showed, which had left the screen.
+  lines before those it showed, which had left the screen; and
+  in the seventh the shell prints 200 numbered lines and the
+  wheel is turned ten notches up over its pane, which draws the
+  lines ten before those it showed, and then down past its
+  rest, where it draws the newest again.
+  The wheel is `wheel.rs`: with noting shells, that the wheel
+  scrolls the pane under the pointer and no other and the focus
+  stays, the rows a notch and a distance come to, that the wheel
+  over anything but a pane or with the sidebar's edge held
+  scrolls nothing, that what is typed puts a turned view at rest
+  and what sends nothing does not, and that a key with no wheel
+  turned asks its shell nothing; and through a real terminal
+  behind `EngineShell`, that the wheel turned up draws the lines
+  that had left the screen and down the newest again, that a
+  trackpad's part of a row puts the grid that part above its
+  pane, the oldest line, a key typed that draws the view at
+  rest, a scrolled view that stays while its program writes, and
+  on the alternate screen the arrows in both forms, the part
+  carried, nothing where mouse reports or no arrows were asked,
+  the main screen's view as it was after, that a swipe sideways
+  asks a shell nothing, and that a wheel goes by what the
+  program asks now, each way, with news of it still to come.
   `flux-pty`
   and `flux-testpty` are `[dev-dependencies]` entries for it: the
   first only to tell "no PTY opens here" from any other failure.
@@ -3366,7 +3694,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   lines (one red, one longer than the pane is wide) and the
   prompt again, and then makes the window tall enough for 30
   rows (`Step::Hold`): the lines that had left the screen are
-  drawn above it, from what the terminal keeps.
+  drawn above it, from what the terminal keeps. One scene,
+  `scrolled`, fills the same pane with the same lines and hands
+  in a wheel turned five rows and a half up over it: the pane
+  draws lines that had left the screen, the first of them half
+  off its top.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -3529,7 +3861,8 @@ cargo run -p flux-renderer --example snapshot -- target/pictures/card-15x.png ca
 cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
-                            # composing, vim, no-shell, scrollback
+                            # composing, vim, no-shell, scrollback,
+                            # scrolled
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

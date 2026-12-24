@@ -24,6 +24,7 @@ mod refusal;
 mod scene;
 mod state;
 mod way_out;
+mod wheel;
 mod window;
 
 pub use self::state::{StateStart, WindowShape};
@@ -192,6 +193,7 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             way_out::quit(state);
             false
         }
-        Input::Button { .. } | Input::Wheel(_) | Input::Hidden => false,
+        Input::Wheel(wheel) => wheel::turned(state, wheel, text),
+        Input::Button { .. } | Input::Hidden => false,
     }
 }

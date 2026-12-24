@@ -1,8 +1,8 @@
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_engine::{EngineShell, MakeShell, NoShell, Router, ShellStart, StateStart};
 use flux_keys::Keymap;
-use flux_math::{GridSize, Size, TerminalSize};
-use flux_paneframe::{Latest, Modes};
+use flux_math::{GridSize, RowsUp, Size, TerminalSize};
+use flux_paneframe::{Latest, Modes, Screen};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -14,7 +14,12 @@ use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, plain, start_with
 const NOTHING_NEW: Latest = Latest {
     frame: None,
     ended: false,
-    modes: Modes { app_cursor: false },
+    modes: Modes {
+        app_cursor: false,
+        in_front: Screen::Main,
+        mouse_reports: false,
+        alternate_scroll: true,
+    },
 };
 
 // A shell with no thread and no lock: the terminal itself behind
@@ -35,6 +40,14 @@ impl EngineShell for Threadless {
     }
 
     fn send(&mut self, _: Vec<u8>) {}
+
+    fn scroll(&mut self, by: RowsUp) {
+        self.0.scroll(by);
+    }
+
+    fn rest(&mut self) {
+        self.0.rest();
+    }
 }
 
 // Makes each pane a terminal already fed these bytes. The engine
@@ -288,6 +301,10 @@ impl EngineShell for NeverAFrame {
     }
 
     fn send(&mut self, _: Vec<u8>) {}
+
+    fn scroll(&mut self, _: RowsUp) {}
+
+    fn rest(&mut self) {}
 }
 
 #[derive(Debug)]
@@ -328,6 +345,10 @@ impl EngineShell for OneFrame {
     }
 
     fn send(&mut self, _: Vec<u8>) {}
+
+    fn scroll(&mut self, _: RowsUp) {}
+
+    fn rest(&mut self) {}
 }
 
 #[derive(Debug)]

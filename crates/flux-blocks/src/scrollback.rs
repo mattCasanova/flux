@@ -3,37 +3,38 @@ use std::fmt;
 
 use flux_cells::Row;
 
+use crate::column::Column;
 use crate::join::join;
 use crate::line::Line;
-use crate::wrap::{rows_at, wrap};
+use crate::place::Place;
+use crate::wrap::wrap;
 
 // The lines a terminal keeps of what has left its screen's top,
 // oldest first. Rows come in as a screen gives them up (`keep`) and
 // are kept as lines, at no width: what is drawn of them is wrapped
-// at the width of the moment (`in_view`).
+// at the width of the moment (`foot`, and `column` for a view
+// scrolled to a place).
 //
-// It holds `budget` lines and no more: past that the oldest go.
-// Lines before its floor are kept and are not in view: a program
-// that erased its screen is not shown what was above the erase,
-// until something scrolls there.
+// It holds `budget` lines and no more: past that the oldest go. A
+// line has a number, counted from the first line ever kept, which
+// is its own for as long as it is kept: a place named by it stays
+// true while the oldest go (`Place`).
+//
+// Lines before its floor are kept, and a view at rest does not
+// show them: a program that erased its screen is not shown what
+// was above the erase, until something scrolls there.
 pub struct Scrollback {
-    lines: VecDeque<Line>,
+    pub(crate) lines: VecDeque<Line>,
     budget: usize,
-    // How many of the lines, from the oldest, are under the floor.
+    // How many lines have gone since it was made, past the budget
+    // or wiped: the number of the oldest line kept.
+    pub(crate) gone: usize,
+    // The number of the first line over the floor. It is a line's
+    // number, so the floor stays under its line as the oldest go.
     floor: usize,
     // That the oldest lines go has been said, since the last time
     // there was room.
     said_full: bool,
-}
-
-// What to give of the lines kept: rows `width` cells wide, `rows`
-// of them at most, the last of them `up` rows above the last row
-// there is. `up` is none where the newest rows are wanted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct View {
-    pub width: u16,
-    pub rows: usize,
-    pub up: usize,
 }
 
 impl Scrollback {
@@ -42,6 +43,7 @@ impl Scrollback {
         Self {
             lines: VecDeque::new(),
             budget,
+            gone: 0,
             floor: 0,
             said_full: false,
         }
@@ -69,7 +71,7 @@ impl Scrollback {
             return;
         }
         drop(self.lines.drain(..over));
-        self.floor = self.floor.saturating_sub(over);
+        self.gone += over;
         if !self.said_full {
             self.said_full = true;
             log::debug!(
@@ -85,61 +87,86 @@ impl Scrollback {
     }
 
     // The floor is put after the last line kept: every line there
-    // is now is kept and is not in view. Lines kept after this
-    // are.
+    // is now is kept and is under it. Lines kept after this are
+    // over it.
     pub fn floor_here(&mut self) {
-        self.floor = self.lines.len();
+        self.floor = self.gone + self.lines.len();
     }
 
-    // Every line goes, and the floor with them.
+    // Every line goes, and the floor with them. The lines kept
+    // after this are numbered on from those that went, so a place
+    // in what was wiped is a place in a line that is gone.
     pub fn wipe(&mut self) {
+        self.gone += self.lines.len();
         self.lines.clear();
         self.lines.shrink_to_fit();
-        self.floor = 0;
+        self.floor = self.gone;
         self.said_full = false;
     }
 
-    // The rows of a view, top first: of the lines since the floor
-    // and no other. Only the lines the view shows are wrapped, so
-    // what a frame costs does not turn on how many lines are kept;
-    // the lines under a view that is some way up are counted, a
-    // span at a time, and not wrapped.
+    // The newest rows of the lines over the floor, `rows` of them
+    // at most, top first and `width` cells wide: what a view at
+    // rest shows of the lines kept. Only the lines it shows are
+    // wrapped, so what a frame costs does not turn on how many
+    // lines are kept.
     #[must_use]
-    pub fn in_view(&self, view: View) -> Vec<Row> {
-        self.in_view_by(view, wrap)
+    pub fn foot(&self, width: u16, rows: usize) -> Vec<Row> {
+        self.foot_by(width, rows, wrap)
     }
 
-    fn in_view_by<W>(&self, view: View, mut wrapped: W) -> Vec<Row>
+    fn foot_by<W>(&self, width: u16, rows: usize, mut wrapped: W) -> Vec<Row>
     where
         W: FnMut(&Line, u16) -> Vec<Row>,
     {
-        let mut under = view.up;
         let mut have: usize = 0;
         let mut newest_first = Vec::new();
-        for line in self.shown().rev() {
-            if have >= view.rows {
+        let over_the_floor = self.lines.len().saturating_sub(self.under_the_floor());
+        for line in self.lines.iter().rev().take(over_the_floor) {
+            if have >= rows {
                 break;
             }
-            if under > 0 {
-                let all = rows_at(line, view.width);
-                if all <= under {
-                    under -= all;
-                    continue;
-                }
-            }
-            let mut rows = wrapped(line, view.width);
-            rows.truncate(rows.len().saturating_sub(under));
-            under = 0;
-            let more = rows.len().saturating_sub(view.rows - have);
-            drop(rows.drain(..more));
-            have += rows.len();
-            newest_first.push(rows);
+            let mut of_line = wrapped(line, width);
+            let more = of_line.len().saturating_sub(rows - have);
+            drop(of_line.drain(..more));
+            have += of_line.len();
+            newest_first.push(of_line);
         }
         newest_first.into_iter().rev().flatten().collect()
     }
 
-    fn shown(&self) -> impl DoubleEndedIterator<Item = &Line> {
-        self.lines.iter().skip(self.floor)
+    // The lines kept, and under them the rows that have not left
+    // the screen yet, as one column `width` cells wide: what a
+    // view scrolled off its rest is asked of. `under` is those
+    // rows, oldest first, the first of them the row after the last
+    // row kept.
+    #[must_use]
+    pub fn column<'a>(&'a self, under: &'a [Row], width: u16) -> Column<'a> {
+        Column::new(self, under, width)
+    }
+
+    // Where the floor is: the first row over it, which is the row a
+    // view at rest starts at where all that is over the floor fits
+    // in it. The rows under the lines kept are never under the
+    // floor, a line's rest that goes on from a line under it among
+    // them: so it is no further down than where those start.
+    #[must_use]
+    pub fn floor(&self) -> Place {
+        Place::new(self.floor.max(self.gone), 0).min(self.end())
+    }
+
+    // Where the first row under the lines kept starts: on from the
+    // last line where that one is open, and a line of its own where
+    // it is not.
+    pub(crate) fn end(&self) -> Place {
+        let kept = self.gone + self.lines.len();
+        match self.lines.back() {
+            Some(last) if last.is_open() => Place::new(kept.saturating_sub(1), last.cells()),
+            _ => Place::new(kept, 0),
+        }
+    }
+
+    const fn under_the_floor(&self) -> usize {
+        self.floor.saturating_sub(self.gone)
     }
 }
 
@@ -150,6 +177,7 @@ impl fmt::Debug for Scrollback {
         f.debug_struct("Scrollback")
             .field("lines", &self.lines.len())
             .field("budget", &self.budget)
+            .field("gone", &self.gone)
             .field("floor", &self.floor)
             .finish_non_exhaustive()
     }
@@ -159,7 +187,7 @@ impl fmt::Debug for Scrollback {
 mod tests {
     use flux_cells::Row;
 
-    use super::{Scrollback, View};
+    use super::Scrollback;
     use crate::wrap::wrap;
 
     fn numbered(lines: usize) -> Scrollback {
@@ -171,9 +199,9 @@ mod tests {
         kept
     }
 
-    fn wrapped_for(kept: &Scrollback, view: View) -> (usize, Vec<Row>) {
+    fn wrapped_for(kept: &Scrollback, rows: usize) -> (usize, Vec<Row>) {
         let mut wrapped: usize = 0;
-        let rows = kept.in_view_by(view, |line, width| {
+        let rows = kept.foot_by(80, rows, |line, width| {
             wrapped += 1;
             wrap(line, width)
         });
@@ -183,47 +211,17 @@ mod tests {
     // A pane may hold a hundred thousand lines, and a frame is asked
     // for at every change.
     #[test]
-    fn a_view_wraps_only_the_lines_it_shows_however_many_are_kept() {
+    fn the_foot_wraps_only_the_lines_it_shows_however_many_are_kept() {
         let kept = numbered(100_000);
-        let view = View {
-            width: 80,
-            rows: 24,
-            up: 0,
-        };
-        let (wrapped, rows) = wrapped_for(&kept, view);
+        let (wrapped, rows) = wrapped_for(&kept, 24);
         assert_eq!(wrapped, 24);
         assert_eq!(rows.len(), 24);
         assert_eq!(rows.last(), Some(&Row::from("line 99999")));
     }
 
     #[test]
-    fn a_view_some_way_up_wraps_only_its_own_lines_too() {
-        let kept = numbered(100_000);
-        let view = View {
-            width: 80,
-            rows: 3,
-            up: 50_000,
-        };
-        let (wrapped, rows) = wrapped_for(&kept, view);
-        assert_eq!(wrapped, 3);
-        assert_eq!(
-            rows,
-            [
-                Row::from("line 49997"),
-                Row::from("line 49998"),
-                Row::from("line 49999")
-            ]
-        );
-    }
-
-    #[test]
-    fn a_view_of_no_rows_wraps_nothing() {
+    fn a_foot_of_no_rows_wraps_nothing() {
         let kept = numbered(10);
-        let view = View {
-            width: 80,
-            rows: 0,
-            up: 0,
-        };
-        assert_eq!(wrapped_for(&kept, view), (0, Vec::new()));
+        assert_eq!(wrapped_for(&kept, 0), (0, Vec::new()));
     }
 }

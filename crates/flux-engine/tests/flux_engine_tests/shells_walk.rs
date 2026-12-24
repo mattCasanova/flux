@@ -123,6 +123,13 @@ const LEAST_TEXTS_SENT: usize = 30;
 // front. The three walks find 40, 31 and 41 the first way and 33, 45
 // and 30 the second.
 const LEAST_ENDS_FOUND_EACH_WAY: usize = 20;
+// A walk turns its wheel with the pointer anywhere, and it is over
+// a pane often enough: the three walks scroll a pane 18, 13 and 15
+// times.
+const LEAST_WHEELS_OVER_A_PANE: usize = 10;
+// And of the panes a wheel turned, some are typed to after: the
+// three walks put 9, 5 and 8 views at rest so.
+const LEAST_VIEWS_RESTED: usize = 3;
 // What the system says once no PTY is left.
 const NO_PTY: &str = "no PTY is left";
 
@@ -202,6 +209,15 @@ struct Walk {
     only_new_pixels: usize,
     // How many shells first said they had ended at news of them.
     ends_found_at_news: usize,
+    // Where the pointer is, as the last input of it said.
+    pointer: Option<Point>,
+    // How many turns of the wheel scrolled a pane.
+    wheels_over_a_pane: usize,
+    // The panes a wheel has scrolled since they were last typed to:
+    // the next thing typed to one puts its view at rest.
+    wheel_turned: HashSet<PaneId>,
+    // How many views were put at rest for what was typed.
+    rests: usize,
 }
 
 impl Walk {
@@ -221,6 +237,10 @@ impl Walk {
             texts_sent: 0,
             only_new_pixels: 0,
             ends_found_at_news: 0,
+            pointer: None,
+            wheels_over_a_pane: 0,
+            wheel_turned: HashSet::new(),
+            rests: 0,
         }
     }
 
@@ -237,17 +257,80 @@ impl Walk {
         };
         let focus = self.router.tabs().current_tab().map(Tab::focus);
         let composed = matches!(input, Input::Composed(_));
+        let wheel = matches!(input, Input::Wheel(_));
+        match input {
+            Input::PointerMoved(at) => self.pointer = Some(at),
+            Input::PointerLeft => self.pointer = None,
+            _ => {}
+        }
+        // Worked out from where the panes lie, before the input, and
+        // never asked of the router.
+        let under_the_pointer = self.pane_under_the_pointer();
         let _changed = self.router.input(input, handed);
         // What is typed goes to the pane that had the focus, of the
-        // tab in front, and to no other.
-        for (pane, _) in self.shells.sent() {
-            assert_eq!(Some(pane), focus, "a key sent to a pane not in focus");
+        // tab in front, and to no other, and that pane's view is put
+        // at rest by the first thing sent it after a wheel turned it.
+        let sent: Vec<PaneId> = self
+            .shells
+            .sent()
+            .into_iter()
+            .map(|(pane, _)| pane)
+            .collect();
+        let mut to_rest = Vec::new();
+        for pane in &sent {
+            assert_eq!(Some(*pane), focus, "a key sent to a pane not in focus");
             if composed {
                 self.texts_sent += 1;
             } else {
                 self.keys_sent += 1;
             }
+            if self.wheel_turned.remove(pane) {
+                to_rest.push(*pane);
+            }
         }
+        assert_eq!(
+            self.shells.rested(),
+            to_rest,
+            "a view the wheel turned is put at rest by what is typed to its pane, and by nothing else"
+        );
+        self.rests += to_rest.len();
+        self.check_the_wheel(wheel, under_the_pointer, &sent);
+    }
+
+    // A turn of the wheel scrolls the pane under the pointer and no
+    // other, whichever has the focus, and sends no shell anything:
+    // every shell of a walk is on its main screen.
+    fn check_the_wheel(&mut self, wheel: bool, under_the_pointer: Option<PaneId>, sent: &[PaneId]) {
+        let scrolled: Vec<PaneId> = self
+            .shells
+            .scrolled()
+            .into_iter()
+            .map(|(pane, _)| pane)
+            .collect();
+        if !wheel {
+            assert_eq!(scrolled, [], "nothing but a wheel scrolls a pane");
+            return;
+        }
+        assert_eq!(sent, [], "a wheel sent a shell's program something");
+        assert!(scrolled.len() <= 1, "one wheel scrolled {scrolled:?}");
+        for pane in &scrolled {
+            assert_eq!(
+                Some(*pane),
+                under_the_pointer,
+                "a wheel scrolled a pane the pointer is not over"
+            );
+        }
+        self.wheels_over_a_pane += scrolled.len();
+        self.wheel_turned.extend(scrolled);
+    }
+
+    // The pane of the tab in front whose place the pointer is in.
+    fn pane_under_the_pointer(&self) -> Option<PaneId> {
+        let at = self.pointer?;
+        places(&self.router, self.window)
+            .into_iter()
+            .find(|(_, place)| place.contains(at))
+            .map(|(pane, _)| pane)
     }
 
     fn run(&mut self, action: Action) {
@@ -591,6 +674,11 @@ impl Walk {
             [],
             "after {after}: a shell is sent what is typed, and nothing but an input types"
         );
+        assert_eq!(
+            (self.shells.scrolled(), self.shells.rested()),
+            (Vec::new(), Vec::new()),
+            "after {after}: nothing but an input moves a pane's view"
+        );
         let on_screen = places(&self.router, self.window);
         self.check_sizes(&on_screen, after);
         let list = self.router.draw_list(Handed {
@@ -663,6 +751,19 @@ impl Walk {
         }
     }
 
+    fn check_the_wheel_was_turned(&self) {
+        assert!(
+            self.wheels_over_a_pane > LEAST_WHEELS_OVER_A_PANE,
+            "the wheel was turned over a pane: {}",
+            self.wheels_over_a_pane
+        );
+        assert!(
+            self.rests >= LEAST_VIEWS_RESTED,
+            "what was typed put a view the wheel had turned at rest: {}",
+            self.rests
+        );
+    }
+
     // What the walk came to, and then every tab closed.
     fn end(&mut self) {
         self.input(Input::QuitRequested);
@@ -703,6 +804,7 @@ impl Walk {
             "and by a take that no news of them asked for: {}",
             found - self.ends_found_at_news
         );
+        self.check_the_wheel_was_turned();
         self.shells.start_again();
         while !every_pane(&self.router).is_empty() {
             self.run(Action::CloseTab);

@@ -3,8 +3,8 @@
 #![cfg(test)]
 
 use flux_cells::{Cursor, CursorShape, Row};
-use flux_math::GridSize;
-use flux_paneframe::{Latest, Modes, PaneFrame};
+use flux_math::{GridSize, RowPart};
+use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
 
 const SIZE: GridSize = GridSize {
     columns: 80,
@@ -97,14 +97,26 @@ fn what_a_shell_gives_back_says_whether_the_shell_has_ended() {
 
 #[test]
 fn what_a_shell_gives_back_says_what_its_program_asked_for_with_a_frame_or_with_none() {
-    assert_eq!(Modes::default(), Modes { app_cursor: false });
+    assert_eq!(
+        Modes::default(),
+        Modes {
+            app_cursor: false,
+            in_front: Screen::Main,
+            mouse_reports: false,
+            alternate_scroll: true,
+        },
+        "as a screen is before a program has asked anything"
+    );
     let nothing_asked = Latest {
         frame: None,
         ended: false,
         modes: Modes::default(),
     };
     let asked = Latest {
-        modes: Modes { app_cursor: true },
+        modes: Modes {
+            app_cursor: true,
+            ..Modes::default()
+        },
         ..nothing_asked.clone()
     };
     assert_ne!(asked, nothing_asked);
@@ -133,4 +145,38 @@ fn a_frame_names_no_window_gpu_view_or_engine_crate() {
             "flux-paneframe must not depend on {banned}: it is values, and knows nothing of what shows them"
         );
     }
+}
+
+#[test]
+fn a_frame_has_none_of_its_first_row_scrolled_off_until_it_is_said() {
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
+    assert_eq!(frame.scrolled_off(), RowPart::NONE);
+    let between = frame.clone().with_scrolled_off(RowPart::new(0.5));
+    assert_eq!(between.scrolled_off(), RowPart::new(0.5));
+    assert_ne!(between, frame);
+    assert_eq!(between.rows(), frame.rows());
+}
+
+// With a part of its first row off the top, that much of the row
+// after its last is in view: one row more is drawn.
+#[test]
+fn a_frame_between_two_rows_draws_one_row_more_than_its_screen_has() {
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$")]);
+    assert_eq!(frame.drawn(), SIZE);
+    let between = frame.with_scrolled_off(RowPart::new(0.25));
+    assert_eq!(
+        between.drawn(),
+        GridSize {
+            columns: SIZE.columns,
+            rows: SIZE.rows + 1
+        }
+    );
+    assert_eq!(between.size(), SIZE, "its screen is the size it was");
+    assert_eq!(PaneFrame::rows_drawn(24, RowPart::NONE), 24);
+    assert_eq!(PaneFrame::rows_drawn(24, RowPart::new(0.5)), 25);
+    assert_eq!(
+        PaneFrame::rows_drawn(u16::MAX, RowPart::new(0.5)),
+        u16::MAX,
+        "no more rows than a count holds"
+    );
 }

@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use flux_math::GridSize;
+use flux_math::{GridSize, RowsUp};
 use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 
@@ -91,6 +91,22 @@ impl Shared {
         let mut terminal = self.terminal.lock()?;
         terminal.resize(size);
         Ok(terminal.size())
+    }
+
+    // The view of the shell's pane goes some rows, under the lock
+    // as a new size is told: whoever asked takes the frame after.
+    // A lock nobody can be handed again is a shell that has ended,
+    // which the take after says: there is no view to move.
+    pub(crate) fn scroll(&self, by: RowsUp) {
+        if let Ok(mut terminal) = self.terminal.lock() {
+            terminal.scroll(by);
+        }
+    }
+
+    pub(crate) fn rest(&self) {
+        if let Ok(mut terminal) = self.terminal.lock() {
+            terminal.rest();
+        }
     }
 
     pub(crate) fn show(&self, shown: bool) {

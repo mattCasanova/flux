@@ -6,6 +6,7 @@ use flux_paneframe::PaneFrame;
 use crate::fills::Fills;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
+use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, NoShell, ShellStart};
 use crate::typing::Typing;
 
@@ -77,11 +78,9 @@ impl PaneContent {
         }
         let was = mem::replace(&mut self.told, size);
         let frame = self.fills.tell(size, was);
-        let new_frame = frame.is_some();
-        if let Some(frame) = frame {
-            self.frame = frame;
+        Telling::Told {
+            new_frame: self.keep(frame),
         }
-        Telling::Told { new_frame }
     }
 
     // What fills the pane is told whether it is on screen only when
@@ -105,15 +104,30 @@ impl PaneContent {
     // when there was one.
     pub(crate) fn take(&mut self) -> bool {
         let frame = self.fills.take();
+        self.keep(frame)
+    }
+
+    // True when what the pane shows changed: typing puts a view
+    // that was scrolled back at rest.
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> bool {
+        let frame = self.fills.type_in(typing);
+        self.keep(frame)
+    }
+
+    // True when the wheel moved the pane's view.
+    pub(crate) fn scroll(&mut self, scrolling: Scrolling) -> bool {
+        let frame = self.fills.scroll(scrolling);
+        self.keep(frame)
+    }
+
+    // A frame given is the one the pane shows from now on; given
+    // none, it keeps the one it had. True when there was one.
+    fn keep(&mut self, frame: Option<PaneFrame>) -> bool {
         let new = frame.is_some();
         if let Some(frame) = frame {
             self.frame = frame;
         }
         new
-    }
-
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> bool {
-        self.fills.type_in(typing)
     }
 
     pub(crate) const fn ended(&self) -> bool {

@@ -1,6 +1,6 @@
 use std::mem;
 
-use flux_math::GridSize;
+use flux_math::{GridSize, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::Latest;
 
@@ -83,6 +83,24 @@ impl Terminal {
         self.told = size;
         self.output.resize(size);
         self.changed = true;
+    }
+
+    // The pane's view goes some rows through what its program
+    // wrote: up, toward older lines, where `by` is more than none.
+    // At rest a view follows what the program writes. Scrolled up
+    // it stays on the lines it shows while more is written, until
+    // it is scrolled back down to its rest, or put there (`rest`).
+    // The take after a scroll that moved the view gives a frame;
+    // one that moved nothing (up from the oldest row, down from
+    // rest, or any on the alternate screen, which has nothing to
+    // scroll through) is no change.
+    pub fn scroll(&mut self, by: RowsUp) {
+        self.changed |= self.output.scroll(by);
+    }
+
+    // The view is put back at rest: what is typed is to be seen.
+    pub fn rest(&mut self) {
+        self.changed |= self.output.rest();
     }
 
     // The shell's program has gone, and nothing more will be fed.

@@ -34,9 +34,9 @@ use flux_engine::{
     EngineShell, Handed, MakeShell, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart,
     StateStart, Wake, WindowShape,
 };
-use flux_input::{Input, Key, KeyInput, NamedKey, Press};
+use flux_input::{Input, Key, KeyInput, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
-use flux_math::{Padding, PixelSize, Scale, Size};
+use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
 use flux_shellsession::StartError;
 use flux_testdir::Scratch;
@@ -475,6 +475,43 @@ fn lines_a_real_shell_printed_off_the_screen_are_drawn_once_the_window_is_taller
     let mut with_ten_more = numbered_rows(157, 200);
     with_ten_more.push(PROMPT.to_owned());
     assert_eq!(once_taller, with_ten_more);
+    drop(router);
+    until_the_shell_is_gone(&news);
+}
+
+// A real shell prints more lines than its pane has rows, and the
+// wheel is turned up ten notches over the pane: the ten lines
+// before those it showed are drawn above them, at once, as the
+// view is moved on the thread that draws and its frame taken
+// there. Turned down past where it was, the view is at rest
+// again, on the last lines and the prompt.
+#[test]
+fn the_wheel_turned_up_over_a_real_shells_pane_draws_the_lines_that_had_left_its_screen() {
+    let home = Scratch::for_this_test(&[]);
+    let Some((mut router, news)) = with_a_real_shell(home.path()) else {
+        return;
+    };
+    let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+    type_a_line(&mut router, PRINT_200_LINES);
+    let (_printing, at_first) =
+        until_drawn(&mut router, &news, handed(), "the last line", |rows| {
+            rows.iter().any(|row| row == "row-200") && rows.last().is_some_and(|row| row == PROMPT)
+        });
+    let mut at_rest = numbered_rows(167, 200);
+    at_rest.push(PROMPT.to_owned());
+    assert_eq!(at_first, at_rest);
+
+    let _over_the_pane = router.input(Input::PointerMoved(Point::new(600.0, 300.0)), handed());
+    let up = Input::Wheel(Wheel::Lines { x: 0.0, y: 10.0 });
+    assert!(router.input(up, handed()), "the view moved");
+    assert_eq!(
+        rows(&router.draw_list(handed())),
+        numbered_rows(157, 191),
+        "ten rows further back"
+    );
+    let down = Input::Wheel(Wheel::Lines { x: 0.0, y: -25.0 });
+    assert!(router.input(down, handed()));
+    assert_eq!(rows(&router.draw_list(handed())), at_rest);
     drop(router);
     until_the_shell_is_gone(&news);
 }

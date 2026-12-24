@@ -12,12 +12,17 @@ use crate::hit::Hit;
 use crate::look::{Look, Looks};
 use crate::view::{Context, View};
 
-// One pane's shell, as its frame says it is: the screen's rows as one
+// One pane's shell, as its frame says it is: the frame's rows as one
 // grid of cells from the pane's top left, shown only inside the pane.
 // Its bounds are the pane's place. The old Flux kept room round all
 // its panes together (`[window]` padding) and none inside a pane, so
 // there is no inset here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+//
+// A frame scrolled between two rows has a part of its first row off
+// its top: the grid then starts that part of a cell above the pane,
+// in points, and is cut to the pane as ever, so a row slides in at
+// the pane's foot as one slides out at its top.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PaneView<'a> {
     pub(crate) frame: &'a PaneFrame,
     // Whether a key typed now goes to this pane, of a window that
@@ -48,26 +53,28 @@ pub(crate) fn floor(cell: CellSize) -> Size {
 }
 
 impl PaneView<'_> {
-    // No cell past the screen's own size, whatever the frame holds.
-    // The cursor is a fill of the grid's, added after every row's
-    // own, so it is on its cell's pixels and over what is behind
-    // that cell; a character under a block is drawn in the color
-    // that shows on it.
-    fn grid(self, origin: Point, context: Context<'_>) -> CellGrid {
-        let size = self.frame.size();
+    // No cell past the rows and columns the frame says are drawn
+    // (`PaneFrame::drawn`), whatever rows it holds. The cursor is a fill of the grid's, added after every
+    // row's own, so it is on its cell's pixels and over what is
+    // behind that cell; a character under a block is drawn in the
+    // color that shows on it.
+    fn grid(self, bounds: Rect, context: Context<'_>) -> CellGrid {
+        let size = self.frame.drawn();
         let looks = Looks::new(context);
         let font = context.terminal.font().size;
+        let one_cell = context.text.cell(font);
         let cursor = DrawnCursor::of(
             self.frame.cursor(),
             DrawnIn {
-                screen: size,
-                cell: context.text.cell(font),
+                drawn: size,
+                cell: one_cell,
                 settings: context.terminal.cursor(),
                 typed_at: self.typed_at,
             },
         );
+        let off_the_top = self.frame.scrolled_off().get() * one_cell.height;
         let mut grid = CellGrid {
-            origin,
+            origin: Point::new(bounds.origin.x, bounds.origin.y - off_the_top),
             size: font,
             rows: Vec::new(),
             fills: Vec::new(),
@@ -139,7 +146,7 @@ fn fills(row: u16, looks: &[Look]) -> Vec<Fill> {
 
 impl View for PaneView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let grid = self.grid(bounds.origin, context);
+        let grid = self.grid(bounds, context);
         list.clip(bounds, |list| list.cell_grid(grid));
     }
 

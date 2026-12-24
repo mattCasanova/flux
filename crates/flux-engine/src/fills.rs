@@ -3,6 +3,7 @@ use flux_paneframe::PaneFrame;
 
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
+use crate::scrolling::Scrolling;
 use crate::typing::Typing;
 
 // A pane holds a shell, or, where none could be started and the pane
@@ -56,12 +57,22 @@ impl Fills {
         }
     }
 
-    // A reason takes nothing typed and says nothing: there is no
+    // The frame the pane then shows, where typing changed it. A
+    // reason takes nothing typed and says nothing: there is no
     // program to type to, and what it shows stays as it is.
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> bool {
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Option<PaneFrame> {
         match self {
             Self::Shell(shell) => shell.type_in(typing),
-            Self::Reason(_) => false,
+            Self::Reason(_) => None,
+        }
+    }
+
+    // The frame the pane then shows, where the wheel moved its
+    // view. A reason is all in view, and has nothing to scroll to.
+    pub(crate) fn scroll(&mut self, scrolling: Scrolling) -> Option<PaneFrame> {
+        match self {
+            Self::Shell(shell) => shell.scroll(scrolling),
+            Self::Reason(_) => None,
         }
     }
 }

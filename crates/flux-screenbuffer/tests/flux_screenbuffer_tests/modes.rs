@@ -1,14 +1,88 @@
-use flux_screenbuffer::{Happened, Modes};
+use flux_screenbuffer::{Happened, Modes, Screen};
 
 use crate::helpers::{happened, replied, screen, text, told};
 
-const ASKED: Modes = Modes { app_cursor: true };
-const NOT_ASKED: Modes = Modes { app_cursor: false };
+const NOT_ASKED: Modes = Modes {
+    app_cursor: false,
+    in_front: Screen::Main,
+    mouse_reports: false,
+    alternate_scroll: true,
+};
+const ASKED: Modes = Modes {
+    app_cursor: true,
+    ..NOT_ASKED
+};
 
+// The wheel as arrows on the alternate screen is the one thing on
+// where no program said: the library's own start.
 #[test]
 fn a_new_screen_has_been_asked_nothing() {
     assert_eq!(screen(20, 4).modes(), NOT_ASKED);
     assert_eq!(Modes::default(), NOT_ASKED);
+    assert_eq!(
+        NOT_ASKED,
+        Modes {
+            app_cursor: false,
+            in_front: Screen::Main,
+            mouse_reports: false,
+            alternate_scroll: true,
+        }
+    );
+}
+
+#[test]
+fn the_modes_say_which_screen_is_in_front() {
+    let mut screen = screen(20, 4);
+    let _switched = happened(&mut screen, b"\x1b[?1049h");
+    assert_eq!(screen.modes().in_front, Screen::Alternate);
+    let _back = happened(&mut screen, b"\x1b[?1049l");
+    assert_eq!(screen.modes().in_front, Screen::Main);
+}
+
+// The three ways a program asks to be told of the mouse: presses,
+// those and moves with a button held, and every move.
+#[test]
+fn a_program_that_asks_to_be_told_of_the_mouse_in_any_way_has_asked_for_mouse_reports() {
+    for mode in ["1000", "1002", "1003"] {
+        let mut screen = screen(20, 4);
+        let set = format!("\x1b[?{mode}h");
+        assert_eq!(happened(&mut screen, set.as_bytes()), []);
+        assert!(screen.modes().mouse_reports, "{mode}");
+        let reset = format!("\x1b[?{mode}l");
+        assert_eq!(happened(&mut screen, reset.as_bytes()), []);
+        assert_eq!(screen.modes(), NOT_ASKED, "{mode}");
+    }
+}
+
+// How a report is written (`CSI ? 1006 h`) asks for none.
+#[test]
+fn the_way_a_mouse_report_is_written_asks_for_no_reports() {
+    let mut screen = screen(20, 4);
+    assert_eq!(happened(&mut screen, b"\x1b[?1006h"), []);
+    assert_eq!(screen.modes(), NOT_ASKED);
+}
+
+#[test]
+fn the_wheel_as_arrows_is_on_until_a_program_resets_it_and_on_again_once_set() {
+    let mut screen = screen(20, 4);
+    assert_eq!(happened(&mut screen, b"\x1b[?1007l"), []);
+    assert_eq!(
+        screen.modes(),
+        Modes {
+            alternate_scroll: false,
+            ..NOT_ASKED
+        }
+    );
+    assert_eq!(happened(&mut screen, b"\x1b[?1007h"), []);
+    assert_eq!(screen.modes(), NOT_ASKED);
+}
+
+#[test]
+fn a_full_reset_takes_back_the_mouse_and_the_wheel_too() {
+    let mut screen = screen(20, 4);
+    let _set = happened(&mut screen, b"\x1b[?1000h\x1b[?1007l");
+    assert_eq!(happened(&mut screen, b"\x1bc"), [Happened::Reset]);
+    assert_eq!(screen.modes(), NOT_ASKED);
 }
 
 #[test]
@@ -35,7 +109,7 @@ fn no_other_mode_asks_for_the_cursor_keys() {
     ] {
         let mut screen = screen(20, 4);
         let _told = happened(&mut screen, other);
-        assert_eq!(screen.modes(), NOT_ASKED, "{other:?}");
+        assert!(!screen.modes().app_cursor, "{other:?}");
     }
 }
 
@@ -43,7 +117,7 @@ fn no_other_mode_asks_for_the_cursor_keys() {
 fn the_mode_asked_for_on_one_screen_holds_on_the_other() {
     let mut screen = screen(20, 4);
     let _switched = happened(&mut screen, b"\x1b[?1049h\x1b[?1h");
-    assert_eq!(screen.modes(), ASKED);
+    assert!(screen.modes().app_cursor);
     let _back = happened(&mut screen, b"\x1b[?1049l");
     assert_eq!(screen.modes(), ASKED, "until the program resets it");
 }

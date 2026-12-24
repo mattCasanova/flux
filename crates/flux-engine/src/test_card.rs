@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Row};
-use flux_math::{GridSize, TerminalSize};
+use flux_math::{GridSize, RowsUp, TerminalSize};
 use flux_paneframe::{Latest, Modes, PaneFrame};
 
 use crate::constants::{
@@ -61,6 +61,11 @@ impl EngineShell for TestCard {
 
     // No program is there to read it.
     fn send(&mut self, _bytes: Vec<u8>) {}
+
+    // A card is all in view: it keeps nothing to scroll to.
+    fn scroll(&mut self, _by: RowsUp) {}
+
+    fn rest(&mut self) {}
 }
 
 fn card(size: GridSize, folder: Option<&Path>) -> PaneFrame {

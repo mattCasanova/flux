@@ -13,7 +13,7 @@ use flux_engine::{
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_input::PointerShape;
-use flux_math::{PixelSize, Rect, Scale, Size, TerminalSize};
+use flux_math::{PixelSize, Rect, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
 use flux_terminal::Terminal;
@@ -222,6 +222,8 @@ pub(crate) struct ShellsRecord {
     resized: RefCell<Vec<(PaneId, TerminalSize)>>,
     shown: RefCell<Vec<(PaneId, bool)>>,
     sent: RefCell<Vec<(PaneId, Vec<u8>)>>,
+    scrolled: RefCell<Vec<(PaneId, RowsUp)>>,
+    rested: RefCell<Vec<PaneId>>,
     dropped: RefCell<Vec<PaneId>>,
     sizes: RefCell<HashMap<PaneId, TerminalSize>>,
     hidden: RefCell<HashSet<PaneId>>,
@@ -301,6 +303,17 @@ impl ShellsRecord {
     // sent: the bytes of one key, or of one text composed, each.
     pub(crate) fn sent(&self) -> Vec<(PaneId, Vec<u8>)> {
         self.sent.take()
+    }
+
+    // How far each shell's view was told to go since the last
+    // look, in the order told.
+    pub(crate) fn scrolled(&self) -> Vec<(PaneId, RowsUp)> {
+        self.scrolled.take()
+    }
+
+    // Each shell whose view was told to rest since the last look.
+    pub(crate) fn rested(&self) -> Vec<PaneId> {
+        self.rested.take()
     }
 
     // What a pane's shell was last told of being on screen. It is
@@ -400,6 +413,14 @@ impl EngineShell for NotedShell {
     fn send(&mut self, bytes: Vec<u8>) {
         self.record.sent.borrow_mut().push((self.pane, bytes));
     }
+
+    fn scroll(&mut self, by: RowsUp) {
+        self.record.scrolled.borrow_mut().push((self.pane, by));
+    }
+
+    fn rest(&mut self) {
+        self.record.rested.borrow_mut().push(self.pane);
+    }
 }
 
 impl Drop for NotedShell {
@@ -479,6 +500,14 @@ impl EngineShell for OnTheDesk {
 
     fn send(&mut self, bytes: Vec<u8>) {
         self.desk.sent.borrow_mut().push((self.pane, bytes));
+    }
+
+    fn scroll(&mut self, by: RowsUp) {
+        self.terminal.borrow_mut().scroll(by);
+    }
+
+    fn rest(&mut self) {
+        self.terminal.borrow_mut().rest();
     }
 }
 

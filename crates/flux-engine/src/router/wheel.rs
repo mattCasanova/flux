@@ -1,0 +1,24 @@
+use flux_font::Measure;
+use flux_input::Wheel;
+use flux_views::Hit;
+
+use super::{State, pointer};
+use crate::scrolling::Scrolling;
+
+// A turn of the wheel goes to what is under the pointer, by what
+// the views say is there: a pane takes it, whichever pane has the
+// focus, and the focus stays where it is. Nothing else scrolls
+// yet, and while a part holds the pointer nothing is under it. A
+// new thing to be under the pointer is a new arm here.
+//
+// How far a turn goes, and whether it is a scroll at all, is
+// `Scrolling`'s to say, and what becomes of it in a pane is what
+// fills the pane's. A turn that scrolls nothing is handed to
+// nobody.
+pub(super) fn turned(state: &mut State, wheel: Wheel, text: &dyn Measure) -> bool {
+    match pointer::under_the_pointer(state, text) {
+        Some(Hit::Pane(pane)) => Scrolling::of(wheel, state.contents.cell(text), state.keyboard)
+            .is_some_and(|scrolling| state.contents.scroll(pane, scrolling)),
+        Some(Hit::Button(_) | Hit::Sidebar(_) | Hit::Gap(_)) | None => false,
+    }
+}

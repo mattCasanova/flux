@@ -86,6 +86,18 @@ pub const fn floor_u16(value: f32) -> u16 {
     value.floor() as u16
 }
 
+// Rounded down to a whole number: not a number is none, and past
+// what an isize holds is the most it holds.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "f32 to isize has no named conversion; `as` saturates, so NaN is 0"
+)]
+#[must_use]
+pub const fn floor_isize(value: f32) -> isize {
+    value.floor() as isize
+}
+
 // The whole number a value is, if it is one: with no fraction, and
 // small enough that every whole number near it is an f32 too (2 to
 // the 24th), so the one given back is the one meant.

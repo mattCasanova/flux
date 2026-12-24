@@ -197,8 +197,12 @@ impl ScreenBuffer {
 
     #[must_use]
     pub fn modes(&self) -> Modes {
+        let mode = self.term.mode();
         Modes {
-            app_cursor: self.term.mode().contains(TermMode::APP_CURSOR),
+            app_cursor: mode.contains(TermMode::APP_CURSOR),
+            in_front: self.in_front(),
+            mouse_reports: mode.intersects(TermMode::MOUSE_MODE),
+            alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
         }
     }
 

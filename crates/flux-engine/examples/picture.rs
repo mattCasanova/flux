@@ -20,10 +20,10 @@ use flux_engine::{
     TestCards, WindowShape,
 };
 use flux_font::TerminalFace;
-use flux_input::{Button, Composing, Input, Press};
+use flux_input::{Button, Composing, Input, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
-use flux_math::{GridSize, PixelSize, Point, Scale, Size, TerminalSize};
+use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
 use flux_paneframe::Latest;
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
@@ -51,6 +51,14 @@ const SCROLLBACK_TALLER: GridSize = GridSize {
     rows: 30,
 };
 const SCROLLBACK_LINES: u16 = 30;
+// The same pane and the same lines, with the wheel turned up over
+// the pane: five rows and a half, as a trackpad stops anywhere, so
+// the pane's first row is half off its top.
+const SCROLLED_SCENE: &str = "scrolled";
+const SCROLLED_UP: Wheel = Wheel::Lines { x: 0.0, y: 5.5 };
+// Over the one pane of that window, whose sidebar and title bar
+// are the default ones.
+const ON_THE_PANE: Point = Point::new(500.0, 120.0);
 // Lines to tell apart once they have left the screen and are drawn
 // again from what Flux keeps: one in a color, and one longer than
 // the pane is wide.
@@ -121,6 +129,14 @@ impl EngineShell for Threadless {
 
     // No program is there to read it.
     fn send(&mut self, _: Vec<u8>) {}
+
+    fn scroll(&mut self, by: RowsUp) {
+        self.0.scroll(by);
+    }
+
+    fn rest(&mut self) {
+        self.0.rest();
+    }
 }
 
 // Makes each pane's shell, and notes the size the last was made at.
@@ -208,6 +224,17 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         // the window is then made taller: the lines that had left
         // the screen are drawn above it, from what Flux keeps.
         (SCROLLBACK_SCENE, vec![Step::Hold(SCROLLBACK_TALLER)]),
+        // The same lines in the same pane, and the wheel turned up
+        // over it, to between two rows: the lines that had left the
+        // screen are drawn from what Flux keeps, the first of them
+        // half off the pane's top and the last half off its foot.
+        (
+            SCROLLED_SCENE,
+            vec![
+                Step::Give(Input::PointerMoved(ON_THE_PANE)),
+                Step::Give(Input::Wheel(SCROLLED_UP)),
+            ],
+        ),
     ]
 }
 
@@ -235,7 +262,7 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     if scene == NO_SHELL_SCENE {
         return Ok(Fills::Nothing(NO_PTY_LEFT));
     }
-    if scene == SCROLLBACK_SCENE {
+    if scene == SCROLLBACK_SCENE || scene == SCROLLED_SCENE {
         return Ok(Fills::Fed(counted(), SCROLLBACK_SIZE));
     }
     if scene != VIM_SCENE {

@@ -12,7 +12,7 @@ mod tests {
     use flux_input::Modifiers;
     use flux_keys::Keymap;
     use flux_math::num::{usize_from_u32, whole_pixels};
-    use flux_math::{GridSize, Padding, PixelSize, Point, Rect, Scale};
+    use flux_math::{GridSize, Padding, PixelSize, Point, Rect, RowPart, Scale};
     use flux_mux::{Axis, Mux, PaneId, Tab};
     use flux_notices::Notice;
     use flux_paneframe::PaneFrame;
@@ -317,6 +317,11 @@ mod tests {
     // frame's left, 34 points down. A red M, a plain M, a blank, a
     // blank on green, and a plain M on the first row.
     fn colored_row() -> (Mux, HashMap<PaneId, PaneFrame>) {
+        colored_row_with(RowPart::NONE)
+    }
+
+    // The same, with a part of that row scrolled off the pane's top.
+    fn colored_row_with(off: RowPart) -> (Mux, HashMap<PaneId, PaneFrame>) {
         let mux = Mux::new(None);
         let below_the_title = Rect::new(0.0, 34.0, 400.0, 266.0);
         let pane = mux.current_tab().expect("a tab").places(below_the_title)[0].0;
@@ -332,7 +337,8 @@ mod tests {
             rows: 10,
         };
         let mut frames = HashMap::new();
-        frames.insert(pane, PaneFrame::new(size, vec![Row::new(row)]));
+        let frame = PaneFrame::new(size, vec![Row::new(row)]).with_scrolled_off(off);
+        frames.insert(pane, frame);
         (mux, frames)
     }
 
@@ -384,6 +390,63 @@ mod tests {
             assert!(
                 inked(&frame, 4 * wide..5 * wide, rows),
                 "the M past the green"
+            );
+        }
+    }
+
+    // The colored row with half of it scrolled off the pane's top:
+    // the green cell's lower half is drawn from the pane's first
+    // pixel row down, and its upper half, above the pane, is not
+    // drawn over the title bar. Half a cell need be no whole number
+    // of pixels, so the half drawn is the cell's half to a pixel.
+    #[test]
+    fn a_grid_half_a_row_scrolled_draws_its_first_rows_lower_half_at_the_panes_top_and_nothing_above()
+     {
+        let twice = PixelSize {
+            width: 800,
+            height: 600,
+        };
+        for (scale, pixels) in [(Scale(1.0), SIZE), (Scale(2.0), twice)] {
+            let (mux, frames) = colored_row_with(RowPart::new(0.5));
+            let root = Root {
+                sidebar: &HIDDEN,
+                main_area: &MainArea::new(Padding::NONE),
+                window_buttons_width: 78.0,
+            };
+            let seen = Seen {
+                mux: &mux,
+                pointer: None,
+                notice: None,
+                frames: &frames,
+            };
+            let Some((frame, cell)) = capture_at(root, seen, pixels, scale) else {
+                return;
+            };
+            let wide = whole_pixels(scale.pixels(cell.width));
+            let tall = whole_pixels(scale.pixels(cell.height));
+            let top = whole_pixels(scale.pixels(34.0));
+            let on_green = |pixel| pixel == GREEN;
+            let across = 3 * wide..4 * wide;
+            let in_the_pane = count(&frame, across.clone(), top..pixels.height, on_green);
+            let half = usize_from_u32(wide * tall) / 2;
+            assert!(
+                in_the_pane.abs_diff(half) <= usize_from_u32(wide),
+                "half of the cell at {scale:?}: {in_the_pane} of {half}"
+            );
+            assert_eq!(
+                count(&frame, across.clone(), top..top + 1, on_green),
+                usize_from_u32(wide),
+                "from the pane's first row of pixels at {scale:?}"
+            );
+            assert_eq!(
+                count(&frame, across, top + tall / 2 + 1..pixels.height, on_green),
+                0,
+                "and no further down than half a cell at {scale:?}"
+            );
+            assert_eq!(
+                count(&frame, 0..pixels.width, 0..top, on_green),
+                0,
+                "nothing above the pane at {scale:?}"
             );
         }
     }

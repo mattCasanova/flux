@@ -7,7 +7,7 @@ use flux_engine::{EngineShell, Handed, MakeShell, News, NoShell, Router, ShellSt
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
-use flux_math::{GridSize, PixelSize, Scale, Size, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsUp, Scale, Size, TerminalSize};
 use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
@@ -237,6 +237,14 @@ impl EngineShell for Bare {
     }
 
     fn send(&mut self, _: Vec<u8>) {}
+
+    fn scroll(&mut self, by: RowsUp) {
+        self.terminal.scroll(by);
+    }
+
+    fn rest(&mut self) {
+        self.terminal.rest();
+    }
 }
 
 #[derive(Debug)]

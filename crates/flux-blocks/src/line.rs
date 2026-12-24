@@ -110,20 +110,8 @@ impl Line {
     // an overwritten half of a wide character leaves. It is kept as
     // the blank it is, so every cell after it stays in its column.
     pub(crate) fn take(&mut self, row: &Row) {
-        let cells = match row.cells().split_last() {
-            Some((last, before)) if row.wraps() && last.kind() == CellKind::EdgeSpacer => before,
-            _ => row.cells(),
-        };
-        let mut after_wide = false;
-        for cell in cells {
-            match cell.kind() {
-                CellKind::Wide => self.push(*cell, true),
-                CellKind::WideSpacer if after_wide => {}
-                CellKind::Ordinary | CellKind::WideSpacer | CellKind::EdgeSpacer => {
-                    self.push(*cell, false);
-                }
-            }
-            after_wide = cell.kind() == CellKind::Wide;
+        for (cell, wide) in own(row) {
+            self.push(cell, wide);
         }
         self.open = row.wraps();
         if !self.open {
@@ -145,6 +133,34 @@ impl Line {
         }
         self.cells += if wide { WIDE_CELLS } else { ORDINARY_CELLS };
     }
+}
+
+// The cells of a row that are its line's own, each with whether it
+// is a wide character: the rule `take` joins a row by, and the one
+// a row's place in its line is counted by, so the two agree.
+fn own(row: &Row) -> impl Iterator<Item = (Cell, bool)> {
+    let cells = match row.cells().split_last() {
+        Some((last, before)) if row.wraps() && last.kind() == CellKind::EdgeSpacer => before,
+        _ => row.cells(),
+    };
+    let mut after_wide = false;
+    cells.iter().filter_map(move |cell| {
+        let wide = match cell.kind() {
+            CellKind::Wide => Some(true),
+            CellKind::WideSpacer if after_wide => None,
+            CellKind::Ordinary | CellKind::WideSpacer | CellKind::EdgeSpacer => Some(false),
+        };
+        after_wide = cell.kind() == CellKind::Wide;
+        wide.map(|wide| (*cell, wide))
+    })
+}
+
+// How many of its line's cells a row holds, as `Line::cells` counts
+// them: how far into the line the row after it starts.
+pub(crate) fn cells_in(row: &Row) -> usize {
+    own(row)
+        .map(|(_, wide)| if wide { WIDE_CELLS } else { ORDINARY_CELLS })
+        .sum()
 }
 
 // How long it is, and none of its text: a line is what a program

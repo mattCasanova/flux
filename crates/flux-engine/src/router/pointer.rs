@@ -85,7 +85,7 @@ fn shown_under_the_pointer(state: &State, text: &dyn Measure) -> Option<Hit> {
 
 // Nothing, while a part holds the pointer: no row is marked and
 // no tooltip shown under a pointer that is dragging.
-fn under_the_pointer(state: &State, text: &dyn Measure) -> Option<Hit> {
+pub(super) fn under_the_pointer(state: &State, text: &dyn Measure) -> Option<Hit> {
     let at = free_pointer(state)?;
     scene::hit(state, text, at)
 }

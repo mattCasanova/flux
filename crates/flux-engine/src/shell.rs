@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::Path;
 
-use flux_math::TerminalSize;
+use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
 use flux_terminal::TerminalSetup;
@@ -31,6 +31,17 @@ pub trait EngineShell: fmt::Debug {
     // Bytes for its program: what was typed. They are queued, and
     // this never waits on the program reading them.
     fn send(&mut self, bytes: Vec<u8>);
+    // Its pane's view goes this many rows through what its program
+    // wrote and Flux kept: up toward older lines, no further than
+    // the oldest, and down no further than where the view rests.
+    // Where the view moved, the take after gives a frame from the
+    // place it is at. A program on the alternate screen has nothing
+    // to scroll to, and its view stays.
+    fn scroll(&mut self, by: RowsUp);
+    // The view is put back at rest, where it follows what the
+    // program writes. The take after gives a frame where it was
+    // elsewhere.
+    fn rest(&mut self);
 }
 
 // What a new shell needs to start: which pane it is for, the folder

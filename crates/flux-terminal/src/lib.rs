@@ -5,6 +5,7 @@ mod feed;
 mod frame;
 mod lost;
 mod output;
+mod scrolled;
 mod setup;
 mod terminal;
 

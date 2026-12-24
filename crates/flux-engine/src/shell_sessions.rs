@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use flux_math::TerminalSize;
+use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
 use flux_shell::{Known, Launch, launch};
@@ -121,6 +121,14 @@ impl EngineShell for ShellSession {
 
     fn send(&mut self, bytes: Vec<u8>) {
         Self::send(self, bytes);
+    }
+
+    fn scroll(&mut self, by: RowsUp) {
+        Self::scroll(self, by);
+    }
+
+    fn rest(&mut self) {
+        Self::rest(self);
     }
 }
 

@@ -45,6 +45,15 @@ pub(crate) const ON_A_MAC: bool = cfg!(target_os = "macos");
 // key's repeat.
 pub const SAME_PRESS: Duration = Duration::from_millis(30);
 
+// The old Flux's: a notch of a wheel that counts in lines is one
+// row. (A wheel that says how far it moved, a trackpad, goes that
+// far.)
+pub(crate) const ROWS_A_NOTCH: f32 = 1.0;
+// The most arrows one turn of the wheel is sent as, to a program
+// on the alternate screen: no wheel turns as far at once, and a
+// number past it is not sent a program as megabytes of keys.
+pub(crate) const MOST_WHEEL_ARROWS: usize = 1_000;
+
 // The test card's ruler: a figure at every tenth column, saying
 // which ten, and between two of them dashes with a cross at the
 // fifth. And what the card writes where its pane has no folder.
