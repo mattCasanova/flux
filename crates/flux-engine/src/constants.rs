@@ -19,10 +19,11 @@ pub(crate) const LOG: LogConfig = LogConfig {
 // The terminal's library and its parser log what a program printed,
 // at debug and at trace: a title, a link's address, each OSC they
 // have no use for, a shell's marks among them. No line of the log
-// may hold that, so theirs are written only as warnings and errors.
-// A test of `flux-screenbuffer` (`log.rs`) holds every such line to
-// these two names.
-const LOG_WARNINGS_ONLY: [&str; 2] = ["alacritty_terminal", "vte"];
+// may hold that, so theirs are written only as warnings and errors. So
+// are those of the library that shapes text, which logs each run it
+// shapes, at trace. A test of `flux-screenbuffer` (`log.rs`) and one of
+// `flux-renderer` (`glyphs.rs`) hold every such line to these names.
+const LOG_WARNINGS_ONLY: [&str; 3] = ["alacritty_terminal", "vte", "cosmic_text"];
 
 // Where the environment names the person's shell, and the folders a
 // shell named with no folder is looked for in.

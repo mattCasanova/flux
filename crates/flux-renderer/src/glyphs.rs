@@ -277,13 +277,17 @@ impl Glyphs {
                     })
                     .collect()
             });
-        if positions.is_empty()
-            && !content.trim().is_empty()
-            && !std::mem::replace(&mut self.no_font_said, true)
-        {
-            log::error!("no font could draw {content:?}: Flux's text will be blank");
+        if positions.is_empty() {
+            self.no_font_drew(content);
         }
         positions
+    }
+
+    // Said once, and nothing of the text: it may be what a person typed.
+    fn no_font_drew(&mut self, content: &str) {
+        if !content.trim().is_empty() && !std::mem::replace(&mut self.no_font_said, true) {
+            log::error!("no font could draw a line of text: Flux's text will be blank");
+        }
     }
 }
 
@@ -349,6 +353,8 @@ mod tests {
     use flux_math::Scale;
 
     use flux_drawlist::CellText;
+    use flux_testlog::{logged, logged_by};
+    use log::Level;
 
     use super::{Glyphs, one_line};
     use crate::cell_glyphs::Look;
@@ -574,6 +580,41 @@ mod tests {
         glyphs.clear();
         assert!(glyphs.regions.is_empty());
         assert!(glyphs.cells.is_empty());
+    }
+
+    #[test]
+    fn a_line_no_font_draws_is_said_once_with_nothing_of_what_it_holds() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let ((), lines) = logged(|| {
+            glyphs.no_font_drew(" ");
+            glyphs.no_font_drew("SECRET");
+            glyphs.no_font_drew("SECRET");
+        });
+        let said = "no font could draw a line of text: Flux's text will be blank";
+        assert_eq!(lines, [(Level::Error, said.to_owned())]);
+    }
+
+    // The library logs each run it shapes, whole. The engine's
+    // `LOG_WARNINGS_ONLY` keeps its lines out of the log below a warning, by
+    // the name this holds them to.
+    #[test]
+    fn what_is_shaped_is_logged_by_the_library_alone_and_under_a_warning() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let (drew, lines) = logged_by(|| {
+            let width = glyphs.width("SECRET", ui(20.0), ONE);
+            let bold = mono(14.0, Weight::Bold, Slant::Italic);
+            width > 0.0 && !glyphs.shape("SECRET 世 \u{10ffff}", bold, ONE).is_empty()
+        });
+        assert!(drew);
+        let telling: Vec<_> = lines
+            .iter()
+            .filter(|line| line.text.contains("SECRET") || line.text.contains('世'))
+            .collect();
+        assert!(!telling.is_empty(), "the library has stopped logging it");
+        for line in telling {
+            assert!(line.target.starts_with("cosmic_text"), "{}", line.target);
+            assert!(line.level >= Level::Debug, "{:?}", line.level);
+        }
     }
 
     #[test]
