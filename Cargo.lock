@@ -791,6 +791,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-marks"
+version = "0.7.0"
+dependencies = [
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "flux-math"
 version = "0.7.0"
 
