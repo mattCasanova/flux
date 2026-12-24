@@ -463,12 +463,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (under text being composed, under underlined text) will each
   say their own. Whoever draws it makes that whole pixels of the
   cell's own. A cursor is such
-  a fill, and no rect of a view's. Every fill of a grid is
-  drawn under every character of it, and the fills in the order
-  added, a later one over an earlier. So a line at a cell's foot
-  is under its character, and a letter's tail is drawn over it,
-  where the old Flux drew its underline cursor over the letter
-  (Claude's, not yet read by Matt). Whatever must line up with
+  a fill, and no rect of a view's. A fill is drawn under the
+  grid's characters, or over them where it asks to be
+  (`over_text`): the fills under, then every character, then the
+  fills over, each in the order added, a later one over an
+  earlier. Which side is a fact of the fill and not of its kind,
+  and its view's to say.
+  (Claude's, not yet read by Matt. The old Flux drew its
+  underline cursor over the letter too.) Whatever must line up with
   cells is the grid's and never a rect of the view's: a rect is
   placed in points, and its edge can fall a pixel off a cell's.
   `DrawList::clip` takes a rect and a closure: whatever the closure
@@ -2424,9 +2426,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `Fill` is
   one quad however many columns it spans, on those same pixel
   cells, so two fills side by side or one above the other share an
-  edge and leave no gap and no pixel drawn twice; all of a grid's
-  fills come before any of its characters, in the order they were
-  added. A fill of another kind is part of those same pixels
+  edge and leave no gap and no pixel drawn twice. Which fills come
+  before the grid's characters and which after is the fill's own to
+  say (`over_text`), and no rule here turns on a cursor or a kind.
+  A fill of another kind is part of those same pixels
   (`cell_fill.rs`, `areas`, which is pure and tested with no GPU):
   every part's edges are the span's own or a whole number of
   pixels from one, so no part is off the cell's pixels at any
@@ -2440,9 +2443,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   no pixel, the top and the foot from side to side and the left
   and the right between them, so a color that is part clear is as
   clear at the corners as along the sides. A part with no pixel in
-  it makes no quad. A line at a cell's foot is under its
-  character, as every fill is: where a letter's tail reaches the
-  foot, the tail is drawn over the line. A cell's glyphs are
+  it makes no quad. A cell's glyphs are
   shaped alone, in a line box as tall as the cell, and placed from
   the cell's top left, never by the font's advance.
   `Glyphs::cell` keeps them (`cell_glyphs.rs`), as the old Flux's
@@ -2467,7 +2468,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   cut leaves no pixel keeps one. The old Flux's nudging of a
   shape's edges is not ported: a cell here is whole pixels.
   `cell_grid.rs` puts the parts where the cell's glyphs would go,
-  over every fill: nothing is shaped and nothing goes in the atlas,
+  between the same fills: nothing is shaped and nothing goes in the atlas,
   and weight and slant change nothing. A block in a cluster (a
   selector after it) is the font's, and so is one in a line of
   `Text`, which has no cell.
@@ -2479,8 +2480,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the GPU mixes a shade is Claude's, not yet read by Matt.)
   Accepted (Claude's, not yet read by Matt): a block cursor on a
   lone `█` shows as no block where the theme's `cursor_text` is its
-  background; an underline, a bar or a border on one is not seen at
-  all, as a cursor is a fill and the block covers its whole cell. A
+  background; an underline, a bar or a border, drawn over the `█`,
+  is not seen where the `█` is in the theme's `cursor` color, which
+  in the default theme is plain text's. A
   selection, when it comes, is a fill too, so a selected `█` would
   show none: the step that builds selection must tint the text's
   color of these characters, as the old Flux did (`ruled_ink`). In a
@@ -2529,8 +2531,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   cell's own edge, that a line is as thick as it was asked for,
   one pixel at least and its cell at most, that a border leaves
   the middle clear and draws no corner twice, that a later fill is over an earlier,
-  that a character is over a fill of any kind, and that each
-  kind is cut by its clip, in `blocks.rs`, at those scales and at
+  that a character is over a fill of any kind under the text, that
+  on a full block a fill of any kind over the text is its own
+  pixels and one under it none, that a foot over the text is over
+  a letter's tail, that fills over the text keep their order, and
+  that each kind is cut by its clip on either side of the text, in
+  `blocks.rs`, at those scales and at
   line heights 1.2 and 3, that two by two full blocks are one rect
   with no seam, that Claude Code's mascot is ink where a quadrant is
   on and the background where it is off, to the pixel, and each
@@ -2549,7 +2555,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   GPU, and are skipped where none opens, as a pixel test is: at
   the foot of `to_quads.rs`, that a list's quads, with clips and
   with none, are one run in the list's order, a fill one quad
-  before its grid's characters, and that a block element is rects
+  before its grid's characters or, over the text, after them, and
+  that a block element is rects
   and no glyph; and at the foot of `quads.rs`,
   that such quads are one run of instances for the one draw call.
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
@@ -2692,8 +2699,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   background unless a theme says otherwise: that is a `Look`
   changed after it is worked out (`Looks::under_a_block`), and
   `Looks::of` takes nothing more. What is behind that cell is left
-  as it is, and the block is drawn over it. Under an underline, a
-  bar or a border a character keeps its own color. The view is
+  as it is, and the block is drawn over it. An underline, a bar and
+  a border are drawn over the character (`DrawnCursor::fill` asks
+  for it), which keeps its own color: under a full block, which
+  leaves none of its cell clear, they would not be seen (Claude's,
+  not yet read by Matt). The view is
   handed who has the keyboard and works nothing out: `Context`
   says which pane has it (`has_keyboard`: the pane a key typed
   now would go to, while the window has the keyboard, and none

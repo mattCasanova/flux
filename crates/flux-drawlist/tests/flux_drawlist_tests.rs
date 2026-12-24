@@ -192,7 +192,7 @@ fn a_grid_holds_only_the_rows_and_the_cells_that_draw_something() {
 }
 
 #[test]
-fn a_fill_is_a_color_behind_some_columns_of_one_row() {
+fn a_fill_is_a_color_on_some_columns_of_one_row() {
     let selected = Fill::new(4, 10..20, RED);
     assert_eq!(
         (selected.row, selected.columns.clone(), selected.color),
@@ -224,6 +224,31 @@ fn a_fill_of_another_kind_keeps_its_row_its_columns_and_its_color() {
             (4, 10..11, RED)
         );
         assert_ne!(cursor, Fill::new(4, 10..11, RED), "{kind:?}");
+    }
+}
+
+// Which side of the characters a fill is drawn on is asked for, and
+// is no fact of its kind.
+#[test]
+fn a_fill_of_any_kind_is_under_the_text_until_it_is_asked_to_be_over_it() {
+    for kind in [
+        FillKind::Whole,
+        FillKind::Foot { thickness: 2.0 },
+        FillKind::LeftEdge { thickness: 2.0 },
+        FillKind::Border { thickness: 1.0 },
+    ] {
+        let under = Fill::new(4, 10..11, RED).of_kind(kind);
+        assert!(!under.over_text, "{kind:?}");
+        let over = under.clone().over_text();
+        assert!(over.over_text, "{kind:?}");
+        assert_eq!(
+            Fill {
+                over_text: false,
+                ..over
+            },
+            under,
+            "nothing else of it changes"
+        );
     }
 }
 

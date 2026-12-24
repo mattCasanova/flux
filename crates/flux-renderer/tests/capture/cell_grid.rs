@@ -287,11 +287,11 @@ fn a_fill_of_ten_columns_covers_those_ten_cells_exactly() {
     }
 }
 
-// A fill is behind the grid's characters wherever it is in the
-// list of fills and whichever row it is on: the letter is drawn
-// over it, and the fill shows round the letter.
+// A fill that does not ask to be over the text is behind the
+// grid's characters: the letter is drawn over it, and the fill
+// shows round the letter.
 #[test]
-fn a_fill_is_drawn_under_its_grid_s_characters() {
+fn a_fill_not_asked_over_the_text_is_drawn_under_its_grid_s_characters() {
     for scale in SCALES {
         let Some((_, pixels)) = whole_cell(scale) else {
             return;

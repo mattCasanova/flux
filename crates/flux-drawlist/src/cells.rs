@@ -103,20 +103,23 @@ pub enum FillKind {
     Border { thickness: f32 },
 }
 
-// A color behind some cells of one row: a cell's background, a
+// A color on some cells of one row: a cell's background, a
 // cursor, and later a selection. It is the grid's and not a rect of
 // the view's, as only the renderer knows which pixels a cell is.
 // Made by `new`, the whole of its cells, so that a field a later
 // step adds changes no fill already written; one that colors a part
-// of them says so after (`of_kind`). Fills are drawn in the order
-// they are in their grid, so a cursor after a cell's background is
-// over it.
+// of them says so after (`of_kind`), and so does one drawn over the
+// grid's characters and not under them (`over_text`). Which of the
+// two is the view's to say, and turns on no kind. Fills on one side of the characters are drawn in
+// the order they are in their grid, so a cursor after a cell's
+// background is over it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fill {
     pub row: u16,
     pub columns: Range<u16>,
     pub color: Color,
     pub kind: FillKind,
+    pub over_text: bool,
 }
 
 impl Fill {
@@ -127,12 +130,21 @@ impl Fill {
             columns,
             color,
             kind: FillKind::Whole,
+            over_text: false,
         }
     }
 
     #[must_use]
     pub const fn of_kind(self, kind: FillKind) -> Self {
         Self { kind, ..self }
+    }
+
+    #[must_use]
+    pub const fn over_text(self) -> Self {
+        Self {
+            over_text: true,
+            ..self
+        }
     }
 }
 
@@ -144,7 +156,8 @@ impl Fill {
 // font is the terminal's face at `size` points, and each cell is as
 // large as the measurer says a cell of that size is: a character is
 // drawn in its column's cell, however far the font would have moved
-// the pen. Every fill is drawn under every character.
+// the pen. The fills under the text are drawn first, then every
+// character, then the fills over it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CellGrid {
     pub origin: Point,

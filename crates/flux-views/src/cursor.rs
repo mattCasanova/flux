@@ -1,5 +1,6 @@
 use flux_cells::{Cursor, CursorShape};
-use flux_drawlist::FillKind;
+use flux_color::Color;
+use flux_drawlist::{Fill, FillKind};
 use flux_font::CellSize;
 use flux_math::GridSize;
 
@@ -66,9 +67,26 @@ impl DrawnCursor {
         })
     }
 
+    // A block is under its character, which is drawn in the color
+    // that shows on it. A line changes no character's color, and is
+    // over it: under a letter's tail it would be cut, and under a
+    // full block, which leaves none of its cell clear, not seen.
+    pub(crate) const fn fill(self, color: Color) -> Fill {
+        let fill = Fill::new(self.row, self.column..self.column + 1, color).of_kind(self.kind);
+        if self.is_a_block() {
+            fill
+        } else {
+            fill.over_text()
+        }
+    }
+
+    const fn is_a_block(self) -> bool {
+        matches!(self.kind, FillKind::Whole)
+    }
+
     // Whether the cell at `column` of `row` is under it whole: only
     // a block covers its character.
-    pub(crate) fn covers(self, column: u16, row: u16) -> bool {
-        self.kind == FillKind::Whole && self.column == column && self.row == row
+    pub(crate) const fn covers(self, column: u16, row: u16) -> bool {
+        self.is_a_block() && self.column == column && self.row == row
     }
 }

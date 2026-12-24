@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use flux_color::Color;
-use flux_drawlist::{Cell, CellGrid, CellText};
+use flux_drawlist::{Cell, CellGrid, CellText, Fill};
 use flux_font::{Face, Font};
 use flux_math::num::f32_from_u32;
 use flux_math::{PixelSize, Point, Scale};
@@ -64,9 +64,10 @@ impl Grid {
     }
 }
 
-// Every fill, in the grid's order, then every character: a
-// character that reaches past its cell is not painted out by the
-// fill of the next, and a fill added after another is over it. A cell's
+// The fills under the text, in the grid's order, then every
+// character, then the fills over it, in that order too: a character
+// that reaches past its cell is not painted out by what is behind
+// the next, and a fill added after another is over it. A cell's
 // glyphs are placed in its cell and never by the font's own advance:
 // the cell is a whole number of pixels and the advance is not, so a
 // row shaped as a line would drift off its columns.
@@ -75,12 +76,15 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
     let pixels = to.cells.pixels(to.glyphs, grid.size, scale);
     let cells = Grid::new(grid.origin, pixels, scale);
     let white = to.atlas.white();
-    for fill in &grid.fills {
-        let Some(span) = cells.span(fill.row, &fill.columns) else {
-            continue;
-        };
-        out.extend(areas(span, fill.kind, scale).map(|area| solid(area, fill.color, white)));
-    }
+    let quads = |fill: &Fill| {
+        let (kind, color) = (fill.kind, fill.color);
+        let span = cells.span(fill.row, &fill.columns);
+        span.into_iter()
+            .flat_map(move |span| areas(span, kind, scale))
+            .map(move |area| solid(area, color, white))
+    };
+    let under = grid.fills.iter().filter(|fill| !fill.over_text);
+    out.extend(under.flat_map(quads));
     for row in &grid.rows {
         for cell in &row.cells {
             let at = At {
@@ -91,6 +95,8 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
             add_cell(cell, at, to, out);
         }
     }
+    let over = grid.fills.iter().filter(|fill| fill.over_text);
+    out.extend(over.flat_map(quads));
 }
 
 #[derive(Clone, Copy, Debug)]

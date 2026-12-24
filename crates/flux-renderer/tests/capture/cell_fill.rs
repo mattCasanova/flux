@@ -258,29 +258,140 @@ fn a_fill_added_after_another_is_drawn_over_it() {
     }
 }
 
-// A block under a letter: the letter is drawn over it, in its own
-// color, and the block shows round it.
+// The frame of one character on the cell, with `fills`.
+fn character_with(
+    scale: Scale,
+    (character, ink): (char, Color),
+    fills: Vec<Fill>,
+) -> Option<(Frame, CellPixels)> {
+    let (_, pixels) = whole_cell(scale)?;
+    let row = CellRow {
+        row: ROW,
+        cells: vec![Cell::new(COLUMN, character, ink)],
+    };
+    let mut list = DrawList::new();
+    list.cell_grid(grid_of(scale, fills, vec![row]));
+    let frame = capture_at(scale, frame_size(pixels), &list)?;
+    Some((frame, cell_pixels(pixels)))
+}
+
+fn on_the_cell(kind: FillKind, color: Color) -> Fill {
+    Fill::new(ROW, COLUMN..COLUMN + 1, color).of_kind(kind)
+}
+
+// Whether a fill of `kind`, one of the four above, colors the pixel.
+fn colors(kind: FillKind, scale: Scale, cell: CellPixels, x: u32, y: u32) -> bool {
+    let line = pixels_thick(LINE, scale);
+    cell.holds(x, y)
+        && match kind {
+            FillKind::Whole => true,
+            FillKind::Foot { .. } => y >= cell.bottom - line,
+            FillKind::LeftEdge { .. } => x < cell.left + line,
+            FillKind::Border { .. } => on_the_border(cell, pixels_thick(HAIRLINE, scale), x, y),
+        }
+}
+
+// A full block is every pixel of its cell: a line over it is seen on
+// the line's own pixels and the block on the rest, and a fill of any
+// kind under it is not seen at all.
 #[test]
-fn a_cell_s_character_is_drawn_over_a_fill_of_any_kind() {
-    for kind in [FillKind::Whole, FOOT, LEFT_EDGE, BORDER] {
-        let scale = Scale(2.0);
-        let Some((_, pixels)) = whole_cell(scale) else {
+fn on_a_full_block_a_fill_over_the_text_is_its_own_pixels_and_one_under_it_is_none() {
+    for scale in SCALES {
+        for kind in [FillKind::Whole, FOOT, LEFT_EDGE, BORDER] {
+            let under = on_the_cell(kind, RED_INK);
+            let over = under.clone().over_text();
+            for fill in [under, over] {
+                let is_over = fill.over_text;
+                let Some((frame, cell)) = character_with(scale, ('█', BLUE_INK), vec![fill])
+                else {
+                    return;
+                };
+                for y in 0..frame.height() {
+                    for x in 0..frame.width() {
+                        let wanted = if is_over && colors(kind, scale, cell, x, y) {
+                            RED
+                        } else if cell.holds(x, y) {
+                            BLUE
+                        } else {
+                            WHITE
+                        };
+                        assert_eq!(
+                            frame.pixel(x, y),
+                            Some(wanted),
+                            "{kind:?}, over: {is_over}, {scale:?}: {x}, {y}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The tail of a `g` reaches the rows an underline is on: the line is
+// whole across them, and the letter is as it was above.
+#[test]
+fn a_foot_over_the_text_is_drawn_over_a_letter_s_tail() {
+    for scale in SCALES {
+        let foot = on_the_cell(FOOT, RED_INK).over_text();
+        let (Some((alone, cell)), Some((lined, _))) = (
+            character_with(scale, ('g', BLACK), Vec::new()),
+            character_with(scale, ('g', BLACK), vec![foot]),
+        ) else {
             return;
         };
-        let letter = |fills| {
-            let mut list = DrawList::new();
-            let row = CellRow {
-                row: ROW,
-                cells: vec![Cell::new(COLUMN, 'M', BLACK)],
+        let mut tail = 0_u32;
+        for y in 0..alone.height() {
+            for x in 0..alone.width() {
+                if colors(FOOT, scale, cell, x, y) {
+                    tail += u32::from(alone.pixel(x, y) != Some(WHITE));
+                    assert_eq!(lined.pixel(x, y), Some(RED), "{scale:?}: {x}, {y}");
+                } else {
+                    assert_eq!(lined.pixel(x, y), alone.pixel(x, y), "{scale:?}: {x}, {y}");
+                }
+            }
+        }
+        assert!(tail > 0, "the tail reaches the line's rows at {scale:?}");
+    }
+}
+
+// Of two fills over the text the later is over the earlier, as of
+// two under it; and one over the text is over one under it wherever
+// each is in the grid's list.
+#[test]
+fn fills_over_the_text_are_drawn_in_their_order_and_after_every_fill_under_it() {
+    let scale = Scale(2.0);
+    let fills = vec![
+        on_the_cell(FillKind::Whole, BLACK).over_text(),
+        on_the_cell(FOOT, RED_INK).over_text(),
+        on_the_cell(FillKind::Whole, BLUE_INK),
+    ];
+    let Some((frame, cell)) = character_with(scale, ('█', BLUE_INK), fills) else {
+        return;
+    };
+    for y in cell.top..cell.bottom {
+        for x in cell.left..cell.right {
+            let wanted = if colors(FOOT, scale, cell, x, y) {
+                RED
+            } else {
+                [0, 0, 0, 255]
             };
-            list.cell_grid(grid_of(scale, fills, vec![row]));
-            capture_at(scale, frame_size(pixels), &list)
-        };
-        let fill = Fill::new(ROW, COLUMN..COLUMN + 1, RED_INK).of_kind(kind);
-        let (Some(alone), Some(over)) = (letter(Vec::new()), letter(vec![fill])) else {
+            assert_eq!(frame.pixel(x, y), Some(wanted), "{x}, {y}");
+        }
+    }
+}
+
+// A block under a letter: the letter is drawn over it, in its own
+// color, and the block shows round it. So is a line's fill that did
+// not ask to be over the text: its kind alone puts it nowhere.
+#[test]
+fn a_cell_s_character_is_drawn_over_a_fill_of_any_kind_under_the_text() {
+    for kind in [FillKind::Whole, FOOT, LEFT_EDGE, BORDER] {
+        let letter = |fills| character_with(Scale(2.0), ('M', BLACK), fills);
+        let fill = on_the_cell(kind, RED_INK);
+        let (Some((alone, cell)), Some((over, _))) = (letter(Vec::new()), letter(vec![fill]))
+        else {
             return;
         };
-        let cell = cell_pixels(pixels);
         let mut black = 0_u32;
         for y in cell.top..cell.bottom {
             for x in cell.left..cell.right {
@@ -295,15 +406,20 @@ fn a_cell_s_character_is_drawn_over_a_fill_of_any_kind() {
 }
 
 // A cursor on its pane's last column, the pane cutting that column
-// in half: the fill shows inside the clip and nowhere past it.
+// in half: the fill shows inside the clip and nowhere past it, on
+// either side of the text.
 #[test]
 fn a_fill_of_each_kind_is_drawn_only_inside_its_grid_s_clip() {
-    for kind in [FillKind::Whole, FOOT, LEFT_EDGE, BORDER] {
+    let kinds = [FillKind::Whole, FOOT, LEFT_EDGE, BORDER];
+    let fills = kinds.map(|kind| Fill::new(0, 0..1, RED_INK).of_kind(kind));
+    let over = fills.clone().map(Fill::over_text);
+    for fill in fills.into_iter().chain(over) {
+        let what = format!("{fill:?}");
+        let is_foot = fill.kind == FOOT;
         let scale = Scale(1.0);
         let Some((cell_points, pixels)) = whole_cell(scale) else {
             return;
         };
-        let fill = Fill::new(0, 0..1, RED_INK).of_kind(kind);
         let half = pixels.height / 2;
         let clip = Rect::new(
             0.0,
@@ -329,11 +445,11 @@ fn a_fill_of_each_kind_is_drawn_only_inside_its_grid_s_clip() {
         };
         for y in half..size.height {
             for x in 0..size.width {
-                assert_eq!(frame.pixel(x, y), Some(WHITE), "{kind:?}: {x}, {y}");
+                assert_eq!(frame.pixel(x, y), Some(WHITE), "{what}: {x}, {y}");
             }
         }
-        if kind != FOOT {
-            assert_eq!(frame.pixel(0, 0), Some(RED), "{kind:?}: its top left shows");
+        if !is_foot {
+            assert_eq!(frame.pixel(0, 0), Some(RED), "{what}: its top left shows");
         }
     }
 }

@@ -265,6 +265,36 @@ mod tests {
         assert_eq!(quads[4].uv, parts.atlas.white());
     }
 
+    // Whatever its place in the grid's list, a fill over the text
+    // comes after the grid's last character, and one under it before
+    // the first: one run still, for the one draw call. It is over
+    // its own grid's text and nothing more: what the list has after
+    // the grid (a notice) is over it.
+    #[test]
+    fn a_grid_s_quads_are_the_fills_under_its_text_its_characters_and_the_fills_over_it() {
+        let Some(mut parts) = Parts::open() else {
+            return;
+        };
+        let fill = |red| Fill::new(1, 0..2, Color::new(red, 0.0, 0.0, 1.0));
+        let mut list = DrawList::new();
+        list.cell_grid(CellGrid {
+            fills: vec![
+                fill(0.1).over_text(),
+                fill(0.2),
+                fill(0.3).over_text(),
+                fill(0.4),
+            ],
+            ..two_cells_on_a_fill()
+        });
+        list.rect(
+            Rect::new(0.0, 0.0, 5.0, 5.0),
+            Color::new(0.5, 0.0, 0.0, 1.0),
+        );
+        let quads = parts.quads(&list);
+        let reds: Vec<f32> = quads.iter().map(|quad| quad.color.r).collect();
+        assert_eq!(reds, [0.2, 0.4, 1.0, 1.0, 0.1, 0.3, 0.5]);
+    }
+
     // A block element is rects of the atlas's white pixel, as a fill
     // is: no glyph of it is made, whatever its weight and its slant,
     // and a shade is one rect, part clear.

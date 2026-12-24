@@ -85,6 +85,15 @@ fn block(given: &Given, column: u16, row: u16) -> Fill {
     Fill::new(row, column..column + 1, given.theme.ui.cursor)
 }
 
+// `fill`, a block's, as a cursor of `shape` where it is typed at.
+fn in_shape(fill: Fill, shape: CursorShape) -> Fill {
+    match shape {
+        CursorShape::Block => fill,
+        CursorShape::Underline => fill.of_kind(FOOT).over_text(),
+        CursorShape::Bar => fill.of_kind(LEFT_EDGE).over_text(),
+    }
+}
+
 #[test]
 fn a_cursor_is_one_fill_of_the_grid_on_its_own_cell_in_the_theme_s_cursor_color() {
     let mut given = showing(frame(&["$ ls"], Cursor::at(2, 0)));
@@ -153,14 +162,10 @@ fn a_cursor_past_the_screen_s_own_size_is_not_drawn() {
 #[test]
 fn the_settings_shape_is_drawn_where_the_program_asked_for_none() {
     let given = showing(frame(&["$ ls"], Cursor::at(4, 0)));
-    for (shape, kind) in [
-        (CursorShape::Block, FillKind::Whole),
-        (CursorShape::Underline, FOOT),
-        (CursorShape::Bar, LEFT_EDGE),
-    ] {
+    for shape in SHAPES {
         assert_eq!(
             fills_with(with_style(&given, shape)),
-            [block(&given, 4, 0).of_kind(kind)],
+            [in_shape(block(&given, 4, 0), shape)],
             "{shape:?}"
         );
     }
@@ -170,18 +175,35 @@ fn the_settings_shape_is_drawn_where_the_program_asked_for_none() {
 #[test]
 fn the_shape_a_program_asked_for_is_drawn_whatever_the_settings_say() {
     for settings in SHAPES {
-        for (asked, kind) in [
-            (CursorShape::Block, FillKind::Whole),
-            (CursorShape::Underline, FOOT),
-            (CursorShape::Bar, LEFT_EDGE),
-        ] {
+        for asked in SHAPES {
             let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
             assert_eq!(
                 fills_with(with_style(&given, settings)),
-                [block(&given, 4, 0).of_kind(kind)],
+                [in_shape(block(&given, 4, 0), asked)],
                 "{asked:?} asked for, {settings:?} in the settings"
             );
         }
+    }
+}
+
+// A block changes its character's color and is under it. A line does
+// not, and is over it: on a full block, which leaves none of its
+// cell clear, a line under it would not be seen.
+#[test]
+fn a_block_is_under_its_character_and_an_underline_a_bar_and_a_border_are_over_it() {
+    let given = showing(frame(&["█"], Cursor::at(0, 0)));
+    let over_text = |context: Context<'_>| fills_with(context)[0].over_text;
+    for (shape, over) in [
+        (CursorShape::Block, false),
+        (CursorShape::Underline, true),
+        (CursorShape::Bar, true),
+    ] {
+        assert_eq!(over_text(with_style(&given, shape)), over, "{shape:?}");
+        let not_typed_at = Context {
+            has_keyboard: None,
+            ..with_style(&given, shape)
+        };
+        assert!(over_text(not_typed_at), "a border, for {shape:?}");
     }
 }
 
@@ -288,7 +310,10 @@ fn a_border_is_drawn_for_every_shape_asked_for_and_for_every_shape_of_the_settin
                 has_keyboard: None,
                 ..with_style(&given, settings)
             };
-            assert_eq!(fills_with(without), [block(&given, 4, 0).of_kind(BORDER)]);
+            assert_eq!(
+                fills_with(without),
+                [block(&given, 4, 0).of_kind(BORDER).over_text()]
+            );
         }
     }
 }

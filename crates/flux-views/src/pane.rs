@@ -102,14 +102,8 @@ impl PaneView<'_> {
             }
             grid.fills.extend(fills(row, &shown));
         }
-        grid.fills.extend(cursor.map(|cursor| {
-            Fill::new(
-                cursor.row,
-                cursor.column..cursor.column + 1,
-                context.theme.ui.cursor,
-            )
-            .of_kind(cursor.kind)
-        }));
+        grid.fills
+            .extend(cursor.map(|cursor| cursor.fill(context.theme.ui.cursor)));
         grid
     }
 }
