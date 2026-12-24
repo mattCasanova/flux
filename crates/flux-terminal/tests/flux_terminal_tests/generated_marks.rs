@@ -3,7 +3,7 @@ use std::time::Duration;
 use flux_blocks::{BlockId, End, Ended};
 use flux_math::{GridSize, RowsUp};
 use flux_paneframe::{Facts, Latest};
-use flux_terminal::Terminal;
+use flux_terminal::{Prompt, Terminal};
 
 use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
 use crate::helpers::{Dice, setup};
@@ -281,8 +281,9 @@ impl Two {
         let folder = (self.folders > 0).then(|| self.folder().into_bytes().into());
         assert_eq!(facts.folder, folder, "{steps}");
         assert_eq!(facts.prompt.is_some(), self.prompted, "{steps}");
-        let open = self.sent.at_a_prompt && !self.sent.line_taken && !self.behind;
-        assert_eq!(facts.prompt_is_open, open, "{steps}");
+        let open = self.sent.at_a_prompt && !self.sent.line_taken;
+        assert_eq!(self.marked.prompt() == Prompt::Open, open, "{steps}");
+        assert!(!facts.box_is_open, "it is told of none: {steps}");
         // A job's notice may be newer, and is no command's either.
         let prompt = facts.prompt.as_ref().map(|prompt| prompt.block);
         assert!(prompt <= self.newest(false), "{steps}");

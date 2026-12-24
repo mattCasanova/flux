@@ -1,6 +1,10 @@
 // A line handed to the shell whole, as Flux's box does it.
 
+use std::thread;
+use std::time::Duration;
+
 use flux_shell::{hand_back_bytes, submit_bytes};
+use flux_terminal::Prompt;
 
 use crate::running::{HOW, How, PLAIN, Zsh};
 
@@ -282,8 +286,8 @@ fn a_submit_and_a_hand_back_hold_under_every_setting() {
     }
 }
 
-fn is_open(zsh: &mut Zsh) -> bool {
-    zsh.pane.latest().facts.prompt_is_open
+fn is_open(zsh: &Zsh) -> bool {
+    zsh.pane.prompt() == Prompt::Open
 }
 
 // Then the shell reads the rest at a prompt of its own, and says so: the
@@ -295,15 +299,15 @@ fn an_unfinished_line_goes_on_and_none_is_taken_there() {
             return;
         };
         let count = zsh.moments.len();
-        assert!(is_open(&mut zsh));
+        assert!(is_open(&zsh));
         zsh.send(typed);
         zsh.until("its going on", |zsh| zsh.told().contains(&"S".to_owned()));
-        assert!(!is_open(&mut zsh));
+        assert!(!is_open(&zsh));
         zsh.send(submit_bytes(9, b"do rm; done", None));
         zsh.until_replied(9);
         zsh.send("do print $i; done\r");
         zsh.until_prompts(2);
-        assert!(is_open(&mut zsh));
+        assert!(is_open(&zsh));
         let mut told = zsh.told_since(count);
         told.retain(|word| word != "R 8 taken");
         let line = "C for i in 1 2\ndo print $i; done";
@@ -366,7 +370,10 @@ fn a_line_typed_that_zsh_would_correct_leaves_its_prompt_open_and_one_submitted_
         let prompts = zsh.prompts();
         zsh.send(sent);
         zsh.until_shown("[nyae]");
-        assert_eq!(is_open(&mut zsh), open);
+        assert_eq!(is_open(&zsh), open);
+        // Once it has asked, zsh looks for keys typed ahead, and answers
+        // with an `n` of its own where there is one.
+        thread::sleep(Duration::from_millis(100));
         zsh.send("y");
         zsh.until_prompts(prompts + 1);
         zsh.run("clear");
@@ -507,7 +514,7 @@ fn a_line_that_comes_slowly_is_whole() {
     let count = zsh.moments.len();
     for part in alone("print -r -- a/b").chunks(9) {
         zsh.send(part);
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        thread::sleep(Duration::from_millis(100));
     }
     zsh.until_prompts(2);
     assert_eq!(

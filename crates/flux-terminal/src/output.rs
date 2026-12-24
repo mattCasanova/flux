@@ -1,5 +1,5 @@
 use flux_blocks::{Block, BranchTold, Scrollback, ViewTop};
-use flux_math::{GridSize, PaneHeights, RowsTall, RowsUp};
+use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Modes, PaneFrame, Reply};
 use flux_screenbuffer::{Screen, ScreenBuffer};
@@ -7,6 +7,7 @@ use flux_screenbuffer::{Screen, ScreenBuffer};
 use crate::cuts::{Prompt, follow_the_prompt};
 use crate::feed::{Fed, Marked, feed};
 use crate::frame::Under;
+use crate::input_box::Laid;
 use crate::lost::Lost;
 use crate::marks::Marks;
 
@@ -86,13 +87,18 @@ impl Output {
         self.told
     }
 
-    // No prompt is known of without marks, and so no strip.
+    fn laid(&self) -> Laid {
+        let marks = self.marks.as_ref();
+        Laid::of(marks, self.heights(), &self.screen, &self.scrollback)
+    }
+
+    // No prompt is known of without marks, and so no strip and no box.
     const fn heights(&self) -> PaneHeights {
         match self.marks {
             Some(_) => self.told,
             None => PaneHeights {
-                strip: RowsTall::NONE,
-                ..self.told
+                over: self.told.over,
+                ..PaneHeights::NONE
             },
         }
     }
@@ -100,15 +106,17 @@ impl Output {
     // Whether heights other than those it has change what the pane shows
     // now: the alternate screen is laid out by none.
     pub(crate) fn is_laid_out_anew_by(&self, heights: PaneHeights) -> bool {
-        let strips_differ = self.marks.is_some() && heights.strip != self.told.strip;
-        self.screen.in_front() == Screen::Main && (strips_differ || heights.over != self.told.over)
+        let ours_differ =
+            heights.strip != self.told.strip || heights.input_box != self.told.input_box;
+        self.screen.in_front() == Screen::Main
+            && (heights.over != self.told.over || (self.marks.is_some() && ours_differ))
     }
 
     pub(crate) fn facts(&self) -> Facts {
         Facts {
             folder: self.marks.as_ref().and_then(Marks::folder).cloned(),
             prompt: self.scrollback.newest_prompt(),
-            prompt_is_open: self.prompt() == Prompt::Open && self.screen.in_front() == Screen::Main,
+            box_is_open: self.laid().is_open(),
             running: self.scrollback.running(),
             last_ended: self.scrollback.last_ended(),
             last_failed: self.scrollback.last_failed(),
@@ -180,7 +188,7 @@ impl Output {
             return false;
         }
         let was = self.scrolled;
-        let under = Under::of(&self.screen, self.heights());
+        let under = Under::of(&self.screen, self.laid());
         let column = under.column(&self.scrollback);
         if let Some(to) = column.moved(was.unwrap_or_else(|| under.rest(&column)), by) {
             self.scrolled = under.scrolled_to(&column, to);
@@ -232,11 +240,11 @@ impl Output {
     pub(crate) fn frame(&self) -> PaneFrame {
         match (self.screen.in_front(), self.scrolled) {
             (Screen::Main, Some(top)) => {
-                let under = Under::of(&self.screen, self.heights());
+                let under = Under::of(&self.screen, self.laid());
                 under.frame(&under.column(&self.scrollback), top)
             }
             (Screen::Main, None) => {
-                Under::frame_at_rest(&self.screen, self.heights(), &self.scrollback)
+                Under::frame_at_rest(&self.screen, self.laid(), &self.scrollback)
             }
             (Screen::Alternate, _) => PaneFrame::new(self.screen.size(), self.screen.rows())
                 .with_cursor(self.screen.cursor()),
@@ -252,6 +260,11 @@ impl Output {
         self.scrollback.keep(&rows);
         self.lost.look(self.screen.lost());
         follow_the_prompt(&self.screen, &mut self.scrollback);
+        let heights = self.heights();
+        if let Some(marks) = &mut self.marks {
+            let runs = self.scrollback.running().is_some();
+            marks.screen_is(&self.screen, heights, runs);
+        }
         self.hold_the_view();
     }
 
@@ -268,7 +281,7 @@ impl Output {
         if self.screen.in_front() == Screen::Alternate {
             return;
         }
-        let under = Under::of(&self.screen, self.heights());
+        let under = Under::of(&self.screen, self.laid());
         self.scrolled = under.scrolled_to(&under.column(&self.scrollback), top);
     }
 }

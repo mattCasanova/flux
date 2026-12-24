@@ -7,7 +7,7 @@ use std::ops::Range;
 use flux_blocks::Scrollback;
 use flux_cells::{Cursor, CursorShape, Row};
 use flux_math::{GridSize, RowPart, RowsTall};
-use flux_paneframe::{Facts, Latest, Modes, PaneFrame, Screen};
+use flux_paneframe::{BoxRoom, BoxStands, Facts, Headed, Latest, Modes, PaneFrame, Screen};
 
 const SIZE: GridSize = GridSize {
     columns: 80,
@@ -199,6 +199,30 @@ fn in_a_room_a_part_of_a_row_taller_the_rows_with_their_tops_in_it_are_drawn() {
     assert_eq!(runs(&at_its_foot), [(-0.75, 0..rows + 1)]);
     let further = frame.with_scrolled_off(RowPart::new(0.8));
     assert_eq!(runs(&further), [(-0.8, 0..rows + 2)]);
+}
+
+#[test]
+fn a_frames_rows_end_above_the_box_and_the_last_may_be_cut_there() {
+    let mut kept = Scrollback::new(9);
+    kept.start_prompt(0, None);
+    let whole = PaneFrame::new(SIZE, vec![Row::from("$")]).with_over(RowPart::new(0.5));
+    assert_eq!(whole.input_box(), None);
+    assert_eq!(whole.room_for_rows(), RowsTall::new(24.5));
+    for (tall, left, rows) in [(1.5, 23.0, 23), (1.25, 23.25, 24), (4.0, 20.5, 21)] {
+        let room = BoxRoom {
+            stands: BoxStands::Open,
+            tall: RowsTall::new(tall),
+            heads: Headed {
+                prompt: kept.newest_prompt().expect("a prompt"),
+                command: None,
+            },
+        };
+        let above = whole.clone().with_input_box(room.clone());
+        assert_eq!(above.input_box(), Some(&room));
+        assert_eq!(above.room_for_rows(), RowsTall::new(left));
+        assert_eq!(runs(&above), [(0.0, 0..rows)], "{tall}");
+        assert_eq!(above.size(), SIZE, "its screen is the size it was");
+    }
 }
 
 // A strip of a row and a half above each of two prompts still on the

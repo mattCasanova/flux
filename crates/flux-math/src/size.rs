@@ -39,21 +39,24 @@ impl GridSize {
     }
 }
 
-// How much of a row a pane has past its screen's whole ones, and how
-// tall the strip above each prompt in it is, in rows of its cell: so the
-// same points are another height in another cell. A view of the pane is
-// laid out by them, and no program is told either.
+// How much of a row a pane has past its screen's whole ones, how tall the
+// strip above each prompt in it is, and how tall the box a line is typed
+// in at its foot, in rows of its cell: so the same points are another
+// height in another cell. A view of the pane is laid out by them, and no
+// program is told any.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaneHeights {
     pub over: RowPart,
     pub strip: RowsTall,
+    pub input_box: RowsTall,
 }
 
 impl PaneHeights {
-    // Its screen's own rows, and no strips.
+    // Its screen's own rows, no strips and no box.
     pub const NONE: Self = Self {
         over: RowPart::NONE,
         strip: RowsTall::NONE,
+        input_box: RowsTall::NONE,
     };
 }
 

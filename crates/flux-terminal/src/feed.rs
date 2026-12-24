@@ -8,6 +8,7 @@ use flux_screenbuffer::{
 use crate::answers::Answers;
 use crate::color_question::{self, Answer};
 use crate::frame::Under;
+use crate::input_box::Laid;
 use crate::marks::Marks;
 
 // Feeds the screen what a program wrote and acts on each thing that
@@ -144,7 +145,9 @@ fn cleared(
         }
         Cleared::Scrollback => {
             if let Some(marked) = marked {
-                let under = Under::of(feed.screen(), marked.heights);
+                let screen = feed.screen();
+                let laid = Laid::of(Some(&*marked.marks), marked.heights, screen, scrollback);
+                let under = Under::of(screen, laid);
                 let at_rest = under.rest(&under.column(scrollback)).place();
                 scrollback.wipe_above(at_rest);
             } else {

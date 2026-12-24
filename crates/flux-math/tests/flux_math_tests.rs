@@ -257,6 +257,9 @@ fn a_height_is_covered_by_its_whole_rows_and_one_for_a_part_over() {
         assert_eq!(RowsTall::new(rows).covered_by(), covered, "{rows}");
     }
     assert_eq!(RowsTall::of_rows(24), RowsTall::new(24.0));
+    let left = |taken| RowsTall::of_rows(24).less(RowsTall::new(taken));
+    assert_eq!(left(2.5), RowsTall::new(21.5));
+    assert_eq!((left(24.0), left(30.0)), (RowsTall::NONE, RowsTall::NONE));
     let grid = GridSize {
         columns: 80,
         rows: 24,

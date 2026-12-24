@@ -35,6 +35,8 @@ pub(crate) struct BlockHeader<'a> {
     // When the command that runs was first seen to, by whoever reads
     // the clock.
     pub(crate) since: Option<Instant>,
+    // Over a box nobody types in now.
+    pub(crate) is_dim: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -209,22 +211,28 @@ struct Colors {
 }
 
 impl Colors {
-    fn of(theme: &Theme) -> Self {
+    fn of(theme: &Theme, is_dim: bool) -> Self {
         let ansi = |color: Ansi| theme.indexed(color.number());
+        let (folder, branch, line) = if is_dim {
+            (theme.ui.input_dim, theme.ui.input_dim, theme.ui.input_rule)
+        } else {
+            let line = ansi(Ansi::BrightBlue).with_alpha(HEADER_LINE_ALPHA);
+            (ansi(Ansi::Blue), theme.foreground, line)
+        };
         Self {
-            folder: ansi(Ansi::Blue),
-            branch: theme.foreground,
+            folder,
+            branch,
             time: ansi(Ansi::Cyan),
             dot: theme.ui.sidebar_running,
             failed: theme.ui.sidebar_failed,
-            line: ansi(Ansi::BrightBlue).with_alpha(HEADER_LINE_ALPHA),
+            line,
         }
     }
 }
 
 impl View for BlockHeader<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let colors = Colors::of(context.theme);
+        let colors = Colors::of(context.theme, self.is_dim);
         let layout = self.layout(bounds, context);
         let line = if layout.has_failed {
             colors.failed
@@ -325,6 +333,7 @@ mod tests {
         BlockHeader {
             heads: &headed(folder, went),
             since: context.now.checked_sub(Duration::from_secs(ran)),
+            is_dim: false,
         }
         .draw(bounds, context, &mut list);
         list
@@ -458,6 +467,7 @@ mod tests {
         BlockHeader {
             heads: &headed_on(folder, Some(branch), ended(1, 3_000)),
             since: None,
+            is_dim: false,
         }
         .draw(
             Rect::new(240.0, 100.0, wide, 22.0),
@@ -475,6 +485,7 @@ mod tests {
         BlockHeader {
             heads: &headed_on(FOLDER, Some(b"main"), Went::NotRun),
             since: None,
+            is_dim: false,
         }
         .draw(STRIP, given.context(None), &mut list);
         assert_eq!(
@@ -536,6 +547,7 @@ mod tests {
         let header = BlockHeader {
             heads: &headed(FOLDER, Went::NotRun),
             since: Some(Instant::now()),
+            is_dim: false,
         };
         let on_it = Point::new(250.0, 110.0);
         assert_eq!(header.hit(STRIP, given.context(None), on_it), None);

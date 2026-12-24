@@ -17,6 +17,9 @@ how far down the pane it is, which row it is above, and what it heads
 how it runs or ended), as owned values. Where rows lie is said once, by
 `runs`: rows with no strip between them and where the first has its top,
 for those with their tops in the pane. With no strip that is one run.
+The room of the box a line is typed in (`input_box`, a `BoxRoom`) is at the
+pane's foot, where there is one: open or dim, how tall, and the prompt it is
+headed by. The rows end above it (`room_for_rows`).
 (That a frame gives strips with their places and not one for each row,
 and names `flux-blocks` for what they head, is Claude's, not yet read by
 Matt.) It also holds the program's cursor (`cursor`, a `flux-cells`
@@ -31,14 +34,7 @@ tell of it (`facts`, a `Facts`; `flux-terminal`, "The facts"), as that
 may never be in a frame. Its shell's replies to what
 it was sent (`replies`) are given once, each with a number for whoever
 sent it to match (Claude's, not yet read by Matt). It says what the shell's
-program has asked for (`modes`, a `Modes`:
-`app_cursor`, the arrows in their application form; `in_front`,
-which `Screen` is in front, the crate's own enum; `mouse_reports`,
-whether it asked to be told of the mouse; `alternate_scroll`,
-whether the wheel is arrows on the alternate screen;
-`bracketed_paste`, whether it asked for marks round a paste; and
-`focus_reports`, whether it asked to be told of the keyboard
-gained and lost), at
+program has asked for (`modes`, a `Modes`) at
 every take, with a frame or with none: whoever holds the pane
 keeps the last and turns a key into bytes by it, and says where
 a turn of the wheel goes, with nothing asked of the shell.

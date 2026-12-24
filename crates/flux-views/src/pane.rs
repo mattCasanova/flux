@@ -13,6 +13,7 @@ use crate::constants::{
 };
 use crate::cursor::{DrawnCursor, DrawnIn};
 use crate::hit::Hit;
+use crate::input_box::BoxView;
 use crate::look::{Look, Looks};
 use crate::view::{Context, View};
 use crate::wide::{in_view, shows_within};
@@ -60,6 +61,8 @@ pub(crate) fn heights(place: Rect, cell: CellSize) -> PaneHeights {
     PaneHeights {
         over: RowPart::new(place.size.height / cell.height - whole),
         strip: RowsTall::new(HEADER_HEIGHT / cell.height),
+        // It is told once keys go to it: until then none is there.
+        input_box: RowsTall::NONE,
     }
 }
 
@@ -70,7 +73,7 @@ pub(crate) fn floor(cell: CellSize) -> Size {
     )
 }
 
-impl PaneView<'_> {
+impl<'a> PaneView<'a> {
     // One for each run of rows with no strip between them, as a strip is
     // no whole number of rows: so each grid has its own corner, and what
     // is in it is on whole cells from there. No cell past the rows and
@@ -123,6 +126,30 @@ impl PaneView<'_> {
         self.frame.runs().into_iter().map(grid).collect()
     }
 
+    // Where its rows are in view, and under them the box at its foot, where
+    // the frame has room for one.
+    fn parted(self, bounds: Rect, context: Context<'_>) -> (Rect, Option<(BoxView<'a>, Rect)>) {
+        let Some(room) = self.frame.input_box() else {
+            return (bounds, None);
+        };
+        let Rect { origin, size } = bounds;
+        let cell = context.text.cell(context.terminal.font().size).height;
+        let tall = room.tall.get() * cell;
+        let above = size.height - tall;
+        let view = BoxView {
+            room,
+            columns: self.frame.size().columns,
+            typed_at: self.typed_at,
+        };
+        (
+            Rect::new(origin.x, origin.y, size.width, above),
+            Some((
+                view,
+                Rect::new(origin.x, origin.y + above, size.width, tall),
+            )),
+        )
+    }
+
     // In the room the frame leaves above each prompt in view, as tall as
     // it says.
     fn headers(self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
@@ -133,6 +160,7 @@ impl PaneView<'_> {
             BlockHeader {
                 heads: &strip.heads,
                 since: self.running_since,
+                is_dim: false,
             }
             .draw(
                 Rect::new(bounds.origin.x, top, bounds.size.width, tall),
@@ -204,12 +232,16 @@ fn fills(row: u16, looks: &[Look]) -> Vec<Fill> {
 impl View for PaneView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let grids = self.grids(bounds, context);
-        list.clip(bounds, |list| {
+        let (rows, input_box) = self.parted(bounds, context);
+        list.clip(rows, |list| {
             for grid in grids {
                 list.cell_grid(grid);
             }
             self.headers(bounds, context, list);
         });
+        if let Some((view, place)) = input_box {
+            list.clip(place, |list| view.draw(place, context, list));
+        }
     }
 
     // The main area says which pane a point is in.

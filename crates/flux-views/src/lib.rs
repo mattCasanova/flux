@@ -5,6 +5,7 @@ mod fit;
 mod frames;
 mod hit;
 mod icon_button;
+mod input_box;
 mod look;
 mod main_area;
 mod notice_pill;
@@ -23,6 +24,7 @@ mod wide;
 
 pub use frames::Frames;
 pub use hit::{Hit, SidebarHit};
+pub use input_box::input_box_height;
 pub use main_area::{MainArea, PaneSize};
 pub use root::Root;
 pub use row_says::{Dot, RowSays};

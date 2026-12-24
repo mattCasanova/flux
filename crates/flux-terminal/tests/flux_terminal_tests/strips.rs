@@ -11,8 +11,8 @@ use crate::helpers::{Dice, setup, size};
 use crate::marks::{nonce, ours};
 
 pub(crate) const PANE: GridSize = size(10, 5);
-const STRIP: f32 = 1.5;
-const HEIGHTS: [f32; 3] = [0.5, 4.0 / 3.0, 2.0];
+pub(crate) const STRIP: f32 = 1.5;
+pub(crate) const HEIGHTS: [f32; 3] = [0.5, 4.0 / 3.0, 2.0];
 const A_HAIR: f32 = 0.002;
 const SCROLLS: u64 = 0x5c50_11ed;
 
@@ -20,6 +20,7 @@ pub(crate) const fn heights(over: f32, strip: f32) -> PaneHeights {
     PaneHeights {
         over: RowPart::new(over),
         strip: RowsTall::new(strip),
+        ..PaneHeights::NONE
     }
 }
 
@@ -57,10 +58,10 @@ pub(crate) fn ran(rows: u8) -> String {
 }
 
 // None is a strip.
-type Laid = Vec<(Option<Row>, f32)>;
+pub(crate) type Laid = Vec<(Option<Row>, f32)>;
 
 // What a frame shows, top first, each with how far down it is.
-fn laid(frame: &PaneFrame) -> Laid {
+pub(crate) fn laid(frame: &PaneFrame) -> Laid {
     let rows = frame.runs().into_iter().flat_map(|run| {
         let first = run.top.get();
         (0_u8..)
@@ -332,7 +333,7 @@ fn any_pane(dice: &mut Dice) -> (GridSize, f32) {
 
 // Commands of any output, told to two terminals through the same new
 // sizes. One has no strips, and is then made tall enough for all of it.
-fn any_commands(dice: &mut Dice, strip: f32) -> (Terminal, Vec<Row>, f32) {
+pub(crate) fn any_commands(dice: &mut Dice, strip: f32) -> (Terminal, Vec<Row>, f32) {
     let (mut pane, mut over) = any_pane(dice);
     let strips = [strip, 0.0];
     let mut both = strips.map(|tall| with_strips(pane, tall));
@@ -385,7 +386,7 @@ fn any_commands(dice: &mut Dice, strip: f32) -> (Terminal, Vec<Row>, f32) {
 
 // All of a pane's rows with a strip above each that begins a prompt, each
 // so far down from the first, and how tall they are together.
-fn column_of(rows: Vec<Row>, strip: f32) -> (Laid, f32) {
+pub(crate) fn column_of(rows: Vec<Row>, strip: f32) -> (Laid, f32) {
     let mut column = Vec::new();
     let mut foot = 0.0;
     for row in rows {
@@ -400,7 +401,7 @@ fn column_of(rows: Vec<Row>, strip: f32) -> (Laid, f32) {
 }
 
 // What a pane so tall shows of a column so far down it.
-fn seen_from(column: &Laid, from: f32, tall: f32, strip: f32) -> Laid {
+pub(crate) fn seen_from(column: &Laid, from: f32, tall: f32, strip: f32) -> Laid {
     let is_seen = |(row, down): &(Option<Row>, f32)| {
         let its = if row.is_some() { 1.0 } else { strip };
         down + its > A_HAIR && *down < tall - A_HAIR
@@ -413,7 +414,7 @@ fn seen_from(column: &Laid, from: f32, tall: f32, strip: f32) -> Laid {
 }
 
 // Under a column shorter than its pane, the frame's rows are empty.
-fn are_alike(mut shown: Laid, column: &Laid, said: &str) {
+pub(crate) fn are_alike(mut shown: Laid, column: &Laid, said: &str) {
     let under = shown.split_off(column.len().min(shown.len()));
     assert_eq!(shown.len(), column.len(), "{said}");
     for ((row, down), (theirs, at)) in shown.iter().zip(column) {

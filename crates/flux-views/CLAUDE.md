@@ -79,7 +79,13 @@ Room goes to the right end, then the folder's last name, then the branch,
 cut at its end, then the rest of the folder. A time is said in its two
 largest units, cut and not rounded (`took.rs`): `7ms`, `0.4s`, `3s`, `1m
 12s`, `2h 5m`; one that runs from its first whole second. A header is 22
-points at any font. A frame
+points at any font. Where the frame has room for the box a line is typed in,
+a `BoxView` (`input_box.rs`) is at the pane's foot and the rows are cut above
+it: a `BlockHeader`, and right under it the line, drawn as a screen of one
+row is, its caret the pane's cursor. A dim one has no caret, its words in
+`input_dim` and its line in `input_rule`. It has no text yet, and
+`pane_sizes` tells no shell of a box (`input_box_height`) until keys go to it.
+(Claude's, not yet read by Matt, where it is not the design's.) A frame
 between two rows has its first grid start above the pane's top: the clip
 cuts the first row's top and the last row's foot. The view holds no rule
 of its own for where a row lies, and the cursor goes with its row.
@@ -139,9 +145,7 @@ it asked for none (a block is a `Whole` fill, an underline a
 `Foot`, a bar a `LeftEdge`); and in any other pane, and in every
 pane while the window has not the keyboard, a `Border`, whatever
 shape was asked for: where a cursor is, and that typing does not
-go there. The old Flux drew the settings' shape whatever a
-program asked, and no cursor at all in a pane without the
-focus. That a program's shape wins over the settings', and
+go there. That a program's shape wins over the settings', and
 that a cursor not typed at is a border and not nothing, are
 both Claude's, not yet read by Matt. How thick each line is,
 is said there too, in points: an underline is 0.12 of the cell's
@@ -167,8 +171,7 @@ the keyboard), one fact, as no view needs the two apart, and
 (`typed_at`: the sidebar's `has_keys` is another thing, and
 does not count the window). No cursor blinks: a
 shape that was asked for as blinking is drawn steady. Not drawn
-yet, its own step's: text an input method is putting
-together, at the cursor. In a view
+yet: text an input method is putting together, at the cursor. In a view
 scrolled the cursor is the frame's to say: it is drawn where
 the frame has one, on the row the frame says, and a frame of
 rows above the cursor's has none. `Root::caret_area` says
@@ -205,8 +208,7 @@ that is open lies over the panes, and over both the
 the old Flux's pill, one line in the middle near the main area's
 top, in the theme's `notice_bg` for a warning, its words cut with
 a mark where the main area is too narrow for them. A press on it
-goes to what is under it. It has no shadow yet: the renderer
-draws none. Whatever cuts a line of text to the room it has
+goes to what is under it. Whatever cuts a line of text to the room it has
 (the pill, the text field) asks `fit.rs`: the longest start or
 end that fits, or the start with a mark after it. No view
 searches for the cut itself. The `Sidebar` (`sidebar.rs`; it is drawn
@@ -265,9 +267,8 @@ it the search field. The plus is there in a rail too, closed or open,
 so it never moves (Matt, 2026-12-23: "I want it on the left all the
 time"; it takes the place of his picture of 2026-12-20, which had it
 at the right). The field is laid out as the open sidebar has it, and
-a rail uncovers it as it opens. The old Flux's plus was over the
-icons in both forms too, and its head had no band (the band in a rail
-is Claude's, not yet read by Matt). The rows are in the mux's order, the
+a rail uncovers it as it opens. (The band in a rail is Claude's,
+not yet read by Matt.) The rows are in the mux's order, the
 old Flux's 46 points apart in both forms, so each icon is at the same
 place in both, with the one in front marked and the row under the
 pointer marked fainter, down to the last row that fits whole. A row is
@@ -291,8 +292,7 @@ in one place (`one_line.rs`): 500 characters at most, before anything is
 measured, and with a mark for what would not show as itself. Any other
 point on the panel is `SidebarHit::Ground`: it takes the keys from
 the field and does nothing else, and no press, wheel or pointer's
-shape there is the pane's beneath an open rail. The old Flux's shadow
-beside an open rail is not ported: the renderer draws none.
+shape there is the pane's beneath an open rail.
 A `TextField` is one
 line to type in (`text_field.rs`, and `text_field/draw.rs` for its
 drawing): it holds what was typed, where the caret is and whether
@@ -329,8 +329,7 @@ caret, and nothing without the keys; `Sidebar::caret_area` and
 the words, or its placeholder while there are none, and a caret
 only while it has the keys. While typing, the words before the
 caret keep their end in view and those after it are cut where the
-field ends, as in the old Flux. It has no box: what it is drawn on
-is its background. Whoever owns one gives it its keys and its
+field ends, as in the old Flux. Whoever owns one gives it its keys and its
 place.
 Every button that is
 an icon is an `IconButton`: an icon, the `Action` a click runs, and

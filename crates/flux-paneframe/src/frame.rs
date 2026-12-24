@@ -5,6 +5,7 @@ use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
 use crate::facts::Facts;
+use crate::input_box::BoxRoom;
 use crate::modes::Modes;
 use crate::reply::Reply;
 
@@ -25,10 +26,14 @@ use crate::reply::Reply;
 // one lie so much lower. So a view asks where rows lie (`runs`), and a
 // strip says so itself.
 //
+// The box a line is typed in has room at the pane's foot, where there is
+// one, and the rows end above it: one is cut there as at a pane's foot.
+//
 // The cursor is where it is drawn, its row counted from the
 // frame's top, where there is one: what shows words of Flux's own
 // in a pane (why no shell could be started) has none, and nor has a
-// view scrolled to where the cursor's row is not.
+// view scrolled to where the cursor's row is not, nor one with the box
+// open, which has the caret.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneFrame {
     size: GridSize,
@@ -38,6 +43,7 @@ pub struct PaneFrame {
     scrolled_off: RowPart,
     strips: Vec<Strip>,
     strip_height: RowsTall,
+    input_box: Option<BoxRoom>,
 }
 
 // Rows of a frame with no strip between them, and where the first has
@@ -62,6 +68,7 @@ impl PaneFrame {
             scrolled_off: RowPart::NONE,
             strips: Vec::new(),
             strip_height: RowsTall::NONE,
+            input_box: None,
         }
     }
 
@@ -93,6 +100,14 @@ impl PaneFrame {
         Self {
             strips,
             strip_height: height,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_input_box(self, room: BoxRoom) -> Self {
+        Self {
+            input_box: Some(room),
             ..self
         }
     }
@@ -130,6 +145,20 @@ impl PaneFrame {
             .any(|command| command.run() == Run::Running)
     }
 
+    #[must_use]
+    pub const fn input_box(&self) -> Option<&BoxRoom> {
+        self.input_box.as_ref()
+    }
+
+    // How much of the pane is its rows', from its top.
+    #[must_use]
+    pub fn room_for_rows(&self) -> RowsTall {
+        let whole = self.size.room(self.over);
+        self.input_box
+            .as_ref()
+            .map_or(whole, |room| whole.less(room.tall))
+    }
+
     // How much of its first row is off the top of the pane. None where
     // a strip is above that row, which says itself how much of it is.
     #[must_use]
@@ -152,7 +181,7 @@ impl PaneFrame {
             top = strip.top.and(self.strip_height.into());
             first = strip.above_row;
         }
-        let last = top.rows_above(self.size.room(self.over).into());
+        let last = top.rows_above(self.room_for_rows().into());
         if last > 0 {
             let rows = first..first + last;
             runs.push(RowRun { top, rows });

@@ -1,7 +1,7 @@
 use flux_cells::Row;
 use flux_math::{RowPart, RowsDown, RowsTall, RowsUp};
 
-use crate::block::Prompted;
+use crate::block::{BlockId, Prompted};
 use crate::chunks::{Chunk, Chunks};
 use crate::line::Line;
 use crate::scrollback::Scrollback;
@@ -23,6 +23,8 @@ use crate::wrap::wrap;
 pub struct Column<'a> {
     chunks: Chunks<'a>,
     strip: RowsTall,
+    // A prompt with no strip here, as it is headed elsewhere.
+    but_for: Option<BlockId>,
 }
 
 // So far down from the top of a chunk, its strips and then its rows.
@@ -81,6 +83,7 @@ impl<'a> Column<'a> {
         Self {
             chunks: Chunks::new(kept, under, width),
             strip: RowsTall::NONE,
+            but_for: None,
         }
     }
 
@@ -89,6 +92,14 @@ impl<'a> Column<'a> {
     pub fn with_strips(self, tall: RowsTall) -> Self {
         Self {
             strip: tall,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn but_for(self, prompt: Option<BlockId>) -> Self {
+        Self {
+            but_for: prompt,
             ..self
         }
     }
@@ -199,6 +210,7 @@ impl<'a> Column<'a> {
             .then(|| self.chunks.prompts_above(chunk))
             .into_iter()
             .flatten()
+            .filter(|prompt| Some(prompt.id()) != self.but_for)
     }
 
     fn strips_tall(&self, chunk: usize) -> RowsDown {

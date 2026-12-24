@@ -4,6 +4,7 @@ mod constants;
 mod cuts;
 mod feed;
 mod frame;
+mod input_box;
 mod lost;
 mod marks;
 mod output;

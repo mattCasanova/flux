@@ -5,6 +5,7 @@
 mod cursor;
 mod helpers;
 mod hit;
+mod input_box;
 mod main_area;
 mod padding;
 mod pane;

@@ -975,6 +975,7 @@ impl Walk {
                     heights: PaneHeights {
                         over: RowPart::new(rows - f32::from(grid.rows)),
                         strip: RowsTall::new(22.0 / self.screen.cell.height),
+                        input_box: RowsTall::NONE,
                     },
                 }),
                 "after {after}: {pane:?}, in {place:?}, on {:?}",

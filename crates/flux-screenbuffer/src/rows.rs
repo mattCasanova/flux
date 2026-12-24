@@ -6,13 +6,14 @@ use flux_cells::{Cell, CellKind, Row};
 use crate::constants::{KINDS, TAB};
 use crate::style::{Unasked, styled};
 
-// The screen's rows, top first. A cell holds its character, its
+// The screen's rows from its row `first` down, top first. A cell holds its character, its
 // colors, its marks and what it is of a wide character: a mark that
 // combines with the character is left in the library's cell, and
 // the second cell of a wide character is the blank the library
 // keeps there, so a cell's place in its row is still its column.
-pub(crate) fn rows(grid: &Grid<LibraryCell>, unasked: &Unasked) -> Vec<Row> {
-    span(grid, unasked, Line(0), grid.screen_lines())
+pub(crate) fn rows_from(grid: &Grid<LibraryCell>, unasked: &Unasked, first: usize) -> Vec<Row> {
+    let first = first.min(grid.screen_lines());
+    span(grid, unasked, Line(0) + first, grid.screen_lines() - first)
 }
 
 // `count` rows from `first` down, which is under nought for a row

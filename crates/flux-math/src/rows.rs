@@ -113,6 +113,13 @@ impl RowsTall {
         self.0 <= 0.0
     }
 
+    // What is left of it once so much is taken, which is none where that
+    // is all of it.
+    #[must_use]
+    pub const fn less(self, taken: Self) -> Self {
+        Self::new(self.0 - taken.0)
+    }
+
     // How many rows one under another cover it.
     #[must_use]
     pub fn covered_by(self) -> usize {

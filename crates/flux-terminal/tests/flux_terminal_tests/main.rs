@@ -8,6 +8,7 @@ mod facts;
 mod generated;
 mod generated_marks;
 mod helpers;
+mod input_box;
 mod library;
 mod marks;
 mod marks_view;

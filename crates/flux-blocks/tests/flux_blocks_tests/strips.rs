@@ -155,6 +155,31 @@ fn a_strip_is_the_first_thing_of_a_column_and_the_last_where_nothing_is_written_
     assert_eq!(column.rest(RowsTall::of_rows(10)), top);
 }
 
+#[test]
+fn a_prompt_headed_elsewhere_has_no_strip_and_a_view_that_began_in_it_begins_at_its_row() {
+    let mut kept = Scrollback::new(100);
+    kept.start_prompt(0, None);
+    kept.keep(&rows(&["a"]));
+    kept.start_prompt(0, None);
+    let last = kept.newest_prompt().map(|prompt| prompt.block);
+    let under = rows(&["b"]);
+    let tall = RowsTall::new(1.5);
+    let with_all = kept.column(&under, 80).with_strips(tall);
+    let but_one = kept.column(&under, 80).with_strips(tall).but_for(last);
+    let at = |texts: &[(&str, f32)]| -> Vec<(String, f32)> {
+        let owned = texts.iter().map(|(text, down)| ((*text).to_owned(), *down));
+        owned.collect()
+    };
+    let top = with_all.rest(RowsTall::of_rows(10));
+    let all = at(&[("-", 0.0), ("a", 1.5), ("-", 2.5), ("b", 4.0)]);
+    assert_eq!(shown(&with_all, top, 10, 1.5), all);
+    let but_its_own = at(&[("-", 0.0), ("a", 1.5), ("b", 2.5)]);
+    assert_eq!(shown(&but_one, top, 10, 1.5), but_its_own);
+    let in_the_strip = with_all.top_of_last(RowsTall::of_rows(2));
+    assert_eq!(shown(&with_all, in_the_strip, 2, 1.5)[0].0, "-");
+    assert_eq!(shown(&but_one, in_the_strip, 2, 1.5), at(&[("b", 0.0)]));
+}
+
 fn headed(kept: &Scrollback) -> Vec<Headed> {
     let column = kept.column(&[], 80).with_strips(RowsTall::ROW);
     let (_, _, strips) = column

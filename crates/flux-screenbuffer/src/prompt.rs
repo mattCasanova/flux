@@ -97,6 +97,12 @@ impl Prompt {
         line_ends(grid, 0, top).checked_sub(self.lines_before)
     }
 
+    // The screen's row it starts on. None where it starts above the screen.
+    pub(crate) fn row(&self, grid: &Grid<LibraryCell>) -> Option<usize> {
+        let top = self.top.filter(|_| !self.went)?;
+        top.checked_sub(grid.history_size())
+    }
+
     // The rest of its line is asked for here.
     fn goes_on_here(&mut self, grid: &mut Grid<LibraryCell>) {
         let before = self.top.map_or(0, |top| {

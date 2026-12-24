@@ -18,7 +18,7 @@ use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
 use crate::on_screen::{DownTo, lift_on_screen};
 use crate::prompt::{InLine, Prompt};
-use crate::rows::rows;
+use crate::rows::rows_from;
 use crate::settings::settings;
 use crate::size::{Lines, held};
 use crate::style::Unasked;
@@ -186,13 +186,16 @@ impl ScreenBuffer {
     // A row for each row of the screen in front, top first.
     #[must_use]
     pub fn rows(&self) -> Vec<Row> {
-        rows(self.term.grid(), &self.unasked)
+        self.rows_from(0)
     }
 
-    // The newest rows that wait above the main screen, `most` of them at
-    // most, oldest first: read, and not lifted. After a lift they are the
-    // rows of the line that goes on onto the screen. None while the
-    // alternate screen is in front, which has nothing above it.
+    #[must_use]
+    pub fn rows_from(&self, first: usize) -> Vec<Row> {
+        rows_from(self.term.grid(), &self.unasked, first)
+    }
+
+    // The newest rows that wait above the main screen, so many at most,
+    // oldest first, and not lifted. None with the alternate one in front.
     #[must_use]
     pub fn above(&self, most: usize) -> Vec<Row> {
         if self.in_front() == Screen::Alternate {
@@ -201,13 +204,10 @@ impl ScreenBuffer {
         above(self.term.grid(), &self.unasked, most)
     }
 
-    // How many rows have gone past the bound on what waits above
-    // the main screen, since the screen was made, with nobody
-    // having lifted them: each was said to wait first
-    // (`Happened::RowsWait`). They are kept nowhere. For whoever
-    // never lifts that is every row past the bound, as it always
-    // was. For whoever lifts each time it is told it is none, and
-    // one that is not none is a fault of its own to say.
+    // How many rows have gone past the bound on what waits above the main
+    // screen, since it was made, with nobody having lifted them. They are
+    // kept nowhere. For whoever lifts each time it is told
+    // (`Happened::RowsWait`) one that is not none is a fault to say.
     #[must_use]
     pub const fn lost(&self) -> usize {
         self.lost
@@ -229,6 +229,12 @@ impl ScreenBuffer {
     #[must_use]
     pub fn lines_above_prompt(&self) -> Option<usize> {
         self.prompt_in_front()?.lines_above(self.term.grid())
+    }
+
+    // The row of the screen its shell's prompt starts on.
+    #[must_use]
+    pub fn prompt_row(&self) -> Option<usize> {
+        self.prompt_in_front()?.row(self.term.grid())
     }
 
     #[must_use]

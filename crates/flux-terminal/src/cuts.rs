@@ -3,6 +3,7 @@ use flux_marks::{MarkKind, ShellMark};
 use flux_paneframe::{Replied, Reply};
 use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
+use crate::input_box::BoxHasRoom;
 use crate::titles::Titles;
 
 // Whether the shell's prompt is there to be typed at, as its marks
@@ -22,6 +23,12 @@ pub enum Prompt {
     LineTaken,
 }
 
+impl Prompt {
+    pub(crate) const fn is_drawn_or_being_drawn(self) -> bool {
+        matches!(self, Self::Drawing | Self::Open)
+    }
+}
+
 // Cuts what a program wrote into blocks where its shell's marks say: a
 // command's marks take the rows before them off the screen, so what
 // comes after begins at the screen's top.
@@ -30,6 +37,7 @@ pub(crate) struct Cuts {
     // As it was said last, for what is started after.
     folder: Option<HiddenBytes>,
     prompt: Prompt,
+    box_has_room: BoxHasRoom,
     // Since the last take.
     replies: Vec<Reply>,
     // With the alternate screen in front the main one's rows are out
@@ -50,6 +58,17 @@ enum Cut {
 impl Cuts {
     pub(crate) const fn prompt(&self) -> Prompt {
         self.prompt
+    }
+
+    pub(crate) const fn box_has_room(&self) -> BoxHasRoom {
+        self.box_has_room
+    }
+
+    // Nothing but the next prompt gives it back.
+    pub(crate) const fn box_loses_its_room(&mut self) {
+        if matches!(self.box_has_room, BoxHasRoom::Yes) {
+            self.box_has_room = BoxHasRoom::Lost;
+        }
     }
 
     pub(crate) const fn folder(&self) -> Option<&HiddenBytes> {
@@ -159,7 +178,8 @@ impl Cuts {
 
     // Nothing is taken off the screen for it: its shell may erase what is
     // above it, as a clear from the screen's top does.
-    fn prompt_is_here(&self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+    fn prompt_is_here(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        self.box_has_room = BoxHasRoom::Yes;
         feed.prompt_starts();
         match feed.screen().lines_above_cursor() {
             Some(above) => scrollback.start_prompt(above, self.folder.clone()),

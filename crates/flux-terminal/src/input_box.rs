@@ -1,0 +1,108 @@
+use flux_blocks::{Headed, Scrollback};
+use flux_math::{PaneHeights, RowsDown, RowsTall};
+use flux_paneframe::{BoxRoom, BoxStands};
+use flux_screenbuffer::{Screen, ScreenBuffer};
+
+use crate::cuts::Prompt;
+use crate::frame::written_rows;
+use crate::marks::Marks;
+
+// Whether the box may have its room at the pane's foot, from one prompt
+// to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BoxHasRoom {
+    // The shell has drawn no prompt: what it says as it starts is a plain
+    // terminal's.
+    #[default]
+    NotYet,
+    Yes,
+    // What runs has come to more rows than there are above the box. It has
+    // the whole pane until the next prompt, whatever it erases.
+    Lost,
+}
+
+// What a pane's view is laid out by.
+#[derive(Clone, Debug)]
+pub(crate) struct Laid {
+    pub(crate) heights: PaneHeights,
+    pub(crate) input_box: Option<BoxRoom>,
+    // The prompt's rows are in view only where something is on them. From a
+    // prompt's start on, so that none is seen between that and its end.
+    pub(crate) at_a_prompt: bool,
+}
+
+impl Laid {
+    pub(crate) fn of(
+        marks: Option<&Marks>,
+        heights: PaneHeights,
+        screen: &ScreenBuffer,
+        scrollback: &Scrollback,
+    ) -> Self {
+        let input_box = marks.and_then(|marks| room(marks, heights, screen, scrollback));
+        let at_a_prompt = input_box.is_some()
+            && marks.is_some_and(|marks| marks.prompt().is_drawn_or_being_drawn());
+        Self {
+            heights,
+            input_box,
+            at_a_prompt,
+        }
+    }
+
+    // What is left of the pane for its rows.
+    pub(crate) fn room(&self, screen: &ScreenBuffer) -> RowsTall {
+        let whole = screen.size().room(self.heights.over);
+        self.input_box
+            .as_ref()
+            .map_or(whole, |room| whole.less(room.tall))
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.input_box
+            .as_ref()
+            .is_some_and(|room| room.stands == BoxStands::Open)
+    }
+}
+
+// None in a pane with no whole row to spare for its program, and where the
+// prompt has gone past the budget: the box has nothing to be headed by, and
+// the shell's own rows are as in any terminal.
+fn room(
+    marks: &Marks,
+    heights: PaneHeights,
+    screen: &ScreenBuffer,
+    scrollback: &Scrollback,
+) -> Option<BoxRoom> {
+    let has_room = marks.box_has_room() == BoxHasRoom::Yes
+        && !heights.input_box.is_none()
+        && screen.in_front() == Screen::Main
+        && above(heights, screen) >= RowsTall::ROW;
+    let prompt = has_room.then(|| scrollback.newest_prompt()).flatten()?;
+    Some(BoxRoom {
+        stands: if marks.prompt() == Prompt::Open {
+            BoxStands::Open
+        } else {
+            BoxStands::Dim
+        },
+        tall: heights.input_box,
+        heads: Headed {
+            prompt,
+            command: None,
+        },
+    })
+}
+
+fn above(heights: PaneHeights, screen: &ScreenBuffer) -> RowsTall {
+    screen.size().room(heights.over).less(heights.input_box)
+}
+
+// Looked at after each feed and each new size, and never behind the
+// alternate screen, where the main one's rows are not to be had. What was
+// written and erased again within one feed is not seen. A flood is told by
+// its cursor, and no row is read.
+pub(crate) fn needs_all_of(heights: PaneHeights, screen: &ScreenBuffer) -> bool {
+    if heights.input_box.is_none() || screen.in_front() == Screen::Alternate {
+        return false;
+    }
+    let (fit, _) = RowsDown::from(above(heights, screen)).among(RowsTall::ROW);
+    usize::from(screen.cursor().row()) >= fit || written_rows(&screen.rows_from(fit)) > 0
+}

@@ -255,6 +255,22 @@ fn a_prompt_is_so_many_lines_down_at_any_width_and_until_its_own_row_is_lifted()
     assert_eq!(screen.lines_above_prompt(), screen.lines_above_cursor());
 }
 
+#[test]
+fn a_prompt_is_on_a_row_of_the_screen_until_that_is_above_it() {
+    let mut screen = at_a_prompt(30, 6);
+    assert_eq!(screen.prompt_row(), Some(2));
+    feed(&mut screen, "\x1b[?1049h");
+    assert_eq!(screen.prompt_row(), None);
+    feed(&mut screen, "\x1b[?1049l");
+    feed(&mut screen, "\r\n\r\n\r\n");
+    assert_eq!(screen.prompt_row(), Some(1), "a row has left the screen");
+    feed(&mut screen, "\r\n\r\n");
+    assert_eq!(screen.prompt_row(), None);
+    let mut left = at_a_prompt(30, 6);
+    left.feed(b"").prompt_is_left();
+    assert_eq!(left.prompt_row(), None);
+}
+
 // Each row a menu wraps to pushes one off the screen's top, and the
 // prompt's own is the first there. The library's cursor stays behind.
 #[test]

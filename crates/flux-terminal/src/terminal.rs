@@ -1,7 +1,7 @@
 use std::mem;
 
 use flux_blocks::{Block, BranchTold};
-use flux_math::{GridSize, PaneHeights, RowsUp};
+use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Latest};
 
@@ -97,8 +97,8 @@ impl Terminal {
         self.resize_in_pane(
             size,
             PaneHeights {
-                strip: self.output.told().strip,
-                ..PaneHeights::NONE
+                over: RowPart::NONE,
+                ..self.output.told()
             },
         );
     }

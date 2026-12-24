@@ -16,7 +16,26 @@ pub(crate) const RUNNING: &str = "header-running";
 pub(crate) const SCROLLED: &str = "header-scrolled";
 pub(crate) const PANES: &str = "header-panes";
 pub(crate) const TALL: &str = "-tall";
-pub(crate) const SCENES: [&str; 4] = [HEADER, RUNNING, SCROLLED, PANES];
+// The same with the box a line is typed in at each pane's foot, which the
+// engine tells no shell of yet.
+const BOX: &str = "box";
+const BOX_EMPTY: &str = "box-empty";
+const BOX_RUNNING: &str = "box-running";
+const BOX_PANES: &str = "box-panes";
+pub(crate) const SCENES: [&str; 8] = [
+    HEADER,
+    RUNNING,
+    SCROLLED,
+    PANES,
+    BOX,
+    BOX_EMPTY,
+    BOX_RUNNING,
+    BOX_PANES,
+];
+
+pub(crate) fn has_a_box(scene: &str) -> bool {
+    [BOX, BOX_EMPTY, BOX_RUNNING, BOX_PANES].contains(&scene)
+}
 
 // How long the command of the running scene has, by the time it is drawn.
 pub(crate) const RUNS_FOR: Duration = Duration::from_secs(72);
@@ -192,7 +211,25 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
             ]
             .concat(),
         )],
-        PANES => vec![
+        BOX_EMPTY => {
+            let opened = Piece {
+                written: [&mark("F", &format!("folder={PROJECT};")), &*prompt()].concat(),
+                branch: Some(MAIN),
+            };
+            vec![Session {
+                pieces: vec![opened],
+                behind: Vec::new(),
+            }]
+        }
+        BOX => vec![session(
+            PROJECT,
+            &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
+        )],
+        BOX_RUNNING => vec![session(
+            PROJECT,
+            &[(&STATUS, Some(FIX)), (&SERVES, Some(FIX))],
+        )],
+        PANES | BOX_PANES => vec![
             session(PROJECT, &[(&LOG, Some(MAIN)), (&TEST, Some(FIX))]),
             session(DEEP, &[(&LIST, Some(MAIN)), (&STATUS, Some(LONG))]),
         ],
@@ -218,7 +255,7 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
             wheel(100_000.0),
             wheel(-(HEADER_HEIGHT + above * cell_height + HEADER_HEIGHT / 2.0)),
         ],
-        PANES => vec![Step::Run(Action::SplitRight)],
+        PANES | BOX_PANES => vec![Step::Run(Action::SplitRight)],
         _ => vec![],
     }
 }

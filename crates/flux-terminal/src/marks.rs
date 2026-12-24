@@ -1,9 +1,11 @@
 use flux_blocks::{HiddenBytes, Scrollback};
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
+use flux_math::PaneHeights;
 use flux_paneframe::Reply;
 use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
 use crate::cuts::{Cuts, Prompt};
+use crate::input_box::{BoxHasRoom, needs_all_of};
 
 // The marks of a pane whose shell Flux gave a nonce to: what reads
 // them, and what cuts by them. A pane with no nonce has neither.
@@ -52,6 +54,18 @@ impl Marks {
 
     pub(crate) const fn prompt(&self) -> Prompt {
         self.cuts.prompt()
+    }
+
+    pub(crate) const fn box_has_room(&self) -> BoxHasRoom {
+        self.cuts.box_has_room()
+    }
+
+    // Only a command that runs may need the box's room: what is on the
+    // screen before is the shell's, and it may be more than a line's.
+    pub(crate) fn screen_is(&mut self, screen: &ScreenBuffer, heights: PaneHeights, runs: bool) {
+        if runs && self.box_has_room() == BoxHasRoom::Yes && needs_all_of(heights, screen) {
+            self.cuts.box_loses_its_room();
+        }
     }
 
     pub(crate) const fn folder(&self) -> Option<&HiddenBytes> {

@@ -97,28 +97,23 @@ floor after every line there is, so the pane shows nothing
 from before the clear, however tall it is made. There are two.
 An erase of the whole screen (`CSI 2 J`) moved its rows off
 its top: they are kept first, under the floor with the rest,
-so the erased screen is a scroll away. The old Flux
-did the same, with its view's floor at the screen's top; it
-also kept the block of a command like `clear` in view, which
-waits for the headers. The column mode's clear (`CSI ? 3 h`, `l`)
+so the erased screen is a scroll away. The column mode's clear (`CSI ? 3 h`, `l`)
 blanked the rows where they were and moved none: there the
 floor alone keeps the lines above from being drawn over a
 screen their program has just cleared, which the frame's rule
-would else do. The old Flux put no floor there. One thing the
+would else do. One thing the
 floor does not hide, and it is let stand: the rows that wait
 above the screen are no line kept, so the start of a line that
 went on onto the screen when the column mode cleared it is
 still drawn above, where there is room (a test pins it). An
 erase of the scrollback (`CSI 3 J`) wipes
-the lines kept. The old Flux did not: it held that sequence
-back from its screen and wiped nothing, and only its own Cmd+K
-wiped. Here a program that asks for its scrollback to go has
+the lines kept. A program that asks for its scrollback to go has
 it gone, as in a plain terminal, and `clear`, which writes
 `CSI 3 J`, `CSI H`, `CSI 2 J`, leaves nothing to scroll to but
 the last screenful, under the floor. In a pane with marks the
 lines the pane shows at rest stay: without marks they would be on
 its screen, which this erase does not touch. A full reset (`ESC c`)
-wipes too, as the old Flux's did by the library's hand. No
+wipes too. No
 clear told with the alternate screen in front changes anything
 kept, as that screen
 has nothing above it: it lifts nothing, and what was
@@ -168,6 +163,18 @@ prompt's strip on it again, and what was drawn before keeps its own
 under the floor. One its shell draws again elsewhere with no mark, as
 under a job's notice, has its strip there (`follow_the_prompt`), and
 those of prompts it erased go.
+The box a line is typed in (`input_box.rs`; the design's, with what follows
+of it Claude's, not yet read by Matt). It has room at the pane's foot, as
+tall as the last size told said, and all above ends over it.
+- It comes with a prompt's start, is open from that prompt's end until a line
+  is taken there, and else dim. It heads the prompt it is open at, so that one has
+  no strip, and its rows are in view only as far as something is on them.
+- It is gone once a command that runs has more live rows than there is room
+  for above it, until the next prompt, whatever is erased. That is looked at after each
+  feed and each new size: rows written and erased in one are not seen.
+- On the alternate screen there is none, nor in a pane with no whole row
+  above it, nor while the prompt's block has gone past the budget. Then all
+  is as with no box.
 The view scrolled (`frame.rs`, and `Output`'s `scroll`,
 `rest` and `hold_the_view`; each rule is Claude's, not yet read
 by Matt, where it is not the design's). A view scrolled has its top (a
@@ -210,18 +217,12 @@ same, and is no change to what is shown.
 Where the lines kept are not, row for row, what the library
 would have kept had nobody lifted, each case with a test of
 its own (`library.rs`). A spacer at the edge of a colored row
-is in no color once lifted: written, the library leaves it in
-the look of the moment, and wrapped again by `wrap`, as by the
-library's own wrap, it is plain. A line written after a taller
-size is not filled with its background: the library fills a
-row that comes in at the screen's foot, and after a lift a
-taller screen has empty rows to write on, so none comes in. A
-line that fills its row and ends on a blank is one row where
-the screen had two, the second a row of nothing: the screen
-trims a row's blanks, and the line has no such row. A cut wide
+is in no color once lifted. A line written after a taller
+size is not filled with its background, as no row comes in at the
+screen's foot. A line that fills its row and ends on a blank is one row
+where the screen had two. A cut wide
 character that ends its line, brought up by a wider screen to
-where one column is left, goes to a row of its own in the library
-and is its row's last here. And the
+where one column is left, is its row's last here. And the
 library's own case of a cursor's row joined above the screen's
 first row (`flux-screenbuffer`, above): the screen is blank,
 and the joined row is kept with the blanks the library padded
@@ -267,9 +268,7 @@ what is drawn. (The form, the library's rules for which parts
 ask, and that a program that set a color is answered the
 theme's are Claude's, not yet read by Matt.) Nothing changes a
 terminal's palette: no theme
-changes while Flux runs. The step that changes one adds the way
-to tell a terminal, here, and with it a session and a shell of
-the engine's.
+changes while Flux runs.
 The answer leaves in its place among the screen's own: it is
 put with them where its OSC is told, so a program that asks its
 cursor's place, a color and then what the terminal is reads
@@ -351,9 +350,8 @@ The facts (`Latest`'s `facts`; all of it is Claude's, not yet read by
 Matt): the folder said last, the newest prompt (its block, folder and
 branch, which `branch_is` is told), the command that runs, its block,
 line and title, the last that ended, its block and how, and the last
-that failed, its block. Whether the newest prompt is open: from its end until its
-shell says it took a line, or a command or a prompt starts, with the main
-screen in front.
+that failed, its block. Whether the box is open (`box_is_open`), which is who has
+the keys: the frame's box, for who draws, is of the same answer (`Laid`).
 - Only signed marks tell them: a pane with no marks has none.
 - A folder is not known after a broken mark of one, nor how a command
   ended whose end was missed. A Ctrl+C or an empty line ends nothing.

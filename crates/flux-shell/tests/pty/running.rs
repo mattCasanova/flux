@@ -39,6 +39,7 @@ const LOST: Duration = Duration::from_secs(5);
 const SOON: Duration = Duration::from_millis(5);
 // As at the default font: a row and a part of one.
 const STRIP_HEIGHT: RowsTall = RowsTall::new(1.3);
+const BOX_HEIGHT: RowsTall = RowsTall::new(2.8);
 pub(crate) const STRIP: &str = "-----";
 // A `.zshrc` for a test that turns on none of its own.
 pub(crate) const PLAIN: &str = "unset HISTFILE\nPS1='> '\n";
@@ -199,11 +200,12 @@ const fn pty_size(size: GridSize) -> PtySize {
 }
 
 // The terminal of a pane, given the shell's nonce.
-fn pane(strip_height: RowsTall) -> Terminal {
+fn pane(strip_height: RowsTall, input_box: RowsTall) -> Terminal {
     let palette = Palette::new(Color::BLACK, Color::BLACK);
     let setup = TerminalSetup::new(palette).with_nonce(nonce());
     let heights = PaneHeights {
         strip: strip_height,
+        input_box,
         ..PaneHeights::NONE
     };
     Terminal::in_pane(SIZE, heights, setup)
@@ -250,7 +252,7 @@ impl Zsh {
             writer,
             chunks: read_on_a_thread(reader),
             screen: ScreenBuffer::new(SIZE),
-            pane: pane(RowsTall::NONE),
+            pane: pane(RowsTall::NONE, RowsTall::NONE),
             frame: None,
             bytes: Vec::new(),
             moments: Vec::new(),
@@ -265,11 +267,20 @@ impl Zsh {
 
     // As `at_a_prompt`, in a pane with room above each prompt.
     pub(crate) fn under_strips(zshrc: &str) -> Option<Self> {
+        Self::in_a_pane(zshrc, RowsTall::NONE)
+    }
+
+    // And with the box a line is typed in at its foot.
+    pub(crate) fn over_a_box(zshrc: &str) -> Option<Self> {
+        Self::in_a_pane(zshrc, BOX_HEIGHT)
+    }
+
+    fn in_a_pane(zshrc: &str, input_box: RowsTall) -> Option<Self> {
         let mut zsh = Self::start(&How {
             files: &[(".zshrc", zshrc)],
             ..HOW
         })?;
-        zsh.pane = pane(STRIP_HEIGHT);
+        zsh.pane = pane(STRIP_HEIGHT, input_box);
         zsh.until_prompts(1);
         Some(zsh)
     }
