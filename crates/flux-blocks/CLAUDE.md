@@ -1,30 +1,40 @@
 # flux-blocks
 
-The lines Flux keeps of what has left a screen's
-top, pure: rows joined into lines, a line wrapped at a width,
-and the store of them. It is the design's crate
-(`shell-design.md`), named for the blocks that join it at T2c;
-today it holds no block. Of Flux's crates it names `flux-cells`,
-and `flux-math` for the two types of a terminal's rows, and no
-other; it reads no clock and starts no thread. (Everything
-in it is Claude's, not yet read by Matt, where it is not the
-design's.)
+The lines Flux keeps of what has left a screen, pure: rows joined
+into lines, a line wrapped at a width, and the store of them, cut
+into blocks. Of Flux's crates it names `flux-cells`, and
+`flux-math` for the two types of a terminal's rows, and no other;
+it reads no clock and starts no thread. (Everything in it is
+Claude's, not yet read by Matt, where it is not the design's,
+`shell-design.md`.)
+A `Block` is one command and the lines it printed, or lines that
+are no command's: a prompt with the line typed at it, a job's
+notice, all of a pane without marks. What it promises:
+- Its id is counted and never used again. Its lines are one run of
+  the store's one list. (No `Place` or `Column` knows of a block yet;
+  the header's step changes that.)
+- `start` keeps the rows it is handed in what was open before, and
+  begins a command; `end` keeps them in the command that runs, and
+  ends it. Both end a line left open, also with no row. An end with
+  none running closes nothing and keeps its rows. A start while one
+  runs ends that one, how not known (`End::NotKnown`).
+- A command's line and folder are bytes (`HiddenBytes`), and `Debug`
+  shows their count alone.
+- The budget is of lines, over all blocks. A block goes with its last
+  line, and one that lost its first says so (`lost_lines`). One that
+  runs never goes, by the budget or by a wipe, though its lines do.
+  One that printed nothing goes with the line after it.
+Limits: blocks that hold no line are not counted against the
+budget, so commands with no row before or after any of them would
+pile up; a prompt's row is always one. The whole of what a command
+has printed is in its block only once it ended: its last rows are on
+the screen until then.
 A `Line` (`line.rs`) is one line as a program wrote it, at no
-width, with private fields: its text (`text`); how the text
-looks, as spans (`spans`, each a `Span`: how many characters,
-in one `flux-cells` `Style`, all wide, all cut or neither; the
-design's
-`Run` is a command's run, which comes with blocks); how many
-cells it takes on a screen wide enough for all of it (`cells`,
-a wide character two); and whether it is open (`is_open`), its
-rest not yet come. A screen's row is sixteen bytes a cell, and
-a line of plain text is its bytes and one span. A line is made
-by joining rows, and `Line::from` makes one of plain text for
-whoever writes one by hand. Its `Debug` is written by hand, as
-a line is what a program printed: it says how many characters,
-cells and spans and whether it is open, and none of its text.
-So a comparison of two lines that fails prints their counts,
-and a test that needs the text asserts on `text`.
+width: its text, how the text looks as spans, and whether it is
+open, its rest not yet come. A screen's row is sixteen bytes a
+cell, and a line of plain text is its bytes and one span. Its
+`Debug` says none of its text, as a line is what a program printed:
+a test that needs the text asserts on `text`.
 `join` (`join.rs`) makes lines of rows that left a screen,
 oldest first, by what each row says: a row that wraps
 (`Row::wraps`) is joined with the row after it, and one that
@@ -70,12 +80,12 @@ taken as two (`LEAST_WIDTH`). `rows_at` says how many rows a
 line is at a width with none made, counted a span at a time.
 A `Scrollback` (`scrollback.rs`) is the store: lines oldest
 first. `keep` takes rows a screen gave up and joins them on,
-the first onto the last line where that one is open (the
-screen's `lift` takes rows out of it, and this takes them in).
+the first onto the last line where that one is open.
 It holds
-a budget of lines, which it is made with, and past it the
+a budget of lines, which `set_budget` changes, and past it the
 oldest go: said at debug, once until there is room again and
-not once a line. A budget of none keeps nothing: no line, and
+not once a line. With a budget of none
+it keeps nothing: no line, and
 no open part of a line still being written, so what comes of
 that line later is joined onto nothing and is not kept either.
 A line kept has a number: how many lines were kept before it,
@@ -89,7 +99,8 @@ under it are kept and are not where a view rests, which is what
 a program's clear of its screen asks. The floor is a line's
 number, so nothing changes it as the oldest lines go; `floor`
 gives it as a `Place`, the oldest line kept where its own has
-gone. `wipe` empties the store and puts the floor at its end.
+gone. `wipe` empties the store and puts the floor at its end;
+`wipe_above` leaves the line a place is in, whole, and all under it.
 `foot` gives the last rows of the lines since the floor at a
 width, as many as asked for, with only the lines it shows
 wrapped: what a view at rest draws above its screen.
@@ -155,21 +166,7 @@ What is lost on the way: a cell holds one character, so an
 accent that combines with a letter and a link are not in a
 lifted row, and do not reach the lines kept until a cell holds
 them (the design's, restated).
-Its public tests are `tests/flux_blocks_tests/`, a file for
-each subject: `join.rs`, `wrap.rs` (among them that any line
-wrapped at any width and joined again is the line, and that any
-rows of a screen, cut characters among them, joined and wrapped
-at its own width are those rows, with dice of
-a fixed seed), `scrollback.rs`, `seam.rs` and `column.rs`: a
-line's number once older lines have gone, the floor after
-that, a place at a new width, the rows under the lines kept
-and their places before and after they are kept, a move up
-and down across wrapped lines to both ends, tenths and thirds
-of a row that come back to the row they left, a place whose
-line has gone, and, with dice of a fixed seed, that a move
-through any lines at any width lands on the row that many
-away. Those at the foot of `scrollback.rs` and `column.rs`
-count the lines wrapped: by a foot and by the rows from a
-place, of a hundred thousand kept, and none to find a place in
-a line of forty rows, which is wrapped once to show it. The
-one at the foot of `wrap.rs` holds the two counts to `wrap`.
+Its public tests are `tests/flux_blocks_tests/`, a file for each
+subject. Those at the foot of `scrollback.rs` and `column.rs` count
+the lines wrapped of a hundred thousand kept, and the one at the
+foot of `wrap.rs` holds its two counts to `wrap`.

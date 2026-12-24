@@ -31,7 +31,7 @@ use crate::helpers::{Dice, setup};
 // The runs are short enough that the second screen loses no row to
 // its bound, which it says itself.
 
-const SEEDS: u64 = 300;
+pub(crate) const SEEDS: u64 = 300;
 // More rows than any run writes at any width.
 const TALL: u16 = 800;
 // A wide character, in no color: one written in a color at a row's
@@ -46,13 +46,13 @@ const LOOKS: [&str; 5] = ["\x1b[31m", "\x1b[1;32m", "\x1b[3m", "\x1b[7m", "\x1b[
 const WIDEST: usize = 40;
 const TALLEST: usize = 12;
 
-const END_OF_LINE: &[u8] = b".\r\n";
+pub(crate) const END_OF_LINE: &[u8] = b".\r\n";
 
 // A piece of what a program writes: letters, spaces inside a line,
 // wide characters, tabs, a color now and then, and line ends. A line
 // is never ended on a blank: that case is the library's own, and
 // has a test to itself below.
-fn written(dice: &mut Dice) -> String {
+pub(crate) fn written(dice: &mut Dice) -> String {
     let mut text = String::new();
     for _ in 0..dice.roll(50) {
         match dice.roll(24) {
@@ -73,7 +73,7 @@ fn written(dice: &mut Dice) -> String {
     text
 }
 
-fn any_size(dice: &mut Dice) -> GridSize {
+pub(crate) fn any_size(dice: &mut Dice) -> GridSize {
     GridSize {
         columns: u16::try_from(2 + dice.roll(WIDEST - 1)).expect("a small width"),
         rows: u16::try_from(1 + dice.roll(TALLEST)).expect("a small height"),

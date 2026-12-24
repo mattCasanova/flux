@@ -74,7 +74,7 @@ enum Spot {
 
 impl<'a> Column<'a> {
     pub(crate) fn new(kept: &'a Scrollback, under: &'a [Row], width: u16) -> Self {
-        let mut at = kept.end();
+        let mut at = kept.foot_of_kept();
         let starts = under
             .iter()
             .map(|row| {
@@ -101,7 +101,7 @@ impl<'a> Column<'a> {
     #[must_use]
     pub fn top_of_last(&self, rows: usize) -> Place {
         let Some(last) = self.last() else {
-            return self.kept.end();
+            return self.kept.foot_of_kept();
         };
         let first = self
             .up(last, rows.saturating_sub(1))
@@ -215,7 +215,7 @@ impl<'a> Column<'a> {
         };
         start.unwrap_or_else(|| {
             log::error!("{spot:?} is no row of its column: it is taken as the column's end");
-            self.kept.end()
+            self.kept.foot_of_kept()
         })
     }
 

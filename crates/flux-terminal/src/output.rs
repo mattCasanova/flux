@@ -1,13 +1,14 @@
-use flux_blocks::{Scrollback, ViewTop};
+use flux_blocks::{Block, Scrollback, ViewTop};
 use flux_math::{GridSize, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Modes, PaneFrame};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
+use crate::cuts::Prompt;
 use crate::feed::{Fed, feed};
 use crate::frame::{frame, room};
 use crate::lost::Lost;
-use crate::marks::MarkReader;
+use crate::marks::Marks;
 use crate::scrolled::Under;
 
 // All that is kept of what a program wrote: its screen, and the
@@ -38,33 +39,62 @@ pub(crate) struct Output {
     // kept behind the alternate screen, which has nothing to
     // scroll through.
     scrolled: Option<ViewTop>,
+    // None where the pane's shell sends no marks.
+    marks: Option<Marks>,
+    // How many lines the settings ask for.
+    scrollback_lines: usize,
 }
 
 impl Output {
-    pub(crate) fn new(size: GridSize, scrollback_lines: usize) -> Self {
-        Self {
+    pub(crate) fn new(size: GridSize, scrollback_lines: usize, marks: Option<Marks>) -> Self {
+        let mut output = Self {
             screen: ScreenBuffer::new(size),
             scrollback: Scrollback::new(scrollback_lines),
             lost: Lost::default(),
             scrolled: None,
+            marks,
+            scrollback_lines,
+        };
+        output.keep_what_the_pane_shows();
+        output
+    }
+
+    // Marks take rows off the screen that the pane still shows. They
+    // are kept beside the lines the settings ask for, as many as the
+    // pane has rows: else a pane asked to keep none would be empty
+    // after each command.
+    fn keep_what_the_pane_shows(&mut self) {
+        if self.marks.is_some() {
+            let shown = usize::from(self.screen.size().rows);
+            self.scrollback
+                .set_budget(self.scrollback_lines.saturating_add(shown));
         }
+    }
+
+    pub(crate) fn prompt(&self) -> Prompt {
+        self.marks.as_ref().map_or(Prompt::Closed, Marks::prompt)
+    }
+
+    pub(crate) fn shell_ended(&self) {
+        if let Some(marks) = &self.marks {
+            marks.shell_ended();
+        }
+    }
+
+    pub(crate) fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+        self.scrollback.blocks()
     }
 
     // What the program is answered is given back. Inside the feed
     // the rows that wait are kept each time the screen says they
     // must be (`feed.rs`), and what the feed left above the screen
     // is kept here, after it.
-    pub(crate) fn feed(
-        &mut self,
-        palette: &Palette,
-        marks: &mut Option<MarkReader>,
-        bytes: &[u8],
-    ) -> Vec<u8> {
+    pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
         let Fed { answers, wiped } = feed(
             &mut self.screen,
             &mut self.scrollback,
             palette,
-            marks,
+            &mut self.marks,
             bytes,
         );
         if wiped {
@@ -79,6 +109,7 @@ impl Output {
     // screen.
     pub(crate) fn resize(&mut self, size: GridSize) {
         let past = self.screen.resize(size);
+        self.keep_what_the_pane_shows();
         self.scrollback.keep(&past);
         self.settle();
     }

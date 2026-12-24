@@ -6,8 +6,8 @@ what whoever runs a shell wraps, and what a test holds bare. A
 `ScreenBuffer` and a `flux-blocks` `Scrollback`, the lines it
 keeps of what has left its screen (below, "The lines kept"),
 a `flux-palette` `Palette`, and what reads its shell's marks,
-where it sends any (below, "The marks");
-blocks join them as their step comes. It is
+and cuts what is kept into blocks by them, where it sends any
+(below, "The marks"). It is
 made at a size and with a `TerminalSetup` (`setup.rs`), what a
 terminal is made with, one value with private fields: the
 palette, how many lines it keeps, and the nonce its shell signs
@@ -31,8 +31,7 @@ list of what happened is handed up, and no type of the screen's
 is in its public face. Its switch names every kind of `Happened`
 with one call each and no catch-all, so a new kind stops the
 build there. Some of those calls do nothing yet, and each says
-which step fills it (a switch and a batch at
-B2a; a copy at T6d; a title at T9); rows that wait are kept
+which step fills it (a copy at T6d; a title at T9); rows that wait are kept
 and a clear moves the floor or wipes (below); an
 OSC that did not come whole is said at debug, by its kind. Two
 OSCs are read: a question about a color, and a shell's mark
@@ -104,7 +103,7 @@ its top: they are kept first, under the floor with the rest,
 so the erased screen is a scroll away. The old Flux
 did the same, with its view's floor at the screen's top; it
 also kept the block of a command like `clear` in view, which
-waits for blocks. The column mode's clear (`CSI ? 3 h`, `l`)
+waits for the headers. The column mode's clear (`CSI ? 3 h`, `l`)
 blanked the rows where they were and moved none: there the
 floor alone keeps the lines above from being drawn over a
 screen their program has just cleared, which the frame's rule
@@ -119,7 +118,9 @@ back from its screen and wiped nothing, and only its own Cmd+K
 wiped. Here a program that asks for its scrollback to go has
 it gone, as in a plain terminal, and `clear`, which writes
 `CSI 3 J`, `CSI H`, `CSI 2 J`, leaves nothing to scroll to but
-the last screenful, under the floor. A full reset (`ESC c`)
+the last screenful, under the floor. In a pane with marks the
+lines the pane shows at rest stay: without marks they would be on
+its screen, which this erase does not touch. A full reset (`ESC c`)
 wipes too, as the old Flux's did by the library's hand. No
 clear told with the alternate screen in front changes anything
 kept, as that screen
@@ -328,21 +329,44 @@ thing is the parser's: a question cut short by a cancel, or by
 the escape of another sequence, is told as one ended by ST, and
 is answered so. (That such a question is answered all the same
 is Claude's, not yet read by Matt.)
-The marks (`marks.rs`; what is said of each is Claude's, not yet
-read by Matt). A terminal made with a nonce has a `MarkReader`,
-which `feed.rs` hands each OSC at the OSC's own byte. One
-made with none has no reader, so no mark in it is read. The
-reader acts on nothing: it gives back what it read (`MarkRead`,
-a whole mark, or a broken one's kind), and `feed.rs` acts, as it
-does for a clear. A whole mark goes to `marked`, which today says
-at debug where the cursor is and the mark, as `flux-marks`'
-`Debug` shows it, and does nothing else. A broken one's kind goes
-to `mark_broken`, which does nothing yet: a command whose end is
-broken is still to be ended. Both are for the step that cuts
-blocks (B2a), and what they are handed is not all it needs: it
-must take rows that are on the screen, down to the mark, by
-`Feed::lift_above_cursor` and `Feed::lift_all`
-(`flux-screenbuffer`), and is handed only the screen to read.
+The marks (`marks.rs` reads them, `cuts.rs` cuts by them; all of it
+is Claude's, not yet read by Matt, where it is not the design's). A
+terminal made with a nonce acts on each mark at the mark's own byte;
+one made with none reads no mark, and has all its lines in one block
+of no command (`Terminal::blocks`; what the screen holds is in none
+yet).
+- A command's start takes the rows above the cursor's off the screen
+  into the block before it, and begins its own. Its end takes every
+  row down to the last written, and closes it with its code and time.
+- A folder is that of the commands started after it.
+- A prompt's start ends a command that still runs, how not known, as
+  its end was missed. So does the next start.
+- A broken mark does what a whole one would, with nothing known: no
+  code, no line, no folder.
+- `Terminal::prompt` says whether a prompt is open, and not on which
+  row: a shell draws it again with no mark (Ctrl+L, a new width), so
+  a row kept from the mark would be wrong.
+- On the alternate screen nothing can be taken: each start and end
+  told there waits, in order, and is done as the main screen comes
+  back (`owed`). A command begun and ended there is a block with no
+  line. Until then the one that opened that screen is said to run.
+- A budget of lines holds as many more as the pane has rows, as
+  those are lines its screen would else have: so a pane asked to keep
+  none still shows what a command printed.
+What a pane shows is what one without marks shows, but for this,
+each pinned in `marks_view.rs`:
+- A program that goes up past its own first row, or to a row by its
+  number, stops at or counts from its own output's top: it cannot
+  write over what was there before it.
+- A command that ends with the cursor part way along a row, or over
+  rows it wrote, has the next prompt on a row of its own under all of
+  them. zsh ends the line itself first, so there it is only that the
+  prompt does not join that line at another width.
+- After `clear` has run, a scroll up finds one blank row more.
+- A pane made shorter keeps rows under the cursor that
+  would else be cut; one with a budget smaller than its rows, made
+  taller, shows some lines more; and an erase of the scrollback in a
+  pane made taller leaves the lines drawn above its screen.
 The reader says in the log what it could not read: a forged mark
 at debug, once a pane, and a broken one of the shell's own as a
 warning, once a pane for each kind and fault, as a fault of the
@@ -350,6 +374,8 @@ script comes back at every prompt. At a shell's end (`end`) it
 says at debug that a shell given a nonce never sent a mark, as
 where an `/etc/zshenv` sets `ZDOTDIR`; a pane closed by hand is
 dropped before that end, and nothing is said.
+A batch (mode 2026) is not held back yet, and a mark in one is acted
+on as any is.
 Of Flux's crates it names
 `flux-screenbuffer`, `flux-blocks`, `flux-cells`, `flux-marks`,
 `flux-paneframe`, `flux-palette`,
@@ -357,63 +383,16 @@ Of Flux's crates it names
 `flux-testlog` for its tests), and a test keeps
 it from naming the window, the GPU, the views, the engine, a
 theme or the
-library. Its public tests are `tests/flux_terminal_tests/`, a
-file for each subject: `terminal.rs`, that test among them, and
-`colors.rs`, with a made-up palette whose colors differ in
-every channel: each question and its answer's exact bytes, both
-endings, each of the 256 against the palette, each kind of part
-that asks nothing with what is said of it, that nothing a
-program wrote is sent back in an answer, the order among the
-screen's own
-answers with the bytes split at every place and fed one at a
-time, and that a question is answered once. `marks.rs` reads each
-mark by the line it logs, which says where the cursor was: whole,
-split at every place and a byte at a time; forged, broken and not
-signed; with no nonce; among questions about colors; and that no
-line of Flux's holds a nonce, a typed line or a folder.
-`scrollback.rs` is
-the lines kept and the frame: a full screen alone, a taller
-pane with kept lines above and the cursor as far down, a line
-wrapped at a narrower width and whole again at the first, the
-rows that wait drawn above, each clear and the reset (the
-column mode's with a taller pane after it, and the start of a
-line it cleared the rest of), the
-alternate screen, a flood: 64 KiB of numbered lines in one
-feed, which loses no line while the budget holds them and
-keeps exactly the budget's last lines past it, and a budget of
-none, which keeps no line and no part of a line of a thousand
-rows still being written. `scrolling.rs` is the view scrolled:
-up by rows and by a part of one, with the row more; both ends;
-a scroll that moves nothing, which gives no frame; a view that
-stays while lines are written under it, and `rest`; tenths,
-thirds and a trackpad's seventeenths of a row, up and back to
-rest; under the
-floor; each wipe; a new width, a taller pane and the budget;
-the rows that wait; the alternate screen, and a rest behind
-it; and the modes at each take. `generated.rs`
-is the proof that the lines kept are the rows a terminal that
-kept its own would show: with dice of 300 fixed seeds a program
-writes text, wide characters, tabs, looks and long lines, and
-between its writes the screen changes width and height; a
-second screen, fed the same and never lifted from, is at the
-end made tall enough for all of it, and the terminal's frame
-is held to it row for row, cursor and all, with the frame
-before that held to be the column's foot. The same run scrolls
-too, with dice of its own so the bytes written are the same:
-at half its steps the view is scrolled to a place a quarter
-row at a time, and after every write and every new size the
-frame is held to the second screen's rows from that place,
-made tall enough: the same rows, the same part off the top,
-and the cursor where its row is in view. The 300 are run once
-more with wide characters cut among what is written. It leaves
-out five things, each the library's and each pinned in
-`library.rs` (above): a wide character in a color, a background
-set, a line ended on a blank, a cut character that ends its line
-(a wider library may leave it on a row of its own), and a new
-size that would join the cursor's row above the screen's first.
-It writes no line of a
-thousand rows, so the seam is `library.rs`' alone: the short
-row while the line's rest is on the screen, and the line whole
-once it has left. The few at the foot of `frame.rs` are the
-frame's rule on rows made by hand, and those at the foot of
-`lost.rs` the line that says rows were lost.
+library. Its public tests are `tests/flux_terminal_tests/`, a file
+for each subject. Two are proofs, with dice of 300 fixed seeds.
+`generated.rs` holds the frame, at rest and scrolled, to the rows of
+a second screen never lifted from, through writes and new sizes. It
+leaves out five things, each the library's and each pinned in
+`library.rs` (above): a wide character in a color, a background set,
+a line ended on a blank, a cut character that ends its line, and a
+new size that would join the cursor's row above the screen's first.
+It writes no line of a thousand rows, so the seam is `library.rs`'
+alone. `generated_marks.rs` holds each take of a pane with marks to
+that of one fed the same bytes with no nonce, after every write, new
+size and scroll, with commands, job's notices, Ctrl+C, Ctrl+L and
+programs that die on the alternate screen among them.

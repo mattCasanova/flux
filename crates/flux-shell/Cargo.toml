@@ -11,11 +11,15 @@ publish.workspace = true
 thiserror = { workspace = true }
 
 [dev-dependencies]
+flux-blocks = { workspace = true }
 flux-cells = { workspace = true }
+flux-color = { workspace = true }
 flux-marks = { workspace = true }
 flux-math = { workspace = true }
+flux-palette = { workspace = true }
 flux-pty = { workspace = true }
 flux-screenbuffer = { workspace = true }
+flux-terminal = { workspace = true }
 flux-testdir = { workspace = true }
 flux-testpty = { workspace = true }
 

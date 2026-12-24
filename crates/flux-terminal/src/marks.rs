@@ -1,11 +1,58 @@
+use flux_blocks::Scrollback;
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
+use flux_screenbuffer::Feed;
 
-// Reads the marks of a pane whose shell Flux gave a nonce to. A pane
-// with none has no reader, and no mark in it is read. It says in the
-// log what it could not read, and acts on nothing: whoever feeds the
-// screen does (`feed.rs`).
+use crate::cuts::{Cuts, Prompt};
+
+// The marks of a pane whose shell Flux gave a nonce to: what reads
+// them, and what cuts by them. A pane with no nonce has neither.
 #[derive(Debug)]
-pub(crate) struct MarkReader {
+pub(crate) struct Marks {
+    reader: MarkReader,
+    cuts: Cuts,
+}
+
+impl Marks {
+    pub(crate) fn new(nonce: Nonce) -> Self {
+        Self {
+            reader: MarkReader::new(nonce),
+            cuts: Cuts::default(),
+        }
+    }
+
+    // An OSC, the screen as it was at its last byte.
+    pub(crate) fn osc(&mut self, payload: &[u8], feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        match self.reader.osc(payload) {
+            Some(MarkRead::Whole(mark)) => {
+                let cursor = feed.screen().cursor();
+                log::debug!(
+                    "a shell's mark at column {}, row {}: {mark:?}",
+                    cursor.column(),
+                    cursor.row()
+                );
+                self.cuts.whole(mark, feed, scrollback);
+            }
+            Some(MarkRead::Broken(kind)) => self.cuts.broken(kind, feed, scrollback),
+            None => {}
+        }
+    }
+
+    pub(crate) fn main_is_back(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        self.cuts.main_is_back(feed, scrollback);
+    }
+
+    pub(crate) const fn prompt(&self) -> Prompt {
+        self.cuts.prompt()
+    }
+
+    pub(crate) fn shell_ended(&self) {
+        self.reader.shell_ended();
+    }
+}
+
+// It says in the log what it could not read, and acts on nothing.
+#[derive(Debug)]
+struct MarkReader {
     nonce: Nonce,
     // Whether the shell has sent any, broken ones among them.
     sent: bool,
@@ -18,14 +65,14 @@ pub(crate) struct MarkReader {
 
 // A mark of the pane's own shell.
 #[derive(Debug)]
-pub(crate) enum MarkRead {
+enum MarkRead {
     Whole(ShellMark),
     // Its kind, where its letter says one.
     Broken(Option<MarkKind>),
 }
 
 impl MarkReader {
-    pub(crate) const fn new(nonce: Nonce) -> Self {
+    const fn new(nonce: Nonce) -> Self {
         Self {
             nonce,
             sent: false,
@@ -35,7 +82,7 @@ impl MarkReader {
     }
 
     // None is an OSC that is no mark of this pane's shell.
-    pub(crate) fn osc(&mut self, payload: &[u8]) -> Option<MarkRead> {
+    fn osc(&mut self, payload: &[u8]) -> Option<MarkRead> {
         let mark = match read(payload, &self.nonce) {
             Ok(None) => return None,
             Ok(Some(mark)) => MarkRead::Whole(mark),
@@ -66,7 +113,7 @@ impl MarkReader {
 
     // An `/etc/zshenv` that sets `ZDOTDIR` keeps zsh from Flux's
     // files, and nothing else would say so.
-    pub(crate) fn shell_ended(&self) {
+    fn shell_ended(&self) {
         if !self.sent {
             log::debug!("a shell that was given a nonce ended and never sent a mark");
         }

@@ -1,11 +1,11 @@
 use flux_blocks::Scrollback;
-use flux_marks::{MarkKind, ShellMark};
 use flux_palette::Palette;
 use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
 
 use crate::answers::Answers;
 use crate::color_question::{self, Answer};
-use crate::marks::{MarkRead, MarkReader};
+use crate::marks::Marks;
+use crate::scrolled::Under;
 
 // Feeds the screen what a program wrote and acts on each thing that
 // happens in it, the screen then as it was at that thing's byte.
@@ -21,7 +21,7 @@ pub(crate) fn feed(
     screen: &mut ScreenBuffer,
     scrollback: &mut Scrollback,
     palette: &Palette,
-    marks: &mut Option<MarkReader>,
+    marks: &mut Option<Marks>,
     bytes: &[u8],
 ) -> Fed {
     let mut answers = Answers::default();
@@ -31,19 +31,19 @@ pub(crate) fn feed(
         match happened {
             Happened::Osc { payload, ended } => {
                 answers.colors_answered(osc(&payload, ended, palette));
-                match marks.as_mut().and_then(|marks| marks.osc(&payload)) {
-                    Some(MarkRead::Whole(mark)) => marked(&mark, feed.screen()),
-                    Some(MarkRead::Broken(kind)) => mark_broken(kind),
-                    None => {}
+                if let Some(marks) = marks {
+                    marks.osc(&payload, &mut feed, scrollback);
                 }
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
-            Happened::Cleared(what) => wiped |= cleared(what, &mut feed, scrollback),
+            Happened::Cleared(what) => {
+                wiped |= cleared(what, &mut feed, scrollback, marks.is_some());
+            }
             Happened::Reset => {
                 reset(scrollback);
                 wiped = true;
             }
-            Happened::Switched(to) => switched(to),
+            Happened::Switched(to) => switched(to, &mut feed, scrollback, marks.as_mut()),
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
             Happened::RowsWait => keep_waiting(&mut feed, scrollback),
@@ -80,23 +80,6 @@ fn osc(payload: &[u8], ended: OscEnd, palette: &Palette) -> Vec<Answer> {
     color_question::answers(payload, ended, palette)
 }
 
-// One mark of the pane's own shell, the screen as it was at the
-// mark's last byte. The step that cuts what is written into blocks
-// (B2a) acts here. It must take rows that are on the screen, down to
-// the mark (`Feed::lift_above_cursor`, `Feed::lift_all`), so it will
-// be handed the feed and not only its screen.
-fn marked(mark: &ShellMark, screen: &ScreenBuffer) {
-    let cursor = screen.cursor();
-    log::debug!(
-        "a shell's mark at column {}, row {}: {mark:?}",
-        cursor.column(),
-        cursor.row()
-    );
-}
-
-// A command whose end is broken is still to be ended (B2a).
-const fn mark_broken(_kind: Option<MarkKind>) {}
-
 // By its kind alone: an OSC holds what a program wrote.
 fn osc_not_whole(why: NotWhole) {
     log::debug!("an OSC is not read, as it did not come whole: {why:?}");
@@ -125,9 +108,17 @@ fn keep_waiting(feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
 // program has just cleared.
 //
 // An erase of the scrollback empties the lines kept: the screen
-// has already let go of the rows that waited above it. True where
-// the lines kept were wiped.
-fn cleared(what: Cleared, feed: &mut Feed<'_>, scrollback: &mut Scrollback) -> bool {
+// has already let go of the rows that waited above it. Where marks
+// take rows off the screen, those the pane still shows are lines kept
+// already, and stay: a pane with no marks would have them on its
+// screen, which this erase does not touch. True where the lines kept
+// were wiped.
+fn cleared(
+    what: Cleared,
+    feed: &mut Feed<'_>,
+    scrollback: &mut Scrollback,
+    are_marked: bool,
+) -> bool {
     if feed.screen().in_front() == Screen::Alternate {
         return false;
     }
@@ -138,7 +129,11 @@ fn cleared(what: Cleared, feed: &mut Feed<'_>, scrollback: &mut Scrollback) -> b
             false
         }
         Cleared::Scrollback => {
-            scrollback.wipe();
+            if are_marked {
+                scrollback.wipe_above(Under::of(feed.screen()).top_at_rest(scrollback));
+            } else {
+                scrollback.wipe();
+            }
             true
         }
     }
@@ -152,10 +147,19 @@ fn reset(scrollback: &mut Scrollback) {
 }
 
 // Nothing is lifted while the alternate screen is in front, which
-// the screen holds itself: a lift there gives no row. Blocks will
-// have more to do here (B2a).
-const fn switched(_to: Screen) {}
+// the screen holds itself: what the marks told there have to cut is
+// cut once the main one is back.
+fn switched(
+    to: Screen,
+    feed: &mut Feed<'_>,
+    scrollback: &mut Scrollback,
+    marks: Option<&mut Marks>,
+) {
+    if let (Screen::Main, Some(marks)) = (to, marks) {
+        marks.main_is_back(feed, scrollback);
+    }
+}
 
-// A batch's changes are shown as one, a mark inside it among them
-// (B2a): the screen never holds a batch's bytes back itself.
+// A batch's changes are not shown as one yet, and a mark inside it is
+// acted on as any is: the screen never holds a batch's bytes back.
 const fn batched(_batch: Batch) {}

@@ -154,8 +154,14 @@ impl Line {
         for (cell, takes) in own(row) {
             self.push(cell, takes);
         }
-        self.open = row.wraps();
-        if !self.open {
+        if !row.wraps() {
+            self.end();
+        }
+    }
+
+    pub(crate) fn end(&mut self) {
+        if self.open {
+            self.open = false;
             self.text.shrink_to_fit();
             self.spans.shrink_to_fit();
         }

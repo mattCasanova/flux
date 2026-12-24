@@ -8,6 +8,7 @@
 // the system's, and zsh reads those itself. Where no PTY opens they
 // are skipped (`flux-testpty`).
 
+mod blocks;
 mod commands;
 mod hooks;
 mod leaks;

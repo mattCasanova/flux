@@ -1,4 +1,6 @@
+mod block;
 mod column;
+mod command;
 mod constants;
 mod join;
 mod line;
@@ -7,7 +9,9 @@ mod scrollback;
 mod view_top;
 mod wrap;
 
+pub use block::{Block, BlockId};
 pub use column::{Column, InView};
+pub use command::{Command, CommandLine, End, HiddenBytes, Run};
 pub use join::join;
 pub use line::{Line, Span};
 pub use place::Place;

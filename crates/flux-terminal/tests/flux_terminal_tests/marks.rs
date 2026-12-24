@@ -11,7 +11,7 @@ const FORGED: &str = "text in a pane makes itself out to be a shell's mark, and 
 const TYPED: &str = "mysql%20-psecret";
 const FOLDER: &str = "/Users/someone";
 
-fn nonce() -> Nonce {
+pub(crate) fn nonce() -> Nonce {
     Nonce::new([0x5e; 16])
 }
 
@@ -19,7 +19,7 @@ fn another() -> Nonce {
     Nonce::new([0x5f; 16])
 }
 
-fn marked() -> Terminal {
+pub(crate) fn marked() -> Terminal {
     Terminal::new(SIZE, setup().with_nonce(nonce()))
 }
 
@@ -30,7 +30,7 @@ fn mark(nonce: &Nonce, before: &str, after: &str) -> String {
     format!("\x1b]{so_far}{}\x1b\\", so_far.len())
 }
 
-fn ours(before: &str, after: &str) -> String {
+pub(crate) fn ours(before: &str, after: &str) -> String {
     mark(&nonce(), before, after)
 }
 
@@ -69,6 +69,8 @@ fn debug<const N: usize>(texts: [&str; N]) -> Vec<(Level, String)> {
 }
 
 // A prompt, a command, what it prints, and the next prompt's start.
+// A command's start and its end each take the rows before them off
+// the screen, so what comes after is at its top.
 fn session() -> String {
     [
         &ours("F", &format!("folder={FOLDER};")),
@@ -90,8 +92,8 @@ fn of_the_session() -> Vec<(Level, String)> {
         "a shell's mark at column 0, row 0: PromptStart",
         "a shell's mark at column 2, row 0: PromptEnd",
         "a shell's mark at column 0, row 1: CommandStart(Said(hidden, 14 bytes))",
-        "a shell's mark at column 0, row 2: CommandEnd { exit_code: 1, ran_for: Some(12ms) }",
-        "a shell's mark at column 0, row 2: PromptStart",
+        "a shell's mark at column 0, row 1: CommandEnd { exit_code: 1, ran_for: Some(12ms) }",
+        "a shell's mark at column 0, row 0: PromptStart",
     ])
 }
 

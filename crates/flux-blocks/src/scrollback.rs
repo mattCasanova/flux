@@ -3,7 +3,9 @@ use std::fmt;
 
 use flux_cells::Row;
 
+use crate::block::{Block, Blocks};
 use crate::column::Column;
+use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
 use crate::line::Line;
 use crate::place::Place;
@@ -20,11 +22,17 @@ use crate::wrap::wrap;
 // is its own for as long as it is kept: a place named by it stays
 // true while the oldest go (`Place`).
 //
+// The lines are in blocks, one for each command and one for what lies
+// between two (`Block`). A block is told where its first line is and
+// nothing else here knows of it, so a view goes through the lines as
+// one list.
+//
 // Lines before its floor are kept, and a view at rest does not
 // show them: a program that erased its screen is not shown what
 // was above the erase, until something scrolls there.
 pub struct Scrollback {
     pub(crate) lines: VecDeque<Line>,
+    blocks: Blocks,
     budget: usize,
     // How many lines have gone since it was made, past the budget
     // or wiped: the number of the oldest line kept.
@@ -39,9 +47,10 @@ pub struct Scrollback {
 
 impl Scrollback {
     #[must_use]
-    pub const fn new(budget: usize) -> Self {
+    pub fn new(budget: usize) -> Self {
         Self {
             lines: VecDeque::new(),
+            blocks: Blocks::default(),
             budget,
             gone: 0,
             floor: 0,
@@ -65,13 +74,53 @@ impl Scrollback {
             .is_some_and(Line::is_open)
             .then(|| self.lines.pop_back())
             .flatten();
+        if open.is_none() {
+            self.blocks.take_lines_from(self.next_number());
+        }
         self.lines.extend(join(open, rows));
+        self.hold_to_the_budget();
+    }
+
+    // A command starts. The rows its mark took off the screen came
+    // before it, and are kept in what was open. A command that still
+    // runs has ended, and how is not known: its end was missed.
+    pub fn start(&mut self, rows: &[Row], line: CommandLine, folder: Option<HiddenBytes>) {
+        self.keep_to_the_mark(rows);
+        self.blocks.start(line, folder, self.next_number());
+    }
+
+    // A command ends with the rows its mark took off the screen. With
+    // none running the rows are kept all the same, and nothing ends.
+    pub fn end(&mut self, rows: &[Row], end: End) {
+        self.keep_to_the_mark(rows);
+        self.blocks.end(end);
+    }
+
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.blocks.is_running()
+    }
+
+    // A mark is a line's end, and a screen that has no row left to
+    // give at one cannot say so.
+    fn keep_to_the_mark(&mut self, rows: &[Row]) {
+        self.keep(rows);
+        if let Some(last) = self.lines.back_mut() {
+            last.end();
+        }
+    }
+
+    pub fn set_budget(&mut self, lines: usize) {
+        self.budget = lines;
+        self.hold_to_the_budget();
+    }
+
+    fn hold_to_the_budget(&mut self) {
         let over = self.lines.len().saturating_sub(self.budget);
         if over == 0 {
             return;
         }
-        drop(self.lines.drain(..over));
-        self.gone += over;
+        self.oldest_go(over);
         if !self.said_full {
             self.said_full = true;
             log::debug!(
@@ -79,6 +128,17 @@ impl Scrollback {
                 self.budget
             );
         }
+    }
+
+    fn oldest_go(&mut self, count: usize) {
+        drop(self.lines.drain(..count));
+        self.gone += count;
+        self.blocks.lines_went(self.gone, self.next_number());
+    }
+
+    // The blocks the lines are in, oldest first.
+    pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+        self.blocks.iter(self, self.next_number())
     }
 
     // Every line kept, under the floor or not, oldest first.
@@ -90,17 +150,30 @@ impl Scrollback {
     // is now is kept and is under it. Lines kept after this are
     // over it.
     pub fn floor_here(&mut self) {
-        self.floor = self.gone + self.lines.len();
+        self.floor = self.next_number();
     }
 
     // Every line goes, and the floor with them. The lines kept
     // after this are numbered on from those that went, so a place
-    // in what was wiped is a place in a line that is gone.
+    // in what was wiped is a place in a line that is gone. Every
+    // block goes but one whose command runs.
     pub fn wipe(&mut self) {
-        self.gone += self.lines.len();
+        self.gone = self.next_number();
+        self.blocks.only_one_that_runs();
         self.lines.clear();
         self.lines.shrink_to_fit();
         self.floor = self.gone;
+        self.said_full = false;
+    }
+
+    // Every line above the one a place is in goes: a wipe that
+    // leaves what a view with its top there shows.
+    pub fn wipe_above(&mut self, place: Place) {
+        if place >= self.foot_of_kept() {
+            self.wipe();
+            return;
+        }
+        self.oldest_go(place.line.saturating_sub(self.gone));
         self.said_full = false;
     }
 
@@ -151,18 +224,23 @@ impl Scrollback {
     // them: so it is no further down than where those start.
     #[must_use]
     pub fn floor(&self) -> Place {
-        Place::new(self.floor.max(self.gone), 0).min(self.end())
+        Place::new(self.floor.max(self.gone), 0).min(self.foot_of_kept())
     }
 
     // Where the first row under the lines kept starts: on from the
     // last line where that one is open, and a line of its own where
     // it is not.
-    pub(crate) fn end(&self) -> Place {
-        let kept = self.gone + self.lines.len();
+    pub(crate) fn foot_of_kept(&self) -> Place {
+        let kept = self.next_number();
         match self.lines.back() {
             Some(last) if last.is_open() => Place::new(kept.saturating_sub(1), last.cells()),
             _ => Place::new(kept, 0),
         }
+    }
+
+    // The number the next line kept will have.
+    fn next_number(&self) -> usize {
+        self.gone + self.lines.len()
     }
 
     const fn under_the_floor(&self) -> usize {
@@ -176,6 +254,7 @@ impl fmt::Debug for Scrollback {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Scrollback")
             .field("lines", &self.lines.len())
+            .field("blocks", &self.blocks.len())
             .field("budget", &self.budget)
             .field("gone", &self.gone)
             .field("floor", &self.floor)

@@ -60,8 +60,8 @@ you touch, and no others.
 - `flux-paneframe`: what one pane's shell shows at a moment.
 - `flux-screenbuffer`: the screen a program writes on; the only one that
   names `alacritty_terminal`.
-- `flux-blocks`: the lines kept of what left the screen, wrapped at any
-  width.
+- `flux-blocks`: the lines kept of what left the screen, in a block for
+  each command, wrapped at any width.
 - `flux-marks`: reads a shell's signed marks.
 - `flux-terminal`: one pane's shell with no thread: screen, kept lines,
   marks, answers.

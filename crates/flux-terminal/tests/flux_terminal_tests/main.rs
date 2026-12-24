@@ -2,11 +2,14 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod blocks;
 mod colors;
 mod generated;
+mod generated_marks;
 mod helpers;
 mod library;
 mod marks;
+mod marks_view;
 mod scrollback;
 mod scrolling;
 mod terminal;

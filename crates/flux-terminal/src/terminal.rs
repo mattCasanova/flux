@@ -1,16 +1,18 @@
 use std::mem;
 
+use flux_blocks::Block;
 use flux_math::{GridSize, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::Latest;
 
-use crate::marks::MarkReader;
+use crate::cuts::Prompt;
+use crate::marks::Marks;
 use crate::output::Output;
 use crate::setup::TerminalSetup;
 
 // What makes one pane's shell, joined, with no thread and no lock:
-// its screen, the lines kept of what has left the screen's top and
-// what reads its marks today, and its blocks as their step comes.
+// its screen, the blocks of lines kept of what has left it, and what
+// reads its marks and cuts the blocks by them (`output.rs`).
 // Whoever runs a shell wraps this, and a test holds one bare.
 #[derive(Debug)]
 pub struct Terminal {
@@ -25,8 +27,6 @@ pub struct Terminal {
     // while Flux runs. The step that changes one adds the way to
     // tell a terminal, here.
     palette: Palette,
-    // None where its shell sends no marks.
-    marks: Option<MarkReader>,
     // The size it was last told, or was made at: not always the
     // one its screen took, so a new size is told from an old one
     // by this and never by the screen's.
@@ -45,9 +45,8 @@ impl Terminal {
             nonce,
         } = setup;
         Self {
-            output: Output::new(size, scrollback_lines),
+            output: Output::new(size, scrollback_lines, nonce.map(Marks::new)),
             palette,
-            marks: nonce.map(MarkReader::new),
             told: size,
             changed: true,
             ended: false,
@@ -65,7 +64,7 @@ impl Terminal {
             return Vec::new();
         }
         self.changed = true;
-        self.output.feed(&self.palette, &mut self.marks, bytes)
+        self.output.feed(&self.palette, bytes)
     }
 
     // The size its screen really has, which is not always the one
@@ -112,15 +111,27 @@ impl Terminal {
         self.changed |= self.output.rest();
     }
 
+    // What has left the screen, a block for each command its shell's
+    // marks have told of and one for what lies between two, oldest
+    // first: all in one with no marks. What a running command wrote
+    // and the screen still holds is in none yet.
+    pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+        self.output.blocks()
+    }
+
+    // Closed for ever where the shell sends no marks.
+    #[must_use]
+    pub fn prompt(&self) -> Prompt {
+        self.output.prompt()
+    }
+
     // The shell's program has gone, and nothing more will be fed.
     // It is said here, and not beside the terminal, so that whoever
     // takes a frame learns of the end with the frame it belongs to.
     // The screen is left as it is.
     pub fn end(&mut self) {
         self.ended = true;
-        if let Some(marks) = &self.marks {
-            marks.shell_ended();
-        }
+        self.output.shell_ended();
     }
 
     // The frame is taken, not read: it is given once for each

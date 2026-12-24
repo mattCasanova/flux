@@ -77,6 +77,10 @@ impl Under {
         }
     }
 
+    pub(crate) fn top_at_rest(&self, kept: &Scrollback) -> Place {
+        self.rest(kept, &self.column(kept))
+    }
+
     // The view's top where it is scrolled there, and none where
     // that is no longer above the rest: a view is scrolled only
     // while its first row is above where it rests.

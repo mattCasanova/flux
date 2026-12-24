@@ -300,7 +300,7 @@ screen empty with the cursor at its top left. A cursor at the
 first column of an empty row is where the next thing goes, and
 that row is not given. Both give none (`None`, and not an empty
 list) with the alternate screen in front, and touch neither
-screen. Nothing calls them yet but tests.
+screen. `flux-terminal` calls them.
 The mark is a line's end: the last row given never says it
 wraps, and is trimmed, though its line went on onto the
 cursor's row, which now begins a line. A line an earlier lift
