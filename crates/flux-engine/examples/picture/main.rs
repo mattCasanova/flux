@@ -7,6 +7,8 @@
 //
 //     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 
+mod headers;
+
 use std::cell::Cell;
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -21,7 +23,7 @@ use flux_engine::{
     EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, Sent,
     ShellStart, StateStart, TestCards, WindowShape,
 };
-use flux_font::TerminalFace;
+use flux_font::{Measure as _, TerminalFace};
 use flux_input::{Button, Composing, Input, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
@@ -133,7 +135,7 @@ const WIDE: &str = concat!(
 const NO_PTY_LEFT: &str = "no PTY could be opened: Device not configured (os error 6)";
 // A real vim, recorded: what it wrote from its start to its end.
 // `flux-screenbuffer`'s tests say how it was made (`vim.rs`).
-const VIM_TAPE: &[u8] = include_bytes!("../../flux-screenbuffer/tests/tapes/vim-80x24.bin");
+const VIM_TAPE: &[u8] = include_bytes!("../../../flux-screenbuffer/tests/tapes/vim-80x24.bin");
 // The size vim was recorded at, which it draws for: its last line
 // goes on row 24 wherever the screen ends.
 const VIM_SIZE: GridSize = GridSize {
@@ -174,6 +176,9 @@ enum Fills {
     // A terminal with no thread, fed these bytes, in a window whose
     // one pane is this size.
     Fed(Vec<u8>, GridSize),
+    // The same for each pane in the order they are opened, in panes of
+    // whatever size they are, by shells that send marks.
+    Sessions(Vec<Vec<u8>>),
 }
 
 impl Fills {
@@ -181,7 +186,7 @@ impl Fills {
     // written for one.
     const fn written_for(&self) -> Option<GridSize> {
         match self {
-            Self::TestCards | Self::Nothing(_) => None,
+            Self::TestCards | Self::Nothing(_) | Self::Sessions(_) => None,
             Self::Fed(_, size) => Some(*size),
         }
     }
@@ -194,7 +199,7 @@ struct Threadless(Terminal);
 
 impl EngineShell for Threadless {
     fn resize(&mut self, size: TerminalSize) {
-        self.0.resize(size.grid);
+        self.0.resize_with_strips(size.grid, size.strip_height);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -227,13 +232,27 @@ struct Shells {
 impl MakeShell for Shells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
         self.made_at.set(Some(start.size.grid));
-        match &self.fills {
+        match &mut self.fills {
             Fills::TestCards => TestCards.make(start),
-            Fills::Nothing(why) => Err(NoShell::new(*why)),
+            Fills::Nothing(why) => Err(NoShell::new(&**why)),
             Fills::Fed(written, _) => {
-                let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
+                let mut terminal = Terminal::with_strips(
+                    start.size.grid,
+                    start.size.strip_height,
+                    start.setup.clone(),
+                );
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
+                Ok(Box::new(Threadless(terminal)))
+            }
+            Fills::Sessions(written) => {
+                if written.is_empty() {
+                    return Err(NoShell::new("the scene opens more panes than it fills"));
+                }
+                let setup = start.setup.clone().with_nonce(headers::nonce());
+                let mut terminal =
+                    Terminal::with_strips(start.size.grid, start.size.strip_height, setup);
+                let _answers = terminal.feed(&written.remove(0));
                 Ok(Box::new(Threadless(terminal)))
             }
         }
@@ -357,6 +376,9 @@ fn counted() -> Vec<u8> {
 }
 
 fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
+    if let Some(scene) = header_scene(scene) {
+        return Ok(Fills::Sessions(headers::sessions(scene)));
+    }
     if scene == NO_SHELL_SCENE {
         return Ok(Fills::Nothing(NO_PTY_LEFT));
     }
@@ -383,9 +405,15 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     Ok(Fills::Fed(at_rest.to_vec(), VIM_SIZE))
 }
 
+// Which of the header scenes a name is, at whichever line height.
+fn header_scene(scene: &str) -> Option<&str> {
+    let plain = scene.strip_suffix(headers::TALL).unwrap_or(scene);
+    headers::SCENES.contains(&plain).then_some(plain)
+}
+
 fn config_of(scene: &str) -> Config {
     let mut config = Config::default();
-    if scene == MASCOT_TALL_SCENE || scene == BOXES_TALL_SCENE {
+    if scene.ends_with(headers::TALL) {
         config.font.line_height = TALL_LINE_HEIGHT;
     }
     config
@@ -429,8 +457,15 @@ fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
     }
 }
 
+// The command of one scene has run for a while by then.
+fn drawn_at(scene: &str, now: Instant) -> Instant {
+    match header_scene(scene) {
+        Some(headers::RUNNING) => now + headers::RUNS_FOR,
+        _ => now,
+    }
+}
+
 fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
-    let steps = steps_of(scene)?;
     let fills = fills_of(scene)?;
     let config = config_of(scene);
     let terminal = TerminalFace {
@@ -438,6 +473,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         line_spacing: config.font.line_height,
     };
     let mut renderer = Renderer::headless(pixels_of(config.window.size), SCALE, terminal)?;
+    let steps = steps_of(scene, renderer.cell(TERMINAL_FONT.size).height)?;
     let made_at = Rc::new(Cell::new(None));
     // One moment for every step and for the draw, so a notice a step
     // put up is still showing in the picture.
@@ -481,7 +517,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
             }
         }
     }
-    let handed = handed(&renderer, now);
+    let handed = handed(&renderer, drawn_at(scene, now));
     let list = router.draw_list(handed);
     let frame = renderer.capture(router.theme().background, &list)?;
     if let Some(folder) = path.parent() {
@@ -549,8 +585,12 @@ fn window_holding(
     ))
 }
 
-fn steps_of(scene: &str) -> Result<Vec<Step>, Box<dyn Error>> {
+fn steps_of(scene: &str, cell_height: f32) -> Result<Vec<Step>, Box<dyn Error>> {
+    if let Some(scene) = header_scene(scene) {
+        return Ok(headers::steps(scene, cell_height));
+    }
     let mut scenes = scenes();
+    scenes.extend(headers::SCENES.map(|name| (name, vec![])));
     scenes.extend(SCENES_WITH_NO_STEP.map(|name| (name, vec![])));
     let known: Vec<&str> = scenes.iter().map(|&(name, _)| name).collect();
     scenes

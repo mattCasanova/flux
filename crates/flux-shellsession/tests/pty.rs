@@ -19,7 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
-use flux_math::{GridSize, PixelSize, RowsUp, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsTall, RowsUp, TerminalSize};
 use flux_palette::Palette;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
@@ -258,6 +258,7 @@ const fn of(columns: u16, rows: u16) -> TerminalSize {
     TerminalSize {
         grid: GridSize { columns, rows },
         cell_pixels: CELL,
+        strip_height: RowsTall::NONE,
     }
 }
 
@@ -482,6 +483,7 @@ fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size
             columns: 100,
             rows: 30,
         },
+        strip_height: RowsTall::NONE,
         cell_pixels: PixelSize {
             width: 13,
             height: 25,

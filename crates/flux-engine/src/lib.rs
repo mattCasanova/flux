@@ -16,6 +16,7 @@ mod parts;
 mod reason;
 mod router;
 mod run;
+mod run_time;
 mod saved;
 mod scrolling;
 mod settings;

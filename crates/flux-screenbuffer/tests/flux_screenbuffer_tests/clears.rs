@@ -1,3 +1,4 @@
+use flux_math::GridSize;
 use flux_screenbuffer::{Batch, Cleared, Happened, Screen};
 
 use crate::helpers::{Told, happened, osc, screen, text, told};
@@ -114,6 +115,32 @@ fn mode_1049_switches_to_the_alternate_screen_and_back_with_the_main_screen_as_i
         "and `alt` went with its screen"
     );
     assert_eq!(text(&screen)[0], "mainmore");
+}
+
+// As it would be had its program left by mode 1049, a new size in the
+// meantime and all, but that nobody is told what they asked for.
+#[test]
+fn the_main_screen_put_back_by_whoever_feeds_is_as_a_program_leaves_it() {
+    let there = b"one\r\ntwo\r\nthree\r\n\x1b[?1049h\x1b[?25l\x1b[Halt";
+    let [mut asked, mut left] = [screen(10, 3), screen(10, 3)];
+    for screen in [&mut asked, &mut left] {
+        let _switched = happened(screen, there);
+        let narrower = GridSize {
+            columns: 4,
+            rows: 3,
+        };
+        assert_eq!(screen.resize(narrower), []);
+    }
+    let mut feed = asked.feed(b"");
+    assert!(feed.main_to_front());
+    assert!(!feed.main_to_front(), "it is there already");
+    assert_eq!(feed.step(), None);
+    drop(feed);
+    let _told = happened(&mut left, b"\x1b[?1049l");
+    assert_eq!(asked.rows(), left.rows());
+    assert_eq!(asked.cursor(), left.cursor());
+    assert_eq!(asked.modes(), left.modes());
+    assert_eq!(asked.lift(), left.lift());
 }
 
 #[test]

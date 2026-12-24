@@ -252,7 +252,8 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # start (when none is named), tabs, panes, notice,
                             # composing, vim, no-shell, scrollback,
                             # rail, scrolled, mascot, mascot-tall, boxes, boxes-tall,
-                            # wide
+                            # wide, and header, header-running, header-scrolled,
+                            # header-panes, each also with -tall
 cargo run -p flux-views --example rail -- target/pictures
                             # draws a rail closed, half open and open over a
                             # pane of text, with long titles: three PNGs

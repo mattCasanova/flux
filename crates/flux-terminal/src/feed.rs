@@ -1,4 +1,5 @@
 use flux_blocks::Scrollback;
+use flux_math::RowsTall;
 use flux_palette::Palette;
 use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
 
@@ -21,7 +22,7 @@ pub(crate) fn feed(
     screen: &mut ScreenBuffer,
     scrollback: &mut Scrollback,
     palette: &Palette,
-    marks: &mut Option<Marks>,
+    mut marked: Option<Marked<'_>>,
     bytes: &[u8],
 ) -> Fed {
     let mut answers = Answers::default();
@@ -31,19 +32,19 @@ pub(crate) fn feed(
         match happened {
             Happened::Osc { payload, ended } => {
                 answers.colors_answered(osc(&payload, ended, palette));
-                if let Some(marks) = marks {
+                if let Some(Marked { marks, .. }) = &mut marked {
                     marks.osc(&payload, &mut feed, scrollback);
                 }
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
             Happened::Cleared(what) => {
-                wiped |= cleared(what, &mut feed, scrollback, marks.as_ref());
+                wiped |= cleared(what, &mut feed, scrollback, marked.as_ref());
             }
             Happened::Reset => {
-                reset(feed.screen(), scrollback, marks.as_ref());
+                reset(feed.screen(), scrollback, marked.as_ref());
                 wiped = true;
             }
-            Happened::Switched(to) => switched(to, &mut feed, scrollback, marks.as_mut()),
+            Happened::Switched(to) => switched(to, &mut feed, scrollback, marked.as_mut()),
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
             Happened::RowsWait => keep_waiting(&mut feed, scrollback),
@@ -53,6 +54,13 @@ pub(crate) fn feed(
         answers: answers.into_bytes(),
         wiped,
     }
+}
+
+// What reads a shell's marks, where it sends any, and how tall the room
+// above each prompt they tell of is.
+pub(crate) struct Marked<'a> {
+    pub(crate) marks: &'a mut Marks,
+    pub(crate) strip_height: RowsTall,
 }
 
 // What a feed came to, for the one who owns the screen and the
@@ -117,7 +125,7 @@ fn cleared(
     what: Cleared,
     feed: &mut Feed<'_>,
     scrollback: &mut Scrollback,
-    marks: Option<&Marks>,
+    marked: Option<&Marked<'_>>,
 ) -> bool {
     if feed.screen().in_front() == Screen::Alternate {
         return false;
@@ -126,14 +134,14 @@ fn cleared(
         Cleared::Screen => {
             keep_waiting(feed, scrollback);
             scrollback.floor_here();
-            if let Some(marks) = marks {
+            if let Some(Marked { marks, .. }) = marked {
                 marks.screen_cleared(feed.screen(), scrollback);
             }
             false
         }
         Cleared::Scrollback => {
-            if let Some(marks) = marks {
-                let under = Under::of(feed.screen(), marks.strip_height());
+            if let Some(marked) = marked {
+                let under = Under::of(feed.screen(), marked.strip_height);
                 let at_rest = under.rest(&under.column(scrollback)).place();
                 scrollback.wipe_above(at_rest);
             } else {
@@ -147,9 +155,9 @@ fn cleared(
 // The screen and what waited above it are gone, and the lines kept
 // go with them. Every mode is as at the start, which is the
 // screen's to hold.
-fn reset(screen: &ScreenBuffer, scrollback: &mut Scrollback, marks: Option<&Marks>) {
+fn reset(screen: &ScreenBuffer, scrollback: &mut Scrollback, marked: Option<&Marked<'_>>) {
     scrollback.wipe();
-    if let Some(marks) = marks {
+    if let Some(Marked { marks, .. }) = marked {
         marks.screen_cleared(screen, scrollback);
     }
 }
@@ -161,9 +169,9 @@ fn switched(
     to: Screen,
     feed: &mut Feed<'_>,
     scrollback: &mut Scrollback,
-    marks: Option<&mut Marks>,
+    marked: Option<&mut Marked<'_>>,
 ) {
-    if let (Screen::Main, Some(marks)) = (to, marks) {
+    if let (Screen::Main, Some(Marked { marks, .. })) = (to, marked) {
         marks.main_is_back(feed, scrollback);
     }
 }

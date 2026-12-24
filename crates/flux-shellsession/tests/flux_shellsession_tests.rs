@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use flux_color::Color;
-use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsTall, TerminalSize};
 use flux_palette::Palette;
 use flux_shell::Launch;
 use flux_shellsession::{ShellSession, StartError};
@@ -22,6 +22,7 @@ const SIZE: TerminalSize = TerminalSize {
         columns: 80,
         rows: 24,
     },
+    strip_height: RowsTall::NONE,
     cell_pixels: PixelSize {
         width: 8,
         height: 17,

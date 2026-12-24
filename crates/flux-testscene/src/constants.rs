@@ -1,7 +1,7 @@
 use flux_font::{CellSize, Face, Font, Slant, TerminalFace, Weight};
 use flux_input::Modifiers;
 use flux_keys::{Chord, KeySpec, Keyboard, OptionAsAlt};
-use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsTall, TerminalSize};
 
 pub const HOME: &str = "/Users/someone";
 pub(crate) const FOLDER: &str = "flux";
@@ -37,6 +37,9 @@ pub const CELL_PIXELS: PixelSize = PixelSize {
     height: 16,
 };
 
+// A header's 22 points in rows of that cell.
+pub const STRIP_HEIGHT: RowsTall = RowsTall::new(22.0 / 16.0);
+
 // A shell's size for a test that turns on none: 80 columns by 24
 // rows of the made-up cell.
 pub const TERMINAL_SIZE: TerminalSize = TerminalSize {
@@ -45,6 +48,7 @@ pub const TERMINAL_SIZE: TerminalSize = TerminalSize {
         rows: 24,
     },
     cell_pixels: CELL_PIXELS,
+    strip_height: STRIP_HEIGHT,
 };
 
 // The default settings' font, for a test that draws with the real

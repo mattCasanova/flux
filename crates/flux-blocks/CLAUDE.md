@@ -7,9 +7,8 @@ into blocks. Of Flux's crates it names `flux-cells`, and
 it reads no clock and starts no thread. (Everything in it is
 Claude's, not yet read by Matt, where it is not the design's,
 `shell-design.md`.)
-A `Block` is a prompt with the line typed at it, or one command and
-the lines it printed, or lines that are neither: a job's notice, all
-of a pane without marks. What it promises:
+A `Block` is a prompt with the line typed at it, or a command and what
+it printed, or neither (a job's notice, all of a pane without marks):
 - Its id is counted and never used again. Its lines are one run of
   the store's one list.
 - `start_prompt` begins a prompt at a line that need not be kept yet,
@@ -26,7 +25,8 @@ of a pane without marks. What it promises:
 - The budget is of lines, over all blocks. A block goes with its last
   line, and one that lost its first says so (`lost_lines`). One that
   runs never goes, though its lines do, nor does what begins on the
-  screen. One that printed nothing goes with the line after it.
+  screen. One that printed nothing goes with the line after, and a
+  prompt with its command.
 Limits: blocks that hold no line are not counted against the
 budget, so commands with no row before or after any of them would
 pile up; a prompt's row is always one. The whole of what a command
@@ -133,9 +133,9 @@ and a part of one tall (`Column::with_strips`; none until it is
 asked). A prompt starts a line, so a strip stands above a line's
 first row and is found by that line's number: it is stored nowhere.
 It is told by the prompt's block, the same before its command starts,
-while it runs and after. A prompt whose first line has gone has none,
-and two may stand one on the other, where nothing was written at the
-first. (Claude's, not yet read by Matt.)
+while it runs and after. Where a prompt's first line has gone it stands
+above what is left of the prompt and its command, if they began over
+the floor; and two may stand one on the other.
 What a column is made of, and the places in it, is `chunks.rs`; how
 tall that is, and so every question about a view, is `column.rs`.
 `in_view` gives what a view so many rows tall shows from its top: rows,

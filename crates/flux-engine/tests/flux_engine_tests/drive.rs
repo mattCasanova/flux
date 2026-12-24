@@ -10,7 +10,9 @@ use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
 use flux_math::{GridSize, Padding, Point, Rect, Size, TerminalSize};
 use flux_mux::{PaneId, Tab, TabId};
-use flux_testscene::{CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, default_theme};
+use flux_testscene::{
+    CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, STRIP_HEIGHT, TERMINAL_FONT, default_theme,
+};
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
@@ -375,6 +377,7 @@ pub(crate) const fn plain(grid: GridSize) -> TerminalSize {
     TerminalSize {
         grid,
         cell_pixels: CELL_PIXELS,
+        strip_height: STRIP_HEIGHT,
     }
 }
 

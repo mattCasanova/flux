@@ -1,4 +1,5 @@
 use flux_blocks::{Block, CommandLine, End, HiddenBytes, Line, Run};
+use flux_paneframe::Screen;
 use flux_terminal::{Prompt, Terminal};
 
 use crate::helpers::{size, terminal};
@@ -158,55 +159,35 @@ fn a_mark_that_was_missed_or_broken_still_leaves_each_command_its_own_rows() {
     }
 }
 
-// A screen as a program that died left it: its shell is on the
-// alternate one, and the main one's rows are out of reach.
+const ALTERNATE: &str = "\x1b[?1049h";
+const MAIN: &str = "\x1b[?1049l";
+
+// The main one's rows are out of reach there.
 #[test]
 fn marks_on_the_alternate_screen_cut_once_the_main_one_is_back() {
-    const ALTERNATE: &str = "\x1b[?1049h";
-    const MAIN: &str = "\x1b[?1049l";
     let left_there = [&start("one"), "1\r\n", ALTERNATE, "lost"].concat();
-    let ended = [&left_there, &end(9), &prompt(), "two\r\n"].concat();
-    for (named, bytes, there, back) in [
-        (
-            "its end",
-            ended.clone(),
-            vec!["[one: running] "],
-            vec!["[one: 9] 1", ON_SCREEN],
-        ),
+    for (named, marks, back) in [
+        ("its end", end(9), vec!["[one: 9] 1"]),
         (
             "its end and the next start",
-            format!("{ended}{}", start("two")),
-            vec!["[one: running] "],
-            vec!["[one: 9] 1", "", "[two: running] "],
+            [end(9), start("two")].concat(),
+            vec!["[one: 9] 1", "[two: running] "],
         ),
         (
             "a whole command after it",
-            [&ended, &start("two"), "2\r\n", &end(0), &prompt()].concat(),
-            vec!["[one: running] "],
-            vec!["[one: 9] 1", "", "[two: 0] ", ON_SCREEN],
+            [&end(9), &start("two"), "2\r\n", &end(0)].concat(),
+            vec!["[one: 9] 1", "[two: 0] "],
         ),
         (
-            "a prompt with its end missed",
-            format!("{left_there}{}", prompt()),
-            vec!["[one: running] "],
-            vec!["[one: ended] 1", ON_SCREEN],
-        ),
-        (
-            "a start with both missed",
-            format!("{left_there}{}", start("two")),
-            vec!["[one: running] "],
+            "a start with its end missed",
+            start("two"),
             vec!["[one: ended] 1", "[two: running] "],
         ),
-        (
-            "no mark at all",
-            left_there,
-            vec!["[one: running] "],
-            vec!["[one: running] "],
-        ),
+        ("no mark at all", String::new(), vec!["[one: running] "]),
     ] {
         let mut terminal = marked();
-        let _none = terminal.feed(bytes.as_bytes());
-        assert_eq!(blocks(&terminal), there, "{named}");
+        let _none = terminal.feed([&left_there, marks.as_str()].concat().as_bytes());
+        assert_eq!(blocks(&terminal), ["[one: running] "], "{named}");
         let _back = terminal.feed(MAIN.as_bytes());
         assert_eq!(blocks(&terminal), back, "{named}, and back");
         let _more = terminal.feed([&end(0), "after\r\n", &start("three")].concat().as_bytes());
@@ -216,6 +197,55 @@ fn marks_on_the_alternate_screen_cut_once_the_main_one_is_back() {
             ["after", "[three: running] "],
             "{named}, and marks cut as ever"
         );
+    }
+}
+
+// Its program died there, and nothing else would put the main one back.
+#[test]
+fn a_prompt_on_the_alternate_screen_puts_the_main_one_back_and_does_what_waited() {
+    let left_there = [&start("one"), "1\r\n", ALTERNATE, "lost"].concat();
+    let two = [&start("two"), "2\r\n", &end(0)].concat();
+    for (named, marks, expected) in [
+        (
+            "its end and a prompt",
+            [end(9), prompt()].concat(),
+            vec!["[one: 9] 1", ON_SCREEN],
+        ),
+        (
+            "a prompt with the end missed",
+            prompt(),
+            vec!["[one: ended] 1", ON_SCREEN],
+        ),
+        (
+            "a prompt with its start missed",
+            [end(9), ours("B", "")].concat(),
+            vec!["[one: 9] 1", ON_SCREEN],
+        ),
+        (
+            "a prompt whose start is broken",
+            [&end(9), &ours("A;x", ""), "> ", &ours("B", "")].concat(),
+            vec!["[one: 9] 1", ON_SCREEN],
+        ),
+        (
+            "a whole command and a prompt",
+            [end(9), two, prompt()].concat(),
+            vec!["[one: 9] 1", "[two: 0] ", ON_SCREEN],
+        ),
+    ] {
+        let mut terminal = marked();
+        let _none = terminal.feed([&left_there, marks.as_str()].concat().as_bytes());
+        assert_eq!(blocks(&terminal), expected, "{named}");
+        assert_eq!(terminal.latest().modes.in_front, Screen::Main, "{named}");
+        let _again = terminal.feed(MAIN.as_bytes());
+        assert_eq!(blocks(&terminal), expected, "{named}: it is back already");
+        let _more = terminal.feed(["\r\n", &start("three")].concat().as_bytes());
+        let all = blocks(&terminal);
+        assert_eq!(
+            all.len(),
+            expected.len() + 1,
+            "{named}: the prompt's and no more"
+        );
+        assert_eq!(all.last().map(String::as_str), Some("[three: running] "));
     }
 }
 

@@ -11,12 +11,7 @@ const HALF: &str = "echo half typed";
 const LONG: &str = "echo the quick brown fox jumps over the lazy dog and on and on";
 const ONE_ROW: &str = "unset HISTFILE\nPS1='user@machine ~/src/flux (main) > '\n";
 const TWO_ROWS: &str = "unset HISTFILE\nPS1=$'user@machine ~/src/flux (main) now\\n> '\n";
-// Without the option it stays on the line of a command that has run,
-// and wraps with it as any text does.
-const WITH_A_RIGHT: &str =
-    "unset HISTFILE\nPS1='user@machine ~/src > '\nRPS1='right'\nsetopt transient_rprompt\n";
-const BESIDE_IT: &str = "user@machine ~/src > ";
-const RIGHT: &str = "right";
+const WITH_A_RIGHT: &str = "unset HISTFILE\nPS1='user@machine ~/src > '\nRPS1='right'\n";
 // What zsh shows in the place of what is above, of a line with more
 // rows than the pane.
 const MORE_ABOVE: &str = ">....";
@@ -46,29 +41,18 @@ fn number(count: usize) -> u16 {
 struct Lines {
     whole: Vec<String>,
     cursor: (usize, usize),
-    // Whether the prompt has one at its right.
-    has_a_right: bool,
 }
 
 type Shown = (Vec<String>, (u16, u16));
 
 fn laid(line: &str, columns: u16) -> Vec<String> {
+    if line.is_empty() {
+        return vec![String::new()];
+    }
     let characters: Vec<char> = line.chars().collect();
     let rows = characters.chunks(usize::from(columns));
     rows.map(|row| String::from_iter(row).trim_end().to_owned())
         .collect()
-}
-
-// The right-hand prompt, a column from the edge, on the row the prompt
-// ends on: where that row has room for it, and else nowhere.
-fn put_right(line: &mut [String], columns: u16) {
-    let columns = usize::from(columns);
-    if let Some(row) = line.get_mut(BESIDE_IT.len() / columns)
-        && row.len() + RIGHT.len() < columns - 1
-    {
-        let to = columns - 1 - RIGHT.len();
-        *row = format!("{row:<to$}{RIGHT}");
-    }
 }
 
 impl Lines {
@@ -78,13 +62,9 @@ impl Lines {
         let row = usize::from(row);
         let mut lines = rows;
         lines.truncate(row + 1);
-        let typed_to = &mut lines[row];
-        let has_a_right = typed_to.ends_with(RIGHT);
-        *typed_to = typed_to.trim_end_matches(RIGHT).trim_end().to_owned();
         Self {
             whole: lines,
             cursor: (row, usize::from(column)),
-            has_a_right,
         }
     }
 
@@ -98,21 +78,18 @@ impl Lines {
             .map(|line| laid(line, size.columns).len())
             .sum();
         let row = above + cells / columns;
-        let mut lines: Vec<Vec<String>> = self
+        let lines: Vec<Vec<String>> = self
             .whole
             .iter()
             .map(|whole| laid(whole, size.columns))
             .collect();
-        if self.has_a_right {
-            put_right(&mut lines[line], size.columns);
-        }
         let typed_rows = lines[line].len();
         let mut rows = lines.concat();
         rows.resize(rows.len().max(row + 1), String::new());
         let off = rows.len().saturating_sub(usize::from(size.rows));
         rows.drain(..off);
         if typed_rows > usize::from(size.rows) {
-            rows[0] = format!("> {MORE_ABOVE}");
+            MORE_ABOVE.clone_into(&mut rows[0]);
         }
         (rows, (number(cells % columns), number(row - off)))
     }
@@ -175,7 +152,7 @@ fn a_prompt_holds(zshrc: &str, typed: &str, moves: &str, rows: u16) {
     });
     if !moves.is_empty() {
         zsh.send(moves);
-        let to = number("> echo the ".len());
+        let to = number("echo the ".len());
         zsh.until_shown_in_the_pane("the cursor moved", |_, (column, _)| column == to);
     }
     holds(&mut zsh, rows, &[]);
@@ -243,6 +220,22 @@ fn a_menu_under_the_prompt_is_drawn_once_with_it() {
     holds(&mut zsh, SIZE.rows, &MENU);
 }
 
+#[test]
+fn a_prompt_under_two_left_empty_is_drawn_once_at_every_width() {
+    let Some(mut zsh) = Zsh::at_a_prompt(TWO_ROWS) else {
+        return;
+    };
+    zsh.run("print x");
+    zsh.run("");
+    zsh.run("");
+    zsh.send(HALF);
+    let expected = (number(HALF.len()), 4);
+    zsh.until_shown_in_the_pane(HALF, |rows, cursor| {
+        cursor == expected && rows[..5] == ["print x", "x", "", "", HALF]
+    });
+    holds(&mut zsh, SIZE.rows, &[]);
+}
+
 // Each leaves lines on the screen above the prompt that is open, or in
 // it, that no mark told of.
 #[test]
@@ -250,7 +243,6 @@ fn a_prompt_under_other_lines_is_drawn_once_and_they_are_whole() {
     let notice = "[1]  + done       sleep 0.2";
     for (command, typed, until) in [
         ("sleep 0.2 &", HALF, notice),
-        ("print x", "\r\recho half typed", HALF),
         (
             "print x",
             "for i in a b; do\recho half typed",
@@ -293,9 +285,9 @@ fn what_a_job_prints_at_a_prompt_of_two_rows_is_not_erased_at_any_width_after() 
     zsh.resize(size(79, SIZE.rows));
     zsh.until_shown_in_the_pane("the prompt under it", |rows, (column, row)| {
         let row = usize::from(row);
-        column == number("> ".len() + HALF.len())
-            && rows[row - 2] == format!("> {HALF}log one")
-            && rows[row] == format!("> {HALF}")
+        column == number(HALF.len())
+            && rows[row - 2] == format!("{HALF}log one")
+            && rows[row] == HALF
     });
     holds(&mut zsh, SIZE.rows, &[]);
 }
@@ -308,12 +300,12 @@ fn a_prompt_after_a_clear_by_an_erase_from_home_is_drawn_once_at_every_width() {
         return;
     };
     zsh.run("print x");
-    zsh.send(format!("\r\r{HALF}\x14"));
-    zsh.until_shown_in_the_pane("two prompts and no more", |rows, (column, row)| {
-        let prompts = rows.iter().filter(|line| line.ends_with(" now")).count();
-        prompts == 2
-            && rows[usize::from(row)] == format!("> {HALF}")
-            && column == number("> ".len() + HALF.len())
+    zsh.run("");
+    zsh.run("");
+    zsh.send(format!("{HALF}\x14"));
+    let expected = (number(HALF.len()), 2);
+    zsh.until_shown_in_the_pane("nothing above but the command", |rows, cursor| {
+        cursor == expected && rows[..3] == ["print x", "x", HALF]
     });
     holds(&mut zsh, SIZE.rows, &[]);
 }

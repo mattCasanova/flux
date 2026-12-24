@@ -144,10 +144,11 @@ the library answers by clearing; `Scrollback` at `CSI 3 J`. An
 erase of part of the screen is no clear.
 `Reset` at `ESC c`, after a `Switched` to the main screen if the
 alternate one was in front.
-`Switched`, only when the screen in front changed: the library
-knows mode 1049 and neither 47 nor 1047, which it ignores, so
-those two switch nothing and tell nothing (a test holds it to
-that).
+`Switched`, only when the screen in front changed: the library knows
+mode 1049 and neither 47 nor 1047, which it ignores, so those two
+switch nothing and tell nothing (a test holds it to that). Nor is
+`Feed::main_to_front` told, by which whoever feeds puts the main
+screen back once its program is gone.
 `Batch`, `Began` and `Ended`, at mode 2026 set and reset. The
 library knows no DCS form of it. Its parser would hold a batch's
 bytes back itself, on a timer that reads the clock; it is handed
@@ -330,26 +331,26 @@ the width it last drew at. The screen has wrapped it since; and of
 many sizes at once each gets a draw, the first ones late. So from
 `Feed::prompt_starts` to `prompt_is_left` the screen keeps the row the
 prompt starts on, and a draw is done there and not where the shell's
-count of rows puts it, but for the two cases below. What it promises
-then:
+count of rows puts it, but for the two cases below. Its promises then:
 - Nothing is erased before the shell draws: one that never does has its
   prompt wrapped as any text.
 - A draw erases nothing above the prompt, and the prompt is kept on
   the screen at a new size where it fits. Rows under the cursor (a
   menu) may be cut for it: the shell draws them.
-- `CSI A` stops at the prompt's row, and nothing else does: a move to
-  a row by its number goes above it. Stopped, a program that goes up
-  five rows and down five ends lower than it began.
+- `CSI A` stops at the prompt's row, and nothing else does. Stopped, a
+  program that goes up five rows and down five ends lower.
 - The shell's count is followed, and the prompt's row is from then on
   where that draw began, under a line's end with no row gone up (a
-  job's notice came between, or a line's rest is asked for), and where
-  more lines end under the prompt than it goes up rows (others have
-  printed there).
+  job's notice, a line's rest), and where more lines end under the
+  prompt than it goes up rows (others have printed there).
 - An erase of all below from above the prompt (`CSI H`, `CSI J`) moves
   the prompt's row there, and one of the whole screen to its first.
 - A draw is told by zsh's bytes, and no other shell's: `zsh_draw.rs`,
   which goes once Flux's input box holds the typing.
-- `lines_above_prompt` tells its line, at any size and after a lift.
+- `lines_above_prompt` tells the line it began on, at any size, also
+  where the line's rest is asked for below: that is told from a job's
+  notice by bracketed paste being off.
+- At a new width the cursor stays in its line, over a menu that wraps.
 Limits: what a job prints with no word from the shell loses as many
 rows as the prompt's cursor is under its first, as in any terminal. A
 `precmd` hook that fails sends the prompt's start late, and a prompt

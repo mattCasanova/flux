@@ -26,14 +26,12 @@ pub(crate) struct Cuts {
     prompt: Prompt,
     // With the alternate screen in front the main one's rows are out
     // of reach, so what a mark would cut there waits until it is
-    // back: two or three for each command run meanwhile.
+    // back: a command's end, until the prompt after it.
     owed: Vec<Cut>,
 }
 
 #[derive(Clone, Debug)]
 enum Cut {
-    // In the folder it is drawn in.
-    Prompt(Option<HiddenBytes>),
     Start(CommandLine, Option<HiddenBytes>),
     End(End),
 }
@@ -80,6 +78,17 @@ impl Cuts {
         }
     }
 
+    // A shell at its prompt is on the main screen. A program that died on
+    // the alternate one left it in front, and nothing else would put it
+    // back: the prompt would have no header there. No shell inside a
+    // program comes here, as none has the nonce.
+    fn bring_main_back(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        if feed.main_to_front() {
+            log::debug!("a prompt starts on the alternate screen: the main one is put back");
+            self.main_is_back(feed, scrollback);
+        }
+    }
+
     // The main screen is in front again, as it was left.
     pub(crate) fn main_is_back(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
         for cut in std::mem::take(&mut self.owed) {
@@ -90,12 +99,9 @@ impl Cuts {
     // A shell at its prompt runs no command: one that still does here
     // has lost its end mark.
     fn prompt_starts(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+        self.bring_main_back(feed, scrollback);
         follow_the_prompt(feed.screen(), scrollback);
-        let runs = match self.owed.last() {
-            Some(last) => matches!(last, Cut::Start(..)),
-            None => scrollback.is_running(),
-        };
-        if runs {
+        if scrollback.running().is_some() {
             self.cut(Cut::End(End::NotKnown), feed, scrollback);
         }
         self.prompt = Prompt::Drawing;
@@ -106,6 +112,7 @@ impl Cuts {
     // to be of one line.
     fn prompt_ends(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
         if self.prompt == Prompt::Closed {
+            self.bring_main_back(feed, scrollback);
             self.prompt_is_here(feed, scrollback);
         }
         self.prompt = Prompt::Open;
@@ -113,9 +120,14 @@ impl Cuts {
 
     // Nothing is taken off the screen for it: its shell may erase what is
     // above it, as a clear from the screen's top does.
-    fn prompt_is_here(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
+    fn prompt_is_here(&self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
         feed.prompt_starts();
-        self.cut(Cut::Prompt(self.folder.clone()), feed, scrollback);
+        match feed.screen().lines_above_cursor() {
+            Some(above) => scrollback.start_prompt(above, self.folder.clone()),
+            None => log::error!(
+                "a prompt starts and the main screen is not in front: it has no block, and no header"
+            ),
+        }
     }
 
     // A shell at its prompt draws it again on the clear screen and sends
@@ -156,21 +168,12 @@ impl Cuts {
         // start leaves the cursor's row, as what is on it may be the
         // command's own already.
         let done = match &cut {
-            Cut::Prompt(folder) => feed
-                .screen()
-                .lines_above_cursor()
-                .map(|above| scrollback.start_prompt(above, folder.clone())),
             Cut::Start(line, folder) => feed
                 .lift_above_cursor()
                 .map(|rows| scrollback.start(&rows, line.clone(), folder.clone())),
             Cut::End(end) => feed.lift_all().map(|rows| scrollback.end(&rows, *end)),
         };
         if done.is_none() {
-            // A shell with nothing but empty lines typed at it there
-            // owes one prompt.
-            if matches!(cut, Cut::Prompt(_)) {
-                self.owed.pop_if(|last| matches!(last, Cut::Prompt(_)));
-            }
             self.owed.push(cut);
         }
     }

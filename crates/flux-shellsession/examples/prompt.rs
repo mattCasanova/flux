@@ -16,7 +16,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
-use flux_math::{GridSize, PixelSize, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsTall, TerminalSize};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
@@ -64,6 +64,12 @@ fn folder() -> PathBuf {
         .join(format!("flux-prompt-example-{}", std::process::id()))
 }
 
+const SHELL_SIZE: TerminalSize = TerminalSize {
+    grid: SIZE,
+    cell_pixels: CELL,
+    strip_height: RowsTall::NONE,
+};
+
 fn show(folder: &Path) -> Result<(), String> {
     fs::create_dir_all(folder).map_err(|error| format!("no folder for the shell: {error}"))?;
     let mut launch = launch(Known {
@@ -89,10 +95,7 @@ fn show(folder: &Path) -> Result<(), String> {
     let (wake, wakes) = channel();
     let mut session = ShellSession::start(
         &launch,
-        TerminalSize {
-            grid: SIZE,
-            cell_pixels: CELL,
-        },
+        SHELL_SIZE,
         TerminalSetup::new(PALETTE),
         move || {
             // The run may end with the shell still writing.

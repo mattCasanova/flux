@@ -4,6 +4,7 @@ use flux_paneframe::PaneFrame;
 
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
+use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
 use crate::typing::{Typed, Typing};
 
@@ -45,6 +46,21 @@ impl Fills {
     pub(crate) fn take(&mut self) -> Option<PaneFrame> {
         match self {
             Self::Shell(shell) => shell.take(),
+            Self::Reason(_) => None,
+        }
+    }
+
+    // A reason runs no command.
+    pub(crate) const fn run_time(&self) -> Option<&RunTime> {
+        match self {
+            Self::Shell(shell) => Some(shell.run_time()),
+            Self::Reason(_) => None,
+        }
+    }
+
+    pub(crate) const fn run_time_mut(&mut self) -> Option<&mut RunTime> {
+        match self {
+            Self::Shell(shell) => Some(shell.run_time_mut()),
             Self::Reason(_) => None,
         }
     }

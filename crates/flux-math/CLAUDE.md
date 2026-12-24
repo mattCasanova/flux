@@ -13,8 +13,8 @@ crate to say its size); `PixelSize` (whole pixels, for the window
 and the renderer, and for the one pixel value that leaves them,
 the terminal's cell on its way to a PTY); `TerminalSize` (a
 shell's size as its PTY is told it: its `grid`, a `GridSize`,
-and its `cell_pixels`, one cell of it as a `PixelSize`, named
-for its unit as a cell elsewhere is in points); four of a
+its `cell_pixels`, one cell of it as a `PixelSize`, and the
+`strip_height` above its prompts, which no PTY is told); four of a
 terminal's rows, each its own type so a part of a row is no
 bare number (`rows.rs`): `RowPart`, a part of one row, from none
 to just under all of it; `RowsUp`, how far a view is

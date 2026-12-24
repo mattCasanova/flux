@@ -31,6 +31,22 @@ pub(crate) fn cut(text: &str, font: Font, room: f32, measure: &dyn Measure) -> O
         .find(|cut| measure.width(cut, font) <= room)
 }
 
+// A folder's path whole where it fits `room`; else as many of its last
+// names as fit after the mark, as those say more than its first; else as
+// much of the end of its last.
+pub(crate) fn cut_path(path: &str, font: Font, room: f32, measure: &dyn Measure) -> Option<String> {
+    if measure.width(path, font) <= room {
+        return Some(path.to_owned());
+    }
+    let ends = || path.char_indices().skip(1);
+    let names = ends().filter(|(_, character)| *character == '/');
+    names
+        .chain(ends())
+        .filter_map(|(start, _)| path.get(start..))
+        .map(|end| format!("{CUT_MARK}{end}"))
+        .find(|cut| measure.width(cut, font) <= room)
+}
+
 // Every start of `text`, the longest first: all of it down to none.
 fn starts(text: &str) -> impl Iterator<Item = &str> {
     let shorter = text
@@ -45,7 +61,7 @@ mod tests {
     use flux_font::{Font, Weight};
     use flux_testscene::HalfItsSize;
 
-    use super::{cut, head, tail};
+    use super::{cut, cut_path, head, tail};
     use crate::constants::TEXT_SIZE;
 
     // Each character is 6.5 wide.
@@ -59,6 +75,17 @@ mod tests {
         assert_eq!(head("日本語", FONT, 0.0, &HalfItsSize), "");
         assert_eq!(tail("日本語", FONT, 100.0, &HalfItsSize), "日本語");
         assert_eq!(head("日本語", FONT, 100.0, &HalfItsSize), "日本語");
+    }
+
+    #[test]
+    fn a_path_keeps_its_last_names_whole_after_the_mark_or_the_end_of_its_last() {
+        let cut = |text, room| cut_path(text, FONT, room, &HalfItsSize);
+        assert_eq!(cut("~/src/flux", 65.0).as_deref(), Some("~/src/flux"));
+        assert_eq!(cut("~/src/flux", 52.0).as_deref(), Some("…/flux"));
+        assert_eq!(cut("~/src/flux", 32.5).as_deref(), Some("…flux"));
+        assert_eq!(cut("~/src/flux", 19.5).as_deref(), Some("…ux"));
+        assert_eq!(cut("日本語", 13.0).as_deref(), Some("…語"));
+        assert_eq!(cut("abcdef", 6.5), None, "the mark alone says nothing");
     }
 
     #[test]

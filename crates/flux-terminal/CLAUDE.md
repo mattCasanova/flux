@@ -7,22 +7,21 @@ what whoever runs a shell wraps, and what a test holds bare. A
 keeps of what has left its screen (below, "The lines kept"),
 a `flux-palette` `Palette`, and what reads its shell's marks,
 and cuts what is kept into blocks by them, where it sends any
-(below, "The marks"). It is
-made at a size and with a `TerminalSetup` (`setup.rs`), what a
-terminal is made with, one value with private fields: the
-palette, how many lines it keeps, the nonce its shell signs
-its marks with, if it signs any, and how tall the strip above each
-prompt is (none, until it is asked). A setup is made by
-`TerminalSetup::new`, which takes the palette, as there is no
-terminal without colors, and has the rest as the settings have
-it where their file says nothing (10,000 lines,
-`SCROLLBACK_LINES` in `constants.rs`, which a test of the
-engine holds to the default settings); `with_scrollback_lines`
-gives it back with another count, `with_nonce` with a nonce and
-`with_strip_height` with a height, as a `TerminalStyle` is changed. So what a terminal comes to be made with later is a
-field and a method there, and whoever starts a shell hands on
-the one thing. (The value and its name, a stand-in, are
-Claude's, not yet read by Matt.) A terminal is told a new size
+(below, "The marks"). It is made at a size and with a `TerminalSetup`
+(`setup.rs`), what a terminal is made with, one value with private
+fields: the palette, how many lines it keeps, and the nonce its shell
+signs its marks with, if it signs any. A setup is made by
+`TerminalSetup::new`, which takes the palette, as there is no terminal
+without colors, and has the rest as the settings have it where their
+file says nothing (10,000 lines, `SCROLLBACK_LINES` in `constants.rs`,
+which a test of the engine holds to the default settings);
+`with_scrollback_lines` gives it back with another count, and
+`with_nonce` with a nonce, as a `TerminalStyle` is changed. So what a
+terminal comes to be made with later is a field and a method there,
+and whoever starts a shell hands on the one thing. (The value and its
+name, a stand-in, are Claude's, not yet read by Matt.) How tall the
+strip above each prompt is comes with the size, at the making
+(`with_strips`) as at each new one. A terminal is told a new size
 (`resize`), says the size its screen really took (`size`, the
 one a PTY is to be told), is fed bytes (`feed`) and gives a
 `flux-paneframe` `Latest` (`latest`). `feed` steps the screen's
@@ -157,23 +156,23 @@ downward has room under its cursor, and for as long as it
 leaves it so the pane shows kept lines above. And with a very
 long line as the newest kept, a frame with room wraps all of
 that one line to show its last rows.
-The strips (all of it Claude's, not yet read by Matt). Above the first row of each prompt a
-mark told of is a strip of Flux's own, as many rows and parts of one
-tall as the setup says, or `set_strip_height` after it: the height is
-points over the cell's, so a new cell is a new height, and whoever
-knows the cell says so. It is room in the column, and every rule here
-counts it: the rest, a scroll, a view's top, which may be part way down
-one. The program is told nothing of it: its screen has the whole pane's
-rows (Matt, 2026-12-22), so a command that fills the pane has all of
-it, and its strip is a scroll away. A prompt left by Ctrl+C or an empty
-line has one, and so has one whose start mark was missed and whose end
-was not. A job's notice, what came before the first mark, a command
-with no prompt, the alternate screen and a pane with no marks have
-none. A screen cleared at a prompt (Ctrl+L) has the prompt's strip on
-it again, and what was drawn before keeps its own under the floor. One
-its shell draws again elsewhere with no mark, as under a job's notice,
-has its strip there (`follow_the_prompt`), and those of prompts it
-erased go.
+The strips (all of it Claude's, not yet read by Matt). Above the first
+row of each prompt a mark told of is a strip of Flux's own, as tall as
+the last size told said (`with_strips`, `resize_with_strips`), as a new
+cell is another number of rows for the same points. It is room in the
+column, and every rule here counts it: the rest, a scroll, a view's top,
+which may be part way down one. The program is told nothing of it: its
+screen has the whole pane's rows (Matt, 2026-12-22), so a command that
+fills the pane has all of it, and its strip is a scroll away. A prompt
+left by Ctrl+C or an empty line has one, and so has one whose start mark
+was missed and whose end was not. A job's notice, what came before the
+first mark, a command with no prompt, the alternate screen and a pane
+with no marks have none. One whose first lines went past the budget
+stands above what is left of its command's, but not over the floor. A
+screen cleared at a prompt (Ctrl+L) has the prompt's strip on it again,
+and what was drawn before keeps its own under the floor. One its shell
+draws again elsewhere with no mark, as under a job's notice, has its
+strip there (`follow_the_prompt`), and those of prompts it erased go.
 The view scrolled (`frame.rs`, and `Output`'s `scroll`,
 `rest` and `hold_the_view`; each rule is Claude's, not yet read
 by Matt, where it is not the design's). A view scrolled has its top (a
@@ -337,10 +336,12 @@ yet).
 - While a prompt is open (`Terminal::prompt`) the screen has it drawn
   again where it was (`flux-screenbuffer`, "A shell's prompt"). The
   generated comparison leaves that out; `marks_view.rs` pins it.
-- On the alternate screen nothing can be taken: each start and end
-  told there waits, in order, and is done as the main screen comes
-  back (`owed`). A command begun and ended there is a block with no
-  line. Until then the one that opened that screen is said to run.
+- On the alternate screen nothing can be taken: a start or an end told
+  there waits, in order, and is done as the main screen comes back
+  (`owed`). Until then the command that opened it is said to run.
+- A prompt told of there puts the main screen back first: its program
+  died, as only the pane's own shell signs. The modes it set stay, a
+  hidden cursor too. (Claude's, not yet read by Matt.)
 - A budget of lines holds as many more as the pane has rows, as
   those are lines its screen would else have: so a pane asked to keep
   none still shows what a command printed.
@@ -351,8 +352,7 @@ each pinned in `marks_view.rs`:
   write over what was there before it.
 - A command that ends with the cursor part way along a row, or over
   rows it wrote, has the next prompt on a row of its own under all of
-  them. zsh ends the line itself first, so there it is only that the
-  prompt does not join that line at another width.
+  them.
 - After `clear` has run, a scroll up finds one blank row more.
 - A pane made shorter keeps rows under the cursor that
   would else be cut; one with a budget smaller than its rows, made

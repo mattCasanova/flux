@@ -1,4 +1,5 @@
 use flux_math::{GridSize, RowsUp};
+use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 
 use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
@@ -25,6 +26,11 @@ struct Two {
     // Whether the cursor's row goes on from the row above it, as the
     // last frame had it, or may.
     goes_on: bool,
+    behind: bool,
+    // Whether a command runs, as its marks say it. Those sent with the
+    // main screen behind the other are followed once it is back.
+    runs: bool,
+    waits: Vec<bool>,
     splits: Dice,
     steps: Vec<String>,
 }
@@ -36,9 +42,57 @@ impl Two {
             plain: Terminal::new(size, setup()),
             size,
             goes_on: false,
+            behind: false,
+            runs: false,
+            waits: Vec::new(),
             splits: Dice::new(seed ^ SPLITS),
             steps: vec![format!("seed {seed}, {size:?}")],
         }
+    }
+
+    // The shell sends a prompt. With the main screen behind the other one
+    // it is put back for it, and nothing puts back the one of the pane
+    // that reads no marks.
+    fn prompt(&mut self, bytes: &[u8]) {
+        if self.behind {
+            assert_eq!(self.plain.feed(MAIN), b"");
+            self.main_is_back();
+        }
+        self.runs = false;
+        self.write(bytes);
+    }
+
+    fn start(&mut self, typed: &str) {
+        self.a_command_runs(true);
+        self.write([typed, &ours("C", "")].concat().as_bytes());
+    }
+
+    fn end(&mut self) {
+        self.a_command_runs(false);
+        self.write(ours("D;1", "ms=5;").as_bytes());
+    }
+
+    fn a_command_runs(&mut self, runs: bool) {
+        if self.behind {
+            self.waits.push(runs);
+        } else {
+            self.runs = runs;
+        }
+    }
+
+    fn alternate(&mut self) {
+        self.behind = true;
+        self.write(b"\x1b[?1049h\x1b[Hdrawn\r\nthere");
+    }
+
+    fn main(&mut self) {
+        self.main_is_back();
+        self.write(MAIN);
+    }
+
+    fn main_is_back(&mut self) {
+        self.behind = false;
+        self.runs = self.waits.drain(..).next_back().unwrap_or(self.runs);
     }
 
     fn write(&mut self, bytes: &[u8]) {
@@ -82,8 +136,24 @@ impl Two {
     }
 
     fn are_alike(&mut self) {
-        let (marked, plain) = (self.marked.latest(), self.plain.latest());
-        assert_eq!(marked, plain, "{}", self.steps.join(" "));
+        let steps = self.steps.join(" ");
+        let plain = self.plain.latest();
+        let marked = self.marked.latest();
+        let newest = self
+            .marked
+            .blocks()
+            .filter(|block| block.command().is_some())
+            .last()
+            .map(|block| block.id());
+        let runs = newest.filter(|_| self.runs);
+        assert_eq!(runs.is_some(), self.runs, "{steps}");
+        assert_eq!(marked.running, runs, "{steps}");
+        // The one thing only marks tell.
+        let marked = Latest {
+            running: None,
+            ..marked
+        };
+        assert_eq!(marked, plain, "{steps}");
         let Some(frame) = plain.frame else {
             return;
         };
@@ -97,42 +167,47 @@ impl Two {
 
 const TYPED: [&str; 4] = ["ls", "a longer line of words", "\u{6f22}\u{6f22}x", "v"];
 const CLEAR: &str = "\x1b[H\x1b[2J";
-const ALTERNATE: &str = "\x1b[?1049h\x1b[Hdrawn\r\nthere";
+const MAIN: &[u8] = b"\x1b[?1049l";
 
 // The command that runs ends, and a line is typed at a prompt, with
 // what may come between: a job's notice, Ctrl+C, Ctrl+L, a new size.
 // Then what it runs starts.
 fn next_command(two: &mut Two, dice: &mut Dice) {
     two.write(END_OF_LINE);
-    two.write(ours("D;1", "ms=5;").as_bytes());
+    two.end();
     if dice.roll(4) == 0 {
         two.write(b"[1]  + done\r\n");
     }
     let prompt = [&ours("A", ""), "\x1b[m> ", &ours("B", ""), "typed"].concat();
-    two.write(prompt.as_bytes());
+    two.prompt(prompt.as_bytes());
     match dice.roll(6) {
-        0 => two.write(["\r\n", &prompt].concat().as_bytes()),
+        0 => two.prompt(["\r\n", &prompt].concat().as_bytes()),
         1 => two.write([CLEAR, "> typed"].concat().as_bytes()),
         2 => two.resize(any_size(dice)),
         _ => {}
     }
     let typed = TYPED[dice.roll(TYPED.len())];
-    two.write([typed, "\r\n", &ours("C", "")].concat().as_bytes());
+    two.start(&[typed, "\r\n"].concat());
 }
 
 // It draws on the alternate screen, and now and then dies there: then
-// its end, a prompt and the start of what puts the screen back are
-// sent with the main one behind.
+// its end is sent with the main one behind, and the prompt after it puts
+// that back. Now and then no prompt comes between it and the next start.
 fn on_the_alternate_screen(two: &mut Two, dice: &mut Dice) {
     two.write(END_OF_LINE);
-    two.write(ALTERNATE.as_bytes());
-    if dice.roll(2) == 0 {
-        next_command(two, dice);
+    two.alternate();
+    match dice.roll(4) {
+        0..=1 => next_command(two, dice),
+        2 => {
+            two.end();
+            two.start("");
+        }
+        _ => {}
     }
     if dice.roll(2) == 0 {
         two.resize(any_size(dice));
     }
-    two.write(b"\x1b[?1049l");
+    two.main();
 }
 
 fn run(seed: u64) -> usize {
@@ -153,11 +228,9 @@ fn run(seed: u64) -> usize {
         }
     }
     two.write(END_OF_LINE);
-    two.write(
-        [ours("C", ""), "last words\r\n".into(), ours("D;0", "ms=5;")]
-            .concat()
-            .as_bytes(),
-    );
+    two.start("");
+    two.write(b"last words\r\n");
+    two.end();
     let last = two.marked.blocks().last().and_then(|block| {
         let line = block.lines().last()?;
         block.command().map(|_| line.text().to_owned())

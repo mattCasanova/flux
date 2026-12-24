@@ -65,8 +65,21 @@ pane, at the size of the terminal's font; a blank cell adds
 nothing, and no cell past the columns and rows the frame says
 are drawn (`PaneFrame::runs`). Strips of Flux's own among the rows
 take room that is no whole number of rows, so each run of rows
-between two is a grid of its own, as far down as the frame says
-(nothing is drawn in that room yet). A frame between two rows has
+between two is a grid of its own, as far down as the frame says. In
+each strip is a `BlockHeader` (`block_header.rs`; its look is the old
+Flux's where the plan's defaults say nothing, and what follows is
+Claude's, not yet read by Matt): a line across the pane at its top; at
+its left the folder, from `~`, in the terminal's blue, cut from its
+start; at its right the time, in cyan, before it the code in
+`sidebar_failed`, or while it runs a dot in `sidebar_running`; and past
+those 22 points kept for a menu button. The line is bright blue at
+half, and `sidebar_failed` where the command failed. With no command
+there is the folder alone. The command is not said, as it stands right
+under. Where there is no room the folder goes first, then the time.
+A time is said in its two largest units, cut and not rounded
+(`took.rs`): `7ms`, `0.4s`, `3s`, `1m 12s`, `2h 5m`; one that runs from
+its first whole second. A header is 22 points at any font:
+`MainArea::strip_height` says how many rows of a cell that is. A frame between two rows has
 its first grid start above the pane's top: the clip cuts the first
 row's top and the last row's foot. The view holds no rule of its own
 for where a row lies, and the cursor goes with its row.
@@ -171,8 +184,8 @@ column and row are whole, but for a view scrolled to between
 two rows. The views are
 handed frames as values and know no shell. They ask for one
 through a trait, `Frames` (`frames.rs`): `frame` gives a pane's
-`PaneFrame` by its id, or none, as `Measure` is all they ask of
-the renderer. Whoever keeps the shells implements it, and so does
+`PaneFrame` by its id, or none, and `running_since` when its command
+was first seen to run, as `Measure` is all they ask of the renderer. Whoever keeps the shells implements it, and so does
 a plain `HashMap` of frames, which is what a test hands. A pane
 there is no frame for is drawn empty, and the view says nothing:
 whether that should ever be is its keeper's to know and to say,
@@ -356,23 +369,10 @@ Its public tests are `tests/flux_views_tests/`, a file for each
 subject; one reads the source (`seam.rs`): no view names a pixel
 type (`PixelSize`, `PixelRect`, `TerminalSize`) or `CellPixels`,
 so the one pixel value that leaves the renderer goes round the
-views. The pixel tests are `tests/capture.rs` (among them that a
-cell's background is its color across the whole cell and no
-pixel past it, that a red letter is red, that a pane's
-block cursor is every pixel of its cell and no pixel more, at
-scales 1 and 2, and that a frame half a row scrolled draws its
-first row's lower half at the pane's top, each row after a
-whole cell on, and no pixel above the pane, at scales 1 and
-2).
+views. The pixel tests are `tests/capture.rs`.
 The tests left at
-the foot of a file are of what is not public: the views built for
-one draw (`IconButton`, `Tooltip`, `NoticePill`, `TitleBar`,
-`PaneView`, the floor beside it and a row's fills from its
-looks),
-how a cell is drawn (`look.rs`, a table for each rule),
-`fit.rs`, the layout functions of `root.rs` and `sidebar/draw.rs`,
-where a text field's caret is, and how text being composed is
-split (`text_field/composing.rs`). Both kinds build their scene
+the foot of a file are of what is not public, the views built for
+one draw among them. Both kinds build their scene
 from `flux-testscene`, and each makes its own `Context` from a
 `Given` (`AsContext`, a trait of a dozen lines): at the foot of
 `view.rs` for the private tests and in `helpers.rs` for the public

@@ -1,14 +1,12 @@
 use flux_marks::Nonce;
-use flux_math::RowsTall;
 use flux_palette::Palette;
 
 use crate::constants::SCROLLBACK_LINES;
 
 // What a terminal is made with, besides its size: the colors its
 // program is answered with when it asks what a color is, how many
-// lines it keeps of what has left its screen's top, what its shell
-// signs its marks with, where it sends any, and how much room is left
-// above each prompt those tell of. It is one
+// lines it keeps of what has left its screen's top, and what its shell
+// signs its marks with, where it sends any. It is one
 // value, so whoever starts a shell hands on one thing, and what a
 // terminal comes to be made with later is a field and a method
 // here and changes nobody on the way.
@@ -21,7 +19,6 @@ pub struct TerminalSetup {
     pub(crate) palette: Palette,
     pub(crate) scrollback_lines: usize,
     pub(crate) nonce: Option<Nonce>,
-    pub(crate) strip_height: RowsTall,
 }
 
 impl TerminalSetup {
@@ -31,7 +28,6 @@ impl TerminalSetup {
             palette,
             scrollback_lines: SCROLLBACK_LINES,
             nonce: None,
-            strip_height: RowsTall::NONE,
         }
     }
 
@@ -52,16 +48,6 @@ impl TerminalSetup {
     pub fn with_nonce(self, nonce: Nonce) -> Self {
         Self {
             nonce: Some(nonce),
-            ..self
-        }
-    }
-
-    // In rows of the font it is drawn in, so another font is another
-    // height (`Terminal::set_strip_height`).
-    #[must_use]
-    pub fn with_strip_height(self, height: RowsTall) -> Self {
-        Self {
-            strip_height: height,
             ..self
         }
     }

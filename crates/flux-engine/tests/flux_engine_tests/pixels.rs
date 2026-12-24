@@ -9,11 +9,12 @@ use flux_engine::{
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
-use flux_math::{GridSize, PixelSize, RowsUp, Scale, Size, TerminalSize};
+use flux_math::{GridSize, PixelSize, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
-use flux_testscene::{CELL_PIXELS, HalfItsSize, WithCell, WithPixels};
+use flux_testscene::{CELL_PIXELS, HalfItsSize, STRIP_HEIGHT, WithCell, WithPixels};
+use flux_views::MainArea;
 use flux_window::App as _;
 use log::Level;
 
@@ -39,6 +40,7 @@ const fn sized(columns: u16, rows: u16, cell_pixels: PixelSize) -> TerminalSize 
     TerminalSize {
         grid: GridSize { columns, rows },
         cell_pixels,
+        strip_height: STRIP_HEIGHT,
     }
 }
 
@@ -155,7 +157,11 @@ fn a_new_scale_that_changes_the_cells_too_tells_each_shell_both_at_once() {
         now: Instant::now(),
     };
     assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
-    assert_eq!(shells.told(), [(pane, sized(77, 25, cell))]);
+    let told = TerminalSize {
+        strip_height: RowsTall::ROW,
+        ..sized(77, 25, cell)
+    };
+    assert_eq!(shells.told(), [(pane, told)]);
 }
 
 // The renderer says the pixels and the engine hands them on. The
@@ -207,6 +213,7 @@ fn through_the_engine_each_shell_is_told_the_pixels_its_renderer_says_at_each_sc
             TerminalSize {
                 grid: cell_at(Scale(2.0)).fit(room),
                 cell_pixels: pixels_at(Scale(2.0)),
+                strip_height: MainArea::strip_height(cell_at(Scale(2.0))),
             }
         )],
         "the tab in front; the one behind waits"
@@ -256,7 +263,11 @@ struct Bares(Rc<RefCell<Vec<TerminalSize>>>);
 
 impl MakeShell for Bares {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
+        let mut terminal = Terminal::with_strips(
+            start.size.grid,
+            start.size.strip_height,
+            start.setup.clone(),
+        );
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(Bare {
             terminal,

@@ -14,6 +14,7 @@ use flux_engine::{
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_input::PointerShape;
+use flux_marks::Nonce;
 use flux_math::{PixelSize, Rect, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::Latest;
@@ -207,7 +208,7 @@ impl Settings for FakeSettings {
 }
 
 // What a new shell was handed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Made {
     pub(crate) pane: PaneId,
     pub(crate) folder: Option<PathBuf>,
@@ -558,7 +559,9 @@ struct OnTheDesk {
 
 impl EngineShell for OnTheDesk {
     fn resize(&mut self, size: TerminalSize) {
-        self.terminal.borrow_mut().resize(size.grid);
+        self.terminal
+            .borrow_mut()
+            .resize_with_strips(size.grid, size.strip_height);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -587,29 +590,46 @@ impl EngineShell for OnTheDesk {
 }
 
 #[derive(Debug)]
-pub(crate) struct DeskShells(Rc<Desk>);
+pub(crate) struct DeskShells {
+    desk: Rc<Desk>,
+    // What each shell signs its marks with, where they send any.
+    nonce: Option<Nonce>,
+}
 
 impl DeskShells {
     pub(crate) fn new() -> (Self, Rc<Desk>) {
+        Self::signed(None)
+    }
+
+    pub(crate) fn signed(nonce: Option<Nonce>) -> (Self, Rc<Desk>) {
         let desk = Rc::new(Desk::default());
-        (Self(Rc::clone(&desk)), desk)
+        let shells = Self {
+            desk: Rc::clone(&desk),
+            nonce,
+        };
+        (shells, desk)
     }
 }
 
 impl MakeShell for DeskShells {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let terminal = Rc::new(RefCell::new(Terminal::new(
+        let setup = match &self.nonce {
+            Some(nonce) => start.setup.clone().with_nonce(nonce.clone()),
+            None => start.setup.clone(),
+        };
+        let terminal = Rc::new(RefCell::new(Terminal::with_strips(
             start.size.grid,
-            start.setup.clone(),
+            start.size.strip_height,
+            setup,
         )));
-        self.0
+        self.desk
             .terminals
             .borrow_mut()
             .insert(start.pane, Rc::clone(&terminal));
         Ok(Box::new(OnTheDesk {
             pane: start.pane,
             terminal,
-            desk: Rc::clone(&self.0),
+            desk: Rc::clone(&self.desk),
         }))
     }
 }

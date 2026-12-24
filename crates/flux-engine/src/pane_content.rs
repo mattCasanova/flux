@@ -1,4 +1,5 @@
 use std::mem;
+use std::time::Instant;
 
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
@@ -7,6 +8,7 @@ use flux_paneframe::PaneFrame;
 use crate::fills::Fills;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
+use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, NoShell, ShellStart};
 use crate::typing::{Typed, Typing};
@@ -135,6 +137,38 @@ impl PaneContent {
             self.frame = frame;
         }
         new
+    }
+
+    // A command its shell was seen to run in this change began now.
+    pub(crate) fn stamp(&mut self, now: Instant) {
+        if let Some(run_time) = self.fills.run_time_mut() {
+            run_time.stamp(now);
+        }
+    }
+
+    pub(crate) fn running_since(&self) -> Option<Instant> {
+        self.fills.run_time().and_then(RunTime::since)
+    }
+
+    // The time a command has run is drawn again as it goes on only while
+    // it is there to be seen.
+    fn shows_a_time(&self) -> bool {
+        self.shown && self.frame.shows_a_running_command()
+    }
+
+    pub(crate) fn next_tick(&self) -> Option<Instant> {
+        self.fills
+            .run_time()
+            .filter(|_| self.shows_a_time())
+            .and_then(RunTime::next_tick)
+    }
+
+    pub(crate) fn tick(&mut self, now: Instant) -> bool {
+        self.shows_a_time()
+            && self
+                .fills
+                .run_time_mut()
+                .is_some_and(|run_time| run_time.tick(now))
     }
 
     pub(crate) const fn ended(&self) -> bool {

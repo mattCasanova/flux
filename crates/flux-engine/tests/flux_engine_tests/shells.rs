@@ -7,7 +7,7 @@ use flux_engine::{Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::Action;
-use flux_math::{PixelSize, Point, Rect, Scale, Size, TerminalSize};
+use flux_math::{PixelSize, Point, Rect, RowsTall, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_testscene::{CELL, HOME, HalfItsSize, WithCell};
 use flux_window::App as _;
@@ -342,6 +342,14 @@ fn a_tab_brought_in_front_by_a_press_on_its_row_has_its_shells_told() {
     assert_eq!(shells.told(), [(panes[0], cells(121, 41))]);
 }
 
+// Of that cell, 22 points tall: a header is a row of it.
+const fn larger(columns: u16, rows: u16) -> TerminalSize {
+    TerminalSize {
+        strip_height: RowsTall::ROW,
+        ..cells(columns, rows)
+    }
+}
+
 // The window moved to a screen of another scale: the same room in
 // points holds another number of the new cells.
 #[test]
@@ -355,7 +363,7 @@ fn a_new_scale_is_a_new_cell_and_each_shell_on_screen_is_told_what_its_room_now_
     // Each half is 378 by 566: 37 columns of 10, 25 rows of 22.
     assert_eq!(
         shells.told(),
-        [(panes[0], cells(37, 25)), (panes[1], cells(37, 25))]
+        [(panes[0], larger(37, 25)), (panes[1], larger(37, 25))]
     );
     assert_eq!(
         fits(&router, WINDOW.size, LARGER),
@@ -368,9 +376,9 @@ fn a_new_scale_is_a_new_cell_and_each_shell_on_screen_is_told_what_its_room_now_
 #[test]
 fn a_new_shell_is_told_what_its_place_holds_in_the_cell_of_the_moment() {
     let (mut router, shells) = noting(WINDOW, shown(), &WithCell(LARGER));
-    assert_eq!(shells.made()[0].size, cells(77, 25), "770 by 566");
+    assert_eq!(shells.made()[0].size, larger(77, 25), "770 by 566");
     router.run(Action::SplitRight, at_any_moment(&WithCell(LARGER)));
-    assert_eq!(shells.made()[1].size, cells(37, 25));
+    assert_eq!(shells.made()[1].size, larger(37, 25));
 }
 
 // A PTY of no rows or no columns is none. Beside a sidebar of 230
@@ -678,6 +686,8 @@ fn a_new_scale_reaches_the_renderer_before_the_shells_are_sized() {
     let on_retina = TerminalSize {
         grid: cell_at(Scale(2.0)).fit(room),
         cell_pixels: pixels_at(Scale(2.0)),
+        // The same 22 points, of a cell a point taller.
+        strip_height: RowsTall::new(22.0 / 17.0),
     };
     assert_eq!(shells.told(), [(pane, on_retina)]);
     assert_eq!(shells.told(), [], "once");

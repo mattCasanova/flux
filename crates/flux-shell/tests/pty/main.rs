@@ -10,6 +10,7 @@
 
 mod blocks;
 mod commands;
+mod header;
 mod hooks;
 mod leaks;
 mod nested;

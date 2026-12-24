@@ -20,9 +20,15 @@ const PROBE: &str = concat!(
     "print -rl -- ${(ok)functions}; trap; umask } > $HOME/probe; exit\r"
 );
 
-// Beside its own names, the one thing the script leaves to be seen:
-// the clock's parameter, which it loads, and the lists of hooks.
-const FLUXS_OWN: [&str; 3] = ["EPOCHREALTIME", "precmd_functions", "preexec_functions"];
+// Beside its own names, what the script leaves to be seen: the clock's
+// parameter, which it loads, the lists of hooks, and the option that has
+// zsh write a `%` after output that ends no line.
+const FLUXS_OWN: [&str; 4] = [
+    "EPOCHREALTIME",
+    "precmd_functions",
+    "preexec_functions",
+    "nopromptsp",
+];
 
 const NONE: [&str; 0] = [];
 

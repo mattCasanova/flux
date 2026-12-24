@@ -2,13 +2,12 @@ use std::fmt;
 
 use alacritty_terminal::Term;
 use alacritty_terminal::grid::Dimensions as _;
-use alacritty_terminal::term::{Config, Osc52, TermMode};
+use alacritty_terminal::term::TermMode;
 use alacritty_terminal::vte::ansi::Processor;
 use flux_cells::{Cursor, Row};
 use flux_math::GridSize;
 
 use crate::bound::Bound;
-use crate::constants::SHAPE_NOT_ASKED;
 use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::finder::{Finder, Found};
@@ -18,8 +17,9 @@ use crate::listener::{Answers, Listener, listener};
 use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
 use crate::on_screen::{DownTo, lift_on_screen};
-use crate::prompt::{Prompt, room_under_the_cursor, with_rows_brought_down};
+use crate::prompt::{InLine, Prompt};
 use crate::rows::rows;
+use crate::settings::settings;
 use crate::size::{Lines, held};
 use crate::style::Unasked;
 
@@ -98,6 +98,7 @@ impl ScreenBuffer {
         // lifted.
         let mut past = self.past_the_bound();
         let prompt_up = self.prompt_lines_up();
+        let cursor = prompt_up.map(|_| InLine::of_the_cursor(self.term.grid()));
         self.unbind();
         if size.rows != self.size.rows && size.columns != self.size.columns {
             self.size.rows = size.rows;
@@ -106,9 +107,8 @@ impl ScreenBuffer {
         }
         self.term.resize(Lines(size));
         self.size = size;
-        if prompt_up.is_some() {
-            let rows = room_under_the_cursor(self.term.grid());
-            with_rows_brought_down(&mut self.term, size, rows, |_| {});
+        if let Some(cursor) = cursor {
+            cursor.is_kept(&mut self.term, size, &past);
         }
         past.extend(self.past_the_bound());
         self.settle();
@@ -290,6 +290,15 @@ impl ScreenBuffer {
         }
     }
 
+    // By the library's own switch, as mode 1049 does it.
+    pub(crate) fn main_to_front(&mut self) -> bool {
+        let was_behind = self.in_front() == Screen::Alternate;
+        if was_behind {
+            self.term.swap_alt();
+        }
+        was_behind
+    }
+
     pub(crate) fn prompt_starts(&mut self) {
         let mut prompt = Prompt::default();
         if self.in_front() == Screen::Main {
@@ -362,28 +371,6 @@ impl ScreenBuffer {
             return Vec::new();
         }
         past_the_bound(&mut self.term, &self.bound, &self.unasked)
-    }
-}
-
-// The library's settings for a screen, but for its bound on the
-// rows above the main one, which is `bound.rs`'.
-fn settings() -> Config {
-    Config {
-        // An OSC is told with nothing read into it, a clipboard
-        // request among them: the library is not to read one as
-        // well.
-        osc52: Osc52::Disabled,
-        // Off, so a program that asks for the Kitty keyboard
-        // protocol is not answered and takes the terminal as having
-        // none. The library keeps each set of flags a program
-        // pushes, and at the 4,096th push of them it panics: it
-        // stays off until the step that holds a program to fewer.
-        kitty_keyboard: false,
-        // A shape no program can ask for, so that the library's
-        // shape says whether a program asked for one: it gives its
-        // default where none did, and no word of which.
-        default_cursor_style: SHAPE_NOT_ASKED,
-        ..Config::default()
     }
 }
 

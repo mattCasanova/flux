@@ -3,6 +3,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::path::Path;
+use std::time::Instant;
 
 use flux_font::{CellPixels, CellSize, Measure};
 use flux_keys::KeyboardReport;
@@ -69,6 +70,7 @@ pub(crate) struct KeepWith<'a> {
     // The pane that has the keyboard, if one has (`keys.rs`,
     // `has_keyboard`).
     pub(crate) has_keyboard: Option<PaneId>,
+    pub(crate) now: Instant,
 }
 
 // The terminal's cell on the screen of the moment, both ways, each
@@ -93,6 +95,7 @@ impl ScreenCell {
                 let size = TerminalSize {
                     grid,
                     cell_pixels: self.pixels,
+                    strip_height: MainArea::strip_height(self.points),
                 };
                 (pane, size)
             })
@@ -144,6 +147,9 @@ impl Contents {
     // size, or one behind it that it is hidden, for a layout that
     // never comes to be. The keep after it is closed tells them.
     //
+    // Whatever command was first seen to run by then, at a take in the
+    // change this keep ends or in the keep itself, is stamped.
+    //
     // Last, every pane whose shell has ended is handed back, however
     // the end was learned: by then, or in the telling, at the take
     // after a new size, at the take of a pane shown again or at the
@@ -192,6 +198,9 @@ impl Contents {
             kept.changed |= self.tell_who_has_the_keyboard(with.has_keyboard);
             self.was = tabs.current_tab().map(|tab| (tab.id(), tab.focus()));
         }
+        self.panes
+            .values_mut()
+            .for_each(|content| content.stamp(with.now));
         kept.ended = self.ended(tabs);
         kept
     }
@@ -336,6 +345,17 @@ impl Contents {
         };
         content.scroll(scrolling) && content.shown()
     }
+
+    // The next moment the time of a command in view reads another.
+    pub(crate) fn next_tick(&self) -> Option<Instant> {
+        self.panes.values().filter_map(PaneContent::next_tick).min()
+    }
+
+    // True when one does. Each pane is asked, as each keeps its own.
+    pub(crate) fn tick(&mut self, now: Instant) -> bool {
+        let ticks = self.panes.values_mut().map(|content| content.tick(now));
+        ticks.filter(|ticked| *ticked).count() > 0
+    }
 }
 
 // `keep` gives every open pane its content before anything is drawn,
@@ -350,6 +370,10 @@ impl Frames for Contents {
             );
         }
         content.map(PaneContent::frame)
+    }
+
+    fn running_since(&self, pane: PaneId) -> Option<Instant> {
+        self.panes.get(&pane)?.running_since()
     }
 }
 
@@ -368,6 +392,7 @@ fn folder_of(tab: &Tab, pane: PaneId) -> Option<&Path> {
 mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
+    use std::time::Instant;
 
     use flux_color::Color;
     use flux_input::{Composed, Modifiers};
@@ -409,6 +434,7 @@ mod tests {
             pixels: &HalfItsSize,
             theme,
             has_keyboard: None,
+            now: Instant::now(),
         };
         contents.keep(mux, room, with)
     }

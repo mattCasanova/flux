@@ -24,11 +24,11 @@ makes a frame with none, as what stands where a shell could not
 be started has no program, and `with_cursor` gives the frame
 back with one. A `Latest` is what a shell gives each time it
 is asked, one value: the frame, and whether the shell has ended
-(`ended`, true at the take after its end and at every take
-after), so that what happened since the last asking comes with
-the frame it belongs to. A title and a bell are fields added
-later. Its frame is an `Option`: none says the screen shows what the last frame given
-did, so a shell with nothing new copies no rows. It also says
+(`ended`, true at every take after its end), so that what happened since the last asking comes with
+the frame it belongs to. Its frame is an `Option`: none says the
+screen shows what the last frame given did, so a shell with nothing
+new copies no rows. It also says which command runs, by its block
+(`running`), at every take, as it may never be in a frame. And it says
 what the shell's program has asked for (`modes`, a `Modes`:
 `app_cursor`, the arrows in their application form; `in_front`,
 which `Screen` is in front, the crate's own enum; `mouse_reports`,

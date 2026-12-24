@@ -1,3 +1,5 @@
+use flux_paneframe::Screen;
+
 use crate::running::{Zsh, is_start};
 
 const TWO: &str = "unset HISTFILE\nPS1='> '\n[[ -n $INNER ]] && PS1='inner> '\n";
@@ -27,6 +29,26 @@ fn a_shell_started_by_hand_sends_no_mark_and_is_one_command() {
             [format!("C {line}").as_str(), "D 0", "A", "B"]
         );
     }
+}
+
+// As in tmux or vim's own terminal: its prompt is no word that the
+// program on the alternate screen is gone.
+#[test]
+fn a_shell_inside_a_program_leaves_the_alternate_screen_in_front() {
+    let Some(mut zsh) = Zsh::under_strips(TWO) else {
+        return;
+    };
+    zsh.send("printf '\\e[?1049h\\e[H'; INNER=1 /bin/zsh; printf '\\e[?1049l'\r");
+    zsh.until_shown_in_the_pane("the inner prompt alone", |rows, _| {
+        rows.iter()
+            .map(|row| row.trim_end())
+            .eq([&["inner>"][..], &[""; 23]].concat())
+    });
+    let modes = zsh.pane.latest().modes;
+    assert_eq!(modes.in_front, Screen::Alternate);
+    zsh.send("exit\r");
+    zsh.until_prompts(2);
+    assert_eq!(zsh.pane.latest().modes.in_front, Screen::Main);
 }
 
 #[test]

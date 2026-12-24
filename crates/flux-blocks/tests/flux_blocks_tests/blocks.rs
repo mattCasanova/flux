@@ -71,7 +71,7 @@ fn a_start_and_an_end_cut_the_lines_into_blocks() {
         said(&kept),
         [":$ls", "ls!:a,b", ":$cd", "cd!:", ":$vi", "vi*:c"]
     );
-    assert!(kept.is_running());
+    assert_eq!(kept.running(), ids(&kept).last().copied());
     let texts: Vec<&str> = kept.lines().map(Line::text).collect();
     assert_eq!(
         texts,

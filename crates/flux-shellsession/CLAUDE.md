@@ -5,7 +5,7 @@ One running shell, a file a thing. A
 behind a lock, the shell's `flux-pty` PTY, a thread that reads
 the PTY and feeds the terminal, and a thread that writes to it.
 `start` is handed a `flux-shell` `Launch`, a size (`flux-math`'s
-`TerminalSize`: the cells, and one cell's pixels), a
+`TerminalSize`), a
 `flux-terminal` `TerminalSetup`, what its terminal is made
 with, and a wake, a
 plain function: it names neither the window nor the engine. The
@@ -24,13 +24,13 @@ Whoever holds a session is drawing, so nothing it calls waits on
 the shell: `latest` takes the lock for one take and gives the
 terminal's `Latest`, the frame and whether the shell has ended
 under one hold; `resize` is handed a `TerminalSize`, tells the
-screen its cells, then tells the PTY the cells the screen really
+terminal its cells and its strips' height under one hold, then tells
+the PTY the cells the screen really
 took and the cell's pixels as they were handed in, in one
 telling, so a program is sent one signal for a size that differs
 in both; `show` says whether its pane is
-on screen; `scroll` moves its pane's view some rows through what
-its program wrote (`flux-math`'s `RowsUp`) and `rest` puts the
-view back at rest, each `Terminal`'s own under the lock, as a
+on screen; `scroll` moves its pane's view some rows and `rest` puts it
+back at rest, each `Terminal`'s own under the lock, as a
 new size is told, so each waits for one step of the reader at
 most, and neither wakes anyone: whoever asked takes the frame
 after; `send` queues bytes typed to the shell, and says what

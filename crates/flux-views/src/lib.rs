@@ -1,3 +1,4 @@
+mod block_header;
 mod constants;
 mod cursor;
 mod fit;
@@ -13,6 +14,7 @@ mod sidebar;
 mod terminal_style;
 mod text_field;
 mod title_bar;
+mod took;
 mod tooltip;
 mod view;
 mod wide;

@@ -96,7 +96,7 @@ impl<'a> Chunks<'a> {
     pub(crate) fn prompts_above(&self, index: usize) -> impl Iterator<Item = Prompted<'a>> {
         self.line_begun_at(index)
             .into_iter()
-            .flat_map(|line| self.kept.blocks.prompts_at(line))
+            .flat_map(|line| self.kept.prompts_at(line))
     }
 
     // The number of the line that starts with it. None where it goes on

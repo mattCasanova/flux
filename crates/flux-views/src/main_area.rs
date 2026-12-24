@@ -1,9 +1,9 @@
 use flux_drawlist::DrawList;
 use flux_font::CellSize;
-use flux_math::{GridSize, Padding, Point, Rect};
+use flux_math::{GridSize, Padding, Point, Rect, RowsTall};
 use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId, Tab};
 
-use crate::constants::{LINE, PANE_EDGE_SLACK};
+use crate::constants::{HEADER_HEIGHT, LINE, PANE_EDGE_SLACK};
 use crate::hit::Hit;
 use crate::pane::{self, PaneView};
 use crate::view::{Context, View};
@@ -68,6 +68,13 @@ impl MainArea {
             .collect()
     }
 
+    // How much room each pane leaves above a prompt for its command's
+    // header, in rows of the terminal's cell.
+    #[must_use]
+    pub fn strip_height(cell: CellSize) -> RowsTall {
+        RowsTall::new(HEADER_HEIGHT / cell.height)
+    }
+
     pub const fn take_hold(&mut self, gap: Divider) {
         self.held = Some(gap);
     }
@@ -123,7 +130,12 @@ impl View for MainArea {
             // says whose that is to report.
             if let Some(frame) = context.frames.frame(id) {
                 let typed_at = context.has_keyboard == Some(id);
-                PaneView { frame, typed_at }.draw(place, context, list);
+                PaneView {
+                    frame,
+                    typed_at,
+                    running_since: context.frames.running_since(id),
+                }
+                .draw(place, context, list);
             }
         }
         let gaps = tab.gaps(room);

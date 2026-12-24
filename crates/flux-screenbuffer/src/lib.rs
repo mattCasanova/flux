@@ -14,6 +14,7 @@ mod room;
 mod rows;
 mod said_once;
 mod screen_buffer;
+mod settings;
 mod size;
 mod style;
 mod tell;

@@ -137,6 +137,14 @@ impl<'a> Feed<'a> {
         Some(rows)
     }
 
+    // The main screen is in front again, as if the program that opened
+    // the alternate one had closed it: for a mark that says that program
+    // is gone. True where it was not in front, and no `Switched` is told:
+    // whoever asked knows.
+    pub fn main_to_front(&mut self) -> bool {
+        self.screen.main_to_front()
+    }
+
     // A shell's prompt starts where the cursor is. From here on each
     // time the shell draws it again, for a new size or for itself, it
     // is drawn where it was, and a new size keeps it on the screen

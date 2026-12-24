@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use flux_cells::Row;
 use flux_color::Color;
 use flux_marks::{CommandLine, Nonce, ShellMark, read};
-use flux_math::GridSize;
+use flux_math::{GridSize, RowsTall};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, Started, start};
@@ -30,12 +30,14 @@ pub(crate) const SIZE: GridSize = GridSize {
 };
 // Far longer than anything here takes: only a state that never comes
 // waits this long.
-const DEADLINE: Duration = Duration::from_secs(20);
+pub(crate) const DEADLINE: Duration = Duration::from_secs(20);
 // After which an interrupt is taken as lost.
 const LOST: Duration = Duration::from_secs(5);
 // How long bytes are gathered before a pane is looked at again.
 const SOON: Duration = Duration::from_millis(5);
-pub(crate) const PROMPT: &str = "> ";
+// As at the default font: a row and a part of one.
+const STRIP_HEIGHT: RowsTall = RowsTall::new(1.3);
+pub(crate) const STRIP: &str = "-----";
 // A `.zshrc` for a test that turns on none of its own.
 pub(crate) const PLAIN: &str = "unset HISTFILE\nPS1='> '\n";
 
@@ -193,9 +195,10 @@ const fn pty_size(size: GridSize) -> PtySize {
 }
 
 // The terminal of a pane, given the shell's nonce.
-fn pane() -> Terminal {
+fn pane(strip_height: RowsTall) -> Terminal {
     let palette = Palette::new(Color::BLACK, Color::BLACK);
-    Terminal::new(SIZE, TerminalSetup::new(palette).with_nonce(nonce()))
+    let setup = TerminalSetup::new(palette).with_nonce(nonce());
+    Terminal::with_strips(SIZE, strip_height, setup)
 }
 
 fn read_on_a_thread(mut reader: PtyReader) -> Receiver<Vec<u8>> {
@@ -239,7 +242,7 @@ impl Zsh {
             writer,
             chunks: read_on_a_thread(reader),
             screen: ScreenBuffer::new(SIZE),
-            pane: pane(),
+            pane: pane(RowsTall::NONE),
             frame: None,
             bytes: Vec::new(),
             moments: Vec::new(),
@@ -249,6 +252,17 @@ impl Zsh {
             ended: false,
             test,
         })
+    }
+
+    // As `at_a_prompt`, in a pane with room above each prompt.
+    pub(crate) fn under_strips(zshrc: &str) -> Option<Self> {
+        let mut zsh = Self::start(&How {
+            files: &[(".zshrc", zshrc)],
+            ..HOW
+        })?;
+        zsh.pane = pane(STRIP_HEIGHT);
+        zsh.until_prompts(1);
+        Some(zsh)
     }
 
     // A marked shell with this `.zshrc`, at its first prompt.
@@ -332,6 +346,10 @@ impl Zsh {
         (texts(frame.rows()), (cursor.column(), cursor.row()))
     }
 
+    pub(crate) fn more_comes(&mut self) {
+        let _some = self.comes(SOON, |_| false);
+    }
+
     pub(crate) fn until_shown_in_the_pane(
         &mut self,
         named: &str,
@@ -386,6 +404,21 @@ impl Zsh {
             }
         }
         true
+    }
+
+    // The same, down to the last with anything on it, and a strip as
+    // `STRIP`.
+    pub(crate) fn shown_with_strips(&mut self) -> Vec<String> {
+        let (shown, _) = self.shown_in_the_pane();
+        let mut rows: Vec<String> = shown.iter().map(|row| row.trim_end().to_owned()).collect();
+        let last = rows.iter().rposition(|row| !row.is_empty());
+        rows.truncate(last.map_or(0, |last| last + 1));
+        let frame = self.frame.as_ref().expect("a frame was just shown");
+        for strip in frame.strips().iter().rev() {
+            rows.resize(rows.len().max(strip.above_row), String::new());
+            rows.insert(strip.above_row, STRIP.to_owned());
+        }
+        rows
     }
 
     pub(crate) fn rows(&self) -> Vec<String> {

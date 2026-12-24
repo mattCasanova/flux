@@ -44,52 +44,53 @@ program and, where it is not the one named, why (`NotNamed`:
 value as it was, shown as `{:?}` shows it), for the
 caller to warn of once. Not ported yet: what the settings'
 `[shell]` says.
-A shell's marks (`flux-marks`) are asked for by `Known`'s `marks`,
-a `Marks`: the nonce, the scripts, and the person's `ZDOTDIR`,
-which is zsh's alone (fish's step, which has a variable of its own
-to put back, changes that field). Which script a shell has is a
-row in `constants.rs`, by its program's file name: zsh's today. A
-shell with none is started as if no marks were asked for.
+A shell's marks (`flux-marks`) are asked for by `Known`'s `marks`, a
+`Marks`: the nonce, the scripts, and the person's `ZDOTDIR`, which is
+zsh's alone (fish's step, which has a variable of its own to put back,
+changes that field). Which script a shell has is a row in
+`constants.rs`, by its program's file name: zsh's today. A shell with
+none is started as if no marks were asked for.
 `Scripts::under` a folder says which files are to be there (`files`,
-each a path and its contents), here or on another machine. This
-crate writes none: `Scripts::write` is handed who does, and gives a
+each a path and its contents), here or on another machine. This crate
+writes none: `Scripts::write` is handed who does, and gives a
 `WrittenScripts` once each file is written, which is the only way to
-one, and `Marks` needs one. A zsh started by files that are not
-there would read none of the person's own. The nonce goes in one
-variable for every shell (`FLUX_NONCE`), whose value `Debug` of a
-`Launch` hides. `sends_marks` says whether a program is a shell
-with a script, for whoever makes the nonce to ask first. The
-engine writes the files and makes the nonce (`marked_shells.rs`).
+one, and `Marks` needs one. A zsh started by files that are not there
+would read none of the person's own. The nonce goes in one variable for
+every shell (`FLUX_NONCE`), whose value `Debug` of a `Launch` hides.
+`sends_marks` says whether a program is a shell with a script, for
+whoever makes the nonce to ask first. The engine writes the files and
+makes the nonce (`marked_shells.rs`).
 zsh's two files are in `zsh/`. `zshenv` is what zsh reads first, as
-`ZDOTDIR` names its folder: it takes the nonce out of the
-environment, reads `marks.zsh`, puts `ZDOTDIR` back, and reads the
-person's `.zshenv` last. zsh reads the rest itself, and nothing is
-typed into it. `marks.zsh` holds the hooks; how they keep the
-person's own prompt, hooks, options, `$?`, `$_` and `$pipestatus`
-as they would be, and each limit (who can see the nonce among
-them: a program `/etc/zshenv` runs, and `/proc` on Linux), is said
-there.
+`ZDOTDIR` names its folder: it takes the nonce out of the environment,
+reads `marks.zsh`, puts `ZDOTDIR` back, and reads the person's `.zshenv`
+last. zsh reads the rest itself, and nothing is typed into it.
+`marks.zsh` holds the hooks; how they keep the person's own hooks,
+options, `$?`, `$_` and `$pipestatus` as they would be, and each limit,
+is said there. It changes two things of theirs: `PROMPT` and `RPROMPT`
+are empty while a prompt is there, as Flux draws a header above it, and
+theirs again for a command and their hooks; and `PROMPT_SP` is off, so
+that zsh writes no `%` into the block of output that ends no line.
 What whoever reads the marks must know:
 - Each prompt is, in order: the command's end (`D`), before any
-  `precmd` hook of the person's; the folder where it is new (`F`)
-  and the prompt's start (`A`), after all of them; the prompt, which
-  is still the person's; and where typing starts (`B`). A command's
-  start (`C`) comes after their `preexec` hooks.
+  `precmd` hook of the person's; the folder where it is new (`F`) and
+  the prompt's start (`A`), after all of them; and where typing starts
+  (`B`), at that same place. A command's start (`C`) comes after their
+  `preexec` hooks.
 - Ctrl+C, Enter on an empty line and a line that does not parse send
   `A` and `B` alone. `exit` and `exec` send a `C` and no `D`.
-- `A` comes after the prompt, straight before `B`, where a `precmd`
-  hook of theirs failed. With no line editor there is no `B`.
+- With no line editor there is no `B`.
 - A prompt drawn again (a job's notice, Ctrl+L, a new width, their
   `zle reset-prompt`) sends nothing new.
-- A program that dies on the alternate screen has its `D` there.
+- A program that dies on the alternate screen has its `D` there. The `A`
+  after it says it is gone: no shell inside one has the nonce to sign.
 - The line said is the one typed: for `r`, that is `r`.
-Its public tests are `tests/flux_shell_tests.rs`, and
-`tests/pty/`, which start a real `/bin/zsh` on a PTY with a made-up
-home, the test's own environment and no history, and are skipped
-where there is no zsh. `screens.rs` is the proof the design of
-blocks stands on (T2c): the screen at each mark's own byte.
-`startup.rs` and much of `hooks.rs` run one session with the script
-and without, and hold what the person would see to be the same.
-(Claude's, not yet read by Matt: how a script is loaded and named,
-that a `Marks` needs written files, where each mark is sent from,
-and that marks go to `/dev/tty`.)
+Its public tests are `tests/flux_shell_tests.rs`, and `tests/pty/`,
+which start a real `/bin/zsh` on a PTY with a made-up home, the test's
+own environment and no history, and are skipped where there is no zsh.
+`screens.rs` is the proof the design of blocks stands on (T2c): the
+screen at each mark's own byte. `startup.rs` and much of `hooks.rs` run
+one session with the script and without, and hold what the person would
+see to be the same.
+(Claude's, not yet read by Matt: how a script is loaded and named, that
+a `Marks` needs written files, where each mark is sent from, that they
+go to `/dev/tty`, how the prompt is emptied, and `PROMPT_SP`.)

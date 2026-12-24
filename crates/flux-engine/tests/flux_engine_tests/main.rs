@@ -10,6 +10,7 @@ mod engine;
 mod fakes;
 mod focus_reports;
 mod gaps;
+mod headers;
 mod keyboard;
 mod menu;
 mod no_shell;

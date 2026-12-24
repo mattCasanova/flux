@@ -175,15 +175,27 @@ impl Blocks {
         prompt
     }
 
-    // Those whose first line is the one so numbered: more than one
-    // where nothing was written at the first, nor by its command.
-    pub(crate) fn prompts_at(&self, line: usize) -> impl Iterator<Item = Prompted<'_>> {
-        let from = self.kept.partition_point(|block| block.first < line);
+    // Those that head the line so numbered: their first, or what is left
+    // of them where that has gone, `gone` being the oldest line's number.
+    // More than one where nothing was written at the first, nor by its
+    // command. What is left of one that began under the floor may be
+    // over it, as a command that clears the screen writes on: that has
+    // no strip, as the pane shows nothing from before the clear.
+    pub(crate) fn prompts_at(
+        &self,
+        line: usize,
+        gone: usize,
+        floor: usize,
+    ) -> impl Iterator<Item = Prompted<'_>> {
+        let is_shown = move |first: usize| first >= gone || floor > gone || first >= floor;
+        let from = self
+            .kept
+            .partition_point(|block| block.first.max(gone) < line);
         self.kept
             .range(from..)
             .enumerate()
-            .take_while(move |(_, block)| block.first == line)
-            .filter(|(_, block)| block.is_prompt())
+            .take_while(move |(_, block)| block.first.max(gone) == line)
+            .filter(move |(_, block)| block.is_prompt() && is_shown(block.first))
             .map(move |(index, prompt)| Prompted {
                 prompt,
                 next: self.kept.get(from + index + 1),
@@ -211,29 +223,44 @@ impl Blocks {
         }
     }
 
-    pub(crate) fn is_running(&self) -> bool {
-        self.kept.back().is_some_and(Kept::is_running)
+    pub(crate) fn running(&self) -> Option<BlockId> {
+        let last = self.kept.back()?;
+        last.is_running().then_some(last.id)
     }
 
     // Every line before `gone` has gone, of those before `end`. A
     // block goes with its last line, but for one that runs. One that
     // never had a line goes with the line after it, so that a command
-    // that printed nothing is kept as long as what is around it.
+    // that printed nothing is kept as long as what is around it. A
+    // prompt goes with the command started at it, which it heads.
     pub(crate) fn lines_went(&mut self, gone: usize, end: usize) {
         while let Some(oldest) = self.kept.front() {
-            let after = self.kept.get(1).map_or(end, |next| next.first);
-            if after > gone || oldest.first >= gone || oldest.is_running() {
+            let its_command = self
+                .kept
+                .get(1)
+                .filter(|next| oldest.is_prompt() && next.command().is_some());
+            let (last, count) = its_command.map_or((oldest, 1), |command| (command, 2));
+            let after = self.kept.get(count).map_or(end, |next| next.first);
+            if after > gone || last.first >= gone || last.is_running() {
                 return;
             }
-            self.kept.pop_front();
+            self.kept.drain(..count);
         }
     }
 
     // Every line has gone. What is still being written has its block
-    // yet: a command that runs, and what begins on the screen.
+    // yet: a command that runs, with its prompt, and what begins on the
+    // screen.
     pub(crate) fn all_lines_went(&mut self, gone: usize) {
+        let running = self.kept.pop_back_if(|last| last.is_running());
+        let its_prompt = running
+            .is_some()
+            .then(|| self.kept.pop_back_if(|last| last.is_prompt()))
+            .flatten();
         self.kept
-            .retain(|block| block.is_running() || block.command().is_none() && block.first >= gone);
+            .retain(|block| block.command().is_none() && block.first >= gone);
+        self.kept.extend(its_prompt);
+        self.kept.extend(running);
     }
 
     pub(crate) fn iter<'a>(

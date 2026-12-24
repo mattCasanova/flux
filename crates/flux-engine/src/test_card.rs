@@ -56,6 +56,7 @@ impl EngineShell for TestCard {
             frame: Some(card(self.size, self.folder.as_deref())),
             ended: false,
             modes: Modes::default(),
+            running: None,
         }
     }
 

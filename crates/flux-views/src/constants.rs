@@ -89,6 +89,22 @@ pub(crate) const CURSOR_LINE_LEAST: f32 = 2.0;
 // A side of the border drawn where nobody is typing: a hairline, as
 // the lines between panes are.
 pub(crate) const CURSOR_BORDER: f32 = 1.0;
+// A command's header, the strip above its prompt: its height, its text,
+// the room between two parts of it (the old Flux's), the dot of one
+// that runs, and the room kept at its right end for a menu button.
+pub(crate) const HEADER_HEIGHT: f32 = 22.0;
+pub(crate) const HEADER_TEXT_SIZE: f32 = 12.0;
+pub(crate) const HEADER_GAP: f32 = 8.0;
+pub(crate) const HEADER_DOT: f32 = 6.0;
+pub(crate) const HEADER_MENU_ROOM: f32 = 22.0;
+// The old Flux's, of its line over a command that did not fail.
+pub(crate) const HEADER_LINE_ALPHA: f32 = 0.5;
+// How a command's time is said.
+pub(crate) const TENTH_OF_A_SECOND_MS: u128 = 100;
+pub(crate) const SECOND: u64 = 1;
+pub(crate) const MINUTE: u64 = 60 * SECOND;
+pub(crate) const HOUR: u64 = 60 * MINUTE;
+pub(crate) const DAY: u64 = 24 * HOUR;
 pub(crate) const ROW_HEIGHT: f32 = 32.0;
 // The old Flux's gap between two rows' highlights.
 pub(crate) const ROW_GAP: f32 = 1.0;

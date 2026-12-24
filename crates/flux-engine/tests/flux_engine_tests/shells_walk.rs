@@ -13,6 +13,7 @@ use flux_keys::Action;
 use flux_math::{PixelSize, Point, Rect, Scale, Size, TerminalSize};
 use flux_mux::{PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
+use flux_views::MainArea;
 
 use crate::drive::{
     LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full, key_of,
@@ -866,6 +867,7 @@ impl Walk {
                 Some(TerminalSize {
                     grid: holds(*place, self.screen.cell),
                     cell_pixels: self.screen.pixels,
+                    strip_height: MainArea::strip_height(self.screen.cell),
                 }),
                 "after {after}: {pane:?}, in {place:?}, on {:?}",
                 self.screen

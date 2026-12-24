@@ -1,4 +1,6 @@
-use flux_blocks::{BlockId, CommandLine, HiddenBytes};
+use std::time::Duration;
+
+use flux_blocks::{BlockId, Command, CommandLine, End, HiddenBytes, Run};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowsTall, RowsUp};
 use flux_paneframe::PaneFrame;
@@ -15,10 +17,7 @@ const A_HAIR: f32 = 0.002;
 const SCROLLS: u64 = 0x5c50_11ed;
 
 fn with_strips(size: GridSize, strip: f32) -> Terminal {
-    let setup = setup()
-        .with_nonce(nonce())
-        .with_strip_height(RowsTall::new(strip));
-    Terminal::new(size, setup)
+    Terminal::with_strips(size, RowsTall::new(strip), setup().with_nonce(nonce()))
 }
 
 fn after(bytes: &str) -> Terminal {
@@ -187,6 +186,8 @@ fn a_prompt_on_a_screen_just_cleared_is_at_the_top_under_its_strip() {
     assert_eq!(shown(&frame(&mut erased)), rest, "of the scrollback alone");
 }
 
+// zsh's line editor asks for this once it reads a line, and until then.
+const EDITS: &str = "\x1b[?2004h";
 // What zsh sends before it draws its prompt again.
 const AGAIN: &str = "\r\x1b[0m\x1b[27m\x1b[24m\x1b[J";
 
@@ -200,7 +201,10 @@ fn a_strip_goes_where_its_prompt_is_drawn_again_with_no_mark() {
     );
     let above = [("-", 0.0), ("> cmd", 1.5), ("1", 2.5)];
     let [cmd, line, one] = above;
-    feed(&mut terminal, &["\r\nnote\r\n", AGAIN, "> "].concat());
+    feed(
+        &mut terminal,
+        &[EDITS, "\r\nnote\r\n", AGAIN, "> "].concat(),
+    );
     let noted = [
         cmd,
         line,
@@ -220,6 +224,23 @@ fn a_strip_goes_where_its_prompt_is_drawn_again_with_no_mark() {
     feed(&mut terminal, &["\x1b[H\x1b[J", AGAIN, "> "].concat());
     let cleared = [cmd, line, one, ("-", 3.5), (">", 5.0)];
     assert_eq!(shown(&frame(&mut terminal)), at(cleared));
+    // The rest of a line, a row at a time: the prompt began above.
+    for _ in 0..2_u8 {
+        feed(
+            &mut terminal,
+            &["for\x1b[?2004l\r\n", AGAIN, "> ", EDITS].concat(),
+        );
+    }
+    let asked = [
+        cmd,
+        line,
+        one,
+        ("-", 3.5),
+        ("> for", 5.0),
+        ("> for", 6.0),
+        (">", 7.0),
+    ];
+    assert_eq!(shown(&frame(&mut terminal)), at(asked));
 }
 
 #[test]
@@ -243,9 +264,9 @@ fn a_view_in_a_strip_stays_there_while_more_is_written_and_at_a_new_height_of_st
     assert_eq!(first(&mut terminal), in_the_strip);
     feed(&mut terminal, "x\r\ny");
     assert_eq!(first(&mut terminal), in_the_strip);
-    terminal.set_strip_height(RowsTall::new(2.0));
+    terminal.resize_with_strips(PANE, RowsTall::new(2.0));
     assert_eq!(first(&mut terminal), at([("-", -1.0), ("> cmd", 1.0)]));
-    terminal.set_strip_height(RowsTall::new(2.0));
+    terminal.resize_with_strips(PANE, RowsTall::new(2.0));
     assert_eq!(terminal.latest().frame, None, "it is that tall already");
     terminal.scroll(RowsUp::new(-100.0));
     let rest = shown(&frame(&mut terminal));
@@ -257,11 +278,42 @@ fn the_alternate_screen_and_a_pane_without_marks_have_no_strip() {
     let mut alternate = after(&[&ran(9), &prompt(), "\x1b[?1049h\x1b[Hvi"].concat());
     let front = frame(&mut alternate);
     assert_eq!(shown(&front), at([("vi", 0.0)]));
-    let mut plain = Terminal::new(PANE, setup().with_strip_height(RowsTall::ROW));
+    let mut plain = Terminal::with_strips(PANE, RowsTall::ROW, setup());
     feed(&mut plain, &ran(1));
     assert_eq!(frame(&mut plain).strips(), []);
-    plain.set_strip_height(RowsTall::new(2.0));
+    plain.resize_with_strips(PANE, RowsTall::new(2.0));
     assert_eq!(plain.latest().frame, None);
+}
+
+// As where `ssh` drops while vim or tmux has the screen.
+#[test]
+fn a_prompt_after_a_program_died_on_the_alternate_screen_has_its_strip_on_the_main_one() {
+    let mut terminal = after(&prompt());
+    feed(&mut terminal, &["ssh\r\n", &start(), "1\r\n"].concat());
+    feed(&mut terminal, "\x1b[?1049h\x1b[2J\x1b[Hvim\r\n~\r\n~");
+    assert_eq!(shown(&frame(&mut terminal))[0], ("vim".to_owned(), 0.0));
+    feed(&mut terminal, &ours("D;255", "ms=5;"));
+    feed(&mut terminal, &prompt());
+    let latest = terminal.latest();
+    assert_eq!(latest.running, None, "ssh has ended");
+    let front = latest.frame.expect("another screen");
+    assert_eq!(
+        shown(&front),
+        at([
+            ("-", -1.0),
+            ("> ssh", 0.5),
+            ("1", 1.5),
+            ("-", 2.5),
+            (">", 4.0)
+        ])
+    );
+    let ended = front.strips()[0].heads.command.as_ref();
+    let end = End::Known {
+        exit_code: 255_i32,
+        ran_for: Some(Duration::from_millis(5)),
+    };
+    assert_eq!(ended.map(Command::run), Some(Run::Ended(end)));
+    assert_eq!(front.cursor().map(Cursor::column), Some(2));
 }
 
 // Commands of any output, told to two terminals through the same new

@@ -709,8 +709,7 @@ fn a_command_pasted_from_the_clipboard_and_entered_is_run_by_the_real_shell() {
 }
 
 const ZSH: &str = "/bin/zsh";
-// The prompt is set in their `.zshrc` and nowhere else, so one that
-// is drawn says that file was read.
+// Flux draws a header above a prompt in the place of theirs.
 const THEIR_ZSHRC: &str = "unset HISTFILE\nPS1='flux-engine-pty> '\n";
 
 // Named `zsh`, as that is how Flux knows one: it has a made-up home,
@@ -773,6 +772,14 @@ fn with_a_real_zsh(
     Some((router, news, said))
 }
 
+// By the folder each says, the home of the test.
+fn headers(router: &Router) -> usize {
+    let list = router.draw_list(handed());
+    list.texts()
+        .filter(|text| text.content.ends_with("/home"))
+        .count()
+}
+
 // A command and then `exit`, typed as keys to a real zsh: what
 // Flux's own code logged on the shell's thread meanwhile.
 fn logged_of_a_command_and_an_exit(
@@ -781,16 +788,22 @@ fn logged_of_a_command_and_an_exit(
 ) -> Option<Vec<Line>> {
     let (lines, on_this_thread) = logged_by(|| {
         let (mut router, news, said) = with_a_real_zsh(test, after_the_scripts_are_written)?;
-        let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
-        type_a_line(&mut router, COMMAND);
-        let waited_for = "what the command prints";
-        let (_news, drawn) = until_drawn(&mut router, &news, handed(), waited_for, |drawn| {
-            drawn.len() >= 3 && drawn.get(2).is_some_and(|row| row == PROMPT)
+        let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
+            headers(router) == 1
         });
-        assert_eq!(
-            drawn,
-            [&format!("{PROMPT} {COMMAND}"), PRINTED, PROMPT],
-            "a person sees what they always did"
+        type_a_line(&mut router, COMMAND);
+        let _at_the_next = until(&mut router, &news, handed(), "the next header", |router| {
+            headers(router) == 2
+        });
+        // Keys that come before zsh's line editor reads them are echoed
+        // once by the system too, as in any terminal.
+        let drawn = rows(&router.draw_list(handed()));
+        let (printed, above) = drawn.split_last().expect("rows are drawn");
+        assert_eq!(printed, PRINTED);
+        assert!(!above.is_empty(), "{drawn:?}");
+        assert!(
+            above.iter().all(|row| row == COMMAND),
+            "nothing of their prompt: {drawn:?}"
         );
         type_a_line(&mut router, "exit");
         let _ended = until(&mut router, &news, handed(), "the end", Router::quitting);

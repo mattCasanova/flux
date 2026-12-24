@@ -31,6 +31,7 @@ pub struct Terminal {
     // one its screen took, so a new size is told from an old one
     // by this and never by the screen's.
     told: GridSize,
+    strip_height: RowsTall,
     // Whether the screen may show what the last frame taken did not.
     changed: bool,
     ended: bool,
@@ -39,17 +40,23 @@ pub struct Terminal {
 impl Terminal {
     #[must_use]
     pub fn new(size: GridSize, setup: TerminalSetup) -> Self {
+        Self::with_strips(size, RowsTall::NONE, setup)
+    }
+
+    // With room above each prompt, so many rows tall, as
+    // `resize_with_strips` tells it after.
+    #[must_use]
+    pub fn with_strips(size: GridSize, strip_height: RowsTall, setup: TerminalSetup) -> Self {
         let TerminalSetup {
             palette,
             scrollback_lines,
             nonce,
-            strip_height,
         } = setup;
-        let marks = nonce.map(|nonce| Marks::new(nonce, strip_height));
         Self {
-            output: Output::new(size, scrollback_lines, marks),
+            output: Output::new(size, scrollback_lines, nonce.map(Marks::new), strip_height),
             palette,
             told: size,
+            strip_height,
             changed: true,
             ended: false,
         }
@@ -87,20 +94,23 @@ impl Terminal {
     // copy no row. It is held here, where the frames are promised,
     // so everyone who holds a terminal lives by one rule.
     pub fn resize(&mut self, size: GridSize) {
-        if size == self.told {
-            return;
-        }
-        self.told = size;
-        self.output.resize(size);
-        self.changed = true;
+        self.resize_with_strips(size, self.strip_height);
     }
 
-    // How much room there is above each prompt, in rows: a font of
-    // another size, or a screen of another scale, makes the same points
-    // another height. The program is told nothing of it, as its screen
-    // is the size it was.
-    pub fn set_strip_height(&mut self, height: RowsTall) {
-        self.changed |= self.output.set_strip_height(height);
+    // The same, and how tall the room above each prompt is with it, in
+    // rows: a cell of another size makes the same points another height.
+    // Its program is told nothing of that, as its screen is the size it
+    // was; and a pane whose shell sends no marks has none of it, so its
+    // height alone is nothing new there.
+    pub fn resize_with_strips(&mut self, size: GridSize, strip_height: RowsTall) {
+        let strips_differ = strip_height != self.strip_height;
+        if size == self.told && !strips_differ {
+            return;
+        }
+        self.changed |= size != self.told || self.output.has_marks();
+        self.told = size;
+        self.strip_height = strip_height;
+        self.output.resize(size, strip_height);
     }
 
     // The pane's view goes some rows through what its program
@@ -159,6 +169,7 @@ impl Terminal {
             frame,
             ended: self.ended,
             modes: self.output.modes(),
+            running: self.output.running(),
         }
     }
 }

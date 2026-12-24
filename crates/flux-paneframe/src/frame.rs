@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_blocks::Strip;
+use flux_blocks::{BlockId, Run, Strip};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
@@ -112,6 +112,14 @@ impl PaneFrame {
         self.strip_height
     }
 
+    #[must_use]
+    pub fn shows_a_running_command(&self) -> bool {
+        self.strips
+            .iter()
+            .filter_map(|strip| strip.heads.command.as_ref())
+            .any(|command| command.run() == Run::Running)
+    }
+
     // How much of its first row is off the top of the pane. None where
     // a strip is above that row, which says itself how much of it is.
     #[must_use]
@@ -161,4 +169,9 @@ pub struct Latest {
     // said at every take, with a frame or with none, as a program
     // can ask for a thing and draw nothing.
     pub modes: Modes,
+    // The command that runs, told by its block, if one does: said at
+    // every take, as it may have left the frame before a first one, and
+    // by its name, as one may have ended and another begun since. Who
+    // reads the clock stamps when it was first seen: no shell says when.
+    pub running: Option<BlockId>,
 }

@@ -40,7 +40,12 @@ impl Two {
     }
 
     fn latest(&mut self) -> [Latest; 2] {
-        [self.marked.latest(), self.plain.latest()]
+        // But for the one thing only marks tell.
+        let marked = Latest {
+            running: None,
+            ..self.marked.latest()
+        };
+        [marked, self.plain.latest()]
     }
 
     fn show(&mut self, said: &str) {

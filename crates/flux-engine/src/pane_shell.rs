@@ -7,6 +7,7 @@ use flux_math::TerminalSize;
 use flux_mux::PaneId;
 use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
 
+use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
 use crate::typing::{Outcome, Pasted, Typed, Typing};
@@ -35,6 +36,7 @@ pub(crate) struct PaneShell {
     // down, or its lines wiped), and is then told to rest once
     // more, which moves nothing.
     wheel_turned: bool,
+    run_time: RunTime,
 }
 
 // A shell owes a frame at its first take and at the take after a
@@ -50,6 +52,7 @@ impl PaneShell {
             modes: Modes::default(),
             arrows: WheelArrows::default(),
             wheel_turned: false,
+            run_time: RunTime::default(),
         };
         let first = started.take();
         if first.is_none() {
@@ -93,11 +96,13 @@ impl PaneShell {
             frame,
             ended,
             modes,
+            running,
         } = self.shell.latest();
         if ended && !mem::replace(&mut self.ended, true) {
             self.shell_ended();
         }
         self.modes = modes;
+        self.run_time.seen(running);
         frame
     }
 
@@ -107,6 +112,14 @@ impl PaneShell {
     // `ended` of every pane.
     fn shell_ended(&self) {
         log::info!("the shell of {:?} has ended", self.pane);
+    }
+
+    pub(crate) const fn run_time(&self) -> &RunTime {
+        &self.run_time
+    }
+
+    pub(crate) const fn run_time_mut(&mut self) -> &mut RunTime {
+        &mut self.run_time
     }
 
     // As the last take said. A shell that has ended stays so.

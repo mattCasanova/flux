@@ -3,7 +3,7 @@ use std::fmt;
 
 use flux_cells::Row;
 
-use crate::block::{Block, Blocks};
+use crate::block::{Block, BlockId, Blocks, Prompted};
 use crate::column::Column;
 use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
@@ -30,7 +30,7 @@ use crate::place::Place;
 // was above the erase, until something scrolls there.
 pub struct Scrollback {
     pub(crate) lines: VecDeque<Line>,
-    pub(crate) blocks: Blocks,
+    blocks: Blocks,
     budget: usize,
     // How many lines have gone since it was made, past the budget
     // or wiped: the number of the oldest line kept.
@@ -119,9 +119,14 @@ impl Scrollback {
         self.blocks.end(end);
     }
 
+    // The command that runs, if one does: there is no other.
     #[must_use]
-    pub fn is_running(&self) -> bool {
-        self.blocks.is_running()
+    pub fn running(&self) -> Option<BlockId> {
+        self.blocks.running()
+    }
+
+    pub(crate) fn prompts_at(&self, line: usize) -> impl Iterator<Item = Prompted<'_>> {
+        self.blocks.prompts_at(line, self.gone, self.floor)
     }
 
     // A mark is a line's end, and a screen that has no row left to

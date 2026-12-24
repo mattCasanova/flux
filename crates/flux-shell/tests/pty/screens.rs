@@ -3,7 +3,7 @@
 
 use flux_screenbuffer::{Cleared, Screen};
 
-use crate::running::{PLAIN, PROMPT, SIZE, Zsh, is_end, is_prompt_end, is_start};
+use crate::running::{PLAIN, SIZE, Zsh, is_end, is_prompt_end, is_start};
 
 #[test]
 fn none_of_a_commands_output_is_there_at_its_start_and_all_of_it_at_its_end() {
@@ -12,7 +12,7 @@ fn none_of_a_commands_output_is_there_at_its_start_and_all_of_it_at_its_end() {
     };
     zsh.run("print 'o'ne; print 't'wo");
     let start = zsh.last(is_start);
-    assert_eq!(start.screen[0], "> print 'o'ne; print 't'wo");
+    assert_eq!(start.screen[0], "print 'o'ne; print 't'wo");
     assert_eq!((start.column, start.row), (0, 1), "below the line typed");
     assert!(!start.shows("one"), "{start:?}");
     let end = zsh.last(is_end);
@@ -28,24 +28,22 @@ fn typing_starts_where_the_cursor_is_at_a_prompts_end() {
     zsh.run("print hello");
     for moment in &zsh.moments {
         if is_prompt_end(&moment.mark) {
-            assert_eq!(moment.up_to_the_cursor(), PROMPT);
-            assert_eq!(moment.screen[moment.row], PROMPT.trim_end());
+            assert_eq!(moment.column, 0, "at the row's left");
+            assert_eq!(moment.screen[moment.row], "", "with nothing on it");
         }
     }
     assert_eq!(zsh.last(is_prompt_end).row, 2);
 }
 
 #[test]
-fn a_prompt_of_two_rows_with_one_at_its_right_ends_where_typing_starts() {
+fn a_prompt_of_two_rows_with_one_at_its_right_is_not_drawn() {
     let Some(zsh) = Zsh::at_a_prompt("PS1=$'top\\nleft> '\nRPS1='right'\nunset HISTFILE\n") else {
         return;
     };
     let end = zsh.last(is_prompt_end);
-    assert_eq!(end.up_to_the_cursor(), "left> ");
-    assert!(end.screen[end.row].ends_with("right"), "{end:?}");
-    assert_eq!(end.screen[end.row - 1], "top");
+    assert!(end.screen.iter().all(String::is_empty), "{end:?}");
     let start = &zsh.moments[1];
-    assert_eq!((start.column, start.row), (0, end.row - 1), "{start:?}");
+    assert_eq!((start.column, start.row), (end.column, end.row));
 }
 
 // Each row is in what left the screen by the end mark or on the
@@ -69,17 +67,17 @@ fn output_longer_than_the_screen_is_whole_between_its_two_marks() {
     assert_eq!(end.row, usize::from(SIZE.rows) - 1);
 }
 
-// zsh marks output that ends no line with a `%` of its own and goes
-// to the next row, before any hook runs.
+// zsh would mark it with a `%` of its own and go to the next row, before
+// any hook runs.
 #[test]
-fn output_that_ends_no_line_is_there_at_the_end_mark_which_is_on_the_row_below() {
+fn output_that_ends_no_line_is_all_there_is_at_the_end_mark() {
     let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
         return;
     };
     zsh.run("print -n part");
     let end = zsh.last(is_end);
-    assert_eq!(end.screen[1].trim_end(), "part%");
-    assert_eq!((end.column, end.row), (0, 2));
+    assert_eq!(end.screen[1], "part");
+    assert_eq!((end.column, end.row), (4, 1));
 }
 
 // Marks go the same way, so none can overtake it.
@@ -93,7 +91,7 @@ fn what_a_command_writes_to_the_terminal_itself_is_there_at_its_end() {
     assert!(!start.shows("two"));
     let output = &zsh.last(is_end).screen[start.row..];
     assert_eq!(output[..2], ["one", "two"]);
-    assert_eq!(output[2].trim_end(), "threefour%");
+    assert_eq!(output[2], "threefour");
 }
 
 #[test]
@@ -172,7 +170,7 @@ fn a_mark_inside_a_batched_update_is_read_with_the_screen_at_its_byte() {
     assert_eq!(end.screen[1], "inside");
     let prompt = zsh.last(is_prompt_end);
     assert!(prompt.in_a_batch);
-    assert_eq!(prompt.up_to_the_cursor(), PROMPT);
+    assert_eq!(prompt.up_to_the_cursor(), "");
     zsh.run(r"printf '\e[?2026l'");
     assert!(zsh.last(is_start).in_a_batch);
     assert!(!zsh.last(is_end).in_a_batch);
@@ -186,10 +184,10 @@ fn a_prompt_with_text_on_its_line_already_ends_before_that_text() {
     };
     zsh.run("print -z 'caf\u{e9} 'waits");
     let end = zsh.last(is_prompt_end);
-    assert_eq!(end.up_to_the_cursor(), PROMPT);
+    assert_eq!(end.up_to_the_cursor(), "");
     assert!(!end.shows("waits "), "{end:?}");
     zsh.until("the text on the line", |zsh| {
-        zsh.rows().contains(&"> caf\u{e9} waits".to_owned())
+        zsh.rows().contains(&"caf\u{e9} waits".to_owned())
     });
     // And the cursor is where it was: what is typed goes after it.
     let count = zsh.moments.len();

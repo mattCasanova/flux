@@ -26,6 +26,19 @@
 # - A prompt that is drawn again (a job's notice, Ctrl+L, a new width,
 #   `zle reset-prompt`) sends nothing: marks are no part of it. With
 #   no line editor (`unsetopt zle`) nothing says where typing starts.
+# - Their PROMPT and RPROMPT are empty while a prompt is there, as Flux
+#   draws its own header above it, and are theirs again for a command
+#   and for the hooks on their two lists: not for a widget, nor for a
+#   function of theirs named `preexec`, or `precmd` after a line that ran
+#   nothing, as zsh calls those before either list. One that a widget
+#   sets there and then draws (a theme that works its prompt out in the
+#   background) is shown until the next and kept no longer. One they
+#   made readonly stays, under the header. PROMPT2 and the rest stay as
+#   they are.
+# - PROMPT_SP is off, whatever they set: zsh would write a `%` and
+#   blanks to the row's end after output that ends no line, before any
+#   hook runs, and so into the command's block. Flux puts what comes
+#   next on a row of its own by itself.
 
 # How a mark leaves: whole, in one write, to the terminal itself, as
 # a person may have sent the shell's own output to a file. What is
@@ -50,16 +63,17 @@ __flux_escape() {
 # and is on its list no longer when the prompt comes. Last, the line
 # editor says where typing starts.
 #
-# A command's start is the last of the hooks before it, and is said if
-# the command runs: a hook that fails there stops the command too.
+# Of the hooks before a command the first gives their prompt back, and
+# the last says its start, which is said if the command runs: a hook
+# that fails there stops the command too.
 # Both lists are put right before each prompt, whatever was done to
 # them.
 __flux_keep_hooks() {
   if [[ ${precmd_functions[1]-} != __flux_precmd ]]; then
     precmd_functions=(__flux_precmd "${(@)precmd_functions:#__flux_precmd}")
   fi
-  if [[ ${preexec_functions[-1]-} != __flux_preexec ]]; then
-    preexec_functions=("${(@)preexec_functions:#__flux_preexec}" __flux_preexec)
+  if [[ ${preexec_functions[1]-} != __flux_before_theirs || ${preexec_functions[-1]-} != __flux_preexec ]]; then
+    preexec_functions=(__flux_before_theirs "${(@)preexec_functions:#(__flux_before_theirs|__flux_preexec)}" __flux_preexec)
   fi
 }
 
@@ -92,7 +106,8 @@ __flux_ask_after_hooks() {
   if (( code )); then
     again+=' && :'
   fi
-  builtin sched +0 "case x in x) __flux_after_hooks;; esac 2>/dev/null; $again"
+  # The option is set here, as in a function of ours it would be ours.
+  builtin sched +0 "case x in x) __flux_after_hooks; builtin unsetopt prompt_sp;; esac 2>/dev/null; $again"
 }
 
 __flux_give() {
@@ -107,9 +122,59 @@ __flux_precmd() {
 
 __flux_ended() {
   builtin trap - DEBUG
+  __flux_give_prompt_back
   __flux_end_command $1
   __flux_ask_after_hooks "$@"
   __flux_watch_line
+}
+
+# Theirs is set anew by a theme's hook before each prompt, so it is taken
+# after all of them. It may be away still, where the list of hooks was
+# set anew: it is then one that a hook has set since, if one has.
+__flux_take_prompt() {
+  if [[ -z $__flux_prompt_away || -n ${PROMPT-} ]]; then
+    __flux_their_prompt=${PROMPT-}
+  fi
+  local right=${RPROMPT-}${RPS1-}
+  if [[ -z $__flux_prompt_away || -n $right ]]; then
+    __flux_their_rprompt=${RPROMPT-${RPS1-}}
+  fi
+  __flux_prompt_away=1
+  __flux_set PROMPT ''
+  __flux_set_right ''
+}
+
+# To set one they made readonly would end every function under way, and
+# no mark would be sent.
+__flux_set() {
+  if [[ ${(Pt)1} != *readonly* ]]; then
+    builtin typeset -g "$1=$2"
+  fi
+}
+
+# It has two names, and each is there only where it was set by that one.
+# One they never set stays not set.
+__flux_set_right() {
+  if (( ${+RPROMPT} )); then
+    __flux_set RPROMPT "$1"
+  elif (( ${+RPS1} )); then
+    __flux_set RPS1 "$1"
+  fi
+}
+
+# In the place of one a widget has set meanwhile: a theme that builds on
+# what is there would else build on its own, without theirs.
+__flux_give_prompt_back() {
+  if [[ -n $__flux_prompt_away ]]; then
+    __flux_prompt_away=
+    __flux_set PROMPT "$__flux_their_prompt"
+    __flux_set_right "$__flux_their_rprompt"
+  fi
+}
+
+__flux_before_theirs() {
+  builtin trap - DEBUG
+  __flux_give_prompt_back
 }
 
 # A hook that fails ends the hooks after it, and this waits: it is
@@ -117,6 +182,7 @@ __flux_ended() {
 __flux_after_hooks() {
   builtin trap - DEBUG
   if [[ -n $__flux_hooks_run ]]; then
+    __flux_take_prompt
     __flux_start_prompt
     __flux_keep_hooks
     __flux_watch_line
@@ -177,6 +243,11 @@ __flux_end_prompt() {
   if [[ $CONTEXT == start ]]; then
     __flux_end_command $code
     if [[ -z $__flux_prompted ]]; then
+      # Theirs is drawn already: it is drawn again as none, and out
+      # before the mark that says where it starts.
+      __flux_take_prompt
+      builtin zle reset-prompt
+      builtin zle -R
       __flux_start_prompt
       __flux_keep_hooks
     fi
@@ -226,6 +297,7 @@ __flux_watch_line() {
 }
 
 typeset -g __flux_folder= __flux_hooks_run= __flux_prompted= __flux_runs= __flux_word=
+typeset -g __flux_prompt_away= __flux_their_prompt= __flux_their_rprompt=
 typeset -gF __flux_started=0
 builtin zmodload -F -s zsh/datetime p:EPOCHREALTIME
 __flux_keep_hooks

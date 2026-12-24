@@ -1,9 +1,12 @@
+use std::time::Instant;
+
 use flux_cells::Cell as Written;
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill};
 use flux_font::CellSize;
 use flux_math::{GridSize, Point, Rect, Size};
 use flux_paneframe::{PaneFrame, RowRun};
 
+use crate::block_header::BlockHeader;
 use crate::constants::{
     LEAST_GRID_COLUMNS, LEAST_GRID_ROWS, LEAST_PANE_COLUMNS, LEAST_PANE_ROWS, PANE_FLOOR_SLACK,
 };
@@ -30,6 +33,7 @@ pub(crate) struct PaneView<'a> {
     // Whether a key typed now goes to this pane, of a window that
     // has the keyboard: its cursor is drawn by it.
     pub(crate) typed_at: bool,
+    pub(crate) running_since: Option<Instant>,
 }
 
 // How many cells a pane in `place` holds: the whole pane's, as its
@@ -106,6 +110,25 @@ impl PaneView<'_> {
         };
         self.frame.runs().into_iter().map(grid).collect()
     }
+
+    // In the room the frame leaves above each prompt in view, as tall as
+    // it says.
+    fn headers(self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
+        let cell = context.text.cell(context.terminal.font().size).height;
+        let tall = self.frame.strip_height().get() * cell;
+        for strip in self.frame.strips() {
+            let top = bounds.origin.y + strip.top.get() * cell;
+            BlockHeader {
+                heads: &strip.heads,
+                since: self.running_since,
+            }
+            .draw(
+                Rect::new(bounds.origin.x, top, bounds.size.width, tall),
+                context,
+                list,
+            );
+        }
+    }
 }
 
 fn looks_of(written: &[Written], looks: Looks<'_>, cursor: Option<&DrawnCursor>) -> Vec<Look> {
@@ -173,6 +196,7 @@ impl View for PaneView<'_> {
             for grid in grids {
                 list.cell_grid(grid);
             }
+            self.headers(bounds, context, list);
         });
     }
 

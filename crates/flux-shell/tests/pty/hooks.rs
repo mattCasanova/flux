@@ -5,7 +5,7 @@ use flux_marks::ShellMark;
 use crate::running::{HOW, How, PLAIN, Zsh, is_end, is_prompt_end, is_start};
 
 // Each prompt is numbered, so a shell with no marks can be waited for
-// too, and shows the last command's code.
+// too. With marks none of it is shown.
 const NUMBERED: &str = "unset HISTFILE
 setopt prompt_subst
 PS1='$n:%?> '
@@ -13,12 +13,41 @@ n=0
 count() { (( ++n )) }
 precmd_functions+=(count)
 ";
+const NO_EDITOR: &str = "unsetopt zle\n";
 
 const NONE: [&str; 0] = [];
 
 struct Ran {
     log: String,
     rows: Vec<String>,
+    told: Vec<String>,
+}
+
+// The rows of a shell with no marks, with no prompt before what is typed.
+fn without_its_prompt(row: &str) -> String {
+    let numbered = row.split_once("> ").or_else(|| row.split_once('>'));
+    let is_a_prompt = |start: &str| {
+        start
+            .split_once(':')
+            .is_some_and(|(n, code)| n.parse::<u8>().is_ok() && code.parse::<u8>().is_ok())
+    };
+    match numbered {
+        Some((start, typed)) if is_a_prompt(start) => typed.to_owned(),
+        _ => row.to_owned(),
+    }
+}
+
+// At its prompt of this number, and reading what is typed.
+fn until_prompt(zsh: &mut Zsh, number: usize, marked: bool, has_an_editor: bool) {
+    if !marked {
+        zsh.until_shown(&format!("{number}:"));
+    } else if has_an_editor {
+        zsh.until_prompts(number);
+    } else {
+        zsh.until("a prompt's start", |zsh| {
+            zsh.told().iter().filter(|word| *word == "A").count() >= number
+        });
+    }
 }
 
 fn ran(marked: bool, zshrc: &str, lines: &[&str]) -> Option<Ran> {
@@ -27,19 +56,27 @@ fn ran(marked: bool, zshrc: &str, lines: &[&str]) -> Option<Ran> {
         marked,
         ..HOW
     })?;
-    zsh.until_shown("1:0>");
-    for (line, prompt) in lines.iter().zip(2_u8..) {
+    let has_an_editor = !zshrc.contains(NO_EDITOR);
+    until_prompt(&mut zsh, 1, marked, has_an_editor);
+    for (line, prompt) in lines.iter().zip(2..) {
         zsh.send(format!("{line}\r"));
-        zsh.until_shown(&format!("{prompt}:"));
+        until_prompt(&mut zsh, prompt, marked, has_an_editor);
     }
     // Read once the shell has ended: a prompt that is drawn may have
     // hooks of its own yet to write.
     zsh.send("exit\r");
     zsh.until_ended();
     assert_eq!(marked, !zsh.moments.is_empty());
+    let mut rows = zsh.rows();
+    if !marked {
+        rows = rows.iter().map(|row| without_its_prompt(row)).collect();
+    }
+    // The one option of theirs that Flux sets.
+    let log = zsh.read_home("log").replace("nopromptsp\n", "");
     Some(Ran {
-        log: zsh.read_home("log"),
-        rows: zsh.rows(),
+        log,
+        rows,
+        told: zsh.told(),
     })
 }
 
@@ -133,11 +170,7 @@ fn a_code_handed_on_is_no_failure_of_now() {
             return;
         };
         assert_eq!(ran.log, "", "no failure is told to their trap");
-        assert!(
-            ran.rows.iter().any(|row| row.contains(":1>")),
-            "{:?}",
-            ran.rows
-        );
+        assert!(ran.told.contains(&"D 1".to_owned()), "{:?}", ran.told);
     }
 }
 
@@ -194,12 +227,18 @@ precmd_functions+=(theme)
             ShellMark::CommandEnd { .. } => {
                 assert_ne!(moment.screen[moment.row - 1], "from the theme", "{place}");
             }
-            ShellMark::PromptEnd => assert!(moment.up_to_the_cursor().starts_with("theme ")),
+            ShellMark::PromptEnd => assert_eq!(moment.column, 0, "{place}"),
             ShellMark::CommandStart(_) | ShellMark::Folder(_) => {}
         }
     }
-    assert_eq!(zsh.last(is_prompt_end).up_to_the_cursor(), "theme /> ");
     assert_eq!(zsh.told_since(3).len(), 9, "{zsh}");
+    assert!(
+        !zsh.rows().iter().any(|row| row.contains("theme /")),
+        "{zsh}"
+    );
+    // It is theirs still, for a command that looks.
+    zsh.run("print -r -- \"[$PROMPT]\"");
+    assert!(zsh.rows().contains(&"[theme %1d> ]".to_owned()), "{zsh}");
 }
 
 #[test]
@@ -249,7 +288,8 @@ fn a_hook_of_theirs_that_fails_loses_no_mark() {
         ["C false", "D 1", "A", "B", "A", "B"]
     );
     let end = zsh.last(is_end);
-    assert_eq!(end.screen[end.row - 1], "> false", "before the hook ran");
+    assert_eq!(end.screen[end.row - 1], "false", "before the hook ran");
+    assert!(!zsh.rows().iter().any(|row| row.contains('>')), "{zsh}");
 }
 
 // zsh runs neither the hooks after it nor the command.
@@ -341,7 +381,7 @@ preexec_functions+=(iterm_preexec)
     let count = zsh.moments.len();
     zsh.run("false");
     assert_eq!(zsh.told_since(count), ["C false", "D 1", "A", "B"]);
-    assert_eq!(zsh.last(is_prompt_end).up_to_the_cursor(), "> ");
+    assert_eq!(zsh.last(is_prompt_end).up_to_the_cursor(), "");
 }
 
 // Once for each function of Flux's that zsh calls, and not once for
@@ -356,7 +396,7 @@ fn a_debug_trap_of_theirs_runs_a_few_times_a_prompt_and_is_still_set() {
     let before = zsh.read_home("log").lines().count();
     zsh.run("true");
     let after = zsh.read_home("log").lines().count();
-    assert!((1..=15).contains(&(after - before)), "{before} {after}");
+    assert!((1..=16).contains(&(after - before)), "{before} {after}");
     zsh.run("trap");
     zsh.until_shown("DEBUG");
 }
@@ -414,7 +454,7 @@ fn a_command_run_again_from_history_is_said_as_it_was_asked_for() {
 // typing starts is never said.
 #[test]
 fn with_no_line_editor_a_prompt_has_a_start_and_no_end() {
-    let Some(_same) = the_same_with_flux_and_without("unsetopt zle\n", &["print one", ""]) else {
+    let Some(_same) = the_same_with_flux_and_without(NO_EDITOR, &["print one", ""]) else {
         return;
     };
     let Some(mut zsh) = Zsh::start(&How {
@@ -436,8 +476,8 @@ setopt prompt_subst
 PS1='$drawn> '
 drawn=0
 TMOUT=1
-TRAPALRM() { (( ++drawn )); zle reset-prompt }
-again() { drawn=again; zle reset-prompt }
+TRAPALRM() { (( ++drawn )); zle reset-prompt; print $drawn >> $HOME/log }
+again() { drawn=again; zle reset-prompt; print again >> $HOME/log }
 zle -N again
 bindkey '^T' again
 ";
@@ -445,10 +485,16 @@ bindkey '^T' again
         return;
     };
     let count = zsh.moments.len();
-    zsh.until_shown("1>");
+    let logs = |of: &mut Zsh, line: &str| {
+        of.until(line, |it| {
+            it.read_home("log").lines().any(|one| one == line)
+        });
+    };
+    logs(&mut zsh, "1");
     zsh.send("\x14");
-    zsh.until_shown("again>");
+    logs(&mut zsh, "again");
     assert_eq!(zsh.told_since(count), NONE);
+    assert!(zsh.rows().iter().all(String::is_empty), "{zsh}");
     zsh.run("TMOUT=0; false");
     assert_eq!(zsh.told_since(count), ["C TMOUT=0; false", "D 1", "A", "B"]);
 }

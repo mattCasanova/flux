@@ -71,6 +71,7 @@ fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
         pixels: handed.pixels,
         theme: &state.theme,
         has_keyboard: keys::has_keyboard(state),
+        now: handed.now,
     };
     state.contents.keep(&state.mux, room, with)
 }

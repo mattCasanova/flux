@@ -181,8 +181,8 @@ fn a_strip_says_the_prompts_folder_and_what_was_started_at_it_and_how_that_ended
     assert_eq!(started, Some(&line("c")));
 }
 
-// A strip goes with its prompt's first line, and a view in it is then at
-// the oldest row there is.
+// A strip stands above what is left of its prompt and its command, and
+// goes with the last of it.
 #[test]
 fn a_view_in_a_strip_stays_there_as_the_oldest_lines_go_and_until_its_own_does() {
     let strip = 2.0;
@@ -207,7 +207,40 @@ fn a_view_in_a_strip_stays_there_as_the_oldest_lines_go_and_until_its_own_does()
     kept.set_budget(100);
     kept.start(&rows(&["$c", "more"]), line("c"), None);
     kept.set_budget(1);
-    assert_eq!(headed(&kept), [], "its first line has gone");
+    let left = headed(&kept);
+    assert_eq!(left.len(), 1, "the first of its two lines has gone");
+    kept.keep(&rows(&["1", "2", "3"]));
+    kept.end(&rows(&["4"]), ENDED);
+    let ended = headed(&kept);
+    assert_eq!(ended.len(), 1, "and all but the last its command printed");
+    assert_eq!(ended[0].block, left[0].block);
+    assert_eq!(ended[0].folder, Some(hidden("/c")));
+    kept.start_prompt(0, None);
+    kept.keep(&rows(&["$"]));
+    let next = headed(&kept);
+    assert_eq!(next.len(), 1);
+    assert_ne!(next[0].block, left[0].block);
+}
+
+// What a command prints on, once it has cleared the screen or the lines
+// kept, is not under a header the clear took away.
+#[test]
+fn a_command_that_clears_the_screen_has_no_strip_over_the_floor() {
+    for wipes in [true, false] {
+        let mut kept = kept(3);
+        kept.start(&rows(&["$c"]), line("c"), None);
+        kept.floor_here();
+        if wipes {
+            kept.wipe();
+        }
+        for text in ["1", "2", "3", "4", "5"] {
+            kept.keep(&rows(&[text]));
+        }
+        let column = kept.column(&[], 80).with_strips(RowsTall::ROW);
+        let (_, _, strips) = column.in_view(column.rest(9), 9).into_parts();
+        assert_eq!(strips, [], "wiped: {wipes}");
+        assert!(kept.running().is_some());
+    }
 }
 
 #[test]

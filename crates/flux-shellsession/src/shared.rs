@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use flux_math::{GridSize, RowsUp};
+use flux_math::{GridSize, RowsTall, RowsUp};
 use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 
@@ -80,6 +80,7 @@ impl Shared {
                     frame: None,
                     ended: true,
                     modes: Modes::default(),
+                    running: None,
                 }
             }
         }
@@ -87,9 +88,13 @@ impl Shared {
 
     // The size the screen really took, which is the one its PTY is
     // to be told.
-    pub(crate) fn resize(&self, size: GridSize) -> Result<GridSize, Poisoned> {
+    pub(crate) fn resize(
+        &self,
+        size: GridSize,
+        strip_height: RowsTall,
+    ) -> Result<GridSize, Poisoned> {
         let mut terminal = self.terminal.lock()?;
-        terminal.resize(size);
+        terminal.resize_with_strips(size, strip_height);
         Ok(terminal.size())
     }
 

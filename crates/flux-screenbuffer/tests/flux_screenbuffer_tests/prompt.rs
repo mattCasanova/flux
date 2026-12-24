@@ -254,3 +254,22 @@ fn a_prompt_is_so_many_lines_down_at_any_width_and_until_its_own_row_is_lifted()
     prompt_starts(&mut screen);
     assert_eq!(screen.lines_above_prompt(), screen.lines_above_cursor());
 }
+
+// Each row a menu wraps to pushes one off the screen's top, and the
+// prompt's own is the first there. The library's cursor stays behind.
+#[test]
+fn a_prompt_of_no_text_on_the_first_row_is_drawn_once_over_a_menu_that_wraps() {
+    const MENU: &str = "aa_1/  aa_2/  aa_3/";
+    let draw = format!("ls aa_\r\r\n\x1b[J{MENU}\x1b[A{LOOK}\rls aa_\x1b[K");
+    for rows in [3, 24] {
+        let mut screen = screen(80, rows);
+        prompt_starts(&mut screen);
+        feed(&mut screen, &draw);
+        resize(&mut screen, 12, rows);
+        assert_eq!(place(&screen).0, 6);
+        let line = &text(&screen)[usize::from(place(&screen).1)];
+        assert_eq!(line, "ls aa_", "the cursor is in its line still");
+        feed(&mut screen, &format!("\r\r{LOOK}\x1b[Jls aa_"));
+        assert_eq!(written(&screen), ["ls aa_"]);
+    }
+}

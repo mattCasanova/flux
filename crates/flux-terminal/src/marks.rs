@@ -1,8 +1,5 @@
-use std::mem;
-
 use flux_blocks::Scrollback;
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
-use flux_math::RowsTall;
 use flux_screenbuffer::{Feed, ScreenBuffer};
 
 use crate::cuts::{Cuts, Prompt};
@@ -13,26 +10,14 @@ use crate::cuts::{Cuts, Prompt};
 pub(crate) struct Marks {
     reader: MarkReader,
     cuts: Cuts,
-    // Of the room above each prompt they tell of.
-    strip_height: RowsTall,
 }
 
 impl Marks {
-    pub(crate) fn new(nonce: Nonce, strip_height: RowsTall) -> Self {
+    pub(crate) fn new(nonce: Nonce) -> Self {
         Self {
             reader: MarkReader::new(nonce),
             cuts: Cuts::default(),
-            strip_height,
         }
-    }
-
-    pub(crate) const fn strip_height(&self) -> RowsTall {
-        self.strip_height
-    }
-
-    // True when it is another than it was.
-    pub(crate) fn set_strip_height(&mut self, height: RowsTall) -> bool {
-        mem::replace(&mut self.strip_height, height) != height
     }
 
     // An OSC, the screen as it was at its last byte.

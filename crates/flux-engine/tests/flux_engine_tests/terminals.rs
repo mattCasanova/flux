@@ -22,6 +22,7 @@ const NOTHING_NEW: Latest = Latest {
         bracketed_paste: false,
         focus_reports: false,
     },
+    running: None,
 };
 
 // A shell with no thread and no lock: the terminal itself behind
@@ -62,7 +63,11 @@ struct Fed(&'static [u8]);
 
 impl MakeShell for Fed {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
+        let mut terminal = Terminal::with_strips(
+            start.size.grid,
+            start.size.strip_height,
+            start.setup.clone(),
+        );
         // No program is there to be answered.
         let _answers = terminal.feed(self.0);
         Ok(Box::new(Threadless(terminal)))
@@ -364,7 +369,11 @@ struct OneFrameEach;
 
 impl MakeShell for OneFrameEach {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::new(start.size.grid, start.setup.clone());
+        let mut terminal = Terminal::with_strips(
+            start.size.grid,
+            start.size.strip_height,
+            start.setup.clone(),
+        );
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(OneFrame(terminal)))
     }

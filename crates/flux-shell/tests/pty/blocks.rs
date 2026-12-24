@@ -36,7 +36,7 @@ fn three_commands_are_three_blocks_each_with_what_it_printed_and_how_it_ended() 
     let (between, ran): (Vec<&Block<'_>>, Vec<&Block<'_>>) =
         blocks.iter().partition(|block| block.command().is_none());
     let prompts: Vec<Vec<String>> = between.into_iter().map(lines).collect();
-    let mut expected = typed.map(|line| vec![format!("> {line}")]).to_vec();
+    let mut expected = typed.map(|line| vec![line.to_owned()]).to_vec();
     // The one it is at now, which is on the screen still.
     expected.push(Vec::new());
     assert_eq!(prompts, expected);
@@ -60,8 +60,6 @@ fn three_commands_are_three_blocks_each_with_what_it_printed_and_how_it_ended() 
     assert_eq!(codes, [0_i32, 1_i32, 0_i32]);
     let printed: Vec<Vec<String>> = ran.into_iter().map(lines).collect();
     assert_eq!(printed[0], ["hello"]);
-    // zsh's own mark for a line with no end, and blanks to the edge.
-    assert_eq!(printed[1].len(), 1);
-    assert_eq!(printed[1][0].trim_end(), "part%");
+    assert_eq!(printed[1], ["part"], "and none of zsh's `%`");
     assert_eq!(printed[2], numbered(100), "more than a screen of them");
 }

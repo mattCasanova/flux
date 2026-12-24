@@ -124,8 +124,8 @@ moment and no `Handed`, so it could keep no panes, and it hands the
 state to `router/clock.rs` alone. That file is what the clock
 changes and when to wake for it, a line a thing in each of two
 functions side by side (`tick`, `next_wake`): a notice whose time is
-up, and a rail that moves on. Neither changes a tab or the panes'
-room.
+up, a rail that moves on, and the time of a command that runs. None
+changes a tab or the panes' room.
 Nothing else gives a `&mut State`, and the closure
 cannot keep the one it is handed, nor give it back. So outside
 `door.rs` a new public `&mut` method of `Router` that
@@ -254,12 +254,13 @@ and who makes a shell. It keeps no color: the theme has one
 home, `State`'s `theme`, and a keep is lent it each time. What a
 keep is handed with the tabs and their room is one value with a
 name for each thing (`KeepWith` in `contents.rs`: `text`, who
-measures; `pixels`, who says the cell in pixels; `theme`; and
-`has_keyboard`, the pane that has the keyboard, if one has), made
+measures; `pixels`, who says the cell in pixels; `theme`;
+`has_keyboard`, the pane that has the keyboard, if one has; and
+`now`), made
 in `router/panes.rs` at each keep, so one thing more for a keep
-is a field there. A shell is started with a `TerminalSetup` of
-the theme's palette (`Theme::palette`) and the count of lines,
-which is made of the theme lent where a
+is a field there. A shell is started with a `TerminalSetup` of the
+theme's palette (`Theme::palette`) and the count of lines, made where
+a
 tab has a pane to fill, and not at each keep. So a theme
 changed later is one assignment behind the door, and the next
 shell has it. Nothing changes a theme while Flux runs: the step
@@ -310,7 +311,16 @@ own, in its terminal, and no field here; its input box will be a type of its own
 `PaneShell` owns. A `Latest` is taken apart in one function,
 `PaneShell::take`, which names every field: one it gains stops
 the build there, so nothing a shell gives once is dropped
-unseen. A shell
+unseen.
+How long a command has run (`run_time.rs`, `RunTime`, the shell's; all
+of it is Claude's, not yet read by Matt). A take says which command
+runs, by its block, with a frame or with none. The keep that ends the
+change in which one was first seen stamps it, as only the engine reads
+the clock: so its time is short by the moment its shell's news took,
+and one begun in a pane behind is timed from when that is next shown.
+The clock draws it again at each whole second, and only while the pane
+is on screen and the command's header is in its frame.
+A shell
 that says it has ended is noted there, and the end is said once,
 at info, by the pane's id (`shell_ended`). Nothing is closed
 there, as a take may come at any moment: `PaneShell` says
@@ -442,8 +452,8 @@ nothing on the main screen, the empty arm, and the most arrows
 a turn are Claude's, not yet read by Matt.)
 A shell is
 met at a trait (`shell.rs`), `EngineShell`: it is told its size
-(`resize`, a `TerminalSize`: its cells and one cell's pixels, in
-one telling), told whether its pane is on screen (`show`:
+(`resize`, a `TerminalSize`: its cells, one cell's pixels and the
+height of the strips above its prompts, in one telling), told whether its pane is on screen (`show`:
 shown from its making, and one not shown need not wake the
 engine for each change), asked what it has (`latest`, one
 call that gives one value, `flux-paneframe`'s `Latest`, whose
@@ -1134,27 +1144,11 @@ real zsh, skipped where there is none, with a made-up home whose
 inputs, and the pane draws what it did with no marks, while its
 terminal logs each mark up to `exit`'s, in order; the second with the script
 files removed after they were written, which are there again.
-The wheel is `wheel.rs`: with noting shells, that the wheel
-scrolls the pane under the pointer and no other and the focus
-stays, the rows a notch and a distance come to, that the wheel
-over anything but a pane or with the sidebar's edge held
-scrolls nothing, that what is typed puts a turned view at rest
-and what sends nothing does not, and that a key with no wheel
-turned asks its shell nothing; and through a real terminal
-behind `EngineShell`, that the wheel turned up draws the lines
-that had left the screen and down the newest again, that a
-trackpad's part of a row puts the grid that part above its
-pane, the oldest line, a key typed that draws the view at
-rest, a scrolled view that stays while its program writes, and
-on the alternate screen the arrows in both forms, the part
-carried, nothing where mouse reports or no arrows were asked,
-the main screen's view as it was after, that a swipe sideways
-asks a shell nothing, and that a wheel goes by what the
-program asks now, each way, with news of it still to come.
+The wheel is `wheel.rs`, and a header's time `headers.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the
 first only to tell "no PTY opens here" from any other failure.
-The `picture` example (`examples/picture.rs`) draws the app
+The `picture` example (`examples/picture/`) draws the app
 itself to a PNG with no window, for seeing what Flux looks like
 where it cannot be run: it makes a `Router` as the engine
 does,
@@ -1191,4 +1185,7 @@ default. Two more, `boxes` and `boxes-tall`, are a framed table, a
 rounded box and the other strokes at the same two line heights.
 One, `wide`, is Chinese, Japanese and Korean words in a framed
 table, with the cursor on the second cell of a wide character and
-a cut one after it.
+a cut one after it. Four, `header` and `header-running`, `-scrolled`
+and `-panes`, are made-up sessions of a shell with marks
+(`headers.rs`), and each with `-tall` after its name at a line height
+of 3.

@@ -6,13 +6,14 @@ mod tests {
     use std::ops::Range;
     use std::path::Path;
 
+    use flux_blocks::{CommandLine, End, Scrollback};
     use flux_cells::{Ansi, Cell as Written, Cursor, Row};
     use flux_drawlist::DrawList;
     use flux_font::{CellSize, Measure as _};
     use flux_input::Modifiers;
     use flux_keys::Keymap;
     use flux_math::num::{usize_from_u32, whole_pixels};
-    use flux_math::{GridSize, Padding, PixelSize, Point, Rect, RowPart, Scale};
+    use flux_math::{GridSize, Padding, PixelSize, Point, Rect, RowPart, RowsTall, RowsUp, Scale};
     use flux_mux::{Axis, Mux, PaneId, Tab};
     use flux_notices::Notice;
     use flux_paneframe::PaneFrame;
@@ -28,6 +29,7 @@ mod tests {
     const SIDEBAR: [u8; 4] = [0x1a, 0x1c, 0x2b, 0xff];
     const LINE: [u8; 4] = [0x4d, 0x54, 0x73, 0xff];
     const TOOLTIP: [u8; 4] = [0x1f, 0x23, 0x35, 0xff];
+    const RED: [u8; 4] = [0xf7, 0x76, 0x8e, 0xff];
     const CURSOR: [u8; 4] = [0xc0, 0xca, 0xf5, 0xff];
     // The sidebar's head is the background's color too.
     const HEAD: [u8; 4] = BACKGROUND;
@@ -510,6 +512,61 @@ mod tests {
                 "and no pixel outside it at {scale:?}"
             );
         }
+    }
+
+    // A failed command's header, half off the pane's top but for its
+    // last: 11 points of it are in view, and the next, which is whole,
+    // has its line across the pane, red to the last pixel of its row.
+    #[test]
+    fn a_failed_commands_header_is_a_red_line_across_the_pane_with_its_words_under_it() {
+        let mux = Mux::new(None);
+        let below_the_title = Rect::new(0.0, 34.0, 400.0, 266.0);
+        let pane = mux.current_tab().expect("a tab").places(below_the_title)[0].0;
+        let mut kept = Scrollback::new(9);
+        for _ in 0..2_u8 {
+            kept.start_prompt(0, Some(b"/tmp".to_vec().into()));
+            kept.start(&[Row::from("no")], CommandLine::NotKnown, None);
+            let end = End::Known {
+                exit_code: 1_i32,
+                ran_for: None,
+            };
+            kept.end(&[], end);
+        }
+        // The real cell is 17 points tall at this scale.
+        let tall = RowsTall::new(22.0 / 17.0);
+        let column = kept.column(&[], 40).with_strips(tall);
+        let half_off = column
+            .moved(column.top_of_last(9), RowsUp::new(-11.0 / 17.0))
+            .expect("there is more under it");
+        let (rows, off, strips) = column.in_view(half_off, 9).into_parts();
+        let size = GridSize {
+            columns: 40,
+            rows: 9,
+        };
+        let shown = PaneFrame::new(size, rows)
+            .with_scrolled_off(off)
+            .with_strips(strips, tall);
+        let frames = HashMap::from([(pane, shown)]);
+        let Some(frame) = capture_showing(&HIDDEN, &mux, None, None, &frames) else {
+            return;
+        };
+        // 11 points of the first header, and a row of 17.
+        let line = 34 + 11 + 17;
+        let red = |pixel| pixel == RED;
+        assert_eq!(count(&frame, 0..400, line..line + 1, red), 400);
+        assert_eq!(
+            count(&frame, 0..300, 34..line, red),
+            0,
+            "the first's is off, whose code is further right"
+        );
+        assert_eq!(
+            frame.pixel(200, 33),
+            Some(LINE),
+            "and not over the title bar"
+        );
+        assert!(inked(&frame, 0..30, line + 1..line + 22), "its folder");
+        assert!(inked(&frame, 330..378, line + 1..line + 22), "its code");
+        assert!(!inked(&frame, 379..400, line + 1..line + 22), "room left");
     }
 
     #[test]

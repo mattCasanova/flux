@@ -9,7 +9,8 @@ mod measure;
 // another build of it, whose types are not the ones a helper crate
 // was built against. So each of them makes its own `Context`.
 pub use constants::{
-    CELL, CELL_PIXELS, HOME, KEYBOARD, SIDEBAR_CHORD, TERMINAL, TERMINAL_FONT, TERMINAL_SIZE,
+    CELL, CELL_PIXELS, HOME, KEYBOARD, SIDEBAR_CHORD, STRIP_HEIGHT, TERMINAL, TERMINAL_FONT,
+    TERMINAL_SIZE,
 };
 pub use given::{Given, default_theme, given, given_tabs};
 pub use keys::{named, typed};

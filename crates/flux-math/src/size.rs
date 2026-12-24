@@ -1,3 +1,5 @@
+use crate::rows::RowsTall;
+
 // How far something reaches across and down, in points.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {
@@ -29,15 +31,18 @@ pub struct GridSize {
     pub rows: u16,
 }
 
-// How large a terminal is, as a shell's program is told it: its
-// cells, and one cell's size in whole pixels. The two are one value,
-// so whoever is told one is told the other, and a change of either
-// is a change. The cell is the one pixel value that leaves the
+// How large a terminal is, as whoever runs a shell is told it: its
+// cells, one cell's size in whole pixels, and the room above each
+// prompt. They are one value, so whoever is told one is told the
+// others, at once, and a change of any is a change. The cell is the one pixel value that leaves the
 // renderer: it is the number the renderer draws a cell with, carried
 // to the shell's PTY as it is. Nothing on the way does arithmetic on
 // it, and nothing that lays out or draws reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TerminalSize {
     pub grid: GridSize,
     pub cell_pixels: PixelSize,
+    // The same points are another height in rows of another cell. No
+    // program is told it: its screen has the whole pane's rows.
+    pub strip_height: RowsTall,
 }
