@@ -13,6 +13,7 @@ mod seam;
 mod sidebar;
 mod sidebar_draw;
 mod sidebar_rail;
+mod sidebar_slide;
 mod text_field;
 mod text_field_composing;
 mod text_field_draw;

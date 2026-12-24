@@ -33,18 +33,18 @@ fn a_resize_lays_out_again() {
     );
     // The default theme's title bar is its background's color.
     assert_eq!(theme.ui.titlebar_bg, theme.background);
-    let title_bar_head_and_main: Vec<Rect> = router
+    let title_bar_main_and_head: Vec<Rect> = router
         .drawn()
         .rects()
         .filter(|&(_, color)| color == theme.background)
         .map(|(rect, _)| rect)
         .collect();
     assert_eq!(
-        title_bar_head_and_main,
+        title_bar_main_and_head,
         [
             Rect::new(0.0, 0.0, 500.0, 34.0),
-            Rect::new(0.0, 34.0, 230.0, 34.0),
-            Rect::new(230.0, 34.0, 270.0, 266.0)
+            Rect::new(230.0, 34.0, 270.0, 266.0),
+            Rect::new(0.0, 34.0, 230.0, 34.0)
         ]
     );
 }

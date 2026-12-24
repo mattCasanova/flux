@@ -5,11 +5,12 @@ use flux_testscene::CELL;
 use flux_views::{Hit, MainArea, SidebarHit};
 
 #[test]
-fn a_button_and_a_row_show_the_pointer_and_the_search_field_and_the_edge_do_not() {
+fn a_button_and_a_row_show_the_pointer_and_nothing_else_of_the_sidebar_does() {
     assert!(Hit::Button(Action::NewTab).shows_the_pointer());
     assert!(Hit::Sidebar(SidebarHit::Row(0)).shows_the_pointer());
     assert!(!Hit::Sidebar(SidebarHit::Search).shows_the_pointer());
     assert!(!Hit::Sidebar(SidebarHit::Edge).shows_the_pointer());
+    assert!(!Hit::Sidebar(SidebarHit::Ground).shows_the_pointer());
 }
 
 #[test]

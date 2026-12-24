@@ -8,8 +8,8 @@ use flux_math::{Point, Rect};
 use flux_testscene::{HalfItsSize, typed};
 
 use crate::drive::{
-    Drive as _, ON_THE_SEARCH, WASH, WINDOW, cells, chord_of, click, every_pane, flux, handed, ids,
-    noting, press, said, sidebar_drawn, washes, with_sidebar,
+    Drive as _, ON_THE_SEARCH, WASH, WINDOW, any_moment, cells, chord_of, click, every_pane, flux,
+    handed, ids, noting, press, said, sidebar_drawn, washes, with_sidebar,
 };
 
 const RAIL: Rect = Rect::new(0.0, 34.0, 48.0, 566.0);
@@ -65,6 +65,7 @@ fn the_settings_make_it_start_as_a_rail_shown_or_hidden() {
         shown: false,
         rail: true,
         width: 269.0,
+        ..Config::default().sidebar
     });
     assert_eq!(sidebar_drawn(&hidden), None);
     hidden.act(Action::ToggleSidebar);
@@ -129,7 +130,7 @@ fn a_rail_takes_the_keys_from_the_search_field() {
     router.act(Action::SidebarRail);
     assert_eq!(sidebar_drawn(&router), Some(RAIL));
     assert!(!router.sidebar().has_keys());
-    assert_eq!(router.caret_area(&HalfItsSize), None);
+    assert_eq!(router.caret_area(any_moment()), None);
     assert!(!router.given(Input::Key(typed("a"))));
     assert_eq!(router.sidebar().search().text(), "");
 }

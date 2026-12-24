@@ -21,7 +21,7 @@ const HIDDEN: Root<'static> = Root {
 };
 
 #[test]
-fn the_title_bar_then_the_sidebar_then_the_main_area_are_drawn() {
+fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
     let given = given();
     let mut list = DrawList::new();
     SHOWN.draw(WINDOW, given.context(None), &mut list);
@@ -38,6 +38,7 @@ fn the_title_bar_then_the_sidebar_then_the_main_area_are_drawn() {
                 Rect::new(78.0, 3.0, 28.0, 28.0),
                 given.theme.ui.tab_text.with_alpha(0.18)
             ),
+            (Rect::new(230.0, 34.0, 770.0, 566.0), given.theme.background),
             (Rect::new(0.0, 34.0, 230.0, 566.0), given.theme.ui.tab_bg),
             (Rect::new(0.0, 34.0, 230.0, 34.0), given.theme.background),
             (Rect::new(0.0, 67.0, 230.0, 1.0), given.theme.ui.divider),
@@ -46,7 +47,6 @@ fn the_title_bar_then_the_sidebar_then_the_main_area_are_drawn() {
                 Rect::new(6.0, 74.0, 218.0, 32.0),
                 given.theme.ui.tab_focused_bg
             ),
-            (Rect::new(230.0, 34.0, 770.0, 566.0), given.theme.background),
         ]
     );
     let icons: Vec<_> = list.icons().collect();
@@ -149,11 +149,14 @@ fn the_pane(given: &Given) -> Option<Hit> {
 }
 
 #[test]
-fn a_point_on_the_bare_title_bar_or_below_the_sidebars_rows_hits_nothing() {
+fn a_point_on_the_bare_title_bar_hits_nothing_and_one_below_the_rows_the_sidebar() {
     let given = given();
-    for at in [Point::new(20.0, 20.0), Point::new(100.0, 300.0)] {
-        assert_eq!(SHOWN.hit(WINDOW, given.context(None), at), None);
-    }
+    let hit = |at| SHOWN.hit(WINDOW, given.context(None), at);
+    assert_eq!(hit(Point::new(20.0, 20.0)), None);
+    assert_eq!(
+        hit(Point::new(100.0, 300.0)),
+        Some(Hit::Sidebar(SidebarHit::Ground))
+    );
 }
 
 #[test]

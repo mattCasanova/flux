@@ -33,6 +33,7 @@ pub(crate) const PADDING_VERTICAL: &str = "padding_vertical";
 pub(crate) const SIDEBAR: &str = "sidebar";
 pub(crate) const VISIBLE: &str = "visible";
 pub(crate) const RAIL: &str = "rail";
+pub(crate) const ANIMATE: &str = "animate";
 pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
 pub(crate) const BOLD_IS_BRIGHT: &str = "bold_is_bright";
@@ -94,6 +95,7 @@ settings! {
     };
     SIDEBAR_VISIBLE = [SIDEBAR] VISIBLE: OnOrOff { default: true };
     SIDEBAR_RAIL = [SIDEBAR] RAIL: OnOrOff { default: false };
+    SIDEBAR_ANIMATE = [SIDEBAR] ANIMATE: OnOrOff { default: true };
     SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
     THEME_NAME = [THEME] NAME: Name {};
     THEME_BOLD_IS_BRIGHT = [THEME] BOLD_IS_BRIGHT: OnOrOff { default: true };
@@ -116,10 +118,9 @@ settings! {
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 13] = [
+pub(crate) const LATER: [(&str, &[&str]); 12] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
-    (SIDEBAR, &["animate"]),
     ("session", &["restore"]),
     (CURSOR, &["blink"]),
     ("ui", &["font_size", "font_family"]),

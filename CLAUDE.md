@@ -2147,8 +2147,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `[sidebar] rail`, off where the file does not set it, starts the
   sidebar as a rail (`Config::sidebar.rail`). It is read at start and
   never written: the old Flux's key changed the form until Flux
-  closed, and only its settings page wrote the line. `animate` waits
-  in `LATER` for the rail to slide.
+  closed, and only its settings page wrote the line. `animate`, on where
+  the file does not set it, is whether a rail slides open and closed
+  or jumps.
   `[cursor] style` is the shape of a pane's cursor where its
   program asks for none (`Config::cursor.style`, the crate's own
   `CursorStyle`), a choice of the old Flux's two words: `"block"`,
@@ -2856,8 +2857,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `Divider` for it), one inside a pane hits that pane, and one in
   the padding hits nothing, as in the old Flux.
   `Root::panes_room` says where the panes lie, inside the padding,
-  for whoever moves the focus by an arrow or sizes a shell. Over
-  the main area `Root` draws the
+  for whoever moves the focus by an arrow or sizes a shell. `Root`
+  draws the title bar, the main area, the sidebar over it, as a rail
+  that is open lies over the panes, and over both the
   `NoticePill` (`notice_pill.rs`) while the `Context` has a notice:
   the old Flux's pill, one line in the middle near the main area's
   top, in the theme's `notice_bg` for a warning, its words cut with
@@ -2869,44 +2871,72 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   searches for the cut itself. The `Sidebar` (`sidebar.rs`, and
   `sidebar/draw.rs` for its drawing) holds which form it is in, how
   wide it is in full and its search `TextField`, with private fields,
-  and
-  says what a press on one of its places does (`press`), what a
+  and says what a press on one of its places does (`press`), what a
   key does (`key`) and whether typing is its own (`has_keys`,
   which whoever sends keys their way asks, and no field of the
   sidebar's). The tabs are the mux's: it reads them from the
   `Context` at each draw and keeps none, and a press on a row is
-  handed the `Mux` to change. Its form is one value, a
-  `SidebarForm`: `Full`, `Rail`, or `Hidden`, which knows whether it
-  comes back as a rail. It is that and not two bools, so that what
-  only a rail has, how far it is open, can be the rail's own, and a
-  hidden sidebar can never be said to have it (the shape is Claude's,
-  not yet read by Matt). `toggle` hides it and shows it as it was;
+  handed the `Mux` to change. It is made in a `SidebarForm`: `Full`,
+  `Rail`, or `Hidden`, which knows whether it comes back as a rail.
+  Inside, a private `Form` is the same three, and its rail carries how
+  far it is open (`Reveal`, `sidebar/reveal.rs`), so a hidden sidebar
+  can never be said to be open (the shape is Claude's, not yet read by
+  Matt). Its widths and what the clock does to it are the form's to
+  say (`sidebar/form.rs`), and the `Sidebar` hands them on. `toggle` hides it and shows it as it was;
   `toggle_rail` makes it a rail or full, and from hidden shows a rail,
-  as the old Flux did. `room` is what it takes from the panes, and
-  `width` its width in full, which is the one saved: a rail's never
-  is. A rail is the old Flux's 48 points (`RAIL_WIDTH`), an icon with
-  a row's inset and padding on each side. It has no search field and
-  no edge to drag, and becoming one takes the keys from the field and
-  lets go of the edge, as hiding does. In full its right edge can be
-  dragged, as in the old Flux: a press within 3 points of it takes hold
-  (`SidebarHit::Edge`), and until it is let go (`let_go`) the
-  sidebar is as wide as where the pointer is (`drag`), in whole
-  points, between the old Flux's narrowest and widest for a drag
-  (120 and 480; the settings file may say from 60 to 2000). While it
-  `holds_pointer`, no move is anything else's. It draws a
-  head, then a row for each tab. The head is a band of the theme's
-  `background` (the rows lie on `tab_bg`) with a line under it: the
-  search field from its left, and at its right the plus that opens a
-  tab. In a rail the plus is over the icons, in the same band. The
-  old Flux's plus was over the icons in both forms and never moved,
-  and its head had no band (that the plus has two places, and the
-  band in a rail, are Claude's, not yet read by Matt). The rows are in the mux's order, each the old Flux's
-  icon for a shell (`SquareTerminal`) and, in full, its title 10
-  points after it, at one height in both forms, 32 points and not the
-  old rail's 46, so each icon is at the same place in both (the 32
-  in a rail is Claude's, not yet read by Matt),
-  with the one in front marked and the row under the pointer marked
-  fainter, down to the last row that fits whole. A `TextField` is one
+  as the old Flux did; a rail always comes back closed.
+  A rail is the old Flux's: 48 points (`RAIL_WIDTH`), an icon with a
+  row's inset and padding on each side, which opens to the full width
+  over the panes while it is pointed at. It takes 170 ms
+  (`RAIL_TRAVEL`), eased (`1 - (1 - t)^3`), and turned round it sets
+  off from where it is. A `Reveal` at rest holds no moment, and one
+  that moves is asked how far it is at a moment it is handed: a view
+  reads no clock, and a test that reads the source keeps it so.
+  Three widths, each said once. `room` is what the sidebar takes from
+  the panes, the rail's own however far it is open, and `Root`'s main
+  area goes by it alone, so no pane moves and no shell is told a size
+  as a rail opens. `drawn_width` is how wide it is drawn at a moment.
+  `reach` is how far across the pointer is its own, for what opens it
+  (`Root::sidebar_reaches`), a press, the wheel and the pointer's
+  shape, as in the old Flux: on its way open a rail has its full width
+  at once, as its edge goes far between two frames, and on its way
+  closed what is drawn. `aim` opens a rail that is pointed at, or
+  whose search field has the keys, and closes any other. A rail that
+  moves keeps its own pace: `next_frame` is when its next frame is due,
+  16 ms after the last (`RAIL_FRAME`) or when it arrives, and `tick` is
+  true once that has come, once for each however often it is asked; at
+  rest there is none. `width` is its width in
+  full, which is the one saved: a rail's never is. Hiding it or making
+  it a rail takes the keys from the field and lets go of the edge.
+  In full its right edge can be dragged, as in the old Flux: a press
+  within 3 points of it takes hold (`SidebarHit::Edge`), and until it
+  is let go (`let_go`) the sidebar is as wide as where the pointer is
+  (`drag`), in whole points, between the old Flux's narrowest and
+  widest for a drag (120 and 480; the settings file may say from 60 to
+  2000). While it `holds_pointer`, no move is anything else's. A rail
+  has no edge to drag, open or not.
+  All of it is laid out in the width drawn at that moment and clipped
+  to it; a title is clipped to its row's room, short of the edge. It
+  draws a head, then a row for each tab. The head is a band of the
+  theme's `background` (the rows lie on `tab_bg`) with a line under it:
+  the search field from its left, and at its right the plus that opens
+  a tab, as in Matt's picture of 2026-12-20. In a rail the plus is over
+  the icons and stays there as it opens, with the field after it from
+  as soon as there is room for one. The old Flux's plus was over the
+  icons in both forms, and its head had no band (that the plus has one
+  place in full and another in a rail, and the band in a rail, are
+  Claude's, not yet read by Matt). The rows are in the mux's order,
+  each the old Flux's icon for a shell (`SquareTerminal`) and its title
+  10 points after it, which fades in as a rail opens, at one height in
+  both forms, 32 points and not the old rail's 46, so each icon is at
+  the same place in both (the 32 in a rail is Claude's, not yet read
+  by Matt), with the one in front marked and the row under the pointer
+  marked fainter, down to the last row that fits whole. Any other
+  point on the panel is `SidebarHit::Ground`: it takes the keys from
+  the field and does nothing else, and no press, wheel or pointer's
+  shape there is the pane's beneath an open rail. The old Flux's shadow
+  beside an open rail is not ported: the renderer draws none.
+  A `TextField` is one
   line to type in (`text_field.rs`, and `text_field/draw.rs` for its
   drawing): it holds what was typed, where the caret is and whether
   the keys go to it (`focus`, `blur`), with the line editing of the
@@ -2954,7 +2984,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   made from its action alone: the action's label and the keys the
   keymap gives it, so a rebound key is the one shown. `Root` draws the
   tooltip last, over whatever is under the button. A `Context`
-  carries what all of them read: the `flux-theme` `Theme`, its colors
+  carries what all of them read: the moment of the draw or the hit
+  (`now`), as whoever reads the clock hands it; the `flux-theme`
+  `Theme`, its colors
   read under the theme file's names; where the pointer is; the
   `Keymap`; `text`, which measures a line of text (`flux-font`'s
   `Measure`; the renderer implements it, and tests use a made-up one);
@@ -3067,8 +3099,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   or view asks the time and each is tested with made-up moments
   (the engine's own rules with a clock the test sets). At
   `before_sleep` it asks the router what the clock alone
-  changed (`Router::tick`: a notice whose time is up), asks
-  for a frame if anything did, and tells the window the next moment
+  changed (`Router::tick`: a notice whose time is up, a rail that has
+  moved on), asks for a frame if anything did, tells the window where
+  the caret is, as a rail may have slid to it,
+  and tells the window the next moment
   something will (`Router::next_wake`). A thread other than the
   one that
   draws never touches the state. It tells the engine: it puts a
@@ -3121,22 +3155,29 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   making, from a `StateStart` and a `Handed`: the panes are kept
   once before anyone sees the state. A read: `state`, a `&State`. A
   change: `change` is handed the `Handed` and a closure, hands the
-  closure the `&mut State`, and when the closure is done keeps the
-  panes (`panes::keep`), both always and in that order. The closure
+  closure the `&mut State`, and when the closure is done makes what
+  must hold after any change hold (`make_it_hold`), both always: the
+  rail is aimed (`rail::aim`), then the panes are kept (`panes::keep`).
+  The rail is aimed there as any of many changes may open or close it,
+  and none has to say so (Claude's, not yet read by Matt). The closure
   says whether what is drawn changed, and `change` gives back one
-  `bool`: that, or that the keep changed what a pane shows. And the
-  clock's way in, `expire_notices`: it is handed a moment and no
-  `Handed`, so it could keep no panes, and all it can do is take
-  down a notice whose time is up, which changes no tab and no
-  layout. Nothing else gives a `&mut State`, and the closure
+  `bool`: that, or that the rail set off, or that the keep changed
+  what a pane shows. And the clock's way in, `tick`: it is handed a
+  moment and no `Handed`, so it could keep no panes, and it hands the
+  state to `router/clock.rs` alone. That file is what the clock
+  changes and when to wake for it, a line a thing in each of two
+  functions side by side (`tick`, `next_wake`): a notice whose time is
+  up, and a rail that moves on. Neither changes a tab or the panes'
+  room.
+  Nothing else gives a `&mut State`, and the closure
   cannot keep the one it is handed, nor give it back. So outside
   `door.rs` a new public `&mut` method of `Router` that
   changes the tabs or the layout and does not end with the panes
   kept does not build: there is no way to write it. Two things the
   door does not hold. Inside `door.rs` a new `&mut self` method of
-  `Door` beside `expire_notices` would build and skip the keep: a
-  second thing for the clock to do that can change a tab or the
-  layout does not go there, but is handed a `Handed` and goes
+  `Door` beside `tick` would build and skip the keep: a
+  thing for the clock to do that can change a tab or the
+  panes' room does not go there, but is handed a `Handed` and goes
   through `change`. And the cell is not behind the door: it changes
   in the engine, which tells the renderer a new scale
   (`set_scale`, in `engine.rs`) and then hands the router the
@@ -3168,7 +3209,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   pane whose shell could not be started, or has ended) and
   `scene.rs`
   (the views built for one draw or one hit, and the room the panes
-  lie in) and `window.rs` (the window gaining the keyboard, or
+  lie in), `rail.rs` (whether a rail is pointed at; below),
+  `clock.rs` (what the clock alone changes; above) and
+  `window.rs` (the window gaining the keyboard, or
   losing it). Two more are no kind of input, and are what the others
   end in: `way_out.rs`, the way out (`quit`), and `refusal.rs`, a
   thing refused (`refuse`, and its half that only shows, `show`).
@@ -3618,7 +3661,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the cell (`resize`, `input`, `pick`, `hear`, `run`) makes its
   change through the door, having no other way to the state, so
   each ends with the panes kept, as `new` does: all of them but
-  `tick`, which only takes a notice down, by the clock's way in.
+  `tick`, which only takes a notice down and moves a rail on, by the
+  clock's way in.
   So a new way to open a pane or to move an edge needs no line for
   its shell, and the compiler holds a new public `&mut` method
   that changes the tabs or the layout to ending there. What it
@@ -3818,6 +3862,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   A gap whose
   pane closed is let go by the next move, and that move redraws if
   the pointer came free onto something that shows it.
+  `router/rail.rs` says when a rail is pointed at: while the pointer
+  is on it and no part holds the pointer, as in the old Flux. So a gap
+  dragged across a rail does not open it, and one let go there does; a
+  pointer that leaves the window closes it; a press on a tab selects it
+  and the rail stays until the pointer leaves; and the window losing
+  the keyboard changes nothing (the last is Claude's, not yet read by
+  Matt). Cmd+B hides an open rail at once, and Cmd+Shift+B makes it the
+  full panel.
   `Router::pointer_shape` says what the pointer is drawn as,
   and the engine tells the window when that changes.
   `Router::caret_area`
@@ -3858,9 +3910,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   renderer. `Router::new` and
   `resize`
   are handed one too: either may open a pane whose shell does not
-  start, and the notice that says so needs the moment. What only
-  measures (`pointer_shape`, `caret_area`) takes the `Measure`
-  alone, and the clock's two take the moment alone. Every way
+  start, and the notice that says so needs the moment. So are
+  `pointer_shape` and `caret_area`, as where a rail is turns on the
+  moment. The clock's two take the moment alone. Every way
   to do something ends in `actions::run`, as
   `Router::run(Action)` does: a key (through the
   `flux-keys` `Keymap` the state owns, so remapping is handing it
@@ -4320,6 +4372,9 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # composing, vim, no-shell, scrollback,
                             # rail, scrolled, mascot, mascot-tall, boxes, boxes-tall,
                             # wide
+cargo run -p flux-views --example rail -- target/pictures
+                            # draws a rail closed, half open and open over a
+                            # pane of text, with long titles: three PNGs
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

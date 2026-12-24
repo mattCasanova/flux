@@ -1,27 +1,24 @@
+use std::time::Instant;
+
 use flux_drawlist::Icon;
 use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::Rect;
 use flux_mux::Mux;
 
-use crate::constants::{RAIL_WIDTH, SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
+use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
 use crate::hit::{Hit, SidebarHit};
 use crate::text_field::{Answer, TextField};
 use crate::tooltip::Tooltip;
 use crate::view::Context;
 
-mod draw;
+use self::form::Form;
+use self::reveal::End;
 
-// What the sidebar is just now. As a rail it is only as wide as its
-// icons: each tab's is where the full panel has it. One value, so
-// what only a rail has is the rail's own (how far it is open over
-// the panes will be), and no hidden sidebar is said to have it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SidebarForm {
-    // It comes back as what it was.
-    Hidden { as_rail: bool },
-    Rail,
-    Full,
-}
+mod draw;
+mod form;
+mod reveal;
+
+pub use self::form::SidebarForm;
 
 // The sidebar, one object: it holds which form it is in, how wide it
 // is in full and its search field; it says what a press or a key on
@@ -31,9 +28,11 @@ pub enum SidebarForm {
 // nothing else reaches its fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sidebar {
-    form: SidebarForm,
+    form: Form,
     // The full panel's, in every form.
     width: f32,
+    // Whether a rail slides, or jumps.
+    animate: bool,
     // Its edge is held: from a press on it until the button is let
     // go, every move of the pointer is the edge's.
     edge_held: bool,
@@ -44,8 +43,9 @@ impl Sidebar {
     #[must_use]
     pub const fn new(form: SidebarForm, width: f32) -> Self {
         Self {
-            form,
+            form: Form::of(form),
             width,
+            animate: true,
             edge_held: false,
             search: TextField::new(
                 Icon::Search,
@@ -56,18 +56,60 @@ impl Sidebar {
     }
 
     #[must_use]
-    pub const fn shown(&self) -> bool {
-        !matches!(self.form, SidebarForm::Hidden { .. })
+    pub const fn with_animate(mut self, animate: bool) -> Self {
+        self.animate = animate;
+        self
     }
 
-    // How much of the window's width it takes from the panes.
+    #[must_use]
+    pub const fn shown(&self) -> bool {
+        self.form.shown()
+    }
+
+    // How much of the window's width it takes from the panes: a
+    // rail's own, however far it is open, so no pane moves for it.
     #[must_use]
     pub const fn room(&self) -> f32 {
-        match self.form {
-            SidebarForm::Hidden { .. } => 0.0,
-            SidebarForm::Rail => RAIL_WIDTH,
-            SidebarForm::Full => self.width,
-        }
+        self.form.room(self.width)
+    }
+
+    // How wide it is drawn at a moment: an open rail lies over the
+    // panes.
+    pub(crate) fn drawn_width(&self, now: Instant) -> f32 {
+        self.form.drawn_width(self.width, now)
+    }
+
+    // How far across the pointer is its own: what opens a rail and
+    // keeps it open, and what a press, the wheel and the pointer's
+    // shape go by. A rail on its way open has its full width at once:
+    // its edge goes far between two frames, and a press a little
+    // ahead of it is meant for what is coming. On its way closed it
+    // has what is drawn.
+    pub(crate) fn reach(&self, now: Instant) -> f32 {
+        self.form.reach(self.width, now)
+    }
+
+    // A rail opens while it is pointed at, stays open while its
+    // search field has the keys, and else closes. True when that set
+    // it off, or turned it round.
+    pub fn aim(&mut self, pointed_at: bool, now: Instant) -> bool {
+        let to = if pointed_at || self.has_keys() {
+            End::Open
+        } else {
+            End::Closed
+        };
+        self.form.aim(to, self.animate, now)
+    }
+
+    // What the clock alone changed: true when a rail's next frame is
+    // due, the last of them where it rests.
+    pub fn tick(&mut self, now: Instant) -> bool {
+        self.form.tick(now)
+    }
+
+    #[must_use]
+    pub const fn next_frame(&self) -> Option<Instant> {
+        self.form.next_frame()
     }
 
     // How wide it is in full, which is the settings file's to keep:
@@ -85,29 +127,19 @@ impl Sidebar {
     }
 
     pub fn toggle(&mut self) {
-        self.turn_into(match self.form {
-            SidebarForm::Hidden { as_rail: true } => SidebarForm::Rail,
-            SidebarForm::Hidden { as_rail: false } => SidebarForm::Full,
-            SidebarForm::Rail => SidebarForm::Hidden { as_rail: true },
-            SidebarForm::Full => SidebarForm::Hidden { as_rail: false },
-        });
+        self.turn_into(self.form.toggled());
     }
 
-    // The old Flux's: from hidden it shows, as a rail, whatever it
-    // was before.
     pub fn toggle_rail(&mut self) {
-        self.turn_into(match self.form {
-            SidebarForm::Rail => SidebarForm::Full,
-            SidebarForm::Full | SidebarForm::Hidden { .. } => SidebarForm::Rail,
-        });
+        self.turn_into(self.form.rail_toggled());
     }
 
-    // Only the full panel has a search field and an edge to drag: a
-    // field that cannot be seen takes no keys, and an edge that is
-    // not there is not held.
-    fn turn_into(&mut self, form: SidebarForm) {
+    // A field that cannot be seen takes no keys, and an edge that is
+    // not there is not held: a hidden sidebar has neither, and a
+    // closed rail.
+    fn turn_into(&mut self, form: Form) {
         self.form = form;
-        if form != SidebarForm::Full {
+        if form != Form::Full {
             self.search.blur();
             self.edge_held = false;
         }
@@ -126,6 +158,7 @@ impl Sidebar {
                 self.edge_held = true;
                 self.leave_search()
             }
+            SidebarHit::Ground => self.leave_search(),
         }
     }
 

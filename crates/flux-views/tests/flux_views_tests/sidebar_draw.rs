@@ -11,6 +11,7 @@ use crate::helpers::AsContext as _;
 
 const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
 const SIDEBAR: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
+const GROUND: Option<Hit> = Some(Hit::Sidebar(SidebarHit::Ground));
 const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
 const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
@@ -97,13 +98,13 @@ fn a_point_on_a_row_hits_that_row() {
 }
 
 #[test]
-fn a_row_s_place_with_no_tab_in_it_hits_nothing() {
+fn a_row_s_place_with_no_tab_in_it_is_the_ground() {
     let given = given_tabs(2, 0);
-    assert_eq!(hit(&given, BOUNDS, ON_THE_THIRD_ROW), None);
+    assert_eq!(hit(&given, BOUNDS, ON_THE_THIRD_ROW), GROUND);
 }
 
 #[test]
-fn a_point_off_the_rows_the_search_field_and_the_plus_hits_nothing() {
+fn a_point_off_the_rows_the_search_field_and_the_plus_hits_the_ground() {
     let given = three();
     for (at, why) in [
         (Point::new(4.0, 51.0), "in the head, left of the field"),
@@ -115,7 +116,7 @@ fn a_point_off_the_rows_the_search_field_and_the_plus_hits_nothing() {
         (Point::new(3.0, 80.0), "left of a row"),
         (Point::new(226.0, 80.0), "right of a row"),
     ] {
-        assert_eq!(hit(&given, BOUNDS, at), None, "{why}");
+        assert_eq!(hit(&given, BOUNDS, at), GROUND, "{why}");
     }
 }
 
@@ -144,13 +145,13 @@ fn a_point_within_reach_of_the_right_edge_hits_the_edge() {
 #[test]
 fn a_point_out_of_reach_of_the_edge_or_above_or_below_it_does_not_hit_it() {
     let given = three();
-    for (x, y) in [
-        (226.5, 300.0),
-        (233.5, 300.0),
-        (230.0, 33.0),
-        (230.0, 600.0),
+    for (x, y, instead) in [
+        (226.5, 300.0, GROUND),
+        (233.5, 300.0, None),
+        (230.0, 33.0, None),
+        (230.0, 600.0, None),
     ] {
-        assert_eq!(hit(&given, BOUNDS, Point::new(x, y)), None, "{x}, {y}");
+        assert_eq!(hit(&given, BOUNDS, Point::new(x, y)), instead, "{x}, {y}");
     }
 }
 
@@ -190,7 +191,7 @@ fn a_row_that_would_end_past_the_foot_is_neither_drawn_nor_hit() {
         hit(&given, short, ON_THE_FIRST_ROW),
         Some(Hit::Sidebar(SidebarHit::Row(0)))
     );
-    assert_eq!(hit(&given, short, ON_THE_SECOND_ROW), None);
+    assert_eq!(hit(&given, short, ON_THE_SECOND_ROW), GROUND);
 }
 
 #[test]

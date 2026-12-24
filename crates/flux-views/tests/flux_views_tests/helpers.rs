@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use flux_math::Point;
 use flux_mux::Tab;
 use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
@@ -14,6 +16,7 @@ impl AsContext for Given {
     fn context(&self, pointer: Option<Point>) -> Context<'_> {
         Context {
             theme: &self.theme,
+            now: Instant::now(),
             pointer,
             keymap: &self.keymap,
             text: &HalfItsSize,

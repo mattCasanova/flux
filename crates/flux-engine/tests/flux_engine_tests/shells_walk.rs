@@ -21,6 +21,16 @@ use crate::drive::{
 use crate::fakes::{Board, ShellsRecord};
 
 const STEPS: usize = 2_500;
+// How long after the last each step of a walk comes, in turn: a rail
+// takes 170 milliseconds to open, so most steps find one on its way
+// where the pointer has just come onto it or left it. None is as
+// short as makes two presses one (`SAME_PRESS`).
+const PASSES: [Duration; 4] = [
+    Duration::from_millis(40),
+    Duration::from_millis(90),
+    Duration::from_millis(40),
+    Duration::from_secs(1),
+];
 // A screen the window can be on: the terminal's cell there, in
 // points and in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,6 +158,9 @@ const LEAST_WHEELS_OVER_A_PANE: usize = 10;
 // And of the panes a wheel turned, some are typed to after, or
 // pasted to: the three walks put 8, 3 and 6 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
+// The three walks have a rail over the panes after 30, 39 and 42 of
+// their steps.
+const LEAST_RAILS_OVER_THE_PANES: usize = 20;
 // What the system says once no PTY is left.
 const NO_PTY: &str = "no PTY is left";
 
@@ -249,6 +262,10 @@ struct Walk {
     pasting: bool,
     pastes_to_a_pane: usize,
     pastes_to_the_field: usize,
+    steps: usize,
+    // After how many steps a rail was open, or on its way: over the
+    // panes, whose shells are told nothing of it.
+    rails_over_the_panes: usize,
 }
 
 impl Walk {
@@ -277,6 +294,8 @@ impl Walk {
             pasting: false,
             pastes_to_a_pane: 0,
             pastes_to_the_field: 0,
+            steps: 0,
+            rails_over_the_panes: 0,
         }
     }
 
@@ -504,10 +523,25 @@ impl Walk {
         )
     }
 
-    // One thing that can happen to Flux, picked by the dice, a
-    // second after the last. What it was, for a failure to name.
+    // How wide the sidebar is drawn at the walk's moment.
+    fn panel_drawn(&self) -> f32 {
+        let panel = self.router.theme().ui.tab_bg;
+        self.router
+            .draw_list(Handed {
+                text: &WithCell(self.screen.cell),
+                pixels: &WithPixels(self.screen.pixels),
+                now: self.now,
+            })
+            .rects()
+            .find(|&(_, color)| color == panel)
+            .map_or(0.0, |(rect, _)| rect.size.width)
+    }
+
+    // One thing that can happen to Flux, picked by the dice, some
+    // time after the last. What it was, for a failure to name.
     fn step(&mut self) -> String {
-        self.now += Duration::from_secs(1);
+        self.now += PASSES[self.steps % PASSES.len()];
+        self.steps += 1;
         match self.dice.below(25) {
             0..=7 => self.act(),
             8 => {
@@ -934,6 +968,11 @@ impl Walk {
         );
         self.check_the_wheel_was_turned();
         self.check_it_pasted();
+        assert!(
+            self.rails_over_the_panes > LEAST_RAILS_OVER_THE_PANES,
+            "a rail was open over the panes: {}",
+            self.rails_over_the_panes
+        );
         self.shells.start_again();
         while !every_pane(&self.router).is_empty() {
             self.run(Action::CloseTab);
@@ -990,6 +1029,9 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                 }
             }
             let did = walk.step();
+            if walk.panel_drawn() > walk.router.sidebar().room() {
+                walk.rails_over_the_panes += 1;
+            }
             assert!(!walk.router.quitting(), "the walk closes no last pane");
             walk.check(&format!("step {step} of seed {seed}, {did}"));
             most_panes = most_panes.max(every_pane(&walk.router).len());

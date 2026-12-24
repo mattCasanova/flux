@@ -123,6 +123,7 @@ mod tests {
         let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
         let context = Context {
             theme: &theme,
+            now: std::time::Instant::now(),
             pointer: seen.pointer,
             keymap: &keymap,
             text: &renderer,

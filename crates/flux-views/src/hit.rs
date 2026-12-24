@@ -25,9 +25,9 @@ impl Hit {
     pub const fn shows_the_pointer(self) -> bool {
         match self {
             Self::Button(_) | Self::Sidebar(SidebarHit::Row(_)) => true,
-            Self::Sidebar(SidebarHit::Search | SidebarHit::Edge) | Self::Pane(_) | Self::Gap(_) => {
-                false
-            }
+            Self::Sidebar(SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground)
+            | Self::Pane(_)
+            | Self::Gap(_) => false,
         }
     }
 }
@@ -40,4 +40,7 @@ pub enum SidebarHit {
     Search,
     // Its right edge, which a drag moves.
     Edge,
+    // Anywhere else on it. The panel is over the panes where a rail
+    // is open, so its blank parts are its own and no pane's.
+    Ground,
 }

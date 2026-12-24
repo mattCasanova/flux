@@ -95,7 +95,8 @@ impl State {
             mux: Mux::new(start.home.clone()),
             home: start.home,
             theme: start.theme,
-            sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width),
+            sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width)
+                .with_animate(start.sidebar.animate),
             main_area: MainArea::new(start.padding),
             notices: Notices::new(),
             menu: MenuLink::new(),

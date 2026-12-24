@@ -1,4 +1,3 @@
-use flux_font::Measure;
 use flux_input::PointerShape;
 use flux_keys::Action;
 use flux_math::Point;
@@ -13,11 +12,11 @@ use crate::handed::Handed;
 // that redraws.
 // While a part holds the pointer, a move is that part's and
 // nothing is asked what is under it.
-pub(super) fn moved(state: &mut State, pointer: Option<Point>, text: &dyn Measure) -> bool {
+pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_>) -> bool {
     let Some(held) = held(state) else {
-        let before = shown_under_the_pointer(state, text);
+        let before = shown_under_the_pointer(state, handed);
         state.pointer = pointer;
-        return shown_under_the_pointer(state, text) != before;
+        return shown_under_the_pointer(state, handed) != before;
     };
     state.pointer = pointer;
     let Some(at) = pointer else {
@@ -26,18 +25,18 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, text: &dyn Measur
     match held {
         // The sidebar's left is the window's.
         Held::SidebarEdge => state.sidebar.drag(at.x),
-        Held::Gap(_) => drag_gap(state, at, text),
+        Held::Gap(_) => drag_gap(state, at, handed),
     }
 }
 
 // A gap whose pane closed is let go by this move, which may bring
 // the pointer, free again, onto a thing that shows it. While the gap
 // is held nothing is under it.
-fn drag_gap(state: &mut State, to: Point, text: &dyn Measure) -> bool {
+fn drag_gap(state: &mut State, to: Point, handed: Handed<'_>) -> bool {
     let room = scene::panes_room(state);
-    let cell = state.contents.cell(text);
+    let cell = state.contents.cell(handed.text);
     let moved = state.main_area.drag(to, room, cell, &mut state.mux);
-    moved || shown_under_the_pointer(state, text).is_some()
+    moved || shown_under_the_pointer(state, handed).is_some()
 }
 
 // A left press: the views say what is under the pointer, and the
@@ -45,7 +44,7 @@ fn drag_gap(state: &mut State, to: Point, text: &dyn Measure) -> bool {
 // the sidebar takes the keys from its search field: said once, so a
 // new thing to press cannot leave them there.
 pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
-    let hit = under_the_pointer(state, handed.text);
+    let hit = under_the_pointer(state, handed);
     let left_search = !matches!(hit, Some(Hit::Sidebar(_))) && state.sidebar.leave_search();
     let changed = match hit {
         Some(Hit::Button(action)) => press_button(state, action, handed),
@@ -79,15 +78,15 @@ pub(super) const fn let_go(state: &mut State) -> bool {
 
 // What under the pointer is drawn differently for its being
 // there: a move onto, or off, anything else redraws nothing.
-fn shown_under_the_pointer(state: &State, text: &dyn Measure) -> Option<Hit> {
-    under_the_pointer(state, text).filter(|hit| hit.shows_the_pointer())
+fn shown_under_the_pointer(state: &State, handed: Handed<'_>) -> Option<Hit> {
+    under_the_pointer(state, handed).filter(|hit| hit.shows_the_pointer())
 }
 
 // Nothing, while a part holds the pointer: no row is marked and
 // no tooltip shown under a pointer that is dragging.
-pub(super) fn under_the_pointer(state: &State, text: &dyn Measure) -> Option<Hit> {
+pub(super) fn under_the_pointer(state: &State, handed: Handed<'_>) -> Option<Hit> {
     let at = free_pointer(state)?;
-    scene::hit(state, text, at)
+    scene::hit(state, handed, at)
 }
 
 pub(super) const fn free_pointer(state: &State) -> Option<Point> {
@@ -114,17 +113,17 @@ const fn held(state: &State) -> Option<Held> {
 // The old Flux's: the resize arrows over the sidebar's edge or a
 // gap between panes, and for as long as one is held, wherever the
 // pointer goes.
-pub(super) fn shape(state: &State, text: &dyn Measure) -> PointerShape {
+pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
     match held(state) {
         Some(Held::SidebarEdge) => PointerShape::SplitAcross,
         Some(Held::Gap(axis)) => arrows_along(axis),
-        None => match under_the_pointer(state, text) {
+        None => match under_the_pointer(state, handed) {
             Some(Hit::Sidebar(SidebarHit::Edge)) => PointerShape::SplitAcross,
             Some(Hit::Gap(gap)) => arrows_along(gap.axis()),
             Some(
                 Hit::Button(_)
                 | Hit::Pane(_)
-                | Hit::Sidebar(SidebarHit::Row(_) | SidebarHit::Search),
+                | Hit::Sidebar(SidebarHit::Row(_) | SidebarHit::Search | SidebarHit::Ground),
             )
             | None => PointerShape::Arrow,
         },

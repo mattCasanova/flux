@@ -108,7 +108,11 @@ fn a_point_on_a_slot_hits_its_tab_s_row() {
             Some(Hit::Sidebar(SidebarHit::Row(row)))
         );
     }
-    assert_eq!(hit(&given, Point::new(24.0, 190.0)), None, "under the last");
+    assert_eq!(
+        hit(&given, Point::new(24.0, 190.0)),
+        Some(Hit::Sidebar(SidebarHit::Ground)),
+        "under the last"
+    );
 }
 
 #[test]

@@ -1,0 +1,21 @@
+use std::time::Instant;
+
+use super::State;
+
+// What the clock alone changes: a notice whose time is up comes down,
+// and a rail that is opening or closing moves on. The two functions
+// have a line for each, and one that is in the first and not in the
+// second is never woken for. None of them changes a tab or the
+// panes' room (`Door::tick` says why that matters).
+
+// True when what is drawn changed.
+pub(super) fn tick(state: &mut State, now: Instant) -> bool {
+    let changed = [state.notices.expire(now), state.sidebar.tick(now)];
+    changed.contains(&true)
+}
+
+// The next moment `tick` will have something to do.
+pub(super) fn next_wake(state: &State, now: Instant) -> Option<Instant> {
+    let wakes = [state.notices.deadline(now), state.sidebar.next_frame()];
+    wakes.into_iter().flatten().min()
+}

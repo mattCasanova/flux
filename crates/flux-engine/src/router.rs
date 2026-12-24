@@ -1,7 +1,6 @@
 use std::time::Instant;
 
 use flux_drawlist::DrawList;
-use flux_font::Measure;
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::Action;
 use flux_math::{Rect, Size};
@@ -15,12 +14,14 @@ use crate::handed::Handed;
 use crate::news::News;
 
 mod actions;
+mod clock;
 mod door;
 mod keys;
 mod news;
 mod panes;
 mod paste;
 mod pointer;
+mod rail;
 mod refusal;
 mod scene;
 mod state;
@@ -116,26 +117,26 @@ impl Router {
         scene::draw_list(self.door.state(), handed)
     }
 
-    pub fn pointer_shape(&self, text: &dyn Measure) -> PointerShape {
-        pointer::shape(self.door.state(), text)
+    pub fn pointer_shape(&self, handed: Handed<'_>) -> PointerShape {
+        pointer::shape(self.door.state(), handed)
     }
 
     // Where the caret of whatever has the keys is, for the system's
     // input methods. None while nothing has them.
-    pub fn caret_area(&self, text: &dyn Measure) -> Option<Rect> {
-        scene::caret_area(self.door.state(), text)
+    pub fn caret_area(&self, handed: Handed<'_>) -> Option<Rect> {
+        scene::caret_area(self.door.state(), handed)
     }
 
-    // What the clock alone has changed since the last look: a notice
-    // whose time is up comes down. True when what is drawn changed.
+    // What the clock alone has changed since the last look
+    // (`clock.rs`). True when what is drawn changed.
     pub fn tick(&mut self, now: Instant) -> bool {
-        self.door.expire_notices(now)
+        self.door.tick(now)
     }
 
     // The next moment the clock alone will change what is drawn.
     #[must_use]
     pub fn next_wake(&self, now: Instant) -> Option<Instant> {
-        self.door.state().notices.deadline(now)
+        clock::next_wake(self.door.state(), now)
     }
 
     #[must_use]
@@ -159,7 +160,6 @@ impl Router {
 // The first switch: what kind of input this is. True when what is
 // drawn has changed.
 fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
-    let text = handed.text;
     match input {
         Input::Key(key) => keys::key(state, &key, handed),
         Input::Composing(composing) => keys::composing(state, &composing),
@@ -168,8 +168,8 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             state.modifiers = modifiers;
             false
         }
-        Input::PointerMoved(point) => pointer::moved(state, Some(point), text),
-        Input::PointerLeft => pointer::moved(state, None, text),
+        Input::PointerMoved(point) => pointer::moved(state, Some(point), handed),
+        Input::PointerLeft => pointer::moved(state, None, handed),
         Input::Button {
             button: Button::Left,
             press: Press::Pressed,
@@ -194,7 +194,7 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             way_out::quit(state);
             false
         }
-        Input::Wheel(wheel) => wheel::turned(state, wheel, text),
+        Input::Wheel(wheel) => wheel::turned(state, wheel, handed),
         Input::Button { .. } | Input::Hidden => false,
     }
 }

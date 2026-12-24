@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 
@@ -39,7 +41,23 @@ impl Root<'_> {
     // of its pane's place there.
     #[must_use]
     pub fn panes_room(self, bounds: Rect) -> Rect {
-        self.main_area.panes_room(self.layout(bounds).main)
+        self.main_area.panes_room(self.main(bounds))
+    }
+
+    // Whether a pointer at `at` counts as on the sidebar, which is
+    // what opens a rail and keeps it open.
+    #[must_use]
+    pub fn sidebar_reaches(self, bounds: Rect, at: Point, now: Instant) -> bool {
+        self.reach(bounds, now)
+            .is_some_and(|reach| reach.contains(at))
+    }
+
+    // Where a point is the sidebar's: as far as it is drawn, and all
+    // the way for a rail on its way open.
+    fn reach(self, bounds: Rect, now: Instant) -> Option<Rect> {
+        self.sidebar
+            .shown()
+            .then(|| at_the_left(bounds, self.sidebar.reach(now)))
     }
 
     // Where the caret of whatever has the keys is, for the system's
@@ -47,43 +65,77 @@ impl Root<'_> {
     // type today; a second is asked here, by who has the keys.
     #[must_use]
     pub fn caret_area(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
-        self.layout(bounds)
+        self.layout(bounds, context.now)
             .sidebar
             .and_then(|sidebar| self.sidebar.caret_area(sidebar, context))
     }
 
-    fn layout(self, bounds: Rect) -> Layout {
-        let Rect { origin, size } = bounds;
-        let bar_height = TITLE_BAR_HEIGHT.min(size.height);
-        let top = origin.y + bar_height;
-        let height = size.height - bar_height;
-        let sidebar_width = self.sidebar.room().min(size.width);
+    fn layout(self, bounds: Rect, now: Instant) -> Layout {
         Layout {
-            // Across the whole window, so its button stays put when
-            // the sidebar hides, and a press shows it again.
-            title_bar: Rect::new(origin.x, origin.y, size.width, bar_height),
+            title_bar: title_bar_rect(bounds),
             sidebar: self
                 .sidebar
                 .shown()
-                .then(|| Rect::new(origin.x, top, sidebar_width, height)),
-            main: Rect::new(
-                origin.x + sidebar_width,
-                top,
-                size.width - sidebar_width,
-                height,
-            ),
+                .then(|| at_the_left(bounds, self.sidebar.drawn_width(now))),
+            main: self.main(bounds),
         }
     }
+
+    // By the room the sidebar takes and no moment: an open rail lies
+    // over the main area, which stays where it is.
+    fn main(self, bounds: Rect) -> Rect {
+        let below = below_the_title_bar(bounds);
+        let taken = self.sidebar.room().min(below.size.width);
+        Rect::new(
+            below.origin.x + taken,
+            below.origin.y,
+            below.size.width - taken,
+            below.size.height,
+        )
+    }
+}
+
+// Across the whole window, so its button stays put when the sidebar
+// hides, and a press shows it again.
+const fn title_bar_rect(bounds: Rect) -> Rect {
+    let Rect { origin, size } = bounds;
+    Rect::new(
+        origin.x,
+        origin.y,
+        size.width,
+        TITLE_BAR_HEIGHT.min(size.height),
+    )
+}
+
+fn below_the_title_bar(bounds: Rect) -> Rect {
+    let bar = title_bar_rect(bounds);
+    Rect::new(
+        bounds.origin.x,
+        bar.bottom(),
+        bounds.size.width,
+        bounds.size.height - bar.size.height,
+    )
+}
+
+fn at_the_left(bounds: Rect, width: f32) -> Rect {
+    let below = below_the_title_bar(bounds);
+    Rect::new(
+        below.origin.x,
+        below.origin.y,
+        width.min(below.size.width),
+        below.size.height,
+    )
 }
 
 impl View for Root<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let layout = self.layout(bounds);
+        let layout = self.layout(bounds, context.now);
         self.title_bar().draw(layout.title_bar, context, list);
+        self.main_area.draw(layout.main, context, list);
+        // After the main area, which a rail that is open lies over.
         if let Some(sidebar) = layout.sidebar {
             self.sidebar.draw(sidebar, context, list);
         }
-        self.main_area.draw(layout.main, context, list);
         if let Some(notice) = context.notice {
             NoticePill { notice }.draw(layout.main, context, list);
         }
@@ -102,15 +154,17 @@ impl View for Root<'_> {
         }
     }
 
-    // The sidebar before the main area: its edge can be taken hold of
-    // from a little way into what is beside it.
+    // The sidebar before the main area: a rail that is open is over
+    // it, and the full panel's edge can be taken hold of from a
+    // little way into it. It is laid out as far as it reaches, and
+    // not as far as it is drawn: a press ahead of an opening rail's
+    // edge is the rail's, and lands on what is coming there.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
-        let layout = self.layout(bounds);
+        let layout = self.layout(bounds, context.now);
         self.title_bar()
             .hit(layout.title_bar, context, at)
             .or_else(|| {
-                layout
-                    .sidebar
+                self.reach(bounds, context.now)
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
             })
             .or_else(|| self.main_area.hit(layout.main, context, at))
@@ -119,6 +173,8 @@ impl View for Root<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use flux_math::{Padding, Rect};
 
     use super::{Layout, Root};
@@ -139,7 +195,7 @@ mod tests {
     #[test]
     fn the_title_bar_is_on_top_and_a_shown_sidebar_takes_its_width_below_it() {
         assert_eq!(
-            SHOWN.layout(WINDOW),
+            SHOWN.layout(WINDOW, Instant::now()),
             Layout {
                 title_bar: Rect::new(0.0, 0.0, 1000.0, 34.0),
                 sidebar: Some(Rect::new(0.0, 34.0, 230.0, 566.0)),
@@ -154,14 +210,14 @@ mod tests {
             sidebar: &Sidebar::new(SidebarForm::Full, 269.0),
             ..SHOWN
         };
-        let layout = wide.layout(WINDOW);
+        let layout = wide.layout(WINDOW, Instant::now());
         assert_eq!(layout.sidebar, Some(Rect::new(0.0, 34.0, 269.0, 566.0)));
         assert_eq!(layout.main, Rect::new(269.0, 34.0, 731.0, 566.0));
     }
 
     #[test]
     fn a_hidden_sidebar_leaves_the_main_area_all_below_the_title_bar() {
-        let layout = HIDDEN.layout(WINDOW);
+        let layout = HIDDEN.layout(WINDOW, Instant::now());
         assert_eq!(layout.title_bar, Rect::new(0.0, 0.0, 1000.0, 34.0));
         assert_eq!(layout.sidebar, None);
         assert_eq!(layout.main, Rect::new(0.0, 34.0, 1000.0, 566.0));
@@ -175,7 +231,7 @@ mod tests {
             sidebar: &Sidebar::new(SidebarForm::Rail, 230.0),
             ..SHOWN
         };
-        let layout = rail.layout(WINDOW);
+        let layout = rail.layout(WINDOW, Instant::now());
         assert_eq!(layout.title_bar, Rect::new(0.0, 0.0, 1000.0, 34.0));
         assert_eq!(layout.sidebar, Some(Rect::new(0.0, 34.0, 48.0, 566.0)));
         assert_eq!(layout.main, Rect::new(48.0, 34.0, 952.0, 566.0));
@@ -184,7 +240,7 @@ mod tests {
     #[test]
     fn a_window_narrower_than_the_sidebar_is_all_sidebar_below_the_title_bar() {
         let narrow = Rect::new(0.0, 0.0, 100.0, 600.0);
-        let layout = SHOWN.layout(narrow);
+        let layout = SHOWN.layout(narrow, Instant::now());
         assert_eq!(layout.sidebar, Some(Rect::new(0.0, 34.0, 100.0, 566.0)));
         assert_eq!(layout.main, Rect::new(100.0, 34.0, 0.0, 566.0));
     }
@@ -192,7 +248,7 @@ mod tests {
     #[test]
     fn a_window_shorter_than_the_title_bar_is_all_title_bar() {
         let short = Rect::new(0.0, 0.0, 1000.0, 20.0);
-        let layout = SHOWN.layout(short);
+        let layout = SHOWN.layout(short, Instant::now());
         assert_eq!(layout.title_bar, short);
         assert_eq!(layout.sidebar, Some(Rect::new(0.0, 20.0, 230.0, 0.0)));
         assert_eq!(layout.main, Rect::new(230.0, 20.0, 770.0, 0.0));

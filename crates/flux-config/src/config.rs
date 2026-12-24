@@ -4,9 +4,9 @@ use toml::{Table, Value};
 
 use crate::constants::{
     CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS,
-    SCROLLBACK_LINES, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT,
-    THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
-    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
+    TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
+    WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -64,6 +64,8 @@ pub struct Sidebar {
     pub shown: bool,
     // As wide as its icons, where it is shown at all.
     pub rail: bool,
+    // A rail slides open and closed; off, it jumps.
+    pub animate: bool,
     // The full panel's, whichever of the two it starts as.
     pub width: f32,
 }
@@ -147,6 +149,7 @@ impl Config {
             sidebar: Sidebar {
                 shown: value::read(table, &SIDEBAR_VISIBLE, problems),
                 rail: value::read(table, &SIDEBAR_RAIL, problems),
+                animate: value::read(table, &SIDEBAR_ANIMATE, problems),
                 width: value::read(table, &SIDEBAR_WIDTH, problems),
             },
             theme: Theme {

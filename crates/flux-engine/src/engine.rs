@@ -169,21 +169,22 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             log::debug!("told of {}", told.kind());
             changed |= self.router.hear(told, handed(&self.renderer, now));
         }
-        self.settle(changed);
+        self.settle(changed, now);
     }
 
-    // After the router has taken an input, a pick or news: a
+    // After the router has taken an input, a pick, news or a tick: a
     // frame if what is drawn changed, the settings file told what is
     // at rest, and the window told the pointer's shape and the
     // caret's area if either changed.
-    fn settle(&mut self, changed: bool) {
+    fn settle(&mut self, changed: bool, now: Instant) {
         if changed {
             self.window.request_redraw();
         }
         if let Some(width) = self.router.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);
         }
-        let shape = self.router.pointer_shape(&self.renderer);
+        let handed = handed(&self.renderer, now);
+        let shape = self.router.pointer_shape(handed);
         if shape != self.pointer_shape {
             self.window.set_pointer(shape);
             self.pointer_shape = shape;
@@ -191,7 +192,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         // With no caret the window keeps the last: an input method
         // has nothing to compose into, and a caret that comes back
         // where it was need not be told again.
-        let caret = self.router.caret_area(&self.renderer);
+        let caret = self.router.caret_area(handed);
         if let Some(area) = caret
             && caret != self.caret_area
         {
@@ -228,9 +229,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
-        let handed = handed(&self.renderer, self.clock.now());
-        let changed = self.router.input(input, handed);
-        self.settle(changed);
+        let now = self.clock.now();
+        let changed = self.router.input(input, handed(&self.renderer, now));
+        self.settle(changed, now);
     }
 
     // As an input is: it ends a resize, and the router is handed
@@ -238,9 +239,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     fn pick(&mut self, action: Action) {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
-        let handed = handed(&self.renderer, self.clock.now());
-        let changed = self.router.pick(action, handed);
-        self.settle(changed);
+        let now = self.clock.now();
+        let changed = self.router.pick(action, handed(&self.renderer, now));
+        self.settle(changed, now);
     }
 
     // Unlike an input, it does not end a resize: a wake is no doing
@@ -257,16 +258,17 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         self.renderer.draw(self.router.theme().background, &list);
     }
 
-    // What the clock alone changed (a notice whose time is up) is
-    // drawn, and the window is told the next moment it will change
-    // something.
+    // What the clock alone changed (a notice whose time is up, a rail
+    // that has moved on) is drawn, and the window is told the next
+    // moment it will change something. A rail may have slid to where
+    // its search field's caret is, so that is told again too.
     fn before_sleep(&mut self) -> Option<Instant> {
         // Its own rule, whatever became of the wake: the engine does
         // not sleep on news it has not looked at.
         self.take_news();
         let now = self.clock.now();
         if self.router.tick(now) {
-            self.window.request_redraw();
+            self.settle(true, now);
         }
         self.router.next_wake(now)
     }

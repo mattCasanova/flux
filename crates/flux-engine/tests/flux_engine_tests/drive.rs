@@ -40,7 +40,7 @@ impl Drive for Router {
     }
 
     fn shape(&self) -> PointerShape {
-        self.pointer_shape(&HalfItsSize)
+        self.pointer_shape(any_moment())
     }
 }
 

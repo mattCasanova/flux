@@ -1,5 +1,6 @@
+use std::time::Instant;
+
 use flux_drawlist::DrawList;
-use flux_font::Measure;
 use flux_math::{Point, Rect};
 use flux_views::{Context, Hit, Root, View as _};
 
@@ -10,15 +11,19 @@ pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
     let mut list = DrawList::new();
     let context = Context {
         notice: state.notices.current(handed.now),
-        ..context(state, handed.text)
+        ..context(state, handed)
     };
     root(state).draw(bounds(state), context, &mut list);
     list
 }
 
 // From the layout a draw uses, so a click lands on what is drawn.
-pub(super) fn hit(state: &State, text: &dyn Measure, at: Point) -> Option<Hit> {
-    root(state).hit(bounds(state), context(state, text), at)
+pub(super) fn hit(state: &State, handed: Handed<'_>, at: Point) -> Option<Hit> {
+    root(state).hit(bounds(state), context(state, handed), at)
+}
+
+pub(super) fn on_the_sidebar(state: &State, at: Point, now: Instant) -> bool {
+    root(state).sidebar_reaches(bounds(state), at, now)
 }
 
 // Where the panes lie on screen, which is the views' to say.
@@ -28,8 +33,8 @@ pub(super) fn panes_room(state: &State) -> Rect {
 
 // Where the caret of whatever has the keys is drawn, if anything
 // has them.
-pub(super) fn caret_area(state: &State, text: &dyn Measure) -> Option<Rect> {
-    root(state).caret_area(bounds(state), context(state, text))
+pub(super) fn caret_area(state: &State, handed: Handed<'_>) -> Option<Rect> {
+    root(state).caret_area(bounds(state), context(state, handed))
 }
 
 // Built for one draw or one hit: it holds nothing of its own.
@@ -41,12 +46,13 @@ const fn root(state: &State) -> Root<'_> {
     }
 }
 
-fn context<'a>(state: &'a State, text: &'a dyn Measure) -> Context<'a> {
+fn context<'a>(state: &'a State, handed: Handed<'a>) -> Context<'a> {
     Context {
         theme: &state.theme,
+        now: handed.now,
         pointer: pointer::free_pointer(state),
         keymap: &state.keymap,
-        text,
+        text: handed.text,
         tabs: &state.mux,
         home: state.home.as_deref(),
         frames: &state.contents,

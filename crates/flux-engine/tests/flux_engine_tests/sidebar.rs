@@ -23,6 +23,7 @@ fn the_sidebar_opens_as_the_settings_say() {
         shown: false,
         rail: false,
         width: 269.0,
+        ..Config::default().sidebar
     });
     assert_eq!(sidebar_drawn(&router), None);
     router.act(Action::ToggleSidebar);

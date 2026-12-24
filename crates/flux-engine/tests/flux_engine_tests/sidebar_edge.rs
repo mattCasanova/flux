@@ -72,7 +72,7 @@ fn dragging_the_edge_makes_the_sidebar_as_wide_as_where_the_pointer_is() {
         .rects()
         .filter(|&(_, color)| color == theme.background)
         .map(|(rect, _)| rect)
-        .last();
+        .find(|rect| rect.origin.x > 0.0);
     assert_eq!(main, Some(Rect::new(300.0, 34.0, 700.0, 566.0)));
     assert!(
         !router.given(Input::PointerMoved(Point::new(299.8, 400.0))),

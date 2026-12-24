@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 // The old Flux's title bar: its height, and its sidebar button's
 // 16-point icon with the room on each side of it.
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -98,6 +100,12 @@ pub(crate) const ROW_ICON_GAP: f32 = 10.0;
 // The old Flux's rail: an icon with a row's inset and padding on
 // each side of it, so each icon is where the full panel has it.
 pub(crate) const RAIL_WIDTH: f32 = 2.0 * (ROW_INSET + ROW_PADDING) + ICON_SIZE;
+// The old Flux's: how long a rail takes to open or close, how often
+// it is drawn on the way, and how far open it is before its words
+// are worth drawing.
+pub(crate) const RAIL_TRAVEL: Duration = Duration::from_millis(170);
+pub(crate) const RAIL_FRAME: Duration = Duration::from_millis(16);
+pub(crate) const WORDS_SHOW_FROM: f32 = 0.05;
 pub(crate) const TEXT_SIZE: f32 = 13.0;
 // The first eight of the sixteen have a bright one each, this many
 // after it.

@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Instant;
 
 use flux_drawlist::DrawList;
 use flux_font::Measure;
@@ -16,6 +17,9 @@ use crate::terminal_style::TerminalStyle;
 #[derive(Clone, Copy, Debug)]
 pub struct Context<'a> {
     pub theme: &'a Theme,
+    // The moment of the draw or the hit, as whoever reads the clock
+    // hands it: a view that moves is where it is at this moment.
+    pub now: Instant,
     // Where the pointer is, while it is over the window.
     pub pointer: Option<Point>,
     // Which keys run what, for a view that shows them.
@@ -51,6 +55,8 @@ pub trait View {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::time::Instant;
+
     use flux_math::Point;
     use flux_mux::Tab;
     use flux_testscene::{Given, HalfItsSize, TERMINAL_FONT};
@@ -69,6 +75,7 @@ pub(crate) mod tests {
         fn context(&self, pointer: Option<Point>) -> Context<'_> {
             Context {
                 theme: &self.theme,
+                now: Instant::now(),
                 pointer,
                 keymap: &self.keymap,
                 text: &HalfItsSize,
