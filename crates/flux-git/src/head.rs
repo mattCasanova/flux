@@ -28,6 +28,12 @@ pub(crate) fn branch_in(head: &[u8]) -> Result<Option<Vec<u8>>, Why> {
     Ok(Some(name.to_vec()))
 }
 
+// The branch it is on by its whole name, and none where it is on none.
+pub(crate) fn on_branch(head: &[u8]) -> Option<&[u8]> {
+    let on = head.trim_ascii().strip_prefix(IS_ON)?;
+    on.trim_ascii_start().strip_prefix(BRANCHES)
+}
+
 fn short_commit(said: &[u8]) -> Option<&[u8]> {
     let is_a_commit = COMMIT_DIGITS.contains(&said.len()) && said.iter().all(u8::is_ascii_hexdigit);
     said.get(..SHORT_COMMIT).filter(|_| is_a_commit)

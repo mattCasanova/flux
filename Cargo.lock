@@ -691,6 +691,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-complete"
+version = "0.7.0"
+dependencies = [
+ "flux-testdir",
+ "flux-words",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "flux-config"
 version = "0.7.0"
 dependencies = [
@@ -795,6 +804,7 @@ version = "0.7.0"
 dependencies = [
  "flux-input",
  "flux-testlog",
+ "flux-words",
  "log",
  "thiserror 2.0.18",
 ]
@@ -812,6 +822,7 @@ dependencies = [
 name = "flux-lookup"
 version = "0.7.0"
 dependencies = [
+ "flux-complete",
  "flux-file",
  "flux-history",
  "flux-testdir",
@@ -1052,6 +1063,15 @@ dependencies = [
  "raw-window-handle",
  "thiserror 2.0.18",
  "winit",
+]
+
+[[package]]
+name = "flux-words"
+version = "0.7.0"
+dependencies = [
+ "flux-testdir",
+ "flux-testlog",
+ "log",
 ]
 
 [[package]]

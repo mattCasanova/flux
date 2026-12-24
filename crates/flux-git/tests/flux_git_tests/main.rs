@@ -2,6 +2,8 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod branches;
+
 // Every repository here is made by hand, of the files Flux reads and no
 // other: no git is run.
 

@@ -14,10 +14,18 @@ pub(crate) fn look(path: &Path) -> Result<Option<Metadata>, Why> {
     }
 }
 
-// Asked what it is before it is opened: opening a pipe waits until
-// something writes into it. No more is read than such a file may hold,
-// whatever it said its size was.
+// No more is read than such a file may hold, whatever it said its size was.
 pub(crate) fn read(file: &Path) -> Result<Option<Vec<u8>>, Why> {
+    match read_start(file, MOST_BYTES)? {
+        Some((_, true)) => Err(Why::TooBig),
+        Some((bytes, false)) => Ok(Some(bytes)),
+        None => Ok(None),
+    }
+}
+
+// Up to so many bytes, and whether there are more. Asked what it is before
+// it is opened: opening a pipe waits until something writes into it.
+pub(crate) fn read_start(file: &Path, most: u64) -> Result<Option<(Vec<u8>, bool)>, Why> {
     let Some(about) = look(file)? else {
         return Ok(None);
     };
@@ -26,13 +34,12 @@ pub(crate) fn read(file: &Path) -> Result<Option<Vec<u8>>, Why> {
     }
     let system = |error: std::io::Error| Why::System(error.kind());
     let mut bytes = Vec::new();
-    let count = File::open(file)
-        .map_err(system)?
-        .take(MOST_BYTES + 1)
+    let mut opened = File::open(file).map_err(system)?;
+    opened
+        .by_ref()
+        .take(most)
         .read_to_end(&mut bytes)
         .map_err(system)?;
-    if u64::try_from(count).is_ok_and(|count| count > MOST_BYTES) {
-        return Err(Why::TooBig);
-    }
-    Ok(Some(bytes))
+    let more = opened.read(&mut [0]).map_err(system)?;
+    Ok(Some((bytes, more > 0)))
 }

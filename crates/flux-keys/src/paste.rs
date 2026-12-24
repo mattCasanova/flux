@@ -1,9 +1,10 @@
 use std::fmt::{self, Debug, Formatter};
 use std::path::Path;
 
+use flux_words::{Quotes, is_writable, written};
+
 use crate::constants::{
-    AFTER_A_PATH, BEFORE_A_SIGN, LINE_ENDS_AS_ENTER, NOT_IN_A_MARKED_PASTE, PASTE_END, PASTE_START,
-    PLAIN_SIGNS,
+    AFTER_A_PATH, LINE_ENDS_AS_ENTER, NOT_IN_A_MARKED_PASTE, PASTE_END, PASTE_START,
 };
 
 // The bytes a paste sends the program in a terminal. Where the
@@ -89,18 +90,7 @@ pub fn paths_as_typed<P: AsRef<Path>>(paths: &[P]) -> TypedPaths {
     for path in paths {
         match typeable(path.as_ref()) {
             Some(name) => {
-                for character in name.chars() {
-                    // What a shell does with the rest (blanks,
-                    // quotes, `$`, `;`, `*`, `~`, `!`, `#`) differs,
-                    // and a backslash before any of them means the
-                    // character itself in all of them. Letters and
-                    // digits never have one: `\n` and the like are
-                    // escapes in fish.
-                    if !is_plain(character) {
-                        typed.text.push(BEFORE_A_SIGN);
-                    }
-                    typed.text.push(character);
-                }
+                typed.text.push_str(&written(name, Quotes::default()));
                 typed.text.push(AFTER_A_PATH);
             }
             None => typed.left_out += 1,
@@ -110,12 +100,5 @@ pub fn paths_as_typed<P: AsRef<Path>>(paths: &[P]) -> TypedPaths {
 }
 
 fn typeable(path: &Path) -> Option<&str> {
-    path.to_str()
-        .filter(|name| !name.is_empty() && !name.chars().any(char::is_control))
-}
-
-fn is_plain(character: char) -> bool {
-    character.is_ascii_alphanumeric()
-        || PLAIN_SIGNS.contains(&character)
-        || (!character.is_ascii() && character.is_alphabetic())
+    path.to_str().filter(|name| is_writable(name))
 }

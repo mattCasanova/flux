@@ -74,12 +74,15 @@ you touch, and no others.
 - `flux-clipboard`: reads the system's clipboard; the only one that
   names `arboard`.
 - `flux-file`: reads and writes Flux's own files.
-- `flux-git`: the branch a folder's repository is on, read from git's
-  own files.
+- `flux-git`: the branch a folder's repository is on, and its branches,
+  read from git's own files.
 - `flux-history`: the commands run before, from the shell's file and
   Flux's own.
-- `flux-lookup`: what is asked of the disk on a thread of its own: the
-  history's files.
+- `flux-lookup`: what is asked of the disk on threads of its own: the
+  history's files, and what a folder holds.
+- `flux-words`: a command line read as a shell reads it, and a name
+  written into one.
+- `flux-complete`: what the word at the caret can be completed to.
 - `flux-theme`: themes.
 - `flux-paths`: where Flux keeps its files.
 - `flux-config`: the settings file.
@@ -271,6 +274,8 @@ cargo run -p flux-views --example rail -- target/pictures
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)
+cargo run -p flux-lookup --example tab_time --release
+                            # prints how long a folder of 10,000 takes to list and fit
 cargo run -p flux-screenbuffer --example lift_time --release
                             # prints how long a lift of every row a screen
                             # keeps takes (it reads a clock, so it is no test)

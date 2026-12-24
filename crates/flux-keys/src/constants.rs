@@ -321,10 +321,7 @@ pub(crate) const PASTE_END: &str = "\x1b[201~";
 pub(crate) const NOT_IN_A_MARKED_PASTE: [char; 3] = ['\u{1b}', '\u{9b}', '\u{3}'];
 // With no marks, each line's end is sent as the key that ends one.
 pub(crate) const LINE_ENDS_AS_ENTER: [(&str, &str); 2] = [("\r\n", "\r"), ("\n", "\r")];
-// A file's path typed to a shell with no quote open: a backslash
-// before every character but letters, digits and these, and a space.
-pub(crate) const PLAIN_SIGNS: [char; 9] = ['_', '-', '.', '/', ',', ':', '@', '%', '+'];
-pub(crate) const BEFORE_A_SIGN: char = '\\';
+// Each file's path typed to a shell has one after it.
 pub(crate) const AFTER_A_PATH: char = ' ';
 
 // What a program that asked (1004) is told of the keyboard.

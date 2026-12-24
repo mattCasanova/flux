@@ -1,6 +1,6 @@
 [package]
 name = "flux-git"
-description = "The branch a folder's repository is on, read from git's own files"
+description = "The branch a folder's repository is on, and all it has, read from git's own files"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

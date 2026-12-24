@@ -124,17 +124,12 @@ each layer of marks nested in it, and sent a line feed as it
 was (its `Pane::paste`). (Both are Claude's, not yet read by
 Matt.) `paths_as_typed`
 writes copied files as the old Flux typed them to a program:
-each path with a backslash before every character that is not
-plain (a letter, a digit, a letter past ASCII, or one of
-`_ - . / , : @ % +`), and a space after each. A path that is
-not text, holds a control character or has no characters at
-all is left out and counted
+each path as a shell with no quote open reads it
+(`flux-words`, `written`), and a space after each. A path no
+line can hold (`is_writable`) is left out and counted
 (`TypedPaths`' `left_out`); a `TypedPaths` prints only that
-count. How a path is quoted is no matter of keys: it sits here
-as a stand-in until the input box, which will quote a path by
-the quote open at its cursor, or dropped files need it, when it
-gets a crate of its own, which is Matt's to decide (Claude's,
-not yet read by Matt). `keyboard_report_bytes`
+count. It is no matter of keys: it sits here until dropped
+files need it too (Claude's, not yet read by Matt). `keyboard_report_bytes`
 (`keyboard_report.rs`) says what a program that asked to be told
 of the keyboard (mode 1004, "focus reporting") is sent: `ESC [ I`
 for `KeyboardReport::Gained` and `ESC [ O` for

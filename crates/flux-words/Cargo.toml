@@ -1,0 +1,18 @@
+[package]
+name = "flux-words"
+description = "A command line read as a shell reads it, and a name written into one"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+log = { workspace = true }
+
+[dev-dependencies]
+flux-testdir = { workspace = true }
+flux-testlog = { workspace = true }
+
+[lints]
+workspace = true

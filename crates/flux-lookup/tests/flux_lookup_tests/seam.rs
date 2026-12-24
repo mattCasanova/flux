@@ -1,5 +1,5 @@
 #[test]
-fn of_fluxs_crates_it_names_the_history_and_the_files_alone() {
+fn of_fluxs_crates_it_names_the_history_the_files_and_what_completes_a_word() {
     let manifest = include_str!("../../Cargo.toml");
     let (_, listed) = manifest
         .split_once("[dependencies]")
@@ -12,5 +12,5 @@ fn of_fluxs_crates_it_names_the_history_and_the_files_alone() {
         .filter_map(|line| line.split_whitespace().next())
         .filter(|name| name.starts_with("flux-"))
         .collect();
-    assert_eq!(of_flux, ["flux-file", "flux-history"]);
+    assert_eq!(of_flux, ["flux-complete", "flux-file", "flux-history"]);
 }

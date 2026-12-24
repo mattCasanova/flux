@@ -20,6 +20,12 @@ pub enum What {
     DotGit,
     #[error("a repository's `HEAD`")]
     Head,
+    #[error("a worktree's `commondir`")]
+    Common,
+    #[error("a repository's folder of branches")]
+    Branches,
+    #[error("a repository's `packed-refs`")]
+    Packed,
 }
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
@@ -32,6 +38,12 @@ pub enum Why {
     TooBig,
     #[error("the name in it is far too long")]
     NameTooLong,
+    #[error("it leads out of the repository")]
+    LeadsOut,
     #[error("it says nothing git writes there")]
     NotGits,
+}
+
+pub(crate) const fn of(what: What) -> impl Fn(Why) -> Unread {
+    move |why| Unread { what, why }
 }

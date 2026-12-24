@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 flux-input = { workspace = true }
+flux-words = { workspace = true }
 log = { workspace = true }
 thiserror = { workspace = true }
 

@@ -65,12 +65,13 @@ impl<Asked> Questions<Asked> {
             waiting.questions.retain(is_still_to_be_done);
             waiting.closed = true;
             drop(waiting);
-            self.asked.notify_one();
+            // There may be several threads that wait.
+            self.asked.notify_all();
         }
     }
 }
 
-fn whole<Guard>(locked: Result<Guard, PoisonError<Guard>>) -> Option<Guard> {
+pub(crate) fn whole<Guard>(locked: Result<Guard, PoisonError<Guard>>) -> Option<Guard> {
     if locked.is_err() {
         log::error!("a panic left what is to be looked up half-changed: none of it is any more");
     }

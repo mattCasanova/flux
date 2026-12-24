@@ -1,7 +1,8 @@
 # flux-git
 
 The branch the repository a folder is in is on, read from git's own
-files as the old Flux's sidebar read it (`branch`). It runs no program,
+files as the old Flux's sidebar read it (`branch`), and all the branches it
+has (`branches`). It runs no program,
 keeps nothing and logs nothing; none of the old `flux-git`, which runs
 `git`, is here yet. (What is below is Claude's, not yet read by Matt.)
 - It looks for the nearest `.git` at the folder or above it. A folder
@@ -17,6 +18,13 @@ keeps nothing and logs nothing; none of the old `flux-git`, which runs
 - A file that is there and is not so is an `Unread`, and so is a folder
   that cannot be come to. It names no folder, and two of a kind are
   equal, so whoever logs them says each once.
+- `branches` are the files under `refs/heads` and the lines of `packed-refs`,
+  by name, each once, the worktree's own marked. A worktree's are the
+  repository's, whose folder its `commondir` names, followed once. No link
+  among them is followed, `refs/heads` that leads out of the repository is an
+  `Unread`, and a name git would not allow is none: `-f` would be an option to
+  `git checkout`. 10,000 are read at most, and the first 4 MiB
+  of `packed-refs`; past either it says it was cut. A reftable's are none.
 Limits: it reads no `GIT_DIR` and no setting of git's. It waits on the
 disk as long as the disk takes, for ever on a network folder that is
 dead, so it is not called on the thread that draws (`flux-engine`,
