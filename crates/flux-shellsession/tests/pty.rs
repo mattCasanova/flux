@@ -57,11 +57,12 @@ const DEAF_FLOOD_WITHOUT_END: &str =
     "trap '' HUP; stty raw -echo; while :; do echo a deaf flood that does not end; done";
 // Asks where the cursor is and reads the six bytes of the answer,
 // with the terminal neither echoing them nor waiting for a line.
-const ASK: &str = "stty raw -echo; printf '\\033[6n'; answer=$(dd bs=1 count=6 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
+// (`set +m`: see `flux-testpty`'s `BACKGROUND_SCRIPT`.)
+const ASK: &str = "set +m; stty raw -echo; printf '\\033[6n'; answer=$(dd bs=1 count=6 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
 // Asks one of the 256 and ends the question with ST, so the answer
 // ends with the two bytes of one, 28 in all. They are shown as
 // letters: an `echo` may read a backslash as the start of something.
-const ASK_A_GRAY: &str = "stty raw -echo; printf '\\033]4;232;?\\033\\\\'; answer=$(dd bs=1 count=28 2>/dev/null); stty sane; printf '%s\\n' \"got=${answer#?}\" | tr '\\033\\\\' 'ES'\n";
+const ASK_A_GRAY: &str = "set +m; stty raw -echo; printf '\\033]4;232;?\\033\\\\'; answer=$(dd bs=1 count=28 2>/dev/null); stty sane; printf '%s\\n' \"got=${answer#?}\" | tr '\\033\\\\' 'ES'\n";
 // Asks 3000 times and reads no answer: some 20,000 bytes of
 // answers, where a PTY holds a thousand or so unread.
 const ASKS: &str = "stty raw -echo; i=0; while [ $i -lt 3000 ]; do printf '\\033[6n'; i=$((i+1)); done; printf 'asked-all\\r\\n'\n";

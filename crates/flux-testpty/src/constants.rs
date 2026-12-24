@@ -26,5 +26,9 @@ pub const NO_PERL: &str = "no-perl\n";
 // first byte, the escape: the row begins with `BACKGROUND_SAID` and
 // the channels follow. The bell is printed too, and is no
 // character on a screen.
-pub const BACKGROUND_SCRIPT: &str = "stty raw -echo; printf '\\033]11;?\\007'; answer=$(dd bs=1 count=24 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
+//
+// `set +m`, as a Mac's `/bin/sh` that controls jobs now and then
+// prints an error of its own as it starts one (`child setpgid`), on
+// the row the answer is looked for on.
+pub const BACKGROUND_SCRIPT: &str = "set +m; stty raw -echo; printf '\\033]11;?\\007'; answer=$(dd bs=1 count=24 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
 pub const BACKGROUND_SAID: &str = "got=]11;rgb:";
