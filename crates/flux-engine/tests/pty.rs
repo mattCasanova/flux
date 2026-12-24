@@ -33,17 +33,18 @@ use std::time::{Duration, Instant, SystemTime};
 
 use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
+use flux_complete::Look;
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    BranchAsked, BranchRead, EngineBranches, EngineClipboard, EngineHistory, EngineShell, Handed,
-    MakeShell, MarkedShells, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart,
-    StateStart, Wake, WindowShape,
+    BranchAsked, BranchRead, CompletionAsked, CompletionFound, EngineBranches, EngineClipboard,
+    EngineCompletions, EngineHistory, EngineShell, Handed, MakeShell, MarkedShells, News, NoShell,
+    Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
 };
 use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
-use flux_lookup::{Found, HistoryFiles, HistoryWorker};
+use flux_lookup::{Found, HistoryFiles, HistoryWorker, LookupWorker, list};
 use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::BranchTold;
@@ -108,6 +109,10 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
+impl EngineCompletions for NobodyLooks {
+    fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
+}
+
 // Nothing run here is kept.
 #[derive(Debug)]
 struct NobodyKeeps;
@@ -159,6 +164,7 @@ fn start(
         shells,
         clipboard,
         branches: Box::new(NobodyLooks),
+        completions: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),
     }
 }
@@ -1158,6 +1164,14 @@ impl Road {
         assert!(!self.router.hear(News::History(found), handed()));
     }
 
+    fn presses_tab(&mut self, answers: &Receiver<CompletionFound>) {
+        let _not_yet = self
+            .router
+            .input(Input::Key(named(NamedKey::Tab)), handed());
+        let answer = answers.recv_timeout(DEADLINE).expect("it is told");
+        assert!(self.router.hear(News::Completion(answer), handed()));
+    }
+
     fn holds_ctrl_and_types(&mut self, letter: &str) {
         let held = |control| {
             Input::Modifiers(Modifiers {
@@ -1497,6 +1511,90 @@ fn up_over_a_real_zsh_gives_the_commands_of_its_file_and_what_ran_since_once() {
     assert!(of_the_shell.contains("echo hushed"), "{of_the_shell}");
     for line in lines.iter().filter(|line| line.target.starts_with("flux")) {
         for unsaid in ["echo", "hushed", "history\""] {
+            assert!(!line.text.contains(unsaid), "{line:?}");
+        }
+    }
+}
+
+// What is typed, with a Tab after it; what the box then holds; and the file
+// the command got.
+const COMPLETED: [(&str, &str, &str); 6] = [
+    (
+        "got i",
+        r"got it\'s\ \$\(cmd\)\;\`cmd\`.txt",
+        "it's $(cmd);`cmd`.txt",
+    ),
+    (
+        "got \"i",
+        r#"got "it's \$(cmd);"\`"cmd"\`".txt""#,
+        "it's $(cmd);`cmd`.txt",
+    ),
+    ("got 'b", r"got 'back'\\'slash!'", r"back\slash!"),
+    ("got -", "got ./-n", "./-n"),
+    ("got +", r"got ./+\!cmd", "./+!cmd"),
+    ("got sub/d", "got sub/deep", "sub/deep"),
+];
+
+const ZSHRC_THAT_SAYS_WHAT_IT_GOT: &str = "\
+    unset HISTFILE\n\
+    got() { [[ -f $1 ]] && print -r -- \"got:$1\" }\n\
+    cmd() { print ran > $HOME/ran }\n";
+
+// The real folder worker on its thread, over a folder of names that a shell
+// would act on, and a zsh that is given each as Flux wrote it.
+#[test]
+fn a_word_completed_by_a_tab_is_the_file_a_real_zsh_gets() {
+    let test = Scratch::for_this_test(&[]);
+    let home = test.path().join("home");
+    let work = home.join("work dir");
+    fs::create_dir_all(work.join("sub")).expect("a folder");
+    for (_, _, name) in COMPLETED {
+        fs::write(work.join(name), "").expect("a file");
+    }
+    // Its wake hands on what is logged, which must be caught by then.
+    let (ran, lines) = logged_by(|| {
+        let (tell, answers) = channel();
+        let worker = LookupWorker::start(move |asked: CompletionAsked| {
+            let Look::Folder(folder) = &asked.look else {
+                panic!("only folders are asked for: {asked:?}");
+            };
+            let found = list(folder).ok().map(|listing| listing.found);
+            // A test that has ended hears no more.
+            let _gone = tell.send(CompletionFound { asked, found });
+        });
+        let listing = |start| StateStart {
+            completions: Box::new(worker),
+            ..start
+        };
+        let (router, news, _said) = with_a_real_zsh_and(test.path(), listing, |_| {
+            fs::write(home.join(".zshrc"), ZSHRC_THAT_SAYS_WHAT_IT_GOT).expect("their file");
+        })?;
+        let mut road = Road { router, news };
+        road.until("an open box", Road::is_open);
+        road.types("cd wo");
+        road.presses_tab(&answers);
+        assert_eq!(road.in_the_box().as_deref(), Some(r"cd work\ dir/"));
+        let prompts = headers(&road.router).len();
+        road.enters("");
+        road.until("the prompt in the folder", |road| {
+            road.is_open() && headers(&road.router).len() > prompts
+        });
+        for (typed, held, got) in COMPLETED {
+            road.types(typed);
+            road.presses_tab(&answers);
+            assert_eq!(road.in_the_box().as_deref(), Some(held));
+            road.runs("", &format!("got:{got}"));
+        }
+        drop(road.router);
+        until_the_shell_is_gone(&road.news);
+        Some(())
+    });
+    if ran.is_none() {
+        return;
+    }
+    assert!(!home.join("ran").exists(), "no name ran");
+    for line in lines.iter().filter(|line| line.target.starts_with("flux")) {
+        for unsaid in ["work dir", "cmd", "slash", "sub"] {
             assert!(!line.text.contains(unsaid), "{line:?}");
         }
     }

@@ -13,7 +13,7 @@ pub(crate) const MOST_BYTES: u64 = 8 * 1024 * 1024;
 // One that takes longer may never answer.
 pub(crate) const LAST_WRITES: Duration = Duration::from_secs(1);
 
-pub(crate) const FOLDERS_THREAD: &str = "flux-folders";
+pub(crate) const LOOKUPS_THREAD: &str = "flux-lookups";
 // The old Flux's. Of a folder that holds more, as many as are come to first.
 pub(crate) const MOST_ENTRIES: usize = 10_000;
 // How long one folder may take before a question asked after it is given a

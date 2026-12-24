@@ -291,3 +291,12 @@ fn a_box_in_a_walk_prints_neither_the_draft_nor_the_command_nor_its_place() {
         assert!(!printed.contains(unsaid), "{printed}");
     }
 }
+
+#[test]
+fn a_command_walked_to_and_changed_by_a_replacement_is_the_persons_own() {
+    let mut typist = Typist::with(&["one"]);
+    typist.up();
+    assert!(typist.input_box.replace(0..3, "two"));
+    assert_eq!(typist.down(), BoxKey::Nothing, "no walk is under way");
+    assert_eq!(typist.shown(), "two|");
+}

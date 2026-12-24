@@ -29,7 +29,9 @@ pub enum Unlisted {
     System(ErrorKind),
 }
 
-pub(crate) fn list(folder: &Path) -> Result<Listing, Unlisted> {
+// It waits on the disk for as long as the disk takes, which for a network's may
+// be for ever.
+pub fn list(folder: &Path) -> Result<Listing, Unlisted> {
     // Asked first: opening a pipe might wait until something writes into it.
     if !fs::metadata(folder)?.is_dir() {
         return Err(Unlisted::NotAFolder);

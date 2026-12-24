@@ -8,11 +8,12 @@
 use std::error::Error;
 use std::fs;
 use std::hint::black_box;
+use std::path::PathBuf;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use flux_complete::{Around, Look, asked};
-use flux_lookup::FolderWorker;
+use flux_lookup::{LookupWorker, list};
 use flux_testdir::Scratch;
 
 const ENTRIES: usize = 10_000;
@@ -32,9 +33,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         panes: Some(folder.path().to_path_buf()),
     };
     let (tell, told) = channel();
-    let mut worker = FolderWorker::start(move |listed| {
+    let mut worker = LookupWorker::start(move |place: PathBuf| {
         // Nobody hears once this has ended.
-        let _gone = tell.send(listed);
+        let _gone = tell.send(list(&place));
     });
     let words = "a word and \"another\" ".repeat(LINE_BYTES / 21);
     for _ in 0..RUNS {
@@ -43,8 +44,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err("a path has a folder".into());
         };
         let began = Instant::now();
-        let _number = worker.ask(place, began);
-        let listing = told.recv()?.listing?;
+        worker.ask(place, began);
+        let listing = told.recv()??;
         say("the listing", began.elapsed());
 
         let began_to_fit = Instant::now();

@@ -11,6 +11,7 @@ use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
 use crate::branches::EngineBranches;
 use crate::clipboard::EngineClipboard;
+use crate::completion::EngineCompletions;
 use crate::contents::Contents;
 use crate::history::{EngineHistory, SharedHistory};
 use crate::menu_link::MenuLink;
@@ -49,6 +50,7 @@ pub struct StateStart {
     // for it in a test.
     pub clipboard: Box<dyn EngineClipboard>,
     pub branches: Box<dyn EngineBranches>,
+    pub completions: Box<dyn EngineCompletions>,
     pub history: Box<dyn EngineHistory>,
 }
 
@@ -78,6 +80,7 @@ pub(super) struct State {
     pub(super) contents: Contents,
     pub(super) clipboard: Box<dyn EngineClipboard>,
     pub(super) branches: Box<dyn EngineBranches>,
+    pub(super) completions: Box<dyn EngineCompletions>,
     pub(super) history: SharedHistory,
 }
 
@@ -110,6 +113,7 @@ impl State {
             contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
             clipboard: start.clipboard,
             branches: start.branches,
+            completions: start.completions,
             history: SharedHistory::new(start.history),
         }
     }

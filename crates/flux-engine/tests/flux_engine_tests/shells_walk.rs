@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 
 use flux_blocks::{BlockId, BranchTold, Scrollback};
 use flux_clipboard::Held;
+use flux_complete::Look;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
-use flux_engine::{BranchRead, Handed, News, NotSaved, Router, WindowShape};
+use flux_engine::{BranchRead, CompletionAsked, Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
 use flux_history::Entry;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
@@ -21,12 +22,13 @@ use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 use flux_views::Dot;
 
+use crate::completion::answer;
 use crate::dice::Dice;
 use crate::drive::{
-    DATE, LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full,
-    key_of, noting_kept_by, panes_room, places,
+    Around, DATE, LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds,
+    in_full, key_of, noting_around, panes_room, places,
 };
-use crate::fakes::{Board, Keeper, ShellsRecord, is_a_submit, is_an_ask};
+use crate::fakes::{Board, Keeper, ShellsRecord, Wanted, is_a_submit, is_an_ask};
 use crate::tab_rows::rows_drawn;
 
 const STEPS: usize = 2_500;
@@ -44,6 +46,10 @@ const A_LINES_END_EVERY: usize = 7;
 // How often the box of the pane in focus, where it has the keys, is walked
 // back through the history and forward again, whatever the dice.
 const A_LOOK_BACK_EVERY: usize = 10;
+// How often a word is typed in the box of the pane in focus, where it has the
+// keys, and a Tab after it: a third of them are answered at once, a third
+// later, whatever the walk has done by then, and a third never.
+const A_TAB_EVERY: usize = 9;
 const COMMANDS: [&str; 3] = ["ls", "vi", "make"];
 const DOTS: [Dot; 3] = [Dot::Finished, Dot::Running, Dot::Failed];
 const EXIT_CODES: [i32; 4] = [0, 1, 0, 130];
@@ -156,7 +162,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // right, whatever the call was.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 4;
+const NEWS_KINDS: usize = 5;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -170,15 +176,19 @@ const LEAST_TEXTS_SENT: usize = 30;
 // to a pane's shell and 13, 12 and 16 times to the field.
 const LEAST_PASTES_TO_A_PANE: usize = 15;
 const LEAST_PASTES_TO_THE_FIELD: usize = 3;
-// And to boxes, as every other shell has one. The three walks type 439, 360
-// and 421 times to one, paste 10, 6 and 12 times, hand on 60, 41 and 50 lines,
+// And to boxes, as every other shell has one. The three walks type 1038, 797
+// and 1007 times to one, paste 10, 6 and 12 times, hand on 60, 41 and 50 lines,
 // and ask 35, 18 and 32 shells what lies on their line.
-const LEAST_TYPED_IN_BOXES: usize = 250;
+const LEAST_TYPED_IN_BOXES: usize = 550;
 const LEAST_PASTES_TO_A_BOX: usize = 4;
 const LEAST_LINES_SUBMITTED: usize = 25;
 const LEAST_ASKS: usize = 10;
 // The three walks look back in a box 28, 23 and 28 times.
 const LEAST_LOOKS_BACK: usize = 18;
+// The three walks ask for a folder 33, 19 and 35 times, and are answered at
+// once 11, 6 and 11 times.
+const LEAST_TABS_ASKED: usize = 15;
+const LEAST_TABS_ANSWERED_AT_ONCE: usize = 4;
 // More than there are in a box, or in the commands run before.
 const MOST_ROWS_WALKED: usize = 1_000;
 // The three walks have a box of more rows than one in view after 540, 297 and
@@ -218,6 +228,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::Shell(_) => "Shell",
         News::Branch(_) => "Branch",
         News::History(_) => "History",
+        News::Completion(_) => "Completion",
     }
 }
 
@@ -273,6 +284,7 @@ struct Walk {
     router: Router,
     shells: Rc<ShellsRecord>,
     keeper: Rc<Keeper>,
+    wanted: Rc<Wanted>,
     window: Size,
     screen: Screen,
     now: Instant,
@@ -287,6 +299,10 @@ struct Walk {
     asks: usize,
     pastes_to_a_box: usize,
     looks_back: usize,
+    tabs_asked: usize,
+    tabs_answered_at_once: usize,
+    // One that is answered late.
+    unanswered: Option<CompletionAsked>,
     // After how many steps a box in view had more rows than one.
     tall_boxes: usize,
     // How often the window came to a screen where the cell is the
@@ -326,14 +342,18 @@ impl Walk {
     fn new(window: WindowShape, seed: u64) -> Self {
         let board = Board::holding(Held::Text(PASTED.to_owned()));
         let sidebar = Config::default().sidebar;
-        let keeper = Rc::<Keeper>::default();
+        let around = Around {
+            board,
+            ..Around::default()
+        };
         let text = WithCell(PLAIN.cell);
-        let (router, shells) = noting_kept_by(window, sidebar, &text, &board, &keeper);
+        let (router, shells) = noting_around(window, sidebar, &text, &around);
         shells.give_boxes();
         Self {
             router,
             shells,
-            keeper,
+            keeper: around.keeper,
+            wanted: around.wanted,
             window: window.size,
             screen: PLAIN,
             now: Instant::now(),
@@ -348,6 +368,9 @@ impl Walk {
             asks: 0,
             pastes_to_a_box: 0,
             looks_back: 0,
+            tabs_asked: 0,
+            tabs_answered_at_once: 0,
+            unanswered: None,
             tall_boxes: 0,
             only_new_pixels: 0,
             ends_found_at_news: 0,
@@ -565,7 +588,11 @@ impl Walk {
         };
         let asked = match news {
             News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
-            News::Shell(_) | News::NotSaved(_) | News::Branch(_) | News::History(_) => None,
+            News::Shell(_)
+            | News::NotSaved(_)
+            | News::Branch(_)
+            | News::History(_)
+            | News::Completion(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -821,6 +848,50 @@ impl Walk {
         self.looks_back += 1;
     }
 
+    // Not by the dice either. No shell hears of any of it. Each name is
+    // another, so that what was found for one Tab is not what the next wants.
+    fn a_tab(&mut self) {
+        self.input(Input::Modifiers(Modifiers::default()));
+        if let Some(late) = self.unanswered.take() {
+            self.hear(answer(&late, &["f-late"]));
+        }
+        let Some(pane) = self.in_a_box() else {
+            return;
+        };
+        // Every other one by a whole path, as few shells have said a folder.
+        let start = format!("f{}-", self.tabs_asked);
+        let is_whole = self.tabs_asked.is_multiple_of(2);
+        let root = if is_whole { "/" } else { "" };
+        for character in format!("ls {root}{start}").chars() {
+            self.input(Input::Key(typed(&character.to_string())));
+        }
+        self.input(Input::Key(named(NamedKey::Tab)));
+        self.input(Input::Key(named(NamedKey::Tab)));
+        let mut asked = self.wanted.asked();
+        let said = self.shells.said_folder(pane);
+        let folder = if is_whole { Some("/") } else { said };
+        let look = folder.map(|folder| Look::Folder(folder.into()));
+        assert_eq!(asked.len(), if look.is_some() { 2 } else { 0 });
+        let Some(asked) = asked.pop_if(|last| Some(&last.look) == look.as_ref()) else {
+            assert_eq!(
+                look, None,
+                "it is asked where the shell has said where it is"
+            );
+            return;
+        };
+        self.tabs_asked += 1;
+        match self.tabs_asked % 3 {
+            0 => {
+                let before = self.drawn();
+                self.hear(answer(&asked, &[&format!("{start}file")]));
+                assert_ne!(self.drawn(), before, "the box has the name");
+                self.tabs_answered_at_once += 1;
+            }
+            1 => self.unanswered = Some(asked),
+            _ => {}
+        }
+    }
+
     // Not by the dice either. One that runs ends as often as another
     // starts.
     fn a_command_starts_or_ends(&mut self) {
@@ -863,6 +934,10 @@ impl Walk {
         if step.is_multiple_of(A_LINES_END_EVERY) {
             self.a_lines_end();
             self.check(&format!("{when}, a line's end"));
+        }
+        if step.is_multiple_of(A_TAB_EVERY) {
+            self.a_tab();
+            self.check(&format!("{when}, a Tab"));
         }
         if step.is_multiple_of(A_LOOK_BACK_EVERY) {
             self.a_look_back();
@@ -1293,6 +1368,12 @@ impl Walk {
             ("handed on", self.lines_submitted, LEAST_LINES_SUBMITTED),
             ("asked", self.asks, LEAST_ASKS),
             ("looked back", self.looks_back, LEAST_LOOKS_BACK),
+            ("asked for a folder", self.tabs_asked, LEAST_TABS_ASKED),
+            (
+                "was answered at once",
+                self.tabs_answered_at_once,
+                LEAST_TABS_ANSWERED_AT_ONCE,
+            ),
             ("taller than a row", self.tall_boxes, LEAST_TALL_BOXES),
         ] {
             assert!(count >= least, "{what}: {count}");

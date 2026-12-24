@@ -5,6 +5,7 @@
 mod folders;
 mod helpers;
 mod history;
+mod lookups;
 mod questions;
 mod seam;
 mod wrong_files;

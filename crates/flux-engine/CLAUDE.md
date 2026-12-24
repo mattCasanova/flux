@@ -403,7 +403,8 @@ input method, the caret drawn and its place for the system all go by it.
   output. Typing waits for none of it. An Enter before that takes the ask
   along. What is sent past the box has the prompt asked again.
 - Ctrl+C, Ctrl+D on an empty box and Ctrl+L are sent the shell. A key it has
-  no use for does nothing: Tab and Ctrl+R too, until later steps.
+  no use for does nothing: Ctrl+R and Shift+Tab too, until later steps.
+- Tab completes the word at the caret ("Tab", below).
 - Typing in the box leaves a scrolled view where it is; what is sent rests it.
 A turn of the wheel (`Input::Wheel`) goes to what is under the
 pointer, by what the views say is there (`router/wheel.rs`,
@@ -676,6 +677,27 @@ else: it is not joined. A file that cannot be read is a warning
 once a fault, naming no folder. The branch is read a moment after the
 prompt is drawn, so a command that changes it within that moment has the
 new one; a change made from elsewhere shows at the next prompt.
+Tab (all of it is Claude's, not yet read by Matt). Where one thing fits the
+word at the caret it is filled in, and where several do, as far as they agree;
+there is no menu yet. `Completing` (`completing.rs`), one for each `PaneBox`,
+holds the Tab that waits. A slash that needs no look is put in at once. Else,
+at the end of the `keep` that follows, a folder or a repository's branches are
+asked of `EngineCompletions` (`completion.rs`; Flux's is a `flux-lookup`
+`LookupWorker`), and the answer is news, with the question.
+- It is used only by the last Tab, and only where the text, the caret and what
+  the word is looked up by are as they were: the shell is asked first what it
+  has, as a `cd` typed ahead may have it elsewhere. That Tab waits no more once
+  anything is typed, pasted or composed, the caret moves, a command ran, or the
+  pane loses the keyboard, though all be put back.
+- Each Tab looks anew, so a file made since is seen. One pressed again at the
+  same line is the same question, asked again.
+- Typing waits for none of it, and nothing on screen says that a disk is slow.
+  Up to four threads look folders and branches up, and each that comes on a
+  disk that never answers is held for good: with four, no Tab is answered until
+  a restart. The branch in a header has a thread of its own, and that is one.
+- With no folder said, only whole paths and `~` are looked for.
+- What cannot be read is a warning once a fault, naming no folder, apart from
+  what a header's branch says of the same.
 The history (`history.rs`; what of it is not the design's is Claude's, not
 yet read by Matt). There is one for all panes, `State`'s `SharedHistory`: the
 `flux-history` `History`, lent to a pane's box with each key
@@ -1134,7 +1156,7 @@ shell are `tests/pty.rs`, skipped where no PTY opens: a `Router` made with
 the real maker, whose program is a script that sets a made-up home and
 becomes `/bin/sh` or a real zsh.
 The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
-`branches.rs`, the folder a pane is in `folders.rs`, and a tab's row
+`branches.rs`, Tab `completion.rs`, the folder a pane is in `folders.rs`, and a tab's row
 `tab_rows.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the

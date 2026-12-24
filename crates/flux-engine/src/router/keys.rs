@@ -28,6 +28,7 @@ pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool
                 held: state.modifiers,
                 keyboard: state.keyboard,
                 history: state.history.known(),
+                home: state.home.as_deref(),
             };
             hand(typist, &mut state.sidebar, &mut state.contents, typed).new
         }

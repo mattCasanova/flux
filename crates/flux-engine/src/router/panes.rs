@@ -3,6 +3,7 @@ use std::time::Instant;
 use flux_mux::PaneId;
 
 use super::{State, keys, refusal, scene, way_out};
+use crate::contents::completions;
 use crate::handed::Handed;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Round, Unfilled};
@@ -32,6 +33,7 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let shows_another = in_rounds(state, handed);
     let moved = folders_follow(state);
     ask_for_branches(state);
+    ask_for_completions(state, handed.now);
     let rows_changed = state.contents.rows_changed();
     moved || rows_changed || shows_another
 }
@@ -65,6 +67,13 @@ fn folders_follow(state: &mut State) -> bool {
 fn ask_for_branches(state: &mut State) {
     for asked in state.contents.branches_to_ask() {
         state.branches.ask(asked);
+    }
+}
+
+// Of each Tab pressed in a box, once. The same.
+fn ask_for_completions(state: &mut State, now: Instant) {
+    for asked in completions::to_ask(&mut state.contents) {
+        state.completions.look_up(asked, now);
     }
 }
 

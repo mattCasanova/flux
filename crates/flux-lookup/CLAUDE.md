@@ -22,20 +22,20 @@ Limits: where `XDG_DATA_HOME` is set on a Mac, the old Flux kept its file in
 writes a command while its file is being read may have it there twice, until
 the next start. A file made a pipe between the look at it and its opening
 holds the thread up.
-`FolderWorker` lists a folder for a word being completed, on another thread,
-so that a dead disk under one holds up no history.
-- `ask` is handed a folder's whole path and the moment, and returns the number
-  its answer will have. A question that still waits is dropped for a newer
-  one, and never answered.
-- The answer is what `flux-complete` `Found`, for that folder's `Look`, in no
-  order, and whether it was cut, at 10,000; and how many names no line can
-  hold. Or it is why there is none, which names no folder.
-- Dropped, it is not waited for. A folder that never answers holds its thread
-  for good. A question that finds every thread at one asked 300 ms before or
-  more is given another thread, up to four, and past that none is listed until
-  one answers: each is a warning, once, that names no folder. This
-  is looked at only as a question is asked: one asked within the 300 ms waits,
-  until it is asked again.
+`list` says what a folder holds, as `flux-complete`'s `Found` for its `Look`:
+in no order, 10,000 at most, and whether it was cut; and how many names no line
+can hold. Or it says why not, naming no folder.
+`LookupWorker` looks up the last thing asked and no other, by whatever its
+owner hands it, on threads of its own: so a dead disk under one holds up no
+history.
+- `ask` never waits. A question that still waits is dropped for a newer one.
+- A disk that never answers holds its thread for good. A question that finds
+  every thread at one asked 300 ms before or more is given another thread, up
+  to four, and past that none is looked up until one answers: each is a
+  warning, once.
+- That is seen only as a question is asked. So the same one asked again is left
+  to the thread that is at it, and while it still waits is a look for late ones.
+- Dropped, it is not waited for.
 10,000 entries take 3 ms to list, 1 ms to fit, and a line of 64 KiB under 1 ms
 to read, a release build on a Mac (the example `tab_time`).
 `Questions` is the queue such a thread waits on, bounded by whoever puts a

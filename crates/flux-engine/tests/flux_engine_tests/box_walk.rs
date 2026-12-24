@@ -7,13 +7,16 @@ use std::collections::VecDeque;
 use std::mem;
 use std::time::Duration;
 
+use flux_engine::CompletionAsked;
 use flux_input::{Modifiers, NamedKey};
 use flux_math::Size;
 use flux_testscene::{named, typed};
 
 use crate::box_pane::{Pane, broken, ctrl, ends, mark, opens, replies, runs_line};
+use crate::branches::in_folder;
+use crate::completion::answer;
 use crate::dice::Dice;
-use crate::drive::WINDOW;
+use crate::drive::{WINDOW, handed};
 
 const SEEDS: u64 = 60;
 const STEPS: usize = 200;
@@ -62,6 +65,16 @@ struct Wrongs {
     looking_as_the_keys_went: usize,
     lines_ended: usize,
     lines_submitted_as_one: usize,
+    tabs_answered: usize,
+    tabs_answered_too_late: usize,
+}
+
+// A Tab after the start of a word, which is what the box has of it.
+struct Tab {
+    asked: CompletionAsked,
+    start: String,
+    // Anything at all was done by hand since.
+    is_over: bool,
 }
 
 // As `flux-shell`'s script does it, by its own tests.
@@ -90,6 +103,9 @@ struct Walk {
     rows: usize,
     words: Vec<String>,
     given_up: Vec<String>,
+    tab: Option<Tab>,
+    // A blank where the last word has none after it, for a Tab.
+    before_a_word: &'static str,
     wrongs: Wrongs,
     // Said where a check fails.
     story: Vec<String>,
@@ -111,7 +127,7 @@ impl Shell {
     fn new() -> Self {
         Self {
             unread: VecDeque::new(),
-            said: opens(),
+            said: [in_folder("/w"), opens()].concat(),
             line: String::new(),
             handed_back: Vec::new(),
             has_stayed: false,
@@ -199,6 +215,8 @@ impl Walk {
             rows: 1,
             words: Vec::new(),
             given_up: Vec::new(),
+            tab: None,
+            before_a_word: "",
             wrongs: Wrongs::default(),
             story: Vec::new(),
         }
@@ -367,13 +385,18 @@ impl Walk {
     }
 
     fn types_a_word(&mut self) {
-        let ran = &self.shell.ran;
-        let is_about = |word: &&String| !ran.contains(word) && !self.given_up.contains(word);
-        if self.words.iter().filter(is_about).count() >= MOST_WORDS_ABOUT {
+        if self.has_words_enough() {
             return;
         }
+        self.is_done_by_hand();
         let word = format!("w{}", self.words.len());
-        self.pane.types(&format!("{word} "));
+        // Past the box it would be no use there.
+        let blank = if self.box_has_the_keys() {
+            mem::take(&mut self.before_a_word)
+        } else {
+            ""
+        };
+        self.pane.types(&format!("{blank}{word} "));
         self.words.push(word);
         // Past the box it would be an Enter.
         if self.dice.below(3) == 0
@@ -390,12 +413,92 @@ impl Walk {
         self.sends();
     }
 
+    fn is_done_by_hand(&mut self) {
+        if let Some(tab) = &mut self.tab {
+            tab.is_over = true;
+        }
+    }
+
+    fn has_words_enough(&self) -> bool {
+        let ran = &self.shell.ran;
+        let is_about = |word: &&String| !ran.contains(word) && !self.given_up.contains(word);
+        self.words.iter().filter(is_about).count() >= MOST_WORDS_ABOUT
+    }
+
+    // The start of a word, and a Tab or two. Its answer comes at once, or
+    // some steps later, or never.
+    fn presses_tab(&mut self) {
+        if !self.box_has_the_keys() || !self.before_a_word.is_empty() || self.has_words_enough() {
+            return;
+        }
+        self.is_done_by_hand();
+        let start = format!("t{}-", self.words.len());
+        // A word by itself is a command's, and no path.
+        self.pane.types(&format!("+ {start}"));
+        self.words.push(start.clone());
+        self.before_a_word = " ";
+        for _ in 0..=self.dice.below(2) {
+            assert!(
+                !self
+                    .pane
+                    .presses(named(NamedKey::Tab), Modifiers::default())
+            );
+        }
+        let mut asked = self.pane.wanted.asked();
+        asked.dedup();
+        assert_eq!(asked.len(), 1, "one question");
+        self.tab = asked.pop().map(|asked| Tab {
+            asked,
+            start,
+            is_over: false,
+        });
+        match self.dice.below(4) {
+            0 => self.is_answered(),
+            1 => self.tab = None,
+            _ => {}
+        }
+    }
+
+    fn has_to_do_with_a_tab(&mut self) -> &'static str {
+        if self.dice.below(3) == 0 {
+            self.is_answered();
+            return "an answer";
+        }
+        self.presses_tab();
+        "a Tab"
+    }
+
+    fn is_answered(&mut self) {
+        let Some(tab) = self.tab.take() else {
+            return;
+        };
+        let whole = format!("{}done", tab.start);
+        let before = self.pane.line().map(|_| self.pane.text());
+        let news = answer(&tab.asked, &[&whole]);
+        let _drawn = self.pane.router.hear(news, handed(self.pane.now));
+        self.sends();
+        let after = self.pane.line().map(|_| self.pane.text());
+        if after == before {
+            self.wrongs.tabs_answered_too_late += 1;
+            return;
+        }
+        assert!(!tab.is_over && self.box_has_the_keys(), "{:#?}", self.story);
+        self.wrongs.tabs_answered += 1;
+        for word in &mut self.words {
+            if *word == tab.start {
+                word.clone_from(&whole);
+            }
+        }
+    }
+
     fn enters(&mut self) {
+        self.is_done_by_hand();
         self.pane.enters();
         self.sends();
     }
 
     fn interrupts(&mut self) {
+        self.is_done_by_hand();
         if self.box_has_the_keys() {
             let gone = self.box_holds();
             self.given_up.extend(gone);
@@ -405,6 +508,7 @@ impl Walk {
     }
 
     fn erases_a_word(&mut self) {
+        self.is_done_by_hand();
         if self.box_has_the_keys() {
             let held = self.box_holds();
             self.pane
@@ -421,6 +525,7 @@ impl Walk {
         if !self.box_has_the_keys() || self.shell.ran.is_empty() {
             return;
         }
+        self.is_done_by_hand();
         let before = (self.pane.text(), self.pane.caret());
         for _ in 0..=self.dice.below(4) {
             self.looks_back |= self
@@ -465,7 +570,7 @@ impl Walk {
             self.comes_back();
             return "back from the history";
         }
-        match self.dice.below(36) {
+        match self.dice.below(42) {
             0..=3 | 26 => {
                 self.types_a_word();
                 "a word"
@@ -495,6 +600,7 @@ impl Walk {
                 self.looks_back();
                 "a look back"
             }
+            36.. => self.has_to_do_with_a_tab(),
             13..=16 => {
                 self.is_heard();
                 "what the shell wrote"
@@ -621,6 +727,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         all.looking_as_the_keys_went += walk.wrongs.looking_as_the_keys_went;
         all.lines_ended += walk.wrongs.lines_ended;
         all.lines_submitted_as_one += walk.wrongs.lines_submitted_as_one;
+        all.tabs_answered += walk.wrongs.tabs_answered;
+        all.tabs_answered_too_late += walk.wrongs.tabs_answered_too_late;
     }
     let Wrongs {
         cut,
@@ -633,6 +741,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         looking_as_the_keys_went,
         lines_ended,
         lines_submitted_as_one,
+        tabs_answered,
+        tabs_answered_too_late,
     } = all;
     for count in [
         cut,
@@ -644,6 +754,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         looked_back,
         lines_ended,
         lines_submitted_as_one,
+        tabs_answered,
+        tabs_answered_too_late,
     ] {
         assert!(count >= LEAST_OF_EACH, "{all:?}");
     }

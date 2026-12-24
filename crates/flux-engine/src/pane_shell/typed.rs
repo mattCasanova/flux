@@ -46,7 +46,11 @@ pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPa
 fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane> {
     let edited = match typing {
         Typing::Key {
-            key, held, history, ..
+            key,
+            held,
+            history,
+            home,
+            ..
         } => match pane
             .pane_box
             .key(key, held, history, pane.size.grid.columns)
@@ -58,6 +62,10 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
                 is_edited
             }
             BoxKey::Submit => return submit(pane),
+            BoxKey::Completes => {
+                let around = pane.around(home);
+                pane.pane_box.completes(&around)
+            }
             BoxKey::ToTheShell(byte) => {
                 return with_the_box(typed_by(pane, |pane| pane.send(vec![byte])));
             }
@@ -67,6 +75,11 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
         Typing::Paste(pasted) => return paste(pane, pasted),
     };
     in_the_box(edited)
+}
+
+// An answer came to a Tab. It is no typing: a view that was scrolled stays.
+pub(super) fn completed(pane: &mut PaneShell, edited: bool) -> NewInPane {
+    with_the_box_fitted(pane, in_the_box(edited)).new
 }
 
 // The frame has room for the rows the box has now, and comes with them: a

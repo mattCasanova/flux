@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use super::{State, refusal};
+use crate::contents::completions;
 use crate::news::News;
 
 // What another thread told the engine. Each kind goes on to the part
@@ -21,6 +22,10 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
         News::History(found) => {
             state.history.hear(found);
             false
+        }
+        News::Completion(found) => {
+            let home = state.home.as_deref();
+            completions::hear(&mut state.contents, &found, home)
         }
     }
 }

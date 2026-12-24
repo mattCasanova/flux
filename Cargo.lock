@@ -728,6 +728,7 @@ dependencies = [
  "flux-cells",
  "flux-clipboard",
  "flux-color",
+ "flux-complete",
  "flux-config",
  "flux-drawlist",
  "flux-file",

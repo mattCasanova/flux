@@ -196,6 +196,32 @@ impl LineEdit {
         true
     }
 
+    // Other text in the place of a part of it, and the caret after that, as
+    // one edit: all of it, or none where it is not the line's to hold.
+    pub(crate) fn replace(&mut self, over: Range<usize>, by: &str) -> Answer {
+        let Some(gone) = self.text.get(over.clone()) else {
+            log::error!(
+                "bytes {over:?} of a {}-byte line were to be replaced, which are no part of it",
+                self.text.len()
+            );
+            return Answer::Nothing;
+        };
+        let length = self.text.len() - gone.len() + by.len();
+        if !self.holds.takes(by) || (by.len() > gone.len() && length > self.holds.most()) {
+            return Answer::Nothing;
+        }
+        let is_edited = gone != by;
+        let caret = over.start + by.len();
+        self.text.replace_range(over, by);
+        if self.move_to(caret) && !is_edited {
+            Answer::Moved
+        } else if is_edited {
+            Answer::Edited
+        } else {
+            Answer::Nothing
+        }
+    }
+
     // Before all there is, the caret staying on its character. It was typed
     // already, so it goes in however much there is. True when any of it did.
     pub(crate) fn put_in_front(&mut self, typed: &str) -> bool {

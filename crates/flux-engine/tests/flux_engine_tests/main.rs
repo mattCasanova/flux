@@ -8,6 +8,7 @@ mod box_pane;
 mod box_walk;
 mod branches;
 mod colors;
+mod completion;
 mod composing;
 mod cursor;
 mod dice;

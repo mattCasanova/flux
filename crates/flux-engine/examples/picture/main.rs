@@ -21,8 +21,9 @@ use flux_cells::CursorShape;
 use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
-    BranchAsked, EngineBranches, EngineClipboard, EngineHistory, EngineShell, Handed, MakeShell,
-    News, NoShell, NotSaved, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
+    BranchAsked, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
+    EngineHistory, EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, Sent,
+    ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_history::Entry;
@@ -322,6 +323,10 @@ struct NobodyLooks;
 
 impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
+}
+
+impl EngineCompletions for NobodyLooks {
+    fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
 }
 
 // Nothing run here is kept.
@@ -637,6 +642,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
+        completions: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),
     })
 }

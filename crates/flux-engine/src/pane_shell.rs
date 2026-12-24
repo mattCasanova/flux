@@ -1,6 +1,8 @@
 use std::mem;
+use std::path::Path;
 use std::time::Instant;
 
+use flux_complete::{Around, Look};
 use flux_keys::{KeyboardReport, keyboard_report_bytes};
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
@@ -8,6 +10,7 @@ use flux_paneframe::{HiddenBytes, Latest, Modes, PaneFrame};
 
 use crate::asks::{Asks, WheelGoes, read};
 use crate::branches::BranchRead;
+use crate::completion::CompletionFound;
 use crate::handover::Sending;
 use crate::history::ForHistory;
 use crate::pane_box::{PaneBox, Ticked};
@@ -213,6 +216,36 @@ impl PaneShell {
         typed::type_in(self, typing)
     }
 
+    // Where a path in the box may be named from.
+    fn around(&self, home: Option<&Path>) -> Around {
+        Around {
+            home: home.map(Path::to_path_buf),
+            panes: self.told.folder().map(Path::to_path_buf),
+        }
+    }
+
+    pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
+        self.pane_box.completion_to_ask()
+    }
+
+    // The shell is asked first what it has, with a take, as a paste asks it: a
+    // `cd` typed ahead, with news of it still on its way, has it in another
+    // folder than the one that was looked at.
+    pub(crate) fn completion_is(
+        &mut self,
+        found: &CompletionFound,
+        home: Option<&Path>,
+    ) -> NewInPane {
+        let written = self.take();
+        let around = self.around(home);
+        let edited = self.pane_box.completion_is(found, &around);
+        let NewInPane { frame, in_the_box } = typed::completed(self, edited);
+        NewInPane {
+            frame: frame.or(written),
+            in_the_box,
+        }
+    }
+
     fn hand_over(&mut self, sending: Sending) -> Sent {
         let sent = self.send(sending.bytes);
         if sent == Sent::Taken {
@@ -231,7 +264,7 @@ impl PaneShell {
     pub(crate) fn report_keyboard(&mut self, report: KeyboardReport) -> Option<PaneFrame> {
         let written = self.take();
         if report == KeyboardReport::Lost {
-            self.pane_box.stop_composing();
+            self.pane_box.loses_the_keyboard();
         }
         let fitted = if self.fits_the_box() {
             self.take()

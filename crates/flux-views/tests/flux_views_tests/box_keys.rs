@@ -124,12 +124,11 @@ fn a_paste_keeps_its_line_ends_and_tabs_and_drops_other_control_characters() {
     assert_eq!(shown(&input_box), "a1\n2\n3\n\t4[m\u{2028}5\n|b");
 }
 
-// Tab comes with the character it types.
 #[test]
 fn no_key_types_a_tab_or_a_line_end() {
     let mut input_box = at("a|");
     for (key, text) in [
-        (NamedKey::Tab, "\t"),
+        (NamedKey::F5, "\t"),
         (NamedKey::F5, "\n"),
         (NamedKey::F5, "\r"),
     ] {
@@ -183,4 +182,66 @@ fn what_is_handed_back_goes_in_before_however_much_there_is() {
     let back = named(NamedKey::Backspace);
     assert_eq!(presses(&mut input_box, &back, NONE), BoxKey::Edited);
     assert_eq!(input_box.text().len(), 2 * MOST - 1);
+}
+
+// Bytes of the line, and what is put in their place.
+#[test]
+fn a_part_of_the_text_is_replaced_as_one_edit_with_the_caret_after_it() {
+    for (before, over, by, after) in [
+        ("ls fo|", 3..5, "foo.txt", "ls foo.txt|"),
+        ("ls fo| x", 3..5, "foo", "ls foo| x"),
+        ("|ab\ncd", 1..4, "\u{e9}\n\n", "a\u{e9}\n\n|d"),
+        ("ab|", 0..2, "", "|"),
+        ("ab|", 1..1, "x", "ax|b"),
+        ("|ab", 0..1, "a", "a|b"),
+    ] {
+        let mut input_box = at(before);
+        assert!(input_box.replace(over, by), "{before:?}");
+        assert_eq!(shown(&input_box), after, "{before:?}");
+    }
+    let mut input_box = at("ab|");
+    assert!(!input_box.replace(1..2, "b"), "it is as it was");
+    assert!(!input_box.replace(0..1, "a\u{1b}"), "no box holds that");
+    assert_eq!(shown(&input_box), "ab|");
+}
+
+#[test]
+fn what_would_be_more_than_a_box_holds_replaces_nothing() {
+    let most = flux_history::MOST_COMMAND_BYTES;
+    let mut input_box = holding(&"a".repeat(most));
+    assert!(!input_box.replace(0..1, "bc"));
+    assert!(input_box.replace(0..2, "bc"));
+    assert_eq!(input_box.text().len(), most);
+    assert_eq!(input_box.caret(), 2);
+}
+
+#[test]
+fn bytes_that_are_no_part_of_the_text_are_logged_and_replace_nothing() {
+    let mut input_box = holding("\u{e9}b");
+    for over in [0..1, 2..9] {
+        let (is_edited, lines) = flux_testlog::logged(|| input_box.replace(over, "x"));
+        assert!(!is_edited);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+    }
+    assert_eq!(input_box.text(), "\u{e9}b");
+}
+
+#[test]
+fn a_tab_by_itself_asks_for_the_word_to_be_completed_and_changes_nothing() {
+    let mut input_box = at("ls f|o");
+    // It comes with the character it types.
+    let tab = KeyInput {
+        text: Some("\t".to_owned()),
+        ..named(NamedKey::Tab)
+    };
+    assert_eq!(presses(&mut input_box, &tab, NONE), BoxKey::Completes);
+    for held in [SHIFT, CTRL] {
+        assert_eq!(presses(&mut input_box, &tab, held), BoxKey::Nothing);
+    }
+    assert_eq!(shown(&input_box), "ls f|o");
+    assert!(input_box.compose(&flux_input::Composing {
+        text: "x".to_owned(),
+        marked: None,
+    }));
+    assert_eq!(presses(&mut input_box, &tab, NONE), BoxKey::Nothing);
 }

@@ -205,6 +205,7 @@ mod tests {
     use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
     use crate::branches::{BranchAsked, EngineBranches};
     use crate::clipboard::EngineClipboard;
+    use crate::completion::{CompletionAsked, EngineCompletions};
     use crate::handed::Handed;
     use crate::history::EngineHistory;
     use crate::inbox::{Inbox, Messenger};
@@ -222,6 +223,10 @@ mod tests {
 
     impl EngineBranches for NobodyLooks {
         fn ask(&mut self, _: BranchAsked) {}
+    }
+
+    impl EngineCompletions for NobodyLooks {
+        fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
     }
 
     // Nothing run here is kept.
@@ -607,6 +612,7 @@ mod tests {
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),
                 branches: Box::new(NobodyLooks),
+                completions: Box::new(NobodyLooks),
                 history: Box::new(NobodyKeeps),
             },
             Handed {

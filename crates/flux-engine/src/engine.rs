@@ -12,6 +12,7 @@ use flux_renderer::Renderer;
 use flux_window::{App, StartError, Waker, Window};
 
 use crate::branch_worker::BranchWorker;
+use crate::completion;
 use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
 use crate::marked_shells::MarkedShells;
@@ -142,6 +143,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 // its clipboard at the first paste.
                 clipboard: Box::new(Clipboard::new()),
                 branches: Box::new(BranchWorker::start(messenger.clone())),
+                completions: Box::new(completion::worker(messenger.clone())),
                 history: Box::new(history_worker(history, messenger.clone())),
             },
             handed(&renderer, &clock, clock.now()),
@@ -352,7 +354,9 @@ mod tests {
             .iter()
             .map(|news| match news {
                 News::Shell(pane) => Some(*pane),
-                News::NotSaved(_) | News::Branch(_) | News::History(_) => None,
+                News::NotSaved(_) | News::Branch(_) | News::History(_) | News::Completion(_) => {
+                    None
+                }
             })
             .collect();
         assert_eq!(panes, [Some(second), Some(first), Some(second)]);

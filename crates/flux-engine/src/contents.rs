@@ -21,6 +21,7 @@ use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, ShellStart};
 use crate::typing::{Typed, Typing};
 
+pub(crate) mod completions;
 mod frames;
 
 // What fills each pane, kept by the pane's id, outside the mux. How
@@ -508,6 +509,7 @@ mod tests {
                     held,
                     keyboard: KEYBOARD,
                     history: &flux_history::History::new(),
+                    home: None,
                 },
             );
             let text = contents.type_in(stranger, Typing::Composed(&composed));

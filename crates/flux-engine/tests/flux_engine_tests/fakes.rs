@@ -12,8 +12,9 @@ use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    BranchAsked, Clock, EngineBranches, EngineClipboard, EngineHistory, EngineRenderer,
-    EngineShell, EngineWindow, MakeShell, NoShell, Sent, Settings, ShellStart, TestCards,
+    BranchAsked, Clock, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
+    EngineHistory, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Sent, Settings,
+    ShellStart, TestCards,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_history::Entry;
@@ -423,6 +424,15 @@ impl Board {
     }
 }
 
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            held: RefCell::new(Ok(Held::Nothing)),
+            reads: Cell::new(0),
+        }
+    }
+}
+
 #[derive(Debug)]
 struct OnTheBoard(Rc<Board>);
 
@@ -458,6 +468,29 @@ struct AskedOf(Rc<Lookups>);
 
 impl EngineBranches for AskedOf {
     fn ask(&mut self, asked: BranchAsked) {
+        self.0.0.borrow_mut().push(asked);
+    }
+}
+
+// The same for whoever looks up what a word may be completed to.
+#[derive(Debug, Default)]
+pub(crate) struct Wanted(RefCell<Vec<CompletionAsked>>);
+
+impl Wanted {
+    pub(crate) fn asked(&self) -> Vec<CompletionAsked> {
+        self.0.take()
+    }
+
+    pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EngineCompletions> {
+        Box::new(WantedOf(Rc::clone(self)))
+    }
+}
+
+#[derive(Debug)]
+struct WantedOf(Rc<Wanted>);
+
+impl EngineCompletions for WantedOf {
+    fn look_up(&mut self, asked: CompletionAsked, _now: Instant) {
         self.0.0.borrow_mut().push(asked);
     }
 }

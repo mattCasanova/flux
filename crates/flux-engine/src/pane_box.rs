@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use flux_complete::{Around, Edit, Look};
 use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::{PaneHeights, TerminalSize};
@@ -8,6 +9,8 @@ use flux_paneframe::{Facts, Reply};
 use flux_terminal::cells_of;
 use flux_views::{BoxKey, BoxPaste, BoxShown, InputBox};
 
+use crate::completing::{BoxAtTab, Completing};
+use crate::completion::CompletionFound;
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
 
@@ -22,6 +25,7 @@ pub(crate) struct PaneBox {
     is_open: bool,
     keys: Keys,
     ask: Ask,
+    completing: Completing,
 }
 
 // Whether the box has the keys, and since when it has not. Only the engine
@@ -60,6 +64,7 @@ impl PaneBox {
             is_open: false,
             keys: Keys::JustGone,
             ask: Ask::None,
+            completing: Completing::default(),
         }
     }
 
@@ -81,6 +86,7 @@ impl PaneBox {
         if self.handover.is_at(facts.prompts_opened) {
             self.keys = Keys::JustGone;
             self.ask = Ask::None;
+            self.completing.drop_the_question();
         }
         self.note_who_has_the_keys();
         if !self.is_open || !self.handover.is_to_ask() {
@@ -112,6 +118,7 @@ impl PaneBox {
             return;
         }
         self.stop_composing();
+        self.completing.drop_the_question();
         if self.keys == Keys::Here {
             self.keys = Keys::JustGone;
         }
@@ -124,7 +131,37 @@ impl PaneBox {
         history: &History,
         columns: u16,
     ) -> BoxKey {
-        self.input_box.key(key, held, history, columns)
+        let did = self.input_box.key(key, held, history, columns);
+        if !matches!(did, BoxKey::Nothing | BoxKey::Completes) {
+            self.completing.drop_the_question();
+        }
+        did
+    }
+
+    // A Tab. True where the word is completed by now: else it may be once
+    // what is to ask is answered.
+    pub(crate) fn completes(&mut self, around: &Around) -> bool {
+        let at = at_tab(&self.input_box, around);
+        let edit = self.completing.press(at);
+        self.puts_in(edit)
+    }
+
+    pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
+        self.completing.question()
+    }
+
+    pub(crate) fn completion_is(
+        &mut self,
+        CompletionFound { asked, found }: &CompletionFound,
+        around: &Around,
+    ) -> bool {
+        let at = at_tab(&self.input_box, around);
+        let edit = self.completing.hears(asked.number, found.as_ref(), at);
+        self.puts_in(edit)
+    }
+
+    fn puts_in(&mut self, edit: Option<Edit>) -> bool {
+        edit.is_some_and(|edit| self.input_box.replace(edit.over, &edit.text))
     }
 
     // A pane's size with the height its foot is to have for what the box
@@ -138,18 +175,35 @@ impl PaneBox {
     }
 
     pub(crate) fn compose(&mut self, composing: &Composing) -> bool {
-        self.input_box.compose(composing)
+        let is_shown = self.input_box.compose(composing);
+        self.drops_the_question_if(is_shown)
     }
 
     pub(crate) fn composed(&mut self, text: &str) -> bool {
-        self.input_box.composed(text)
+        let is_edited = self.input_box.composed(text);
+        self.drops_the_question_if(is_edited)
     }
 
     pub(crate) fn paste(&mut self, text: &str) -> BoxPaste {
-        self.input_box.paste(text)
+        let did = self.input_box.paste(text);
+        self.drops_the_question_if(did == BoxPaste::Edited);
+        did
     }
 
-    pub(crate) fn stop_composing(&mut self) {
+    fn drops_the_question_if(&mut self, is_typed: bool) -> bool {
+        if is_typed {
+            self.completing.drop_the_question();
+        }
+        is_typed
+    }
+
+    // To another pane, to the sidebar, or to another window.
+    pub(crate) fn loses_the_keyboard(&mut self) {
+        self.stop_composing();
+        self.completing.drop_the_question();
+    }
+
+    fn stop_composing(&mut self) {
         let _dropped = self.input_box.stop_composing();
     }
 
@@ -217,5 +271,13 @@ impl PaneBox {
             None
         };
         Ticked { ask, dims }
+    }
+}
+
+fn at_tab<'a>(input_box: &'a InputBox, around: &'a Around) -> BoxAtTab<'a> {
+    BoxAtTab {
+        text: input_box.text(),
+        caret: input_box.caret(),
+        around,
     }
 }

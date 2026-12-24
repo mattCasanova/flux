@@ -2,12 +2,14 @@ use std::mem;
 use std::path::Path;
 use std::time::Instant;
 
+use flux_complete::Look;
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 use flux_views::{BoxShown, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
+use crate::completion::CompletionFound;
 use crate::fills::Fills;
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
@@ -118,9 +120,27 @@ impl PaneContent {
     // What the pane shows is new where typing changed it: typing
     // puts a view that was scrolled back at rest.
     pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<bool> {
-        self.fills
-            .type_in(typing)
-            .map(|NewInPane { frame, in_the_box }| self.keep(frame) || in_the_box)
+        self.fills.type_in(typing).map(|new| self.keep_new(new))
+    }
+
+    fn keep_new(&mut self, NewInPane { frame, in_the_box }: NewInPane) -> bool {
+        self.keep(frame) || in_the_box
+    }
+
+    // A reason has no box, and nothing in it to complete.
+    pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
+        match &mut self.fills {
+            Fills::Shell(shell) => shell.completion_to_ask(),
+            Fills::Reason(_) => None,
+        }
+    }
+
+    pub(crate) fn completion_is(&mut self, found: &CompletionFound, home: Option<&Path>) -> bool {
+        let new = match &mut self.fills {
+            Fills::Shell(shell) => shell.completion_is(found, home),
+            Fills::Reason(_) => NewInPane::default(),
+        };
+        self.keep_new(new)
     }
 
     // True when what the pane shows changed: its shell is asked

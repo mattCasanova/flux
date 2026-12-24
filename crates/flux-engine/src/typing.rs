@@ -1,5 +1,5 @@
 use std::fmt::{self, Debug, Formatter};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use flux_history::History;
 use flux_input::{Composed, Composing, KeyInput, Modifiers};
@@ -18,7 +18,8 @@ use flux_paneframe::PaneFrame;
 // A key comes with what was held and with the keyboard it was typed
 // on: what it sends a program turns on all three, and only what
 // fills the pane knows what the program asked besides. The commands run
-// before are lent with it, for a pane's box to walk through. Text an
+// before are lent with it, for a pane's box to walk through, and the home
+// folder, for a word there to be completed. Text an
 // input method made comes with neither: it is text, whatever was
 // held. What is pasted comes as it was copied, text or files: what
 // it is sent as turns on who takes it.
@@ -29,6 +30,7 @@ pub(crate) enum Typing<'a> {
         held: Modifiers,
         keyboard: Keyboard,
         history: &'a History,
+        home: Option<&'a Path>,
     },
     Composed(&'a Composed),
     Composing(&'a Composing),

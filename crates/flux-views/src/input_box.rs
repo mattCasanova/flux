@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::ops::Range;
 
 use flux_cells::Cell;
 use flux_history::History;
@@ -56,6 +57,9 @@ pub enum BoxKey {
     WalkBegins { is_edited: bool },
     // The text is to be run, all of it.
     Submit,
+    // Tab: the word at the caret is to be completed, by whoever can look up
+    // what to, and put in with `replace`.
+    Completes,
     // The key is the shell's: an interrupt, which empties the box too, an end
     // of input where the box is empty, or a clear of the screen. By the one
     // byte a terminal sends for it.
@@ -87,6 +91,12 @@ impl InputBox {
     #[must_use]
     pub fn text(&self) -> &str {
         self.line.text()
+    }
+
+    // In bytes of the text, at the start of a character.
+    #[must_use]
+    pub fn caret(&self) -> usize {
+        self.line.before_caret().len()
     }
 
     // Wrapped for a pane of this size, and its view of itself moved where the
@@ -148,6 +158,7 @@ impl InputBox {
                 }
             }
             Key::Named(NamedKey::Escape) if is_alone => walk::leave(self),
+            Key::Named(NamedKey::Tab) if is_alone => BoxKey::Completes,
             _ => self.key_in_the_text(key, held),
         }
     }
@@ -228,6 +239,18 @@ impl InputBox {
     // The keys are no longer its: text half made is dropped.
     pub fn stop_composing(&mut self) -> bool {
         self.line.stop_composing()
+    }
+
+    // Other text in the place of a part of its own, in bytes, as one edit, with
+    // the caret after it. True when what is shown changed.
+    pub fn replace(&mut self, over: Range<usize>, by: &str) -> bool {
+        self.column = None;
+        let ended = self.line.stop_composing();
+        let did = self.line.replace(over, by);
+        if did == Answer::Edited {
+            self.walk = None;
+        }
+        did != Answer::Nothing || ended
     }
 
     // At the caret, with its line ends as Shift+Enter's. All of it, or, where
