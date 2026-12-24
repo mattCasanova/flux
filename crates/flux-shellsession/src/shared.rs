@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use flux_math::{GridSize, RowsTall, RowsUp};
+use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_paneframe::{Latest, Modes};
 use flux_terminal::Terminal;
 
@@ -91,10 +91,10 @@ impl Shared {
     pub(crate) fn resize(
         &self,
         size: GridSize,
-        strip_height: RowsTall,
+        heights: PaneHeights,
     ) -> Result<GridSize, Poisoned> {
         let mut terminal = self.terminal.lock()?;
-        terminal.resize_with_strips(size, strip_height);
+        terminal.resize_in_pane(size, heights);
         Ok(terminal.size())
     }
 

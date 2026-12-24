@@ -277,7 +277,9 @@ mod tests {
             kept.end(&[], end);
         }
         let column = kept.column(&[], 80).with_strips(RowsTall::ROW);
-        let (_, _, mut strips) = column.in_view(column.rest(9), 9).into_parts();
+        let (_, _, mut strips) = column
+            .in_view(column.rest(RowsTall::of_rows(9)), RowsTall::of_rows(9))
+            .into_parts();
         strips.remove(0).heads
     }
 

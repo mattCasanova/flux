@@ -184,6 +184,18 @@ fn a_frames_rows_are_its_screens_and_one_more_between_two_rows() {
     assert_eq!(between.size(), SIZE, "its screen is the size it was");
 }
 
+#[test]
+fn in_a_room_a_part_of_a_row_taller_the_rows_with_their_tops_in_it_are_drawn() {
+    let rows = usize::from(SIZE.rows);
+    let over = RowPart::new(0.25);
+    let frame = PaneFrame::new(SIZE, vec![Row::from("$")]).with_over(over);
+    assert_eq!(runs(&frame), [(0.0, 0..rows + 1)]);
+    let at_its_foot = frame.clone().with_scrolled_off(RowPart::new(0.75));
+    assert_eq!(runs(&at_its_foot), [(-0.75, 0..rows + 1)]);
+    let further = frame.with_scrolled_off(RowPart::new(0.8));
+    assert_eq!(runs(&further), [(-0.8, 0..rows + 2)]);
+}
+
 // A strip of a row and a half above each of two prompts still on the
 // screen, and one row over them.
 #[test]
@@ -198,7 +210,10 @@ fn the_rows_under_a_strip_lie_its_height_lower_and_fewer_are_in_the_pane() {
     let at_rest = |pane: u16| {
         let tall_pane = usize::from(pane);
         let (rows, off, strips) = column
-            .in_view(column.rest(tall_pane), tall_pane)
+            .in_view(
+                column.rest(RowsTall::of_rows(tall_pane)),
+                RowsTall::of_rows(tall_pane),
+            )
             .into_parts();
         PaneFrame::new(GridSize { rows: pane, ..SIZE }, rows)
             .with_scrolled_off(off)

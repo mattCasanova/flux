@@ -21,6 +21,8 @@ use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 
+use crate::drive::in_whole_rows;
+
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
 // stand-in over.
@@ -340,11 +342,13 @@ impl ShellsRecord {
         self.refused.borrow().clone()
     }
 
-    // Each new size a shell was told since the last look, its cells
-    // and a cell's pixels. The size a shell is made with is not
-    // among them: that is in `made`.
+    // Each new size a shell was told since the last look, in whole
+    // rows. The size a shell is made with is not among them: that is
+    // in `made`.
     pub(crate) fn told(&self) -> Vec<(PaneId, TerminalSize)> {
-        self.resized.take()
+        let told = self.resized.take().into_iter();
+        told.map(|(pane, size)| (pane, in_whole_rows(size)))
+            .collect()
     }
 
     // Each shell told whether its pane is on screen, since the last
@@ -377,9 +381,14 @@ impl ShellsRecord {
         !self.hidden.borrow().contains(&pane)
     }
 
-    // The size a pane's shell has: the last it was told, at its
-    // making or since.
+    // The size a pane's shell has, in whole rows: the last it was told,
+    // at its making or since.
     pub(crate) fn size_of(&self, pane: PaneId) -> Option<TerminalSize> {
+        self.told_last(pane).map(in_whole_rows)
+    }
+
+    // The same as it was told, with any part of a row.
+    pub(crate) fn told_last(&self, pane: PaneId) -> Option<TerminalSize> {
         self.sizes.borrow().get(&pane).copied()
     }
 
@@ -416,7 +425,7 @@ impl MakeShell for NotingShells {
         self.0.made.borrow_mut().push(Made {
             pane: start.pane,
             folder: start.folder.map(PathBuf::from),
-            size: start.size,
+            size: in_whole_rows(start.size),
         });
         self.0.sizes.borrow_mut().insert(start.pane, start.size);
         if self.0.ending_at_once.get() {
@@ -561,7 +570,7 @@ impl EngineShell for OnTheDesk {
     fn resize(&mut self, size: TerminalSize) {
         self.terminal
             .borrow_mut()
-            .resize_with_strips(size.grid, size.strip_height);
+            .resize_in_pane(size.grid, size.heights);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -617,9 +626,9 @@ impl MakeShell for DeskShells {
             Some(nonce) => start.setup.clone().with_nonce(nonce.clone()),
             None => start.setup.clone(),
         };
-        let terminal = Rc::new(RefCell::new(Terminal::with_strips(
+        let terminal = Rc::new(RefCell::new(Terminal::in_pane(
             start.size.grid,
-            start.size.strip_height,
+            start.size.heights,
             setup,
         )));
         self.desk

@@ -1,9 +1,9 @@
 use flux_drawlist::DrawList;
 use flux_font::CellSize;
-use flux_math::{GridSize, Padding, Point, Rect, RowsTall};
+use flux_math::{GridSize, Padding, PaneHeights, Point, Rect};
 use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId, Tab};
 
-use crate::constants::{HEADER_HEIGHT, LINE, PANE_EDGE_SLACK};
+use crate::constants::{LINE, PANE_EDGE_SLACK};
 use crate::hit::Hit;
 use crate::pane::{self, PaneView};
 use crate::view::{Context, View};
@@ -28,6 +28,14 @@ use crate::view::{Context, View};
 pub struct MainArea {
     padding: Padding,
     held: Option<Divider>,
+}
+
+// What a pane's shell is told of the pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaneSize {
+    pub pane: PaneId,
+    pub grid: GridSize,
+    pub heights: PaneHeights,
 }
 
 impl MainArea {
@@ -57,22 +65,19 @@ impl MainArea {
         tabs.split(axis, room, pane::floor(cell))
     }
 
-    // How many cells each pane of `tab` holds, its panes lying in
-    // `room`, from the places they are drawn in: what each pane's
-    // shell is to be told.
+    // How many cells each pane of `tab` holds, and the heights it is laid
+    // out by, its panes lying in `room`, from the places they are drawn
+    // in.
     #[must_use]
-    pub fn grid_sizes(tab: &Tab, room: Rect, cell: CellSize) -> Vec<(PaneId, GridSize)> {
+    pub fn pane_sizes(tab: &Tab, room: Rect, cell: CellSize) -> Vec<PaneSize> {
         tab.places(room)
             .into_iter()
-            .map(|(id, place)| (id, pane::grid_size(place, cell)))
+            .map(|(pane, place)| PaneSize {
+                pane,
+                grid: pane::grid_size(place, cell),
+                heights: pane::heights(place, cell),
+            })
             .collect()
-    }
-
-    // How much room each pane leaves above a prompt for its command's
-    // header, in rows of the terminal's cell.
-    #[must_use]
-    pub fn strip_height(cell: CellSize) -> RowsTall {
-        RowsTall::new(HEADER_HEIGHT / cell.height)
     }
 
     pub const fn take_hold(&mut self, gap: Divider) {

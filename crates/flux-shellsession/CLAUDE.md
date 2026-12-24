@@ -24,11 +24,11 @@ Whoever holds a session is drawing, so nothing it calls waits on
 the shell: `latest` takes the lock for one take and gives the
 terminal's `Latest`, the frame and whether the shell has ended
 under one hold; `resize` is handed a `TerminalSize`, tells the
-terminal its cells and its strips' height under one hold, then tells
+terminal its cells and its pane's heights under one hold, then tells
 the PTY the cells the screen really
 took and the cell's pixels as they were handed in, in one
 telling, so a program is sent one signal for a size that differs
-in both; `show` says whether its pane is
+in both and none for its heights alone; `show` says whether its pane is
 on screen; `scroll` moves its pane's view some rows and `rest` puts it
 back at rest, each `Terminal`'s own under the lock, as a
 new size is told, so each waits for one step of the reader at

@@ -6,25 +6,25 @@ value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
 whoever draws one needs nothing else of the shell, and a test
 makes one by hand. The rows in view are not all the screen's
 own (`flux-terminal`, "The frame"), and the cursor's row is counted
-from the frame's top. A frame says nothing of which rows are which. A frame of a view between two
-rows says how much of its first row is off the view's top
-(`scrolled_off`, a `flux-math` `RowPart`). Its `strips` are the
-rooms above prompts that are in view (`flux-blocks`' `Strip`): each
-says how far down the pane it is, which row it is above, and what it
-heads (the prompt's block, its folder, and the command with its line
-and how it runs or ended), as owned values. Where rows lie is said
-once, by `runs`: rows with no strip between them and where the first
-has its top, for those with their tops in the pane. With no strip
-that is one run. (That a frame gives strips with their places and not one
-for each row, and names `flux-blocks` for what they head, is Claude's,
-not yet read by Matt.) It
-also holds the program's cursor
-(`cursor`, a `flux-cells` `Cursor`, or none): `PaneFrame::new`
-makes a frame with none, as what stands where a shell could not
-be started has no program, and `with_cursor` gives the frame
-back with one. A `Latest` is what a shell gives each time it
-is asked, one value: the frame, and whether the shell has ended
-(`ended`, true at every take after its end), so that what happened since the last asking comes with
+from the frame's top. A frame says nothing of which rows are which. A
+view between two rows says how much of its first is off its top
+(`scrolled_off`, a `flux-math` `RowPart`), and one laid out in a part of
+a row more than its screen has says that (`with_over`): no alternate
+screen is, nor what stands where there is no shell. Its `strips` are the
+rooms above prompts that are in view (`flux-blocks`' `Strip`): each says
+how far down the pane it is, which row it is above, and what it heads
+(the prompt's block, its folder, and the command with its line and how
+it runs or ended), as owned values. Where rows lie is said once, by
+`runs`: rows with no strip between them and where the first has its top,
+for those with their tops in the pane. With no strip that is one run.
+(That a frame gives strips with their places and not one for each row,
+and names `flux-blocks` for what they head, is Claude's, not yet read by
+Matt.) It also holds the program's cursor (`cursor`, a `flux-cells`
+`Cursor`, or none): `PaneFrame::new` makes one with none, and
+`with_cursor` gives it back with one. A `Latest` is what a shell gives
+each time it is asked, one value: the frame, and whether the shell has
+ended (`ended`, true at every take after its end), so that what happened
+since the last asking comes with
 the frame it belongs to. Its frame is an `Option`: none says the
 screen shows what the last frame given did, so a shell with nothing
 new copies no rows. It also says which command runs, by its block

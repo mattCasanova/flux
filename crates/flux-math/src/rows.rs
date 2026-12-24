@@ -79,7 +79,7 @@ impl RowsUp {
     }
 }
 
-// How tall a thing among a terminal's rows is, in rows: a strip of
+// How tall a pane, or a thing among its rows, is, in rows: a strip of
 // Flux's own, 22 points tall, is so many rows and a part of one. One
 // too short to be seen is none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
@@ -99,6 +99,11 @@ impl RowsTall {
     }
 
     #[must_use]
+    pub const fn of_rows(rows: usize) -> Self {
+        Self::new(f32_from_f64(f64_from_usize(rows)))
+    }
+
+    #[must_use]
     pub const fn get(self) -> f32 {
         self.0
     }
@@ -106,6 +111,12 @@ impl RowsTall {
     #[must_use]
     pub const fn is_none(self) -> bool {
         self.0 <= 0.0
+    }
+
+    // How many rows one under another cover it.
+    #[must_use]
+    pub fn covered_by(self) -> usize {
+        RowsDown::NONE.rows_above(self.into())
     }
 }
 

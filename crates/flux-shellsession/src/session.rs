@@ -41,9 +41,9 @@ impl ShellSession {
     // caller's thread, which is the one that draws: neither waits
     // on the program.
     //
-    // The terminal is told the cells of `size` and its strips' height,
+    // The terminal is told the cells of `size` and its pane's heights,
     // and no more. The PTY is told the cells the screen took, and a
-    // cell's pixels as they are in `size`: never the strips.
+    // cell's pixels as they are in `size`: never a height.
     //
     // `setup` is what the shell's terminal is made with: the colors
     // its program is answered with when it asks what a color is,
@@ -68,7 +68,7 @@ impl ShellSession {
             unset,
             folder,
         } = launch;
-        let terminal = Terminal::with_strips(size.grid, size.strip_height, setup);
+        let terminal = Terminal::in_pane(size.grid, size.heights, setup);
         let took = terminal.size();
         let mut told = Told::default();
         let Started {
@@ -121,18 +121,18 @@ impl ShellSession {
     // told, and must never be told one its screen does not have.
     // The cells and a cell's pixels reach the PTY in one telling,
     // so the program is sent one signal for both. The terminal is
-    // told the cells and the strips' height, and takes those it was
+    // told the cells and its pane's heights, and takes those it was
     // last told as nothing new: a size that differs from the last
     // in a cell's pixels alone leaves the screen alone, and the
     // take after it gives no frame for it. One that differs in the
-    // strips' height alone is a new frame where the shell sends
-    // marks, and the PTY is told the size it has, which the
-    // system signals to nobody. One holder is meant:
+    // heights alone (a room dragged by a point) may be a new frame,
+    // and the PTY is told the size it has, which the system signals
+    // to nobody. One holder is meant:
     // two sizes told at once could reach the PTY out of order.
     pub fn resize(&mut self, size: TerminalSize) -> Result<(), ResizeError> {
         let took = self
             .shared
-            .resize(size.grid, size.strip_height)
+            .resize(size.grid, size.heights)
             .map_err(|_poisoned| ResizeError::Stopped)?;
         self.pty
             .resize(self.told.size(took, size.cell_pixels))

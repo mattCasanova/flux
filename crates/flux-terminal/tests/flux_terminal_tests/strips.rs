@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use flux_blocks::{BlockId, Command, CommandLine, End, HiddenBytes, Run};
 use flux_cells::{Cursor, Row};
-use flux_math::{GridSize, RowsTall, RowsUp};
+use flux_math::{GridSize, PaneHeights, RowPart, RowsTall, RowsUp};
 use flux_paneframe::PaneFrame;
 use flux_terminal::Terminal;
 
@@ -10,14 +10,21 @@ use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
 use crate::helpers::{Dice, setup, size};
 use crate::marks::{nonce, ours};
 
-const PANE: GridSize = size(10, 5);
+pub(crate) const PANE: GridSize = size(10, 5);
 const STRIP: f32 = 1.5;
 const HEIGHTS: [f32; 3] = [0.5, 4.0 / 3.0, 2.0];
 const A_HAIR: f32 = 0.002;
 const SCROLLS: u64 = 0x5c50_11ed;
 
+pub(crate) const fn heights(over: f32, strip: f32) -> PaneHeights {
+    PaneHeights {
+        over: RowPart::new(over),
+        strip: RowsTall::new(strip),
+    }
+}
+
 fn with_strips(size: GridSize, strip: f32) -> Terminal {
-    Terminal::with_strips(size, RowsTall::new(strip), setup().with_nonce(nonce()))
+    Terminal::in_pane(size, heights(0.0, strip), setup().with_nonce(nonce()))
 }
 
 fn after(bytes: &str) -> Terminal {
@@ -26,24 +33,24 @@ fn after(bytes: &str) -> Terminal {
     terminal
 }
 
-fn feed(terminal: &mut Terminal, bytes: &str) {
+pub(crate) fn feed(terminal: &mut Terminal, bytes: &str) {
     assert_eq!(terminal.feed(bytes.as_bytes()), b"");
 }
 
-fn frame(terminal: &mut Terminal) -> PaneFrame {
+pub(crate) fn frame(terminal: &mut Terminal) -> PaneFrame {
     terminal.latest().frame.expect("something changed")
 }
 
-fn prompt() -> String {
+pub(crate) fn prompt() -> String {
     [&ours("A", ""), "> ", &ours("B", "")].concat()
 }
 
-fn start() -> String {
+pub(crate) fn start() -> String {
     ours("C", "")
 }
 
 // A command at a prompt that prints so many numbered rows.
-fn ran(rows: u8) -> String {
+pub(crate) fn ran(rows: u8) -> String {
     let printed: Vec<String> = (1..=rows).map(|number| format!("{number}\r\n")).collect();
     let end = ours("D;0", "");
     [&prompt(), "cmd\r\n", &start(), &printed.concat(), &end].concat()
@@ -67,7 +74,7 @@ fn laid(frame: &PaneFrame) -> Laid {
 }
 
 // The same as text, `-` for a strip, with no empty row at its foot.
-fn shown(frame: &PaneFrame) -> Vec<(String, f32)> {
+pub(crate) fn shown(frame: &PaneFrame) -> Vec<(String, f32)> {
     let text = |row: Option<Row>| {
         row.map_or_else(
             || "-".to_owned(),
@@ -82,7 +89,7 @@ fn shown(frame: &PaneFrame) -> Vec<(String, f32)> {
     shown
 }
 
-fn at<const N: usize>(texts: [(&str, f32); N]) -> Vec<(String, f32)> {
+pub(crate) fn at<const N: usize>(texts: [(&str, f32); N]) -> Vec<(String, f32)> {
     texts.map(|(text, down)| (text.to_owned(), down)).to_vec()
 }
 
@@ -264,9 +271,9 @@ fn a_view_in_a_strip_stays_there_while_more_is_written_and_at_a_new_height_of_st
     assert_eq!(first(&mut terminal), in_the_strip);
     feed(&mut terminal, "x\r\ny");
     assert_eq!(first(&mut terminal), in_the_strip);
-    terminal.resize_with_strips(PANE, RowsTall::new(2.0));
+    terminal.resize_in_pane(PANE, heights(0.0, 2.0));
     assert_eq!(first(&mut terminal), at([("-", -1.0), ("> cmd", 1.0)]));
-    terminal.resize_with_strips(PANE, RowsTall::new(2.0));
+    terminal.resize_in_pane(PANE, heights(0.0, 2.0));
     assert_eq!(terminal.latest().frame, None, "it is that tall already");
     terminal.scroll(RowsUp::new(-100.0));
     let rest = shown(&frame(&mut terminal));
@@ -278,10 +285,10 @@ fn the_alternate_screen_and_a_pane_without_marks_have_no_strip() {
     let mut alternate = after(&[&ran(9), &prompt(), "\x1b[?1049h\x1b[Hvi"].concat());
     let front = frame(&mut alternate);
     assert_eq!(shown(&front), at([("vi", 0.0)]));
-    let mut plain = Terminal::with_strips(PANE, RowsTall::ROW, setup());
+    let mut plain = Terminal::in_pane(PANE, heights(0.0, 1.0), setup());
     feed(&mut plain, &ran(1));
     assert_eq!(frame(&mut plain).strips(), []);
-    plain.resize_with_strips(PANE, RowsTall::new(2.0));
+    plain.resize_in_pane(PANE, heights(0.0, 2.0));
     assert_eq!(plain.latest().frame, None);
 }
 
@@ -316,11 +323,22 @@ fn a_prompt_after_a_program_died_on_the_alternate_screen_has_its_strip_on_the_ma
     assert_eq!(front.cursor().map(Cursor::column), Some(2));
 }
 
+// A pane of any size, and any tenths of a row over.
+fn any_pane(dice: &mut Dice) -> (GridSize, f32) {
+    let pane = any_size(dice);
+    let over = f32::from(u8::try_from(dice.roll(10)).expect("under ten")) / 10.0;
+    (pane, over)
+}
+
 // Commands of any output, told to two terminals through the same new
 // sizes. One has no strips, and is then made tall enough for all of it.
-fn any_commands(dice: &mut Dice, strip: f32) -> (Terminal, Vec<Row>, GridSize) {
-    let mut pane = any_size(dice);
-    let mut both = [strip, 0.0].map(|strip| with_strips(pane, strip));
+fn any_commands(dice: &mut Dice, strip: f32) -> (Terminal, Vec<Row>, f32) {
+    let (mut pane, mut over) = any_pane(dice);
+    let strips = [strip, 0.0];
+    let mut both = strips.map(|tall| with_strips(pane, tall));
+    for (terminal, tall) in both.iter_mut().zip(strips) {
+        terminal.resize_in_pane(pane, heights(over, tall));
+    }
     for _ in 0..=dice.roll(6) {
         let end_of_line = String::from_utf8_lossy(END_OF_LINE);
         let left = if dice.roll(4) == 0 { "\r\n" } else { "" };
@@ -344,21 +362,25 @@ fn any_commands(dice: &mut Dice, strip: f32) -> (Terminal, Vec<Row>, GridSize) {
                 feed(terminal, &part);
             }
             if dice.roll(2) == 0 {
-                pane = any_size(dice);
-                for terminal in &mut both {
-                    terminal.resize(pane);
+                (pane, over) = any_pane(dice);
+                for (terminal, tall) in both.iter_mut().zip(strips) {
+                    terminal.resize_in_pane(pane, heights(over, tall));
                 }
             }
         }
     }
-    let [mut strips, mut none] = both;
-    for terminal in [&mut strips, &mut none] {
+    let [mut with, mut none] = both;
+    for terminal in [&mut with, &mut none] {
         feed(terminal, &prompt());
     }
     none.resize(size(pane.columns, 800));
     let all = frame(&mut none);
     let last = all.cursor().map_or(0, |cursor| usize::from(cursor.row()));
-    (strips, all.rows()[..=last].to_vec(), pane)
+    (
+        with,
+        all.rows()[..=last].to_vec(),
+        f32::from(pane.rows) + over,
+    )
 }
 
 // All of a pane's rows with a strip above each that begins a prompt, each
@@ -402,24 +424,24 @@ fn are_alike(mut shown: Laid, column: &Laid, said: &str) {
     assert!(under.iter().all(|(row, _)| *row == empty), "{said}");
 }
 
-// The proof that a strip is room and nothing else: a pane's view, from
-// the oldest row to its rest by any fractions, shows every row once and
+// The proof that a strip is room and nothing else: a pane's view, in a
+// room of any height, from the oldest row to its rest by any fractions,
+// shows every row once and
 // a strip above each prompt's first, in order, each under the last.
 #[test]
 fn every_row_and_strip_is_once_in_a_pane_scrolled_through_with_no_gap_and_no_overlap() {
     for seed in 0..SEEDS {
         let mut dice = Dice::new(seed);
         let strip = HEIGHTS[dice.roll(HEIGHTS.len())];
-        let (mut terminal, rows, pane) = any_commands(&mut dice, strip);
+        let (mut terminal, rows, tall) = any_commands(&mut dice, strip);
         let (column, foot) = column_of(rows, strip);
-        let tall = f32::from(pane.rows);
         let rest = (foot - tall).max(0.0);
         let mut scrolls = Dice::new(seed ^ SCROLLS);
         terminal.scroll(RowsUp::new(10_000.0));
         let mut from = 0.0;
         loop {
             let shown = laid(&frame(&mut terminal));
-            let said = format!("seed {seed}: strips of {strip}, {from} down in {pane:?}");
+            let said = format!("seed {seed}: strips of {strip}, {from} down in a room of {tall}");
             are_alike(shown, &seen_from(&column, from, tall, strip), &said);
             if from > rest - A_HAIR {
                 break;

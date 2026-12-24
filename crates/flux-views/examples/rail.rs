@@ -20,7 +20,9 @@ use flux_mux::Tab;
 use flux_paneframe::PaneFrame;
 use flux_renderer::Renderer;
 use flux_testscene::{Given, HOME, TERMINAL, TERMINAL_FONT, given_tabs};
-use flux_views::{Context, MainArea, Root, Sidebar, SidebarForm, TerminalStyle, View as _};
+use flux_views::{
+    Context, MainArea, PaneSize, Root, Sidebar, SidebarForm, TerminalStyle, View as _,
+};
 
 const WINDOW: Rect = Rect::new(0.0, 0.0, 800.0, 400.0);
 const SCALE: Scale = Scale(2.0);
@@ -108,9 +110,9 @@ fn full_of_text(root: Root<'_>, cell: CellSize) -> Given {
     let sizes = given
         .tabs
         .current_tab()
-        .map_or_default(|tab: &Tab| MainArea::grid_sizes(tab, root.panes_room(WINDOW), cell));
-    for (pane, size) in sizes {
-        given.frames.insert(pane, written(size));
+        .map_or_default(|tab: &Tab| MainArea::pane_sizes(tab, root.panes_room(WINDOW), cell));
+    for PaneSize { pane, grid, .. } in sizes {
+        given.frames.insert(pane, written(grid));
     }
     given
 }

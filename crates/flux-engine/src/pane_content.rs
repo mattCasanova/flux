@@ -72,7 +72,7 @@ impl PaneContent {
     }
 
     // What fills the pane is told `size` only when that is not the
-    // size it has, in its cells or in a cell's pixels, and its
+    // size it has, in its cells, a cell's pixels or its heights, and its
     // frame is then taken again: given none, the pane keeps the
     // frame it had.
     pub(crate) fn tell(&mut self, size: TerminalSize) -> Telling {

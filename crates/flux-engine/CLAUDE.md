@@ -269,8 +269,8 @@ through a new method of `EngineShell`, as a size is told.
 A `PaneContent` (`pane_content.rs`) is
 what fills one pane, with private fields: what it holds
 (`Fills`), the size that was last told (a `flux-math`
-`TerminalSize`, so the same cells with other pixels is another
-size), whether it was last
+`TerminalSize`, so the same cells with other pixels or another
+part of a row over is another size), whether it was last
 told its pane is on screen, and the last frame it gave: what
 every pane has. `Fills` (`fills.rs`) is a shell or the reason
 there is none, and has a method for each thing that turns on
@@ -452,8 +452,8 @@ nothing on the main screen, the empty arm, and the most arrows
 a turn are Claude's, not yet read by Matt.)
 A shell is
 met at a trait (`shell.rs`), `EngineShell`: it is told its size
-(`resize`, a `TerminalSize`: its cells, one cell's pixels and the
-height of the strips above its prompts, in one telling), told whether its pane is on screen (`show`:
+(`resize`, a `TerminalSize`: its cells, one cell's pixels and its
+pane's heights, in one telling), told whether its pane is on screen (`show`:
 shown from its making, and one not shown need not wake the
 engine for each change), asked what it has (`latest`, one
 call that gives one value, `flux-paneframe`'s `Latest`, whose
@@ -490,8 +490,8 @@ each pane that has nothing and drops what filled a pane that is
 gone. Then, if every pane has something, it tells each pane
 whether it is on screen, which is whether its tab is in front,
 and each pane of the tab in front what its place now holds
-(`MainArea::grid_sizes`), with the cell's pixels. The views'
-rule gives cells, as before, and `keep` joins the pixels on
+(`MainArea::pane_sizes`), with the cell's pixels. The views'
+rule gives cells and heights, and `keep` joins the pixels on
 (`ScreenCell` in `contents.rs`, its fields named for their
 units: `points`, asked of the `Measure`, and `pixels`, asked of
 the `CellPixels`, each once a keep at the size of the

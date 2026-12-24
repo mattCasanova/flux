@@ -12,7 +12,7 @@ use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
 use flux_terminal::TerminalSetup;
 use flux_theme::Theme;
-use flux_views::{Frames, MainArea, TerminalStyle};
+use flux_views::{Frames, MainArea, PaneSize, TerminalStyle};
 
 use crate::kept::{Kept, Unfilled};
 use crate::pane_content::{PaneContent, Telling};
@@ -87,18 +87,24 @@ struct ScreenCell {
 
 impl ScreenCell {
     // What each pane of a tab holds in a room, as its shell is told
-    // it: the layout's cells, with the cell's pixels joined on.
+    // it: the layout's cells and heights, with the cell's pixels joined on.
     fn sizes(self, tab: &Tab, room: Rect) -> impl Iterator<Item = (PaneId, TerminalSize)> {
-        MainArea::grid_sizes(tab, room, self.points)
+        MainArea::pane_sizes(tab, room, self.points)
             .into_iter()
-            .map(move |(pane, grid)| {
-                let size = TerminalSize {
-                    grid,
-                    cell_pixels: self.pixels,
-                    strip_height: MainArea::strip_height(self.points),
-                };
-                (pane, size)
-            })
+            .map(
+                move |PaneSize {
+                          pane,
+                          grid,
+                          heights,
+                      }| {
+                    let size = TerminalSize {
+                        grid,
+                        cell_pixels: self.pixels,
+                        heights,
+                    };
+                    (pane, size)
+                },
+            )
     }
 }
 

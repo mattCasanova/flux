@@ -14,9 +14,9 @@ use crate::modes::Modes;
 // of the screen as is still in view. The size is the screen's,
 // which a row may fall short of where a program wrote no further.
 //
-// A view scrolled between two rows has a part of its first row off
-// its top (`scrolled_off`), and then holds one row more than the
-// screen has, the last of them in view by that same part.
+// A view between two rows has a part of its first row off its top
+// (`scrolled_off`): one scrolled there, or at rest with its foot at the
+// foot of a room that is no whole number of rows.
 //
 // Strips of Flux's own stand among the rows, each above a prompt and
 // with what it heads, and take room no program knows of: the rows under
@@ -30,6 +30,7 @@ use crate::modes::Modes;
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneFrame {
     size: GridSize,
+    over: RowPart,
     rows: Vec<Row>,
     cursor: Option<Cursor>,
     scrolled_off: RowPart,
@@ -46,13 +47,14 @@ pub struct RowRun {
 }
 
 impl PaneFrame {
-    // With no cursor, and none of its first row scrolled off: a
-    // frame of a screen says where its cursor is after
-    // (`with_cursor`).
+    // With no cursor, none of its first row scrolled off, and laid out in
+    // the size's own rows: a frame of a screen says where its cursor is
+    // after (`with_cursor`).
     #[must_use]
     pub const fn new(size: GridSize, rows: Vec<Row>) -> Self {
         Self {
             size,
+            over: RowPart::NONE,
             rows,
             cursor: None,
             scrolled_off: RowPart::NONE,
@@ -67,6 +69,12 @@ impl PaneFrame {
             cursor: Some(cursor),
             ..self
         }
+    }
+
+    // Laid out in so much of a row more than the size has.
+    #[must_use]
+    pub fn with_over(self, over: RowPart) -> Self {
+        Self { over, ..self }
     }
 
     #[must_use]
@@ -128,9 +136,7 @@ impl PaneFrame {
     }
 
     // Where its rows lie, top first: those with their tops in the
-    // pane, which is as many rows tall as its screen, whether or not it
-    // holds a row there. With no strip that is the screen's own rows, and
-    // one more where a part of the first is off the top.
+    // pane, whether or not it holds a row there.
     #[must_use]
     pub fn runs(&self) -> Vec<RowRun> {
         let mut runs = Vec::with_capacity(self.strips.len() + 1);
@@ -144,7 +150,7 @@ impl PaneFrame {
             top = strip.top.and(self.strip_height.into());
             first = strip.above_row;
         }
-        let last = top.rows_above(RowsDown::of_rows(self.size.rows.into()));
+        let last = top.rows_above(self.size.room(self.over).into());
         if last > 0 {
             let rows = first..first + last;
             runs.push(RowRun { top, rows });

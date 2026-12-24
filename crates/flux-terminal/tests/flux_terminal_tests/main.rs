@@ -10,6 +10,7 @@ mod helpers;
 mod library;
 mod marks;
 mod marks_view;
+mod room;
 mod scrollback;
 mod scrolling;
 mod strips;

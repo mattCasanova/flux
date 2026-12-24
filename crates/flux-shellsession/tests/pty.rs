@@ -19,7 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
-use flux_math::{GridSize, PixelSize, RowsTall, RowsUp, TerminalSize};
+use flux_math::{GridSize, PaneHeights, PixelSize, RowPart, RowsTall, RowsUp, TerminalSize};
 use flux_palette::Palette;
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
@@ -258,7 +258,7 @@ const fn of(columns: u16, rows: u16) -> TerminalSize {
     TerminalSize {
         grid: GridSize { columns, rows },
         cell_pixels: CELL,
-        strip_height: RowsTall::NONE,
+        heights: PaneHeights::NONE,
     }
 }
 
@@ -483,7 +483,7 @@ fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size
             columns: 100,
             rows: 30,
         },
-        strip_height: RowsTall::NONE,
+        heights: PaneHeights::NONE,
         cell_pixels: PixelSize {
             width: 13,
             height: 25,
@@ -533,6 +533,33 @@ fn a_new_size_that_differs_in_a_cells_pixels_alone_signals_the_program() {
         .expect("a shell that runs takes a size");
     running.typed(": > nudged");
     running.until_file("nudged");
+    running.typed("mv signals signalled");
+    assert_eq!(running.until_file("signalled"), "changed\n");
+}
+
+// The pane's own height is no size of the program's: told the size it
+// has, the system signals nobody. The size after it does.
+#[test]
+fn a_new_size_that_differs_in_its_panes_heights_alone_signals_nothing() {
+    let Some(mut running) = shell() else { return };
+    running.typed("trap 'echo changed >> signals' WINCH; : > trapped");
+    running.until_file("trapped");
+    for tenths in 1_u8..10 {
+        let heights = PaneHeights {
+            over: RowPart::new(f32::from(tenths) / 10.0),
+            strip: RowsTall::new(1.0 + f32::from(tenths) / 10.0),
+        };
+        let told = running.session.resize(TerminalSize { heights, ..SIZE });
+        told.expect("a shell that runs takes a size");
+    }
+    running.typed(": > nudged");
+    running.until_file("nudged");
+    running.typed("ls signals > found 2> /dev/null; mv found looked");
+    assert_eq!(running.until_file("looked"), "");
+    let told = running.session.resize(of(80, 25));
+    told.expect("a shell that runs takes a size");
+    running.typed(": > again");
+    running.until_file("again");
     running.typed("mv signals signalled");
     assert_eq!(running.until_file("signalled"), "changed\n");
 }

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use flux_blocks::{BlockId, CommandLine, End, HiddenBytes, Line, Run, Scrollback};
 use flux_cells::Row;
+use flux_math::RowsTall;
 
 use crate::helpers::wrapping;
 
@@ -174,11 +175,11 @@ fn a_wipe_leaves_the_block_of_the_command_that_runs_and_no_id_comes_again() {
 #[test]
 fn a_wipe_above_a_place_keeps_its_line_whole_and_all_under_it() {
     let mut kept = three_commands(100);
-    let place = kept.column(&[], 80).top_of_last(4);
+    let place = kept.column(&[], 80).top_of_last(RowsTall::of_rows(4));
     kept.wipe_above(place.place());
     assert_eq!(said(&kept), ["ls!:<b", ":$cd", "cd!:", ":$vi", "vi*:c"]);
     let under = rows(&["on the screen"]);
-    let on_the_screen = kept.column(&under, 80).top_of_last(1);
+    let on_the_screen = kept.column(&under, 80).top_of_last(RowsTall::of_rows(1));
     kept.wipe_above(on_the_screen.place());
     assert_eq!(said(&kept), ["vi*:<"]);
 }
@@ -187,8 +188,13 @@ fn a_wipe_above_a_place_keeps_its_line_whole_and_all_under_it() {
 #[test]
 fn a_place_names_its_line_whatever_blocks_come_and_go_round_it() {
     let mut kept = three_commands(6);
-    let place = kept.column(&[], 80).top_of_last(2);
-    let line = |from: &Scrollback| from.column(&[], 80).in_view(place, 1).into_parts().0;
+    let place = kept.column(&[], 80).top_of_last(RowsTall::of_rows(2));
+    let line = |from: &Scrollback| {
+        from.column(&[], 80)
+            .in_view(place, RowsTall::of_rows(1))
+            .into_parts()
+            .0
+    };
     assert_eq!(line(&kept), rows(&["$vi"]));
     kept.end(&rows(&["d"]), ENDED);
     start(&mut kept, &["$w"], "w");

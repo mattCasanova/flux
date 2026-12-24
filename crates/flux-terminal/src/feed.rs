@@ -1,5 +1,5 @@
 use flux_blocks::Scrollback;
-use flux_math::RowsTall;
+use flux_math::PaneHeights;
 use flux_palette::Palette;
 use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
 
@@ -56,11 +56,11 @@ pub(crate) fn feed(
     }
 }
 
-// What reads a shell's marks, where it sends any, and how tall the room
-// above each prompt they tell of is.
+// What reads a shell's marks, where it sends any, and the heights its
+// pane is laid out by.
 pub(crate) struct Marked<'a> {
     pub(crate) marks: &'a mut Marks,
-    pub(crate) strip_height: RowsTall,
+    pub(crate) heights: PaneHeights,
 }
 
 // What a feed came to, for the one who owns the screen and the
@@ -141,7 +141,7 @@ fn cleared(
         }
         Cleared::Scrollback => {
             if let Some(marked) = marked {
-                let under = Under::of(feed.screen(), marked.strip_height);
+                let under = Under::of(feed.screen(), marked.heights);
                 let at_rest = under.rest(&under.column(scrollback)).place();
                 scrollback.wipe_above(at_rest);
             } else {

@@ -8,7 +8,7 @@ use flux_engine::{Handed, MakeShell, News, Router, StateStart, TestCards, Window
 use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
-use flux_math::{GridSize, Padding, Point, Rect, Size, TerminalSize};
+use flux_math::{GridSize, Padding, PaneHeights, Point, Rect, Size, TerminalSize};
 use flux_mux::{PaneId, Tab, TabId};
 use flux_testscene::{
     CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, STRIP_HEIGHT, TERMINAL_FONT, default_theme,
@@ -372,12 +372,26 @@ pub(crate) fn every_pane(router: &Router) -> Vec<PaneId> {
 }
 
 // What a shell is told on the made-up plain screen: these cells,
-// each the made-up cell's pixels.
+// each the made-up cell's pixels, with no part of a row over.
 pub(crate) const fn plain(grid: GridSize) -> TerminalSize {
     TerminalSize {
         grid,
         cell_pixels: CELL_PIXELS,
-        strip_height: STRIP_HEIGHT,
+        heights: PaneHeights {
+            strip: STRIP_HEIGHT,
+            ..PaneHeights::NONE
+        },
+    }
+}
+
+// A size with no part of a row over, for a test that turns on none.
+pub(crate) const fn in_whole_rows(size: TerminalSize) -> TerminalSize {
+    TerminalSize {
+        heights: PaneHeights {
+            strip: size.heights.strip,
+            ..PaneHeights::NONE
+        },
+        ..size
     }
 }
 

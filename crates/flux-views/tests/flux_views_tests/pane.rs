@@ -523,9 +523,9 @@ fn a_pane_in_a_room_smaller_than_a_cell_holds_one_column_and_one_row() {
     let given = given();
     let sizes = |room: Rect| {
         given.tabs.current_tab().map_or_default(|tab| {
-            MainArea::grid_sizes(tab, room, CELL)
+            MainArea::pane_sizes(tab, room, CELL)
                 .into_iter()
-                .map(|(_, size)| (size.columns, size.rows))
+                .map(|size| (size.grid.columns, size.grid.rows))
                 .collect::<Vec<_>>()
         })
     };
@@ -535,6 +535,48 @@ fn a_pane_in_a_room_smaller_than_a_cell_holds_one_column_and_one_row() {
     assert_eq!(sizes(Rect::new(230.0, 34.0, 7.0, 100.0)), [(1, 6)]);
 }
 
+// 614 points are 38 rows of 16 and 6 points, and a half 300 tall is 18
+// and three quarters. A header is 22 points.
+#[test]
+fn each_pane_has_the_part_of_a_row_its_whole_place_has_over() {
+    let mut given = given();
+    let heights = |of: &Given, cell: CellSize| {
+        of.tabs.current_tab().map_or_default(|tab| {
+            MainArea::pane_sizes(tab, BOUNDS, cell)
+                .into_iter()
+                .map(|size| (size.heights.over.get(), size.heights.strip.get()))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(heights(&given, CELL), [(0.375, 1.375)]);
+    split(&mut given, Axis::Down);
+    assert_eq!(heights(&given, CELL), [(0.75, 1.375), (0.75, 1.375)]);
+    let larger = CellSize {
+        width: 10.0,
+        height: 32.0,
+    };
+    assert_eq!(heights(&given, larger), [(0.375, 0.6875), (0.375, 0.6875)]);
+}
+
+#[test]
+fn a_place_given_a_whole_row_it_is_short_of_has_no_part_over() {
+    let given = given();
+    let sizes = |room: Rect, height: f32| {
+        let cell = CellSize { height, ..CELL };
+        given.tabs.current_tab().map_or_default(|tab| {
+            MainArea::pane_sizes(tab, room, cell)
+                .into_iter()
+                .map(|size| (size.grid.rows, size.heights.over.get()))
+                .collect::<Vec<_>>()
+        })
+    };
+    let short = Rect::new(230.0, 34.0, 100.0, 383.999);
+    assert_eq!(sizes(short, 16.0), [(24, 0.0)], "a hair short of 24 rows");
+    for tall in [15.0, 0.0] {
+        assert_eq!(sizes(Rect::new(230.0, 34.0, 100.0, tall), 16.0), [(1, 0.0)]);
+    }
+}
+
 // The whole pane's room, in whole cells: 1014 by 614 holds 126
 // columns of 8 and 38 rows of 16, and a half 500 wide holds 62.
 #[test]
@@ -542,9 +584,9 @@ fn each_pane_holds_the_whole_cells_of_its_whole_place() {
     let mut given = given();
     let sizes = |of: &Given, cell: CellSize| {
         of.tabs.current_tab().map_or_default(|tab| {
-            MainArea::grid_sizes(tab, BOUNDS, cell)
+            MainArea::pane_sizes(tab, BOUNDS, cell)
                 .into_iter()
-                .map(|(_, size)| (size.columns, size.rows))
+                .map(|size| (size.grid.columns, size.grid.rows))
                 .collect::<Vec<_>>()
         })
     };
@@ -559,9 +601,9 @@ fn each_pane_holds_the_whole_cells_of_its_whole_place() {
     assert_eq!(sizes(&given, larger), [(50, 27), (50, 13), (50, 13)]);
     let ids = |of: &Given| {
         of.tabs.current_tab().map_or_default(|tab| {
-            MainArea::grid_sizes(tab, BOUNDS, CELL)
+            MainArea::pane_sizes(tab, BOUNDS, CELL)
                 .into_iter()
-                .map(|(pane, _)| pane)
+                .map(|size| size.pane)
                 .collect::<Vec<_>>()
         })
     };
@@ -654,7 +696,9 @@ fn rows_under_a_strip_are_a_grid_of_their_own_as_far_down_as_the_frame_says() {
     kept.start_prompt(2, None);
     let under = ["old", "> a", "> b", "c"].map(Row::from);
     let column = kept.column(&under, 80).with_strips(tall);
-    let (rows, off, strips) = column.in_view(column.rest(5), 5).into_parts();
+    let (rows, off, strips) = column
+        .in_view(column.rest(RowsTall::of_rows(5)), RowsTall::of_rows(5))
+        .into_parts();
     let size = GridSize {
         columns: 80,
         rows: 5,

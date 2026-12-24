@@ -138,7 +138,7 @@ above what is left of the prompt and its command, if they began over
 the floor; and two may stand one on the other.
 What a column is made of, and the places in it, is `chunks.rs`; how
 tall that is, and so every question about a view, is `column.rs`.
-`in_view` gives what a view so many rows tall shows from its top: rows,
+`in_view` gives what a view of any height shows from its top: rows,
 strips, and which of them a row of those handed in is, for a cursor.
 `moved` gives the view's top so many rows from another, or none
 where it stays: no further up than the column's top, nor down than

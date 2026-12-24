@@ -1,5 +1,5 @@
 use flux_blocks::{Block, BlockId, Scrollback, ViewTop};
-use flux_math::{GridSize, RowsTall, RowsUp};
+use flux_math::{GridSize, PaneHeights, RowsTall, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Modes, PaneFrame};
 use flux_screenbuffer::{Screen, ScreenBuffer};
@@ -40,8 +40,8 @@ pub(crate) struct Output {
     scrolled: Option<ViewTop>,
     // None where the pane's shell sends no marks.
     marks: Option<Marks>,
-    // Of the room above each prompt the marks tell of.
-    strip_height: RowsTall,
+    // As they were told: `heights` is what a view is laid out by.
+    told: PaneHeights,
     // How many lines the settings ask for.
     scrollback_lines: usize,
 }
@@ -51,7 +51,7 @@ impl Output {
         size: GridSize,
         scrollback_lines: usize,
         marks: Option<Marks>,
-        strip_height: RowsTall,
+        told: PaneHeights,
     ) -> Self {
         let mut output = Self {
             screen: ScreenBuffer::new(size),
@@ -59,7 +59,7 @@ impl Output {
             lost: Lost::default(),
             scrolled: None,
             marks,
-            strip_height,
+            told,
             scrollback_lines,
         };
         output.keep_what_the_pane_shows();
@@ -82,18 +82,26 @@ impl Output {
         self.marks.as_ref().map_or(Prompt::Closed, Marks::prompt)
     }
 
-    // How tall the room above each prompt is. No prompt is known of
-    // without marks.
-    const fn strips(&self) -> RowsTall {
+    pub(crate) const fn told(&self) -> PaneHeights {
+        self.told
+    }
+
+    // No prompt is known of without marks, and so no strip.
+    const fn heights(&self) -> PaneHeights {
         match self.marks {
-            Some(_) => self.strip_height,
-            None => RowsTall::NONE,
+            Some(_) => self.told,
+            None => PaneHeights {
+                strip: RowsTall::NONE,
+                ..self.told
+            },
         }
     }
 
-    // Whether that height is what a pane shows any of.
-    pub(crate) const fn has_marks(&self) -> bool {
-        self.marks.is_some()
+    // Whether heights other than those it has change what the pane shows
+    // now: the alternate screen is laid out by none.
+    pub(crate) fn is_laid_out_anew_by(&self, heights: PaneHeights) -> bool {
+        let strips_differ = self.marks.is_some() && heights.strip != self.told.strip;
+        self.screen.in_front() == Screen::Main && (strips_differ || heights.over != self.told.over)
     }
 
     // The command that runs, if one does.
@@ -116,10 +124,8 @@ impl Output {
     // must be (`feed.rs`), and what the feed left above the screen
     // is kept here, after it.
     pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
-        let marked = self.marks.as_mut().map(|marks| Marked {
-            marks,
-            strip_height: self.strip_height,
-        });
+        let heights = self.heights();
+        let marked = self.marks.as_mut().map(|marks| Marked { marks, heights });
         let Fed { answers, wiped } = feed(
             &mut self.screen,
             &mut self.scrollback,
@@ -136,10 +142,10 @@ impl Output {
 
     // What the new size moved past the screen's bound comes first,
     // as it is the oldest; then the whole lines it left above the
-    // screen. The new height of the strips comes with it, so a view
-    // scrolled is looked at once, with both.
-    pub(crate) fn resize(&mut self, size: GridSize, strip_height: RowsTall) {
-        self.strip_height = strip_height;
+    // screen. The pane's new heights come with it, so a view scrolled
+    // is looked at once, with both.
+    pub(crate) fn resize(&mut self, size: GridSize, heights: PaneHeights) {
+        self.told = heights;
         let past = self.screen.resize(size);
         self.keep_what_the_pane_shows();
         self.scrollback.keep(&past);
@@ -156,7 +162,7 @@ impl Output {
             return false;
         }
         let was = self.scrolled;
-        let under = Under::of(&self.screen, self.strips());
+        let under = Under::of(&self.screen, self.heights());
         let column = under.column(&self.scrollback);
         if let Some(to) = column.moved(was.unwrap_or_else(|| under.rest(&column)), by) {
             self.scrolled = under.scrolled_to(&column, to);
@@ -208,11 +214,11 @@ impl Output {
     pub(crate) fn frame(&self) -> PaneFrame {
         match (self.screen.in_front(), self.scrolled) {
             (Screen::Main, Some(top)) => {
-                let under = Under::of(&self.screen, self.strips());
+                let under = Under::of(&self.screen, self.heights());
                 under.frame(&under.column(&self.scrollback), top)
             }
             (Screen::Main, None) => {
-                Under::frame_at_rest(&self.screen, self.strips(), &self.scrollback)
+                Under::frame_at_rest(&self.screen, self.heights(), &self.scrollback)
             }
             (Screen::Alternate, _) => PaneFrame::new(self.screen.size(), self.screen.rows())
                 .with_cursor(self.screen.cursor()),
@@ -244,7 +250,7 @@ impl Output {
         if self.screen.in_front() == Screen::Alternate {
             return;
         }
-        let under = Under::of(&self.screen, self.strips());
+        let under = Under::of(&self.screen, self.heights());
         self.scrolled = under.scrolled_to(&under.column(&self.scrollback), top);
     }
 }

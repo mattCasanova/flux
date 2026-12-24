@@ -21,7 +21,7 @@ mod wide;
 
 pub use frames::Frames;
 pub use hit::{Hit, SidebarHit};
-pub use main_area::MainArea;
+pub use main_area::{MainArea, PaneSize};
 pub use root::Root;
 pub use sidebar::{Sidebar, SidebarForm};
 pub use terminal_style::TerminalStyle;

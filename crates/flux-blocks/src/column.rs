@@ -93,24 +93,24 @@ impl<'a> Column<'a> {
         }
     }
 
-    // Where a view so many rows tall has its top with its foot at the
-    // column's foot, and the column's top where that fits in it.
+    // Where a view this tall has its top with its foot at the column's
+    // foot, and the column's top where that fits in it.
     #[must_use]
-    pub fn top_of_last(&self, rows: usize) -> ViewTop {
+    pub fn top_of_last(&self, room: RowsTall) -> ViewTop {
         let end = self.chunks.end();
         let foot = At {
             chunk: end,
             down: self.tall(end),
         };
-        self.top(self.up(foot, RowsDown::of_rows(rows)))
+        self.top(self.up(foot, room.into()))
     }
 
-    // Where a view so many rows tall is at rest: its foot at the
-    // column's foot, but no further up than the floor.
+    // Where a view this tall is at rest: its foot at the column's foot,
+    // but no further up than the floor.
     #[must_use]
-    pub fn rest(&self, rows: usize) -> ViewTop {
+    pub fn rest(&self, room: RowsTall) -> ViewTop {
         let floor = self.top(At::top_of(self.chunks.floor()));
-        let from_foot = self.top_of_last(rows);
+        let from_foot = self.top_of_last(room);
         if self.is_above(from_foot, floor) {
             floor
         } else {
@@ -118,18 +118,18 @@ impl<'a> Column<'a> {
         }
     }
 
-    // What a view so many rows tall shows with its top there. A top
+    // What a view this tall shows with its top there. A top
     // whose line has gone is at the oldest thing there is.
     #[must_use]
-    pub fn in_view(&self, top: ViewTop, rows: usize) -> InView {
-        self.in_view_by(top, rows, wrap)
+    pub fn in_view(&self, top: ViewTop, room: RowsTall) -> InView {
+        self.in_view_by(top, room, wrap)
     }
 
-    fn in_view_by<W>(&self, top: ViewTop, rows: usize, mut wrapped: W) -> InView
+    fn in_view_by<W>(&self, top: ViewTop, room: RowsTall, mut wrapped: W) -> InView
     where
         W: FnMut(&Line, u16) -> Vec<Row>,
     {
-        let foot = RowsDown::of_rows(rows);
+        let foot = RowsDown::from(room);
         let mut view = InView::default();
         let at = self.at(top);
         let mut down = RowsDown::NONE.less(at.down);
@@ -323,7 +323,7 @@ impl<'a> Column<'a> {
 #[cfg(test)]
 mod tests {
     use flux_cells::Row;
-    use flux_math::{RowPart, RowsUp};
+    use flux_math::{RowPart, RowsTall, RowsUp};
 
     use super::{Column, InView};
     use crate::scrollback::Scrollback;
@@ -341,7 +341,7 @@ mod tests {
 
     fn wrapped_for(column: &Column<'_>, top: ViewTop, rows: usize) -> (usize, InView) {
         let mut wrapped: usize = 0;
-        let view = column.in_view_by(top, rows, |line, width| {
+        let view = column.in_view_by(top, RowsTall::of_rows(rows), |line, width| {
             wrapped += 1;
             wrap(line, width)
         });
@@ -355,9 +355,12 @@ mod tests {
         let kept = numbered(100_000);
         let column = kept.column(&[], 80);
         let half_way = column
-            .moved(column.top_of_last(1), RowsUp::new(50_000.0))
+            .moved(column.top_of_last(RowsTall::ROW), RowsUp::new(50_000.0))
             .expect("there are that many rows above the last");
-        for (top, first) in [(half_way, 49_999_usize), (column.rest(3), 99_997)] {
+        for (top, first) in [
+            (half_way, 49_999_usize),
+            (column.rest(RowsTall::of_rows(3)), 99_997),
+        ] {
             let (wrapped, view) = wrapped_for(&column, top, 3);
             assert_eq!(wrapped, 3);
             let lines = [0_usize, 1, 2].map(|more| first + more);
@@ -377,7 +380,7 @@ mod tests {
         let long = "0123456789".repeat(40);
         kept.keep(&[Row::from(long.as_str()), Row::from("after")]);
         let column = kept.column(&[], 10);
-        let after = column.top_of_last(1);
+        let after = column.top_of_last(RowsTall::ROW);
         let in_the_long_line = column
             .moved(after, RowsUp::new(17.5))
             .expect("the long line is forty rows");

@@ -7,7 +7,9 @@ use flux_engine::{Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::Action;
-use flux_math::{PixelSize, Point, Rect, RowsTall, Scale, Size, TerminalSize};
+use flux_math::{
+    PaneHeights, PixelSize, Point, Rect, RowPart, RowsTall, Scale, Size, TerminalSize,
+};
 use flux_mux::PaneId;
 use flux_testscene::{CELL, HOME, HalfItsSize, WithCell};
 use flux_window::App as _;
@@ -200,18 +202,21 @@ fn a_window_resize_tells_each_shell_on_screen_its_new_size_once() {
 }
 
 // 770 by 566 holds 96 and a quarter columns and 35 and three
-// eighths rows: 4 points more of each is no more cells.
+// eighths rows: 4 points more of each is no more cells, and a quarter
+// of a row more to lay the pane out in.
 #[test]
-fn a_resize_that_leaves_a_pane_the_same_cells_tells_its_shell_nothing() {
+fn a_resize_that_leaves_a_pane_the_same_cells_tells_its_shell_the_part_over_alone() {
     let (mut router, shells) = noting(WINDOW, shown(), &HalfItsSize);
+    let pane = every_pane(&router)[0];
+    let over = || shells.told_last(pane).map(|size| size.heights.over);
+    assert_eq!(over(), Some(RowPart::new(0.375)));
+    router.resize(Size::new(1004.0, 600.0), any_moment());
+    assert_eq!(shells.told(), [], "no program is told a part of a column");
     router.resize(Size::new(1004.0, 604.0), any_moment());
-    assert_eq!(shells.told(), []);
+    assert_eq!(shells.told(), [(pane, cells(96, 35))]);
+    assert_eq!(over(), Some(RowPart::new(0.625)));
     router.resize(Size::new(1004.0, 612.0), any_moment());
-    assert_eq!(
-        shells.told(),
-        [(every_pane(&router)[0], cells(96, 36))],
-        "a row more"
-    );
+    assert_eq!(shells.told(), [(pane, cells(96, 36))], "a row more");
 }
 
 // A on the left; B on the right is cut into B over C.
@@ -249,7 +254,11 @@ fn a_dragged_gap_tells_the_panes_beside_it_and_no_other() {
         [(panes[1], cells(47, 20)), (panes[2], cells(47, 14))]
     );
     assert!(router.given(Input::PointerMoved(Point::new(800.0, 363.0))));
-    assert_eq!(shells.told(), [], "two points on: the same rows");
+    assert_eq!(
+        shells.told(),
+        [(panes[1], cells(47, 20)), (panes[2], cells(47, 14))],
+        "two points on: the same rows, and another part of one"
+    );
     let _let_go = router.given(LEFT_RELEASE);
     assert_eq!(shells.told(), []);
     assert_eq!(
@@ -345,7 +354,10 @@ fn a_tab_brought_in_front_by_a_press_on_its_row_has_its_shells_told() {
 // Of that cell, 22 points tall: a header is a row of it.
 const fn larger(columns: u16, rows: u16) -> TerminalSize {
     TerminalSize {
-        strip_height: RowsTall::ROW,
+        heights: PaneHeights {
+            strip: RowsTall::ROW,
+            ..PaneHeights::NONE
+        },
         ..cells(columns, rows)
     }
 }
@@ -683,11 +695,15 @@ fn a_new_scale_reaches_the_renderer_before_the_shells_are_sized() {
     let mut running = running_on(router);
     running.engine.input(Input::Scale(Scale(2.0)));
     let room = Size::new(770.0, 566.0);
+    let grid = cell_at(Scale(2.0)).fit(room);
     let on_retina = TerminalSize {
-        grid: cell_at(Scale(2.0)).fit(room),
+        grid,
         cell_pixels: pixels_at(Scale(2.0)),
         // The same 22 points, of a cell a point taller.
-        strip_height: RowsTall::new(22.0 / 17.0),
+        heights: PaneHeights {
+            strip: RowsTall::new(22.0 / 17.0),
+            ..PaneHeights::NONE
+        },
     };
     assert_eq!(shells.told(), [(pane, on_retina)]);
     assert_eq!(shells.told(), [], "once");

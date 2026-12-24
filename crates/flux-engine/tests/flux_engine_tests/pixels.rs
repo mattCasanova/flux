@@ -9,16 +9,17 @@ use flux_engine::{
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
-use flux_math::{GridSize, PixelSize, RowsTall, RowsUp, Scale, Size, TerminalSize};
+use flux_math::{GridSize, PaneHeights, PixelSize, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use flux_testscene::{CELL_PIXELS, HalfItsSize, STRIP_HEIGHT, WithCell, WithPixels};
-use flux_views::MainArea;
 use flux_window::App as _;
 use log::Level;
 
-use crate::drive::{Drive as _, WINDOW, any_moment, cells, every_pane, noting, start_with};
+use crate::drive::{
+    Drive as _, WINDOW, any_moment, cells, every_pane, in_whole_rows, noting, start_with,
+};
 use crate::engine::{SIZE, running_on};
 use crate::fakes::{NotingShells, ShellsRecord, cell_at, pixels_at};
 use crate::terminals::{line, lines};
@@ -40,7 +41,10 @@ const fn sized(columns: u16, rows: u16, cell_pixels: PixelSize) -> TerminalSize 
     TerminalSize {
         grid: GridSize { columns, rows },
         cell_pixels,
-        strip_height: STRIP_HEIGHT,
+        heights: PaneHeights {
+            strip: STRIP_HEIGHT,
+            ..PaneHeights::NONE
+        },
     }
 }
 
@@ -158,7 +162,10 @@ fn a_new_scale_that_changes_the_cells_too_tells_each_shell_both_at_once() {
     };
     assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     let told = TerminalSize {
-        strip_height: RowsTall::ROW,
+        heights: PaneHeights {
+            strip: RowsTall::ROW,
+            ..PaneHeights::NONE
+        },
         ..sized(77, 25, cell)
     };
     assert_eq!(shells.told(), [(pane, told)]);
@@ -205,15 +212,18 @@ fn through_the_engine_each_shell_is_told_the_pixels_its_renderer_says_at_each_sc
     );
 
     running.engine.input(Input::Scale(Scale(2.0)));
-    let room = Size::new(570.0, 466.0);
+    let grid = cell_at(Scale(2.0)).fit(Size::new(570.0, 466.0));
     assert_eq!(
         shells.told(),
         [(
             every_pane_of(&shells)[1],
             TerminalSize {
-                grid: cell_at(Scale(2.0)).fit(room),
+                grid,
                 cell_pixels: pixels_at(Scale(2.0)),
-                strip_height: MainArea::strip_height(cell_at(Scale(2.0))),
+                heights: PaneHeights {
+                    strip: RowsTall::new(22.0 / cell_at(Scale(2.0)).height),
+                    ..PaneHeights::NONE
+                },
             }
         )],
         "the tab in front; the one behind waits"
@@ -235,8 +245,8 @@ struct Bare {
 
 impl EngineShell for Bare {
     fn resize(&mut self, size: TerminalSize) {
-        self.told.borrow_mut().push(size);
-        self.terminal.resize(size.grid);
+        self.told.borrow_mut().push(in_whole_rows(size));
+        self.terminal.resize_in_pane(size.grid, size.heights);
     }
 
     fn show(&mut self, _: bool) {}
@@ -263,11 +273,8 @@ struct Bares(Rc<RefCell<Vec<TerminalSize>>>);
 
 impl MakeShell for Bares {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::with_strips(
-            start.size.grid,
-            start.size.strip_height,
-            start.setup.clone(),
-        );
+        let mut terminal =
+            Terminal::in_pane(start.size.grid, start.size.heights, start.setup.clone());
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(Bare {
             terminal,

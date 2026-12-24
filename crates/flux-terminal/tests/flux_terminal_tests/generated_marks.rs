@@ -5,6 +5,7 @@ use flux_terminal::Terminal;
 use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
 use crate::helpers::{Dice, setup};
 use crate::marks::{nonce, ours};
+use crate::strips::heights;
 
 // The proof that marks change nothing a person sees. The program of
 // `generated.rs` is now commands: between them its shell sends marks,
@@ -113,9 +114,11 @@ impl Two {
             self.write(END_OF_LINE);
         }
         self.size = size;
-        self.marked.resize(size);
-        self.plain.resize(size);
-        self.steps.push(format!("{size:?}"));
+        let sevenths = u8::try_from(self.splits.roll(7)).expect("under seven");
+        let over = f32::from(sevenths) / 7.0;
+        self.marked.resize_in_pane(size, heights(over, 0.0));
+        self.plain.resize_in_pane(size, heights(over, 0.0));
+        self.steps.push(format!("{size:?} and {over}"));
         self.are_alike();
     }
 

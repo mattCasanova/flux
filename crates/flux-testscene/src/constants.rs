@@ -1,7 +1,7 @@
 use flux_font::{CellSize, Face, Font, Slant, TerminalFace, Weight};
 use flux_input::Modifiers;
 use flux_keys::{Chord, KeySpec, Keyboard, OptionAsAlt};
-use flux_math::{GridSize, PixelSize, RowsTall, TerminalSize};
+use flux_math::{GridSize, PaneHeights, PixelSize, RowsTall, TerminalSize};
 
 pub const HOME: &str = "/Users/someone";
 pub(crate) const FOLDER: &str = "flux";
@@ -48,7 +48,10 @@ pub const TERMINAL_SIZE: TerminalSize = TerminalSize {
         rows: 24,
     },
     cell_pixels: CELL_PIXELS,
-    strip_height: STRIP_HEIGHT,
+    heights: PaneHeights {
+        strip: STRIP_HEIGHT,
+        ..PaneHeights::NONE
+    },
 };
 
 // The default settings' font, for a test that draws with the real

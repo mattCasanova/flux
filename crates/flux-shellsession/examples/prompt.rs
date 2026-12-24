@@ -16,7 +16,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
-use flux_math::{GridSize, PixelSize, RowsTall, TerminalSize};
+use flux_math::{GridSize, PaneHeights, PixelSize, TerminalSize};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
@@ -67,7 +67,7 @@ fn folder() -> PathBuf {
 const SHELL_SIZE: TerminalSize = TerminalSize {
     grid: SIZE,
     cell_pixels: CELL,
-    strip_height: RowsTall::NONE,
+    heights: PaneHeights::NONE,
 };
 
 fn show(folder: &Path) -> Result<(), String> {

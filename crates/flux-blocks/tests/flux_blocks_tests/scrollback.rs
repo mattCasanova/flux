@@ -1,5 +1,6 @@
 use flux_blocks::{Line, Scrollback};
 use flux_cells::Row;
+use flux_math::RowsTall;
 use flux_testlog::{at, logged};
 use log::Level;
 
@@ -14,7 +15,13 @@ fn texts(kept: &Scrollback) -> Vec<&str> {
 // What a view at rest shows of the lines kept.
 fn foot(kept: &Scrollback, width: u16, rows: usize) -> Vec<Row> {
     let column = kept.column(&[], width);
-    column.in_view(column.rest(rows), rows).into_parts().0
+    column
+        .in_view(
+            column.rest(RowsTall::of_rows(rows)),
+            RowsTall::of_rows(rows),
+        )
+        .into_parts()
+        .0
 }
 
 fn numbered(from: usize, to: usize) -> Vec<Row> {

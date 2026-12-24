@@ -1,4 +1,4 @@
-use crate::rows::RowsTall;
+use crate::rows::{RowPart, RowsTall};
 
 // How far something reaches across and down, in points.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -31,18 +31,42 @@ pub struct GridSize {
     pub rows: u16,
 }
 
+impl GridSize {
+    // How tall a pane of these rows and the part of one over is.
+    #[must_use]
+    pub fn room(self, over: RowPart) -> RowsTall {
+        RowsTall::new(f32::from(self.rows) + over.get())
+    }
+}
+
+// How much of a row a pane has past its screen's whole ones, and how
+// tall the strip above each prompt in it is, in rows of its cell: so the
+// same points are another height in another cell. A view of the pane is
+// laid out by them, and no program is told either.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaneHeights {
+    pub over: RowPart,
+    pub strip: RowsTall,
+}
+
+impl PaneHeights {
+    // Its screen's own rows, and no strips.
+    pub const NONE: Self = Self {
+        over: RowPart::NONE,
+        strip: RowsTall::NONE,
+    };
+}
+
 // How large a terminal is, as whoever runs a shell is told it: its
-// cells, one cell's size in whole pixels, and the room above each
-// prompt. They are one value, so whoever is told one is told the
-// others, at once, and a change of any is a change. The cell is the one pixel value that leaves the
-// renderer: it is the number the renderer draws a cell with, carried
-// to the shell's PTY as it is. Nothing on the way does arithmetic on
-// it, and nothing that lays out or draws reads it.
+// cells, one cell's size in whole pixels, and its pane's heights. They
+// are one value, so whoever is told one is told the others, at once,
+// and a change of any is a change. The cell is the one pixel value that
+// leaves the renderer: it is the number the renderer draws a cell with,
+// carried to the shell's PTY as it is. Nothing on the way does
+// arithmetic on it, and nothing that lays out or draws reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TerminalSize {
     pub grid: GridSize,
     pub cell_pixels: PixelSize,
-    // The same points are another height in rows of another cell. No
-    // program is told it: its screen has the whole pane's rows.
-    pub strip_height: RowsTall,
+    pub heights: PaneHeights,
 }

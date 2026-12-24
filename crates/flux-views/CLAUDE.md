@@ -78,11 +78,10 @@ there is the folder alone. The command is not said, as it stands right
 under. Where there is no room the folder goes first, then the time.
 A time is said in its two largest units, cut and not rounded
 (`took.rs`): `7ms`, `0.4s`, `3s`, `1m 12s`, `2h 5m`; one that runs from
-its first whole second. A header is 22 points at any font:
-`MainArea::strip_height` says how many rows of a cell that is. A frame between two rows has
-its first grid start above the pane's top: the clip cuts the first
-row's top and the last row's foot. The view holds no rule of its own
-for where a row lies, and the cursor goes with its row.
+its first whole second. A header is 22 points at any font. A frame
+between two rows has its first grid start above the pane's top: the clip
+cuts the first row's top and the last row's foot. The view holds no rule
+of its own for where a row lies, and the cursor goes with its row.
 The view knows no pixel of it: the renderer puts the grid's
 corner on a whole pixel, as it does any grid's. Each
 cell is drawn as its program asked. How is worked out in one
@@ -190,12 +189,12 @@ a plain `HashMap` of frames, which is what a test hands. A pane
 there is no frame for is drawn empty, and the view says nothing:
 whether that should ever be is its keeper's to know and to say,
 as a view built for one draw could only say it at every draw.
-`MainArea::grid_sizes` says how many whole cells each pane of a
-tab holds in a room, `CellSize::fit` of the pane's whole place
-and never less than one column and one row (`LEAST_GRID_COLUMNS`,
-`LEAST_GRID_ROWS`), in a place smaller than a cell too: a PTY of
-no rows or no columns is one no program can draw on. It is
-the one rule for a pane's size, which the engine sizes the shells
+`MainArea::pane_sizes` says the heights of each pane of a tab in a room
+(`PaneHeights`) and how many whole cells it holds, `CellSize::fit` of
+the pane's whole place and never less than one column and one row
+(`LEAST_GRID_COLUMNS`, `LEAST_GRID_ROWS`), in a place smaller than a
+cell too: a PTY of no rows or no columns is one no program can draw on.
+It is the one rule for a pane's size, which the engine sizes the shells
 by.
 A point in a gap hits the gap (`Hit::Gap`, with the mux's
 `Divider` for it), one inside a pane hits that pane, and one in

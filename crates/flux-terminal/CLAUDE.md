@@ -19,10 +19,10 @@ which a test of the engine holds to the default settings);
 `with_nonce` with a nonce, as a `TerminalStyle` is changed. So what a
 terminal comes to be made with later is a field and a method there,
 and whoever starts a shell hands on the one thing. (The value and its
-name, a stand-in, are Claude's, not yet read by Matt.) How tall the
-strip above each prompt is comes with the size, at the making
-(`with_strips`) as at each new one. A terminal is told a new size
-(`resize`), says the size its screen really took (`size`, the
+name, a stand-in, are Claude's, not yet read by Matt.) Its pane's
+heights (`flux-math`'s `PaneHeights`) come with the size, at the making
+(`in_pane`) as at each new one (`resize_in_pane`). A terminal is told a
+new size (`resize`), says the size its screen really took (`size`, the
 one a PTY is to be told), is fed bytes (`feed`) and gives a
 `flux-paneframe` `Latest` (`latest`). `feed` steps the screen's
 `Feed` and acts on each thing that happens, the screen then at
@@ -50,10 +50,11 @@ size last told, which the terminal keeps, as the screen may
 have taken another. Told that one again, the screen is left
 alone and no frame is given for it: whoever holds a terminal
 may be telling a size for its PTY's sake alone, the same cells
-of other pixels, and that must copy no row. A new size the
-screen could not take is a frame all the same. The rule is
-here, where frames are promised, so the session and every
-shell of a test that wraps a terminal live by the one. `end` notes that its shell has ended:
+of other pixels, and that must copy no row. New heights give one where
+they move what is shown. A new size the screen could not take is a
+frame all the same. The rule is here, where frames are promised, so
+the session and every shell of a test that wraps a terminal live by
+the one. `end` notes that its shell has ended:
 every `latest` from then on says so (`Latest`'s `ended`), and
 the end alone is no new frame. Every `latest` also says what
 the program has asked for (`Latest`'s `modes`): the screen's
@@ -126,30 +127,29 @@ clear told with the alternate screen in front changes anything
 kept, as that screen
 has nothing above it: it lifts nothing, and what was
 kept is as it was once the main screen is back.
-The frame (`frame.rs`; that kept lines are drawn above a screen
-with room is the design's, `shell-design.md`, and the rule as
-it is written here, with the two things that follow from it
-and are let stand, is Claude's, not yet read by Matt). A pane
-draws one column (`flux-blocks`' `Column`), at rest and scrolled:
-every line kept, wrapped at the screen's width; then the rows
-that wait above the screen (`ScreenBuffer::above`), the start
-of the line that goes on onto it; then the screen, down to the
-lower of the cursor's row and the last row with anything on
-it. The screen's empty rows under that are no part of it. At rest
-the view's foot is the column's foot, but its top is no further up
-than the floor: so where all that is over the floor fits, the column
-starts at the pane's top. That is said once, by `Column::rest`. The
-cursor goes with its row. So a full screen is the frame. A screen made
-taller has empty rows at its foot, as the library has no rows above to
-take back, and the frame shows that many more kept rows above: what was
-at the pane's foot stays there, as in a plain terminal. A frame holds
-no fewer rows than the screen has, the last of them empty where the
-column ends sooner. With the alternate screen in front the
-frame is that screen and no more. A lift costs no frame of its
-own: one happens only inside a feed or a new size, which are
-changes already, and a frame is made only when one is taken.
+The frame (`frame.rs`; that kept lines are drawn above a screen with
+room is the design's, `shell-design.md`, and the rule here, with what
+follows from it and is let stand, is Claude's, not yet read by Matt). A
+pane draws one column (`flux-blocks`' `Column`), at rest and scrolled:
+every line kept, wrapped at the screen's width; then the rows that wait
+above the screen (`ScreenBuffer::above`), the start of the line that
+goes on onto it; then the screen, down to the lower of the cursor's row
+and the last row with anything on it. The screen's empty rows under that
+are no part of it. At rest the view's foot is the column's foot, but its
+top is no further up than the floor: so where all that is over the floor
+fits, the column starts at the pane's top. That is said once, by
+`Column::rest`. The cursor goes with its row. A pane a part of a row
+taller than its screen has a full screen at its foot, under that part of
+the row before, with marks and without. Where no row is before it (after
+a clear, or with no marks and no line kept) it is at the top, that part
+blank under it. A screen made taller has empty rows at its foot, and the
+frame shows that many more kept rows above: what was at the pane's foot
+stays there. A frame holds no fewer rows than cover its pane, the last
+empty where the column ends sooner. With the alternate screen in front
+the frame is that screen and no more. A lift costs no frame of its own:
+one happens only inside a feed or a new size, which are changes already.
 A frame wraps the kept lines it shows and no others, and at rest reads
-no more of the rows that wait than the pane has.
+no more of the rows that wait than cover it.
 What follows from the rule, and is let stand: a program on the
 main screen that moves its cursor to the top and erases
 downward has room under its cursor, and for as long as it
@@ -158,21 +158,21 @@ long line as the newest kept, a frame with room wraps all of
 that one line to show its last rows.
 The strips (all of it Claude's, not yet read by Matt). Above the first
 row of each prompt a mark told of is a strip of Flux's own, as tall as
-the last size told said (`with_strips`, `resize_with_strips`), as a new
-cell is another number of rows for the same points. It is room in the
-column, and every rule here counts it: the rest, a scroll, a view's top,
-which may be part way down one. The program is told nothing of it: its
-screen has the whole pane's rows (Matt, 2026-12-22), so a command that
-fills the pane has all of it, and its strip is a scroll away. A prompt
-left by Ctrl+C or an empty line has one, and so has one whose start mark
-was missed and whose end was not. A job's notice, what came before the
-first mark, a command with no prompt, the alternate screen and a pane
-with no marks have none. One whose first lines went past the budget
-stands above what is left of its command's, but not over the floor. A
-screen cleared at a prompt (Ctrl+L) has the prompt's strip on it again,
-and what was drawn before keeps its own under the floor. One its shell
-draws again elsewhere with no mark, as under a job's notice, has its
-strip there (`follow_the_prompt`), and those of prompts it erased go.
+the last size told said, as a new cell is another number of rows for the
+same points. It is room in the column, and every rule here counts it:
+the rest, a scroll, a view's top, which may be part way down one. The
+program is told nothing of it: its screen has the whole pane's rows
+(Matt, 2026-12-22), so a command that fills the pane has all of it, and
+its strip is a scroll away. A prompt left by Ctrl+C or an empty line has
+one, and so has one whose start mark was missed and whose end was not. A
+job's notice, what came before the first mark, a command with no prompt,
+the alternate screen and a pane with no marks have none. One whose first
+lines went past the budget stands above what is left of its command's,
+but not over the floor. A screen cleared at a prompt (Ctrl+L) has the
+prompt's strip on it again, and what was drawn before keeps its own
+under the floor. One its shell draws again elsewhere with no mark, as
+under a job's notice, has its strip there (`follow_the_prompt`), and
+those of prompts it erased go.
 The view scrolled (`frame.rs`, and `Output`'s `scroll`,
 `rest` and `hold_the_view`; each rule is Claude's, not yet read
 by Matt, where it is not the design's). A view scrolled has its top (a

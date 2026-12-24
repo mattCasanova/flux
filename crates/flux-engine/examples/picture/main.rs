@@ -199,7 +199,7 @@ struct Threadless(Terminal);
 
 impl EngineShell for Threadless {
     fn resize(&mut self, size: TerminalSize) {
-        self.0.resize_with_strips(size.grid, size.strip_height);
+        self.0.resize_in_pane(size.grid, size.heights);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -236,11 +236,8 @@ impl MakeShell for Shells {
             Fills::TestCards => TestCards.make(start),
             Fills::Nothing(why) => Err(NoShell::new(&**why)),
             Fills::Fed(written, _) => {
-                let mut terminal = Terminal::with_strips(
-                    start.size.grid,
-                    start.size.strip_height,
-                    start.setup.clone(),
-                );
+                let mut terminal =
+                    Terminal::in_pane(start.size.grid, start.size.heights, start.setup.clone());
                 // No program is there to be answered.
                 let _answers = terminal.feed(written);
                 Ok(Box::new(Threadless(terminal)))
@@ -250,8 +247,7 @@ impl MakeShell for Shells {
                     return Err(NoShell::new("the scene opens more panes than it fills"));
                 }
                 let setup = start.setup.clone().with_nonce(headers::nonce());
-                let mut terminal =
-                    Terminal::with_strips(start.size.grid, start.size.strip_height, setup);
+                let mut terminal = Terminal::in_pane(start.size.grid, start.size.heights, setup);
                 let _answers = terminal.feed(&written.remove(0));
                 Ok(Box::new(Threadless(terminal)))
             }

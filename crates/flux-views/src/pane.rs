@@ -3,12 +3,13 @@ use std::time::Instant;
 use flux_cells::Cell as Written;
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill};
 use flux_font::CellSize;
-use flux_math::{GridSize, Point, Rect, Size};
+use flux_math::{GridSize, PaneHeights, Point, Rect, RowPart, RowsTall, Size};
 use flux_paneframe::{PaneFrame, RowRun};
 
 use crate::block_header::BlockHeader;
 use crate::constants::{
-    LEAST_GRID_COLUMNS, LEAST_GRID_ROWS, LEAST_PANE_COLUMNS, LEAST_PANE_ROWS, PANE_FLOOR_SLACK,
+    HEADER_HEIGHT, LEAST_GRID_COLUMNS, LEAST_GRID_ROWS, LEAST_PANE_COLUMNS, LEAST_PANE_ROWS,
+    PANE_FLOOR_SLACK,
 };
 use crate::cursor::{DrawnCursor, DrawnIn};
 use crate::hit::Hit;
@@ -23,8 +24,8 @@ use crate::wide::{in_view, shows_within};
 // its panes together (`[window]` padding) and none inside a pane, so
 // there is no inset here.
 //
-// A frame scrolled between two rows has a part of its first row off
-// its top: the grid then starts that part of a cell above the pane,
+// A frame between two rows has a part of its first row off its top:
+// the grid then starts that part of a cell above the pane,
 // in points, and is cut to the pane as ever, so a row slides in at
 // the pane's foot as one slides out at its top.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +49,17 @@ pub(crate) fn grid_size(place: Rect, cell: CellSize) -> GridSize {
     GridSize {
         columns: whole.columns.max(LEAST_GRID_COLUMNS),
         rows: whole.rows.max(LEAST_GRID_ROWS),
+    }
+}
+
+// What its place has past its whole rows, which is none where a room a
+// hair short, or shorter than a row, was given one all the same; and how
+// much of it a command's header takes.
+pub(crate) fn heights(place: Rect, cell: CellSize) -> PaneHeights {
+    let whole = f32::from(grid_size(place, cell).rows);
+    PaneHeights {
+        over: RowPart::new(place.size.height / cell.height - whole),
+        strip: RowsTall::new(HEADER_HEIGHT / cell.height),
     }
 }
 

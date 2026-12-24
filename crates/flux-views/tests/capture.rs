@@ -536,9 +536,12 @@ mod tests {
         let tall = RowsTall::new(22.0 / 17.0);
         let column = kept.column(&[], 40).with_strips(tall);
         let half_off = column
-            .moved(column.top_of_last(9), RowsUp::new(-11.0 / 17.0))
+            .moved(
+                column.top_of_last(RowsTall::of_rows(9)),
+                RowsUp::new(-11.0 / 17.0),
+            )
             .expect("there is more under it");
-        let (rows, off, strips) = column.in_view(half_off, 9).into_parts();
+        let (rows, off, strips) = column.in_view(half_off, RowsTall::of_rows(9)).into_parts();
         let size = GridSize {
             columns: 40,
             rows: 9,

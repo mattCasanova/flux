@@ -10,10 +10,11 @@ use flux_engine::{Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
-use flux_math::{PixelSize, Point, Rect, Scale, Size, TerminalSize};
+use flux_math::{
+    PaneHeights, PixelSize, Point, Rect, RowPart, RowsTall, Scale, Size, TerminalSize,
+};
 use flux_mux::{PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
-use flux_views::MainArea;
 
 use crate::drive::{
     LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full, key_of,
@@ -857,17 +858,22 @@ impl Walk {
         );
     }
 
-    // Each shell on screen has its cells by where its pane lies, and
+    // Each shell on screen has its cells and heights by where its pane lies, and
     // each cell the pixels of the screen the window is on, as they
     // were handed in.
     fn check_sizes(&self, on_screen: &[(PaneId, Rect)], after: &str) {
         for (pane, place) in on_screen {
+            let grid = holds(*place, self.screen.cell);
+            let rows = place.size.height / self.screen.cell.height;
             assert_eq!(
-                self.shells.size_of(*pane),
+                self.shells.told_last(*pane),
                 Some(TerminalSize {
-                    grid: holds(*place, self.screen.cell),
+                    grid,
                     cell_pixels: self.screen.pixels,
-                    strip_height: MainArea::strip_height(self.screen.cell),
+                    heights: PaneHeights {
+                        over: RowPart::new(rows - f32::from(grid.rows)),
+                        strip: RowsTall::new(22.0 / self.screen.cell.height),
+                    },
                 }),
                 "after {after}: {pane:?}, in {place:?}, on {:?}",
                 self.screen

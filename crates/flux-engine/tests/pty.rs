@@ -486,8 +486,8 @@ fn numbered_rows(from: u16, to: u16) -> Vec<String> {
 
 // A real shell prints more lines than its pane has rows, and the
 // window is then made taller: the pane of the 1000 by 600 window
-// holds 35 rows, the last 34 lines and the prompt, and one 160
-// points taller holds ten more. The screen has no rows to fill
+// holds 35 rows, the last 34 lines and the prompt, and a part of the
+// line before; one 160 points taller holds ten more. The screen has no rows to fill
 // them with, as Flux lifted them: the pane draws the ten lines
 // before, which had left the screen, above those it showed.
 #[test]
@@ -502,20 +502,63 @@ fn lines_a_real_shell_printed_off_the_screen_are_drawn_once_the_window_is_taller
         until_drawn(&mut router, &news, handed(), "the last line", |rows| {
             rows.iter().any(|row| row == "row-200") && rows.last().is_some_and(|row| row == PROMPT)
         });
-    let mut full = numbered_rows(167, 200);
+    let mut full = numbered_rows(166, 200);
     full.push(PROMPT.to_owned());
-    assert_eq!(at_first, full, "a full screen draws only itself");
+    assert_eq!(
+        at_first, full,
+        "a full screen, under the part of a row left over"
+    );
 
     let taller = Size::new(WINDOW.size.width, WINDOW.size.height + 160.0);
     router.resize(taller, handed());
     let (_resized, once_taller) =
         until_drawn(&mut router, &news, handed(), "the lines above", |rows| {
-            rows.first().is_some_and(|row| row == "row-157")
+            rows.first().is_some_and(|row| row == "row-156")
                 && rows.last().is_some_and(|row| row == PROMPT)
         });
-    let mut with_ten_more = numbered_rows(157, 200);
+    let mut with_ten_more = numbered_rows(156, 200);
     with_ten_more.push(PROMPT.to_owned());
     assert_eq!(once_taller, with_ten_more);
+    drop(router);
+    until_the_shell_is_gone(&news);
+}
+
+// The window's edge dragged by 4 points: as many rows, and a quarter
+// of one more to lay them out in. What the pane shows moves down by
+// that, and the shell's program is sent no signal that its window
+// changed: a trap for it runs before the shell's next command.
+#[test]
+fn a_part_of_a_row_more_moves_what_a_real_shells_pane_shows_and_signals_nothing() {
+    let home = Scratch::for_this_test(&[]);
+    let Some((mut router, news)) = with_a_real_shell(home.path()) else {
+        return;
+    };
+    let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+    type_a_line(&mut router, "trap 'echo sig''nalled' WINCH");
+    type_a_line(&mut router, PRINT_200_LINES);
+    let full = |rows: &[String]| {
+        rows.iter().any(|row| row == "row-200") && rows.last().is_some_and(|row| row == PROMPT)
+    };
+    let (_printing, _drawn) = until_drawn(&mut router, &news, handed(), "the lines", full);
+    let top = |of: &Router| {
+        let list = of.draw_list(handed());
+        let tops: Vec<f32> = list.cell_grids().map(|grid| grid.origin.y).collect();
+        tops
+    };
+    // The pane is 566 points tall from 34, and its 36 rows are 576.
+    assert_eq!(top(&router), [24.0]);
+    router.resize(Size::new(1000.0, 604.0), handed());
+    assert_eq!(top(&router), [28.0]);
+    type_a_line(&mut router, COMMAND);
+    let (_ran, drawn) = until_drawn(&mut router, &news, handed(), "the command", |rows| {
+        rows.iter().any(|row| row == PRINTED) && rows.last().is_some_and(|row| row == PROMPT)
+    });
+    let signalled = |rows: &[String]| rows.iter().any(|row| row.contains("signalled"));
+    assert!(!signalled(&drawn), "{drawn:#?}");
+
+    router.resize(Size::new(1000.0, 620.0), handed());
+    type_a_line(&mut router, COMMAND);
+    let (_told, _said) = until_drawn(&mut router, &news, handed(), "the signal", signalled);
     drop(router);
     until_the_shell_is_gone(&news);
 }
@@ -538,7 +581,7 @@ fn the_wheel_turned_up_over_a_real_shells_pane_draws_the_lines_that_had_left_its
         until_drawn(&mut router, &news, handed(), "the last line", |rows| {
             rows.iter().any(|row| row == "row-200") && rows.last().is_some_and(|row| row == PROMPT)
         });
-    let mut at_rest = numbered_rows(167, 200);
+    let mut at_rest = numbered_rows(166, 200);
     at_rest.push(PROMPT.to_owned());
     assert_eq!(at_first, at_rest);
 
@@ -547,7 +590,7 @@ fn the_wheel_turned_up_over_a_real_shells_pane_draws_the_lines_that_had_left_its
     assert!(router.input(up, handed()), "the view moved");
     assert_eq!(
         rows(&router.draw_list(handed())),
-        numbered_rows(157, 191),
+        numbered_rows(156, 191),
         "ten rows further back"
     );
     let down = Input::Wheel(Wheel::Lines { x: 0.0, y: -25.0 });

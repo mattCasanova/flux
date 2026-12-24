@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use flux_cells::Row;
 use flux_color::Color;
 use flux_marks::{CommandLine, Nonce, ShellMark, read};
-use flux_math::{GridSize, RowsTall};
+use flux_math::{GridSize, PaneHeights, RowsTall};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, Started, start};
@@ -198,7 +198,11 @@ const fn pty_size(size: GridSize) -> PtySize {
 fn pane(strip_height: RowsTall) -> Terminal {
     let palette = Palette::new(Color::BLACK, Color::BLACK);
     let setup = TerminalSetup::new(palette).with_nonce(nonce());
-    Terminal::with_strips(SIZE, strip_height, setup)
+    let heights = PaneHeights {
+        strip: strip_height,
+        ..PaneHeights::NONE
+    };
+    Terminal::in_pane(SIZE, heights, setup)
 }
 
 fn read_on_a_thread(mut reader: PtyReader) -> Receiver<Vec<u8>> {

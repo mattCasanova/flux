@@ -218,8 +218,8 @@ fn each_pane_holds_the_whole_cells_of_the_room_inside_the_padding_and_is_drawn_t
         let sizes = given
             .tabs
             .current_tab()
-            .map_or_default(|tab| MainArea::grid_sizes(tab, room, CELL));
-        let told: Vec<GridSize> = sizes.iter().map(|(_, size)| *size).collect();
+            .map_or_default(|tab| MainArea::pane_sizes(tab, room, CELL));
+        let told: Vec<GridSize> = sizes.iter().map(|size| size.grid).collect();
         assert_eq!(told, [GridSize { columns, rows }], "{padding:?}");
         let mut list = DrawList::new();
         window.draw(WINDOW, given.context(None), &mut list);

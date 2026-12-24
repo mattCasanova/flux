@@ -33,7 +33,7 @@ struct Threadless(Terminal);
 
 impl EngineShell for Threadless {
     fn resize(&mut self, size: TerminalSize) {
-        self.0.resize(size.grid);
+        self.0.resize_in_pane(size.grid, size.heights);
     }
 
     fn show(&mut self, _shown: bool) {}
@@ -63,11 +63,8 @@ struct Fed(&'static [u8]);
 
 impl MakeShell for Fed {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::with_strips(
-            start.size.grid,
-            start.size.strip_height,
-            start.setup.clone(),
-        );
+        let mut terminal =
+            Terminal::in_pane(start.size.grid, start.size.heights, start.setup.clone());
         // No program is there to be answered.
         let _answers = terminal.feed(self.0);
         Ok(Box::new(Threadless(terminal)))
@@ -268,11 +265,11 @@ fn what_ls_printed_is_drawn_again_after_the_window_is_made_smaller_and_as_large_
     assert_eq!(lines(&router.drawn()), printed);
 }
 
-// A hundred lines in a pane of 35 rows: all but the last 34 have
-// left the screen's top, and are lines Flux keeps. A window 160
-// points taller has a pane of ten rows more, and the screen no
-// rows to fill them with: the pane draws the ten lines before
-// those it showed, above them.
+// A hundred lines in a pane of 35 rows and a part of one: all but the
+// last 34 have left the screen's top, and are lines Flux keeps, and a
+// part of the last of those is in view. A window 160 points taller has
+// a pane of ten rows more, and the screen no rows to fill them with:
+// the pane draws the ten lines before those it showed, above them.
 #[test]
 fn lines_that_left_the_screen_are_drawn_above_it_once_the_window_is_taller() {
     const LINES: u16 = 100;
@@ -285,16 +282,16 @@ fn lines_that_left_the_screen_are_drawn_above_it_once_the_window_is_taller() {
             .collect()
     };
     let mut router = router_of(Box::new(Fed(written.leak())));
-    assert_eq!(lines(&router.drawn()), numbered(LINES - 34, 34));
+    assert_eq!(lines(&router.drawn()), numbered(LINES - 35, 35));
     let taller = Size::new(WINDOW.size.width, WINDOW.size.height + 160.0);
     router.resize(taller, any_moment());
     assert_eq!(
         lines(&router.drawn()),
-        numbered(LINES - 44, 44),
+        numbered(LINES - 45, 45),
         "and the cursor's row, with nothing on it, is the pane's last"
     );
     router.resize(WINDOW.size, any_moment());
-    assert_eq!(lines(&router.drawn()), numbered(LINES - 34, 34));
+    assert_eq!(lines(&router.drawn()), numbered(LINES - 35, 35));
 }
 
 #[derive(Debug)]
@@ -369,11 +366,8 @@ struct OneFrameEach;
 
 impl MakeShell for OneFrameEach {
     fn make(&mut self, start: ShellStart<'_>) -> Result<Box<dyn EngineShell>, NoShell> {
-        let mut terminal = Terminal::with_strips(
-            start.size.grid,
-            start.size.strip_height,
-            start.setup.clone(),
-        );
+        let mut terminal =
+            Terminal::in_pane(start.size.grid, start.size.heights, start.setup.clone());
         let _answers = terminal.feed(b"kept");
         Ok(Box::new(OneFrame(terminal)))
     }

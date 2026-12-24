@@ -1,6 +1,6 @@
 use flux_blocks::{Column, Scrollback, ViewTop};
 use flux_cells::{Cursor, Row};
-use flux_math::{GridSize, RowsTall};
+use flux_math::{GridSize, PaneHeights, RowsTall};
 use flux_paneframe::PaneFrame;
 use flux_screenbuffer::ScreenBuffer;
 
@@ -15,8 +15,10 @@ use flux_screenbuffer::ScreenBuffer;
 //
 // At rest a view has its foot at the column's foot, so what is newest
 // is in view, but starts no further up than the floor: where all that
-// is over the floor fits, that is at the pane's top. So a full screen
-// is the frame. A screen made taller has blank rows at its foot, as the
+// is over the floor fits, that is at the pane's top. The pane may be a
+// part of a row taller than its screen: a full screen is then at the
+// pane's foot, under that part of the row above it, or at its top where
+// the floor is. A screen made taller has blank rows at its foot, as the
 // terminal's library has no row above to take back: the frame then
 // shows that many more kept rows above, and what was at the pane's foot
 // stays there. A view scrolled has its top at a place above that, and
@@ -30,33 +32,34 @@ pub(crate) struct Under {
     // row is the row after.
     waiting: usize,
     size: GridSize,
+    room: RowsTall,
     cursor: Cursor,
-    strip: RowsTall,
+    heights: PaneHeights,
 }
 
 impl Under {
-    pub(crate) fn of(screen: &ScreenBuffer, strip: RowsTall) -> Self {
-        Self::with_waiting(screen, strip, usize::MAX)
+    pub(crate) fn of(screen: &ScreenBuffer, heights: PaneHeights) -> Self {
+        Self::with_waiting(screen, heights, usize::MAX)
     }
 
     // A frame at rest, with no more of the rows that wait read than it
     // could show: a long line still being written may have hundreds.
-    // Where some are left out those read are a pane's rows or more, and
+    // Where some are left out those read cover the pane, and
     // the screen has one: so the view begins under the first of them,
     // and what is above that, which would be out of its place, is not in
     // it.
     pub(crate) fn frame_at_rest(
         screen: &ScreenBuffer,
-        strip: RowsTall,
+        heights: PaneHeights,
         kept: &Scrollback,
     ) -> PaneFrame {
-        let most = usize::from(screen.size().rows);
-        let under = Self::with_waiting(screen, strip, most);
+        let most = usize::from(screen.size().rows) + 1;
+        let under = Self::with_waiting(screen, heights, most);
         let column = under.column(kept);
         under.frame(&column, under.rest(&column))
     }
 
-    fn with_waiting(screen: &ScreenBuffer, strip: RowsTall, most: usize) -> Self {
+    fn with_waiting(screen: &ScreenBuffer, heights: PaneHeights, most: usize) -> Self {
         let size = screen.size();
         let cursor = screen.cursor();
         let mut live = screen.rows();
@@ -68,18 +71,19 @@ impl Under {
             rows,
             waiting,
             size,
+            room: size.room(heights.over),
             cursor,
-            strip,
+            heights,
         }
     }
 
     pub(crate) fn column<'a>(&'a self, kept: &'a Scrollback) -> Column<'a> {
         kept.column(&self.rows, self.size.columns)
-            .with_strips(self.strip)
+            .with_strips(self.heights.strip)
     }
 
     pub(crate) fn rest(&self, column: &Column<'_>) -> ViewTop {
-        column.rest(usize::from(self.size.rows))
+        column.rest(self.room)
     }
 
     // The view's top where it is scrolled there, and none where
@@ -90,22 +94,23 @@ impl Under {
     }
 
     // What a pane shows with its top there. It is never fewer rows than
-    // the screen has: where the column ends sooner, those under it are
+    // cover the pane: where the column ends sooner, those under it are
     // empty. The cursor is in the frame only where its row is in view,
     // on its row of the frame.
     pub(crate) fn frame(&self, column: &Column<'_>, top: ViewTop) -> PaneFrame {
-        let pane = usize::from(self.size.rows);
-        let view = column.in_view(top, pane);
+        let least = self.room.covered_by();
+        let view = column.in_view(top, self.room);
         let cursor_row = view
             .row_of_under(self.waiting.saturating_add(usize::from(self.cursor.row())))
             .and_then(|row| u16::try_from(row).ok());
         let (mut rows, scrolled_off, strips) = view.into_parts();
-        if rows.len() < pane {
-            rows.resize_with(pane, Row::default);
+        if rows.len() < least {
+            rows.resize_with(least, Row::default);
         }
         let frame = PaneFrame::new(self.size, rows)
+            .with_over(self.heights.over)
             .with_scrolled_off(scrolled_off)
-            .with_strips(strips, self.strip);
+            .with_strips(strips, self.heights.strip);
         match cursor_row {
             Some(row) => frame.with_cursor(self.cursor.on_row(row)),
             None => frame,

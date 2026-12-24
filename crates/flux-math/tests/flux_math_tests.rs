@@ -6,7 +6,7 @@ use flux_math::num::{
     ceil_usize, f32_from_f64, f32_from_i32, f32_from_u8, f32_from_u32, floor_isize, floor_u16,
     floor_usize, nearest_u8, usize_from_u32, whole_i64, whole_pixels,
 };
-use flux_math::{Padding, Point, Rect, RowPart, RowsDown, RowsTall, RowsUp, Scale};
+use flux_math::{GridSize, Padding, Point, Rect, RowPart, RowsDown, RowsTall, RowsUp, Scale};
 
 const RETINA: Scale = Scale(2.0);
 const RECT: Rect = Rect::new(10.0, 20.0, 30.0, 40.0);
@@ -249,6 +249,20 @@ fn a_height_is_rows_and_a_part_and_one_nobody_could_see_is_none() {
         assert!(RowsTall::new(none).is_none(), "{none}");
     }
     assert!(!RowsTall::ROW.is_none());
+}
+
+#[test]
+fn a_height_is_covered_by_its_whole_rows_and_one_for_a_part_over() {
+    for (rows, covered) in [(0.0, 0), (0.4, 1), (24.0, 24), (24.0005, 24), (24.3, 25)] {
+        assert_eq!(RowsTall::new(rows).covered_by(), covered, "{rows}");
+    }
+    assert_eq!(RowsTall::of_rows(24), RowsTall::new(24.0));
+    let grid = GridSize {
+        columns: 80,
+        rows: 24,
+    };
+    assert_eq!(grid.room(RowPart::NONE), RowsTall::of_rows(24));
+    assert_eq!(grid.room(RowPart::new(0.25)), RowsTall::new(24.25));
 }
 
 #[test]

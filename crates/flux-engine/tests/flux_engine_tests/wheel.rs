@@ -5,13 +5,13 @@ use flux_drawlist::Item;
 use flux_engine::Router;
 use flux_input::{Composed, Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
-use flux_math::{Point, RowsUp};
+use flux_math::{Point, RowsUp, Size};
 use flux_mux::{PaneId, Tab};
 use flux_testscene::{HalfItsSize, named, typed};
 
 use crate::drive::{
-    Drive as _, LEFT_PRESS, ON_THE_BUTTON, ON_THE_EDGE, ON_THE_FIRST_ROW, WINDOW, chord_of,
-    every_pane, noting, on_a_desk, press, told,
+    Drive as _, LEFT_PRESS, ON_THE_BUTTON, ON_THE_EDGE, ON_THE_FIRST_ROW, WINDOW, any_moment,
+    chord_of, every_pane, noting, on_a_desk, press, told,
 };
 use crate::fakes::{Desk, ShellsRecord};
 use crate::terminals::lines;
@@ -199,13 +199,16 @@ fn a_swipe_sideways_asks_the_panes_shell_nothing_and_turns_no_view() {
     assert_eq!(shells.rested(), [], "no wheel turned its view");
 }
 
-// A hundred numbered lines in a pane of 35 rows, the cursor after
-// the last: the pane shows 66 to 100.
+// A hundred numbered lines in a pane of 35 rows and no part of one, the
+// cursor after the last: the pane shows 66 to 100.
 const LINES: u16 = 100;
 const ROWS: u16 = 35;
+const WHOLE_ROWS: Size = Size::new(1000.0, 594.0);
 
 fn a_hundred_lines() -> (Router, Rc<Desk>, PaneId) {
     let (mut router, desk) = on_a_desk();
+    router.resize(WHOLE_ROWS, any_moment());
+    let _as_tall = desk.takes();
     let pane = every_pane(&router)[0];
     let written: Vec<String> = (1..=LINES).map(|number| format!("line {number}")).collect();
     desk.feed(pane, written.join("\r\n").as_bytes());

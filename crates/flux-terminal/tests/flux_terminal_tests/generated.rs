@@ -6,6 +6,7 @@ use flux_terminal::Terminal;
 use flux_testlog::logged;
 
 use crate::helpers::{Dice, setup};
+use crate::strips::heights;
 
 // The proof that the lines Flux keeps are the rows a terminal that
 // kept its own would show. A program writes anything of text, and
@@ -23,7 +24,8 @@ use crate::helpers::{Dice, setup};
 //
 // On the way, at each write and each new size, the terminal's view
 // is scrolled to anywhere in its column, a quarter of a row at a
-// time, and its frame held to the same rows of the second screen's
+// time, in a pane any quarters of a row taller than its rows, and its
+// frame held to the same rows of the second screen's
 // column: what that screen keeps above it, and its own rows. A view
 // left scrolled is held to the same rows of that column after the
 // next write, as a view scrolled up stays on its lines.
@@ -85,12 +87,15 @@ pub(crate) fn any_size(dice: &mut Dice) -> GridSize {
 const QUARTERS: usize = 4;
 const SCROLLS: u64 = 0x5c50_11ed;
 const CUTS: u64 = 0x0c07_0c07;
+const ROOMS: u64 = 0x0400_3a11;
 
 #[derive(Debug)]
 struct Pair {
     lifts: Terminal,
     never_lifted: ScreenBuffer,
     size: GridSize,
+    // How much taller than its rows the pane is, in quarters of a row.
+    over: usize,
     // Where the terminal's view was scrolled to, in quarters of a
     // row from the top of its column, and none at rest.
     scrolled: Option<usize>,
@@ -103,6 +108,7 @@ impl Pair {
             lifts: Terminal::new(size, setup()),
             never_lifted: ScreenBuffer::new(size),
             size,
+            over: 0,
             scrolled: None,
             shown: None,
         }
@@ -125,9 +131,14 @@ impl Pair {
         (column, above + cursor)
     }
 
+    // How tall the pane is, in quarters of a row.
+    fn room(&self) -> usize {
+        usize::from(self.size.rows) * QUARTERS + self.over
+    }
+
     // Where a view at rest has its top in a column, in quarters.
     fn rest_of(&self, column: &[Row]) -> usize {
-        column.len().saturating_sub(usize::from(self.size.rows)) * QUARTERS
+        (column.len() * QUARTERS).saturating_sub(self.room())
     }
 
     // The view is scrolled to anywhere in the column, and past its
@@ -140,7 +151,7 @@ impl Pair {
         let quarters = |place: usize| f32::from(u16::try_from(place).expect("a short column"));
         let up = (quarters(from) - quarters(to)) / quarters(QUARTERS);
         self.lifts.scroll(RowsUp::new(up));
-        self.scrolled = (to / QUARTERS < rest / QUARTERS).then_some(to);
+        self.scrolled = (to < rest).then_some(to);
     }
 
     fn rest(&mut self) {
@@ -150,14 +161,13 @@ impl Pair {
 
     // The terminal's frame is held to the second screen's column
     // from where the view is: at rest its foot, and scrolled the
-    // rows from the place scrolled to, one more where a part of
-    // the first is off the top.
+    // rows from the place scrolled to, as many as cover the pane.
     fn view_is_alike(&mut self, said: &str) {
         let (column, cursor_at) = self.their_column();
-        let pane = usize::from(self.size.rows);
+        let pane = self.room().div_ceil(QUARTERS);
         let at = self.scrolled.unwrap_or_else(|| self.rest_of(&column));
         let (top, part) = (at / QUARTERS, at % QUARTERS);
-        let most = pane + usize::from(part > 0);
+        let most = (part + self.room()).div_ceil(QUARTERS);
         let mut rows: Vec<Row> = column.iter().skip(top).take(most).cloned().collect();
         if rows.len() < pane {
             rows.resize_with(pane, Row::default);
@@ -202,9 +212,12 @@ impl Pair {
         after_it
     }
 
-    fn resize(&mut self, size: GridSize) {
+    fn resize(&mut self, size: GridSize, over: usize) {
         self.size = size;
-        self.lifts.resize(size);
+        self.over = over;
+        let quarters = f32::from(u8::try_from(over).expect("under four"));
+        self.lifts
+            .resize_in_pane(size, heights(quarters / 4.0, 0.0));
         let past = self.never_lifted.resize(size);
         assert_eq!(past, [], "the run is too long: the second screen lost rows");
     }
@@ -244,10 +257,11 @@ impl Pair {
     // Both made tall, and held to show the same rows and the same
     // cursor. Gives those rows, down to the cursor's.
     fn made_tall_are_alike(&mut self, said: &str) -> Vec<Row> {
-        self.resize(GridSize {
+        let tall = GridSize {
             columns: self.size.columns,
             rows: TALL,
-        });
+        };
+        self.resize(tall, 0);
         assert_eq!(self.never_lifted.lost(), 0, "{said}: the run is too long");
         assert_eq!(
             self.never_lifted.above(1),
@@ -277,6 +291,7 @@ fn run(seed: u64, cuts: bool) -> usize {
     // and the sizes are the same run with it or without.
     let mut scrolls = Dice::new(seed ^ SCROLLS);
     let mut cutting = Dice::new(seed ^ CUTS);
+    let mut rooms = Dice::new(seed ^ ROOMS);
     let mut cut = 0;
     let mut pair = Pair::new(any_size(&mut dice));
     let mut steps = Vec::new();
@@ -287,8 +302,11 @@ fn run(seed: u64, cuts: bool) -> usize {
                 pair.write(END_OF_LINE);
                 steps.push("(the line ended)".to_owned());
             }
-            pair.resize(size);
-            steps.push(format!("{}x{}", size.columns, size.rows));
+            pair.resize(size, rooms.roll(QUARTERS));
+            steps.push(format!(
+                "{}x{} and {}/4",
+                size.columns, size.rows, pair.over
+            ));
             // Where a view is after a new width has tests of its
             // own: here it is put at rest.
             pair.rest();
@@ -316,9 +334,9 @@ fn run(seed: u64, cuts: bool) -> usize {
     pair.write(END_OF_LINE);
     let said = format!("seed {seed}: {}", steps.join(" "));
     let before = pair.frame();
-    let size = pair.size;
+    let (size, room) = (pair.size, pair.room());
     let column = pair.made_tall_are_alike(&said);
-    let rows = usize::from(size.rows);
+    let rows = room.div_ceil(QUARTERS);
     let foot: Vec<Row> = column
         .iter()
         .skip(column.len().saturating_sub(rows))
