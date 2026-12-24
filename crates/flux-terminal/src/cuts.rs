@@ -1,6 +1,8 @@
 use flux_blocks::{CommandLine, End, HiddenBytes, Scrollback};
 use flux_marks::{MarkKind, ShellMark};
-use flux_screenbuffer::{Feed, ScreenBuffer};
+use flux_screenbuffer::{Feed, ScreenBuffer, Title};
+
+use crate::titles::Titles;
 
 // Whether the shell's prompt is there to be typed at, as its marks
 // say it. Which row it is on is the screen's to say, as a shell draws
@@ -28,12 +30,15 @@ pub(crate) struct Cuts {
     // of reach, so what a mark would cut there waits until it is
     // back: a command's end, until the prompt after it.
     owed: Vec<Cut>,
+    titles: Titles,
 }
 
 #[derive(Clone, Debug)]
 enum Cut {
     Start(CommandLine, Option<HiddenBytes>),
     End(End),
+    // No cut, but of the command those before it leave running.
+    Title(Option<HiddenBytes>),
 }
 
 impl Cuts {
@@ -159,12 +164,25 @@ impl Cuts {
         scrollback: &mut Scrollback,
     ) {
         self.prompt_closes(feed, scrollback);
+        self.titles.command_starts();
         self.cut(Cut::Start(line, self.folder.clone()), feed, scrollback);
     }
 
     fn command_ends(&mut self, end: End, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
         self.prompt_closes(feed, scrollback);
         self.cut(Cut::End(end), feed, scrollback);
+    }
+
+    // The last alone is owed: a program on the alternate screen may set
+    // any number.
+    pub(crate) fn titled(&mut self, title: Title, scrollback: &mut Scrollback) {
+        let title = self.titles.told(title);
+        if self.owed.is_empty() {
+            scrollback.title_is(title);
+            return;
+        }
+        let _replaced = self.owed.pop_if(|last| matches!(last, Cut::Title(_)));
+        self.owed.push(Cut::Title(title));
     }
 
     fn cut(&mut self, cut: Cut, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
@@ -176,6 +194,10 @@ impl Cuts {
                 .lift_above_cursor()
                 .map(|rows| scrollback.start(&rows, line.clone(), folder.clone())),
             Cut::End(end) => feed.lift_all().map(|rows| scrollback.end(&rows, *end)),
+            Cut::Title(title) => {
+                scrollback.title_is(title.clone());
+                Some(())
+            }
         };
         if done.is_none() {
             self.owed.push(cut);
@@ -196,5 +218,42 @@ fn said(line: flux_marks::CommandLine) -> CommandLine {
         flux_marks::CommandLine::Said(line) => CommandLine::Said(line.into_bytes().into()),
         flux_marks::CommandLine::TooLong => CommandLine::TooLong,
         flux_marks::CommandLine::NotSaid => CommandLine::NotKnown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use flux_blocks::{CommandLine, End, HiddenBytes, Scrollback};
+    use flux_screenbuffer::Title;
+
+    use super::{Cut, Cuts};
+
+    // A program that died on the alternate screen, and then a file that
+    // sets one title after another there.
+    #[test]
+    fn of_any_number_of_titles_set_while_a_cut_is_owed_the_last_alone_is_kept() {
+        let mut scrollback = Scrollback::new(1);
+        scrollback.start(&[], CommandLine::NotKnown, None);
+        let mut cuts = Cuts {
+            owed: vec![Cut::End(End::NotKnown)],
+            ..Cuts::default()
+        };
+        for number in 0..1_000_u16 {
+            cuts.titled(Title::Set(Some(number.to_string())), &mut scrollback);
+        }
+        let last = HiddenBytes::from(b"999".to_vec());
+        assert!(
+            matches!(&*cuts.owed, [Cut::End(_), Cut::Title(Some(title))] if *title == last),
+            "{:?}",
+            cuts.owed
+        );
+        let runs = scrollback.running().expect("its end is owed");
+        assert_eq!(runs.title, None, "none of them is the first one's");
+        // One for each command, where another started there.
+        cuts.owed.push(Cut::Start(CommandLine::NotKnown, None));
+        for _ in 0..3_u8 {
+            cuts.titled(Title::Set(None), &mut scrollback);
+        }
+        assert_eq!(cuts.owed.len(), 4);
     }
 }

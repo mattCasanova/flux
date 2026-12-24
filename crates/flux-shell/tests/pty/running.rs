@@ -16,7 +16,7 @@ use flux_math::{GridSize, PaneHeights, RowsTall};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, Started, start};
-use flux_screenbuffer::{Batch, Cleared, Happened, Screen, ScreenBuffer};
+use flux_screenbuffer::{Batch, Cleared, Happened, Screen, ScreenBuffer, Title};
 use flux_shell::{Known, Launch, Marks, Scripts, WrittenScripts, launch};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testdir::Scratch;
@@ -106,6 +106,8 @@ pub(crate) struct Zsh {
     pub(crate) bytes: Vec<u8>,
     pub(crate) moments: Vec<Moment>,
     pub(crate) cleared: Vec<(Cleared, usize)>,
+    // Each title set, and how many marks came before it.
+    pub(crate) titles: Vec<(String, usize)>,
     // Rows that left the screen's top, oldest first.
     pub(crate) lifted: Vec<String>,
     in_a_batch: bool,
@@ -251,6 +253,7 @@ impl Zsh {
             bytes: Vec::new(),
             moments: Vec::new(),
             cleared: Vec::new(),
+            titles: Vec::new(),
             lifted: Vec::new(),
             in_a_batch: false,
             ended: false,
@@ -458,7 +461,12 @@ impl Zsh {
                 Happened::Batch(batch) => self.in_a_batch = batch == Batch::Began,
                 Happened::Cleared(what) => self.cleared.push((what, self.moments.len())),
                 Happened::OscNotWhole(why) => panic!("an OSC did not come whole: {why:?}"),
-                Happened::Reset
+                Happened::Titled(Title::Set(title)) => {
+                    let title = title.unwrap_or_default();
+                    self.titles.push((title, self.moments.len()));
+                }
+                Happened::Titled(Title::PutBack(_))
+                | Happened::Reset
                 | Happened::Switched(_)
                 | Happened::Replied(_)
                 | Happened::RowsWait => {}

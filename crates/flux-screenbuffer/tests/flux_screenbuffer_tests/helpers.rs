@@ -1,6 +1,6 @@
 use flux_cells::Cell;
 use flux_math::GridSize;
-use flux_screenbuffer::{Happened, OscEnd, Screen, ScreenBuffer};
+use flux_screenbuffer::{Happened, OscEnd, Screen, ScreenBuffer, Title};
 
 pub(crate) fn screen(columns: u16, rows: u16) -> ScreenBuffer {
     ScreenBuffer::new(GridSize { columns, rows })
@@ -79,6 +79,10 @@ pub(crate) fn osc_st(payload: &[u8]) -> Happened {
         payload: payload.to_vec(),
         ended: OscEnd::St,
     }
+}
+
+pub(crate) fn set(title: &str) -> Happened {
+    Happened::Titled(Title::Set(Some(title.to_owned())))
 }
 
 pub(crate) fn replied(bytes: &[u8]) -> Happened {

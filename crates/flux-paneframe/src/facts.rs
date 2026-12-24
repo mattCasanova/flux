@@ -10,9 +10,9 @@ pub struct Facts {
     // The prompt drawn last. Its folder is the one above unless the
     // shell has said another since, and has yet to draw a prompt there.
     pub prompt: Option<DrawnPrompt>,
-    // The command that runs, its line and its block, as one may have
-    // ended and another begun since the last take. Who reads the clock
-    // stamps when it was first seen: no shell says when.
+    // The command that runs, its line, its title and its block, as one may
+    // have ended and another begun since the last take. Who reads the
+    // clock stamps when it was first seen: no shell says when.
     pub running: Option<Runs>,
     // The last command to end, and how it did. None where none has.
     pub last_ended: Option<Ended>,

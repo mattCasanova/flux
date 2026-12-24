@@ -30,9 +30,9 @@ that thing's byte (`feed.rs`): the one place that can, so no
 list of what happened is handed up, and no type of the screen's
 is in its public face. Its switch names every kind of `Happened`
 with one call each and no catch-all, so a new kind stops the
-build there. Some of those calls do nothing yet, and each says
-which step fills it (a copy at T6d; a title at T9); rows that wait are kept
-and a clear moves the floor or wipes (below); an
+build there. Some of those calls do nothing yet, and each says which step fills it (a
+copy at T6d); rows that wait are kept and a clear moves the floor or
+wipes (below); an
 OSC that did not come whole is said at debug, by its kind. Two
 OSCs are read: a question about a color, and a shell's mark
 (both below). What
@@ -60,22 +60,18 @@ the end alone is no new frame. Every `latest` also gives the facts
 (below), and says what the program has asked for (`Latest`'s `modes`):
 the screen's `Modes` turned into `flux-paneframe`'s, every field by
 name, so one the screen gains stops the build there.
-The lines kept. The terminal lifts the rows that have left its
-screen's top and keeps them as lines (`Scrollback::keep`), so
-its screen holds above it only the start of the line that goes
-on onto it. It lifts in three places: at each `RowsWait`, inside
-the feed, as the screen asks; at the end of every feed; and
-after every new size, when it first keeps the rows the new size
-gave back and then lifts the whole lines it left waiting. So no
-row goes past the screen's bound unlifted. One that does is a
-should-not-happen: after each feed and each new size the
-screen's count is read (`ScreenBuffer::lost`), and
-rows lost are an error in the log with how many, once an
-episode and not once a feed (`lost.rs`, `Lost`: said at the
-first loss, counted while each feed after loses more, and the
-rest said when one comes that loses none). No bytes fed through
-a terminal's public face lose a row, so that line is tested at
-the foot of `lost.rs`, with made-up counts.
+The lines kept. The terminal lifts the rows that have left its screen's
+top and keeps them as lines (`Scrollback::keep`), so its screen holds
+above it only the start of the line that goes on onto it. It lifts in
+three places: at each `RowsWait`, inside the feed, as the screen asks;
+at the end of every feed; and after every new size, when it first keeps
+the rows the new size gave back and then lifts the whole lines it left
+waiting. So no row goes past the screen's bound unlifted. One that does
+is a should-not-happen: after each feed and each new size the screen's
+count is read (`ScreenBuffer::lost`), and rows lost are an error in the
+log with how many, once an episode and not once a feed (`lost.rs`,
+`Lost`: said at the first loss, counted while each feed after loses
+more, and the rest said when one comes that loses none).
 That order is held by one owner and by no comment: `Output`
 (`output.rs`) holds the screen, the lines kept and the count of
 rows lost, in fields private to its file, as the engine's door
@@ -294,12 +290,11 @@ palette in, and out an `Answer` for each color asked. An
 one. What a feed gives back is gathered by `Answers`
 (`answers.rs`), which takes two things and no third: what the
 screen answers by itself, and an `Answer`. Only the loop of
-`feed` holds it. `osc`, the function in `feed.rs` that is handed
-a program's bytes, and where a copy and a title will be read,
-is not handed it, and gives back `Answer`s alone. So what a
-later step reads of an OSC is told to whoever holds the
-terminal as a value of its own, and cannot be put among the
-answers by a slip. An OSC that names no color is read no
+`feed` holds it. `osc`, the function in `feed.rs` that is handed a
+program's bytes, and where a copy will be read, is not handed it, and
+gives back `Answer`s alone. So what a later step reads of an OSC cannot
+be put among the answers by a slip.
+An OSC that names no color is read no
 further than its first part: it is split into parts only where
 that part names one, as a title or a copy may be megabytes. The
 number answered is the one read, so `4 ; 007 ; ?` is answered
@@ -359,14 +354,18 @@ each pinned in `marks_view.rs`:
   pane made taller leaves the lines drawn above its screen.
 The facts (`Latest`'s `facts`; all of it is Claude's, not yet read by
 Matt): the folder said last, the newest prompt (its block, folder and
-branch, which `branch_is` is told), the command that runs, its block and
-line, the last that ended, its block and how, and the last that failed,
-its block.
+branch, which `branch_is` is told), the command that runs, its block,
+line and title, the last that ended, its block and how, and the last
+that failed, its block.
 - Only signed marks tell them: a pane with no marks has none.
 - A folder is not known after a broken mark of one, nor how a command
   ended whose end was missed. A Ctrl+C or an empty line ends nothing.
 - Those two outlive their blocks. The newest prompt goes with its own,
   as where a job floods between a command's end and the next prompt.
+- A title is the command's that runs as it is set (`titles.rs`), and
+  goes with it. One set before is not, nor the same put back, as an
+  editor does on leaving. A theme's hooks run before the start's mark
+  and after the end's, so theirs never is.
 The reader says in the log what it could not read: a forged mark at
 debug, once a pane, and a broken one of the shell's own as a warning,
 once a pane for each kind and fault, as a fault of the script comes back
@@ -380,8 +379,8 @@ Of Flux's crates it names `flux-screenbuffer`, `flux-blocks`,
 test keeps it from naming the window, the GPU, the views, the engine, a
 theme or the library. Its public tests are `tests/flux_terminal_tests/`.
 Two are proofs, with dice of 300 fixed seeds. `generated.rs` holds the
-frame, at
-rest and scrolled, to the rows of a second screen never lifted from,
+frame, at rest and scrolled, to the rows of a second screen never lifted
+from,
 through writes and new sizes. It leaves out five things, each the
 library's and each pinned in `library.rs` (above). `generated_marks.rs`
 holds each take of a pane with marks to that of one fed the same bytes

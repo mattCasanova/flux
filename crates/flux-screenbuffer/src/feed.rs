@@ -5,10 +5,11 @@ use flux_cells::Row;
 
 use crate::finder::Found;
 use crate::happened::{Cleared, Happened};
+use crate::listener::TitleNow;
 use crate::on_screen::DownTo;
 use crate::room::{Next, Piece, most, next};
 use crate::screen_buffer::ScreenBuffer;
-use crate::tell::tell;
+use crate::tell::{Said, tell};
 
 // Bytes on their way to a screen, a step at a time. Each step feeds
 // the screen up to the last byte of the next thing that happens in
@@ -50,6 +51,8 @@ pub struct Feed<'a> {
     unshown: &'a [u8],
     found: Vec<Found>,
     told: VecDeque<Happened>,
+    // The title the library has read and nobody is told of yet.
+    title: Option<TitleNow>,
     // Rows were said to wait, and none has been lifted since.
     asked: bool,
 }
@@ -62,6 +65,7 @@ impl<'a> Feed<'a> {
             unshown: &[],
             found: Vec::new(),
             told: VecDeque::new(),
+            title: None,
             asked: false,
         }
     }
@@ -229,13 +233,19 @@ impl<'a> Feed<'a> {
         if unshown.is_empty() {
             self.screen.about_to(&self.found);
         }
-        self.screen.show(shown);
+        if let Some(title) = self.screen.show(shown) {
+            self.title = Some(title);
+        }
         self.unshown = unshown;
         if unshown.is_empty() {
             self.screen.has_done(&self.found);
             let answers = self.screen.answers();
             let after = self.screen.in_front();
-            tell(&mut self.told, answers, &mut self.found, before, after);
+            let said = Said {
+                answers,
+                title: self.title.take(),
+            };
+            tell(&mut self.told, said, &mut self.found, before, after);
         }
         // Whoever was told that rows wait and has not lifted: what
         // these bytes left past the bound goes now, as it always

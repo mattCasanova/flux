@@ -22,6 +22,6 @@ mod zsh_draw;
 
 pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM};
 pub use feed::Feed;
-pub use happened::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen};
+pub use happened::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen, Title};
 pub use modes::Modes;
 pub use screen_buffer::ScreenBuffer;

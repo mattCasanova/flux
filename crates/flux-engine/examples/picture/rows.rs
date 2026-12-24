@@ -40,6 +40,18 @@ const TESTS_LONG: Ran = Ran {
     ended: None,
 };
 
+// Two that set a title: Claude Code its session's, an editor its file's.
+const CLAUDE: Ran = Ran {
+    line: "claude",
+    printed: &["\x1b]0;\u{2733} Quotes left open\x07> read src/parser.rs"],
+    ended: None,
+};
+const EDITS: Ran = Ran {
+    line: "nvim src/kepler.rs",
+    printed: &["\x1b]2;kepler.rs - NVIM\x07fn period(axis: f64) -> f64 {"],
+    ended: None,
+};
+
 fn after(session: Session, behind: &'static Ran, branch: &'static str) -> Session {
     Session {
         behind: wrote(&[(behind, Some(branch))]),
@@ -53,6 +65,11 @@ pub(crate) fn sessions() -> Vec<Session> {
     vec![
         session(PROJECT, &[(&STATUS, Some(MAIN)), (&BUILD, Some(MAIN))]),
         session("/Users/someone/src/orbit-api", &[(&SERVES, Some(MAIN))]),
+        session(PROJECT, &[(&CLAUDE, Some(FIX))]),
+        session(
+            "/Users/someone/src/orbit-simulation",
+            &[(&EDITS, Some(MAIN))],
+        ),
         after(
             at_a_prompt("/Users/someone/src/orbit-web", Some(FIX)),
             &FAILS,

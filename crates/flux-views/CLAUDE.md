@@ -267,29 +267,28 @@ time"; it takes the place of his picture of 2026-12-20, which had it
 at the right). The field is laid out as the open sidebar has it, and
 a rail uncovers it as it opens. The old Flux's plus was over the
 icons in both forms too, and its head had no band (the band in a rail
-is Claude's, not yet read by Matt). The rows are in the mux's order,
-the old Flux's 46 points apart in both forms, so each icon is at the
-same place in both, with the one in front marked and the row under the
+is Claude's, not yet read by Matt). The rows are in the mux's order, the
+old Flux's 46 points apart in both forms, so each icon is at the same
+place in both, with the one in front marked and the row under the
 pointer marked fainter, down to the last row that fits whole. A row is
 an icon for a shell (`SquareTerminal`) with a dot on its corner, and
-after it the tab's name over a dim line, as in the old Flux; the words
-fade in as a rail opens, and the dot is there in a closed one. What the
-line and the dot say is a `RowSays` (`row_says.rs`), values asked for
-once a row at each draw: the sidebar knows no pane and no fact of a
-shell. The line (`sidebar/second_line.rs`) is the command that runs, as
-typed, and the branch, `cargo build · main`; either alone; or there is
-none, and the name is in the middle of the row. The old Flux had the
-program's name for the command. The `Dot` is `Running`, `Finished` or
+after it the tab's folder over a dim line, as in the old Flux; the words
+fade in as a rail opens, and the dot is there in a closed one. What it
+says is a `RowSays` (`row_says.rs`), values asked for once a row at each
+draw: the sidebar knows no pane and no fact of a shell.
+`sidebar/words.rs` alone chooses the words: the dim line is the command
+that runs, as typed, and the branch, `cargo build · main`; either alone;
+or none, with the folder in the middle of the row. A program's title
+takes the first line, and the folder the command's place,
+`orbit · main`: the old Flux's rule. The `Dot` is `Running`, `Finished` or
 `Failed`, and the order of that enum alone says which of a tab's is
 shown: the bell, a program waiting for keys and one that asks for you go
-in there. No row has a time in it, so none is drawn again by the clock.
-(Claude's, not yet read by Matt: the command is cut first, down to a
-third of the line, and then the branch; a command of several lines is
-its first with anything on it; a rail's words are cut for the open panel,
-so nothing of them moves on the way.) A name, a branch, a folder and a
-command are made a line in one place, for a row and a header alike
-(`one_line.rs`): 500 characters at most, before anything is measured, and
-with a mark for what would not show as itself. Any other
+in there. No row has a time in it. (Claude's, not yet read by Matt: what
+is before the branch is cut first, down to a third of the line; a
+command is its first line with anything on it; a rail's words are cut
+for the open panel.) All of these words, and a header's, are made a line
+in one place (`one_line.rs`): 500 characters at most, before anything is
+measured, and with a mark for what would not show as itself. Any other
 point on the panel is `SidebarHit::Ground`: it takes the keys from
 the field and does nothing else, and no press, wheel or pointer's
 shape there is the pane's beneath an open rail. The old Flux's shadow

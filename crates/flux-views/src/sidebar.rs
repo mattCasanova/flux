@@ -17,7 +17,7 @@ mod draw;
 mod form;
 mod reveal;
 mod rows;
-mod second_line;
+mod words;
 
 pub(crate) use self::draw::tooltip;
 pub use self::form::SidebarForm;

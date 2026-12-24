@@ -13,7 +13,7 @@ use crate::feed::Feed;
 use crate::finder::{Finder, Found};
 use crate::happened::{Cleared, Screen};
 use crate::lift::{above, lift, past_the_bound};
-use crate::listener::{Answers, Listener, listener};
+use crate::listener::{Answers, Listener, TitleNow, Titles, listener};
 use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
 use crate::on_screen::{DownTo, lift_on_screen};
@@ -32,6 +32,7 @@ pub struct ScreenBuffer {
     processor: Processor<NeverHolds>,
     finder: Finder,
     answers: Answers,
+    titles: Titles,
     size: GridSize,
     unasked: Unasked,
     no_such_cursor: NoSuchCursor,
@@ -45,13 +46,14 @@ impl ScreenBuffer {
     #[must_use]
     pub fn new(size: GridSize) -> Self {
         let size = held(size);
-        let (listener, answers) = listener();
+        let (listener, answers, titles) = listener();
         let bound = Bound::new(settings());
         Self {
             term: Term::new(bound.at_the_start(), &Lines(size), listener),
             processor: Processor::new(),
             finder: Finder::default(),
             answers,
+            titles,
             size,
             unasked: Unasked::new(),
             no_such_cursor: NoSuchCursor::new(),
@@ -255,12 +257,17 @@ impl ScreenBuffer {
         self.finder.read(bytes, found)
     }
 
-    pub(crate) fn show(&mut self, bytes: &[u8]) {
+    // The title is given back where these bytes set one, or put one back.
+    // The library sends it at each new bound too (`bound.rs`), and what it
+    // sent before these is no doing of theirs.
+    pub(crate) fn show(&mut self, bytes: &[u8]) -> Option<TitleNow> {
         let before = self.waiting();
+        self.titles.forget();
         self.processor.advance(&mut self.term, bytes);
         if let (Some(before), Some(after)) = (before, self.waiting()) {
             self.oldest_went(before.saturating_sub(after));
         }
+        self.titles.read(&mut self.term)
     }
 
     // Before the last byte of a sequence, which is what was found.
@@ -397,7 +404,7 @@ mod tests {
     use log::Level;
 
     use super::ScreenBuffer;
-    use crate::constants::HISTORY_ROWS;
+    use crate::constants::{HISTORY_ROWS, TITLE_MOST};
     use crate::happened::{Happened, Screen};
 
     const UNASKED: &str = "a cell's color is the library's DimRed, which no program can ask for: \
@@ -457,6 +464,25 @@ mod tests {
             drop(second.rows());
         });
         assert_eq!(at(&lines, Level::Error), [UNASKED, UNASKED]);
+    }
+
+    // The library says its own title again at any new bound.
+    #[test]
+    fn a_title_too_long_is_kept_by_the_library_as_it_was_cut_and_so_are_those_set_aside() {
+        let mut screen = ScreenBuffer::new(GridSize {
+            columns: 10,
+            rows: 1,
+        });
+        let cut = "x".repeat(TITLE_MOST);
+        let long = format!("\x1b]2;{cut}{cut}\x07");
+        let aside = [&long, "\x1b[22t"].concat();
+        for bytes in [&*aside, &long, "\x1b]2;y\x07", "\x1b[23t"] {
+            let _told = told(&mut screen, bytes.as_bytes());
+        }
+        screen.unbind();
+        let kept = screen.titles.read(&mut screen.term).expect("it is said");
+        assert!(!kept.was_cut, "the library has no more to cut");
+        assert_eq!(kept.title, Some(cut));
     }
 
     // Ten more lines than the bound and the screen's one row hold,

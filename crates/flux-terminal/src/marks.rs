@@ -1,6 +1,6 @@
 use flux_blocks::{HiddenBytes, Scrollback};
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
-use flux_screenbuffer::{Feed, ScreenBuffer};
+use flux_screenbuffer::{Feed, ScreenBuffer, Title};
 
 use crate::cuts::{Cuts, Prompt};
 
@@ -35,6 +35,10 @@ impl Marks {
             Some(MarkRead::Broken(kind)) => self.cuts.broken(kind, feed, scrollback),
             None => {}
         }
+    }
+
+    pub(crate) fn titled(&mut self, title: Title, scrollback: &mut Scrollback) {
+        self.cuts.titled(title, scrollback);
     }
 
     pub(crate) fn main_is_back(&mut self, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {

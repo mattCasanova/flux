@@ -227,7 +227,7 @@ fn a_screen_made_smaller_than_the_cursor_s_place_keeps_it_on_the_screen() {
 #[test]
 fn the_cursor_is_read_at_its_own_byte_while_the_feed_steps() {
     let mut screen = screen(20, 4);
-    let mut feed = screen.feed(b"ab\x1b]0;t\x07cd\x1b[2J\x1b[6 q");
+    let mut feed = screen.feed(b"ab\x1b]9;t\x07cd\x1b[2J\x1b[6 q");
     let mut seen = Vec::new();
     while feed.step().is_some() {
         seen.push(feed.screen().cursor());

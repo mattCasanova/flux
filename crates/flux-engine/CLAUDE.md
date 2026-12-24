@@ -305,15 +305,14 @@ kept. What `tell` gives back says two things apart
 came of it. A reason too is as it was with the cells it had.
 At the start the pane is drawn
 empty, and after a new size it keeps the frame it had.
-So a pane that has content has a frame, there is no second map
-to keep in step with the first, and what a pane comes to have
-besides (a title) is a field
-of `PaneShell`; where its view is scrolled to is its shell's
-own, in its terminal, and no field here; its input box will be a type of its own that
-`PaneShell` owns. A `Latest` is taken apart in one function,
-`PaneShell::take`, which names every field: one it gains stops
-the build there, so nothing a shell gives once is dropped
-unseen.
+So a pane that has content has a frame, there is no second map to keep
+in step with the first, and what a pane comes to have besides is a field
+of `PaneShell` (a program's title is among its facts); where its view is
+scrolled to is its shell's own, in its terminal, and no field here; its
+input box will be a type of its own that `PaneShell` owns. A `Latest` is
+taken apart in one function, `PaneShell::take`, which names every field:
+one it gains stops the build there, so nothing a shell gives once is
+dropped unseen.
 How long a command has run (`run_time.rs`, `RunTime`, the shell's; all
 of it is Claude's, not yet read by Matt). A take says which command
 runs, by its block, with a frame or with none. The keep that ends the
@@ -634,20 +633,22 @@ is there: a worker's answer would be old by the time a shell starts,
 so the start looks all the same, and falls back (`ShellSessions`,
 below).
 What a tab's row says (`PaneShell::says`, a `flux-views` `RowSays`; what
-of it is not the old Flux's is Claude's, not yet read by Matt). The words are those of the tab's pane in focus and
-the dot the strongest of all its panes (`contents/frames.rs`). The branch
-is the newest prompt's, and is left out while the shell is in another
-folder than that prompt was drawn in. What ended while its tab was not in
-front is kept by the pane's shell (`Watched`): a code that is not 0
-failed, any other end or one that was missed finished, and the worst
-stands until the tab comes to the front, by whichever way, or the pane
-closes. What ends in front, in a pane beside too, is seen. A take gives
-the last that ended and the last that failed, so no failure is lost to
-what ended after it before the take.
+of it is not the old Flux's is Claude's, not yet read by Matt). The
+words are those of the tab's pane in focus and the dot the strongest of
+all its panes (`contents/frames.rs`). The branch is the newest prompt's,
+and is left out while the shell is in another folder than that prompt
+was drawn in. What ended while its tab was not in front is kept by the
+pane's shell (`Watched`): a code that is not 0 failed, any other end or
+one that was missed finished, and the worst stands until the tab comes
+to the front, or the pane closes. What ends in front, in a pane beside
+too, is seen.
 A pane notes where a take, or being shown, changed what it says, and the
 end of `keep` in `router/panes.rs` asks each once (`rows_changed`): so a
-frame is asked for whichever take found it, in a tab behind too, and none
-for output there.
+frame is asked for whichever take found it, in a tab behind too, and
+none for output there. A program that sets another title many times a
+second costs nothing more in front, where it is one more thing written.
+Behind, each take finds one, the last, and asks for a frame of the
+window: wakes are merged until the take, and nothing slows them further.
 Branches (all of it is Claude's, not yet read by Matt). As a take shows
 a prompt for the first time, in a tab behind too, the end of `keep` in
 `router/panes.rs` asks for the branch of the folder it was drawn in,
@@ -820,16 +821,13 @@ terminals a test goes on feeding once the state holds them, as
 a shell's thread would, which notes what each is sent and
 what each answered its program, and whose shells a test has
 refuse what they are sent:
-`shell_news.rs`, `shell_ends.rs`, `typing.rs`, `cursor.rs`,
-`colors.rs`, `wheel.rs`, `paste.rs` and `focus_reports.rs`
-use it)
-and in the `picture` example.
-The engine names `flux-terminal` for the one value, the
-`TerminalSetup`, and for nothing else outside its tests and
-the example.
-A pointer
-move redraws only when the hit under it that shows the pointer has
-changed, which is when a mark or a tooltip comes or goes. A drag
+`shell_news.rs`, `shell_ends.rs`, `typing.rs`, `cursor.rs`, `colors.rs`,
+`wheel.rs`, `paste.rs` and `focus_reports.rs` use it) and in the
+`picture` example.
+The engine names `flux-terminal` for the one value, the `TerminalSetup`,
+and for nothing else outside its tests and the example.
+A pointer move redraws only when the hit under it that shows the pointer
+has changed, which is when a mark or a tooltip comes or goes. A drag
 is held by the part it began on: while the sidebar holds the
 pointer, the router hands it every move and asks nothing what is
 under the pointer, so no row is marked and no tooltip shown;
@@ -1114,12 +1112,12 @@ left out, the view put at rest, the chord and the menu's line each
 pasting once and one press as both pasting once, and that no
 line of the log at any level holds a marker that was pasted
 each of those ways, or its length. The reports of the keyboard
-are `focus_reports.rs`, through real terminals. Those
-that start a real shell are `tests/pty.rs`, skipped where no PTY opens,
-as the session's are: a `Router` made with the real maker, whose
-program is a script that sets a made-up home and a fixed prompt
-and becomes `/bin/sh`, or a real zsh, where there is one, is handed
-each pane's news as it comes, up to a deadline.
+are `focus_reports.rs`, through real terminals. Those that start a real
+shell are `tests/pty.rs`, skipped where no PTY opens, as the session's
+are: a `Router` made with the real maker, whose program is a script that
+sets a made-up home and a fixed prompt and becomes `/bin/sh`, or a real
+zsh, where there is one, is handed each pane's news as it comes, up to a
+deadline.
 The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
 `branches.rs`, the folder a pane is in `folders.rs`, and a tab's row
 `tab_rows.rs`.

@@ -75,6 +75,7 @@ fn a_start_and_an_end_cut_the_lines_into_blocks() {
     let vi = |block| Runs {
         block,
         line: CommandLine::Said(hidden("vi")),
+        title: None,
     };
     assert_eq!(kept.running(), ids(&kept).last().copied().map(vi));
     let texts: Vec<&str> = kept.lines().map(Line::text).collect();
@@ -125,6 +126,25 @@ fn how_the_last_command_ended_is_known_after_its_block_has_gone_and_while_anothe
     kept.end(&[], ENDED);
     kept.wipe();
     assert_eq!((said(&kept), kept.last_ended()), (vec![], w));
+}
+
+#[test]
+fn a_title_is_the_running_commands_and_goes_with_it() {
+    let mut kept = Scrollback::new(100);
+    let title = |of: &Scrollback| of.running().and_then(|runs| runs.title);
+    kept.title_is(Some(hidden("before")));
+    start(&mut kept, &[], "vi");
+    assert_eq!(title(&kept), None);
+    kept.title_is(Some(hidden("notes.md")));
+    kept.keep(&rows(&["a"]));
+    assert_eq!(title(&kept), Some(hidden("notes.md")));
+    kept.end(&[], ENDED);
+    kept.title_is(Some(hidden("after")));
+    start(&mut kept, &[], "w");
+    assert_eq!(title(&kept), None);
+    kept.title_is(Some(hidden("w")));
+    start(&mut kept, &[], "x");
+    assert_eq!(title(&kept), None, "the end before it was missed");
 }
 
 #[test]

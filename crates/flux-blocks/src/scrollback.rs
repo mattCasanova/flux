@@ -126,6 +126,12 @@ impl Scrollback {
         self.blocks.running()
     }
 
+    // What the command that runs calls itself, or nothing any more. With none
+    // running it is no command's, and is not kept.
+    pub fn title_is(&mut self, title: Option<HiddenBytes>) {
+        self.blocks.title_is(title);
+    }
+
     // The last command that ended, also once its block has gone.
     #[must_use]
     pub const fn last_ended(&self) -> Option<Ended> {

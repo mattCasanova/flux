@@ -55,6 +55,7 @@ fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>) -> RowSay
         command: command.map(hidden),
         branch: branch.map(hidden),
         dot,
+        title: None,
     }
 }
 
@@ -417,6 +418,44 @@ fn what_a_row_says_is_asked_once_a_draw_and_only_for_a_row_that_is_drawn() {
 fn what_a_row_says_is_printed_with_neither_the_command_nor_the_branch() {
     let printed = format!("{:?}", says(Some("SECRET"), Some("SECRET"), None));
     assert!(!printed.contains("SECRET"), "{printed}");
+}
+
+fn titled(title: &str, command: Option<&str>, branch: Option<&str>) -> RowSays {
+    RowSays {
+        title: Some(title.as_bytes().to_vec().into()),
+        ..says(command, branch, Some(Dot::Running))
+    }
+}
+
+#[test]
+fn a_programs_title_is_first_and_the_folder_stands_where_the_command_did() {
+    let typed = Some("claude --resume");
+    let tabs = named("orbit", titled("Fix the parser", typed, Some("main")));
+    let list = drawn(FULL, &tabs);
+    assert_eq!(said(&list), ["Fix the parser", "orbit \u{b7} main"]);
+    let ui = &tabs.0.theme.ui;
+    let colors: Vec<Color> = words(&list).iter().map(|text| text.color).collect();
+    assert_eq!(colors, [ui.tab_focused_text, ui.input_dim]);
+    let alone = named("orbit", titled("Fix the parser", typed, None));
+    assert_eq!(said(&drawn(FULL, &alone)), ["Fix the parser", "orbit"]);
+}
+
+#[test]
+fn a_title_is_cut_and_marked_as_any_text_is_and_a_blank_one_is_none() {
+    let long = "Fix the parser of quotes left open";
+    let of = |title| {
+        let tabs = named("orbit", titled(title, Some("claude"), Some("main")));
+        let list = drawn(FULL, &tabs);
+        said(&list)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of(long)[0], "Fix the parser of quotes\u{2026}");
+    assert_eq!(of("a\u{202e}b\x7f")[0], "a\u{fffd}b\u{fffd}");
+    for blank in [" \t ", "\u{200b}\u{202e}"] {
+        assert_eq!(of(blank), ["orbit", "claude \u{b7} main"]);
+    }
 }
 
 // The name is the mux's, as before.

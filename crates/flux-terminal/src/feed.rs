@@ -1,7 +1,9 @@
 use flux_blocks::Scrollback;
 use flux_math::PaneHeights;
 use flux_palette::Palette;
-use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
+use flux_screenbuffer::{
+    Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer, Title,
+};
 
 use crate::answers::Answers;
 use crate::color_question::{self, Answer};
@@ -42,11 +44,13 @@ pub(crate) fn feed(
             }
             Happened::Reset => {
                 reset(feed.screen(), scrollback, marked.as_ref());
+                titled(Title::Set(None), scrollback, marked.as_mut());
                 wiped = true;
             }
             Happened::Switched(to) => switched(to, &mut feed, scrollback, marked.as_mut()),
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
+            Happened::Titled(title) => titled(title, scrollback, marked.as_mut()),
             Happened::RowsWait => keep_waiting(&mut feed, scrollback),
         }
     }
@@ -81,9 +85,8 @@ pub(crate) struct Fed {
 // This is handed the program's bytes, so it is not handed the
 // answers: it gives back `Answer`s, which hold none of them
 // (`answers.rs`). A shell's mark is read beside this (`marks.rs`),
-// and is answered nothing. No other OSC is read yet: a copy to the
-// clipboard (T6d) and a title (T9) are told to whoever holds the
-// terminal, and neither is an answer.
+// and is answered nothing. No other OSC is read here yet: a copy to the
+// clipboard (T6d) is told to whoever holds the terminal, and is no answer.
 fn osc(payload: &[u8], ended: OscEnd, palette: &Palette) -> Vec<Answer> {
     color_question::answers(payload, ended, palette)
 }
@@ -173,6 +176,14 @@ fn switched(
 ) {
     if let (Screen::Main, Some(Marked { marks, .. })) = (to, marked) {
         marks.main_is_back(feed, scrollback);
+    }
+}
+
+// It is among the facts, and in no frame. Where the shell sends no marks
+// nothing says whose it is, and it is nobody's.
+fn titled(title: Title, scrollback: &mut Scrollback, marked: Option<&mut Marked<'_>>) {
+    if let Some(marked) = marked {
+        marked.marks.titled(title, scrollback);
     }
 }
 

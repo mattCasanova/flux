@@ -7,9 +7,9 @@ use crate::color_question::Answer;
 // as typed, and run it. So this takes two things and no third. One
 // is what the screen answers by itself. The other is an `Answer`,
 // which only `color_question` can make, and makes of a palette and
-// never of a payload. Whatever a later step reads of an OSC (a
-// title, a copy) is no answer: it is told to whoever holds the
-// terminal, as a value of its own, and never comes this way. Only
+// never of a payload. Whatever else is read of an OSC (a title, a
+// copy) is no answer: it is told to whoever holds the terminal, as
+// a value of its own, and never comes this way. Only
 // the loop of `feed` holds this, and no function it hands a
 // program's bytes to is handed it.
 #[derive(Debug, Default)]

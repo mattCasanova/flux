@@ -1,5 +1,5 @@
 use flux_cells::{Ansi, Cell, Cursor};
-use flux_screenbuffer::{Cleared, Happened, Modes, Screen};
+use flux_screenbuffer::{Cleared, Happened, Modes, Screen, Title};
 
 use crate::helpers::{happened, replied, screen, text, told};
 
@@ -123,6 +123,8 @@ fn vim_asks_for_the_cursor_keys_while_it_shows_and_not_once_it_has_quit() {
     assert_eq!(screen.modes(), Modes::default());
 }
 
+// It keeps a title and an icon's name, which are one to the library, and
+// puts both back: there was none.
 #[test]
 fn the_tape_tells_a_switch_in_and_a_switch_out_with_vims_clear_and_its_questions_between() {
     let mut screen = screen(80, 24);
@@ -134,6 +136,8 @@ fn the_tape_tells_a_switch_in_and_a_switch_out_with_vims_clear_and_its_questions
             replied(b"\x1b[2;2R"),
             replied(b"\x1b[3;1R"),
             replied(b"\x1b[>0;2600;1c"),
+            Happened::Titled(Title::PutBack(None)),
+            Happened::Titled(Title::PutBack(None)),
             Happened::Switched(Screen::Main),
         ]
     );

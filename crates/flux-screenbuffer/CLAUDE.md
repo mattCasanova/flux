@@ -1,16 +1,15 @@
 # flux-screenbuffer
 
-The screen a program can reach, fed bytes:
-the grid it writes on, the modes it sets and the alternate screen
-behind it. The only crate that names `alacritty_terminal`, and no
-type of that library or of its parser is in the public API. The
-parser, `vte`, is reached as the library hands it on
-(`alacritty_terminal::vte`) and is named in no manifest. It is
-pure: it reads no clock, file or environment and starts no
-thread, so the same bytes give the same screen. It uses neither
-the library's `tty` nor its event loop. Of Flux's crates it names
-only `flux-cells` and `flux-math`. There is no trait over it: it
-is a value, and a test feeds a real one.
+The screen a program can reach, fed bytes: the grid it writes on, the
+modes it sets and the alternate screen behind it. The only crate that
+names `alacritty_terminal`, and no type of that library or of its parser
+is in the public API. The parser, `vte`, is reached as the library hands
+it on (`alacritty_terminal::vte`) and is named in no manifest. It is
+pure: it reads no clock, file or environment and starts no thread, so
+the same bytes give the same screen. It uses neither the library's `tty`
+nor its event loop. Of Flux's crates it names only `flux-cells` and
+`flux-math`. There is no trait over it: it is a value, and a test feeds
+a real one.
 `TERM` and `COLORTERM` (`constants.rs`) are what a program on
 this screen is to be told the terminal is, `xterm-256color` and
 `truecolor`, the old Flux's. They are written once, here, beside
@@ -18,21 +17,19 @@ what answers a program that asks what the terminal is, so the
 two cannot come to disagree. `flux-terminal` and
 `flux-shellsession` hand them on, so whoever starts a shell
 names neither this crate nor the library.
-A `ScreenBuffer` is made at a `GridSize` and told a new one
-(`resize`, which gives back the rows the new size moved past
-the bound on what is kept, below); it gives its size, its rows
-(`rows`: a `flux-cells`
-`Row` for each row of the screen in front, top first, each as far
-as its last cell that is not blank, `Row::trimmed`, but for a
-row whose line goes on in the next, which is whole and says so,
-`wrapping`. That a wrapped row is handed out untrimmed, and so
-that a `PaneFrame` now holds such rows of the screen, blanks
-and all, is Claude's, not yet read by Matt: nothing drawn
-changes, as a blank draws nothing) and which
-`Screen` is in front (`in_front`: `Main` or `Alternate`). A size under the
-library's least is held at two columns and one row (`size.rs`),
-and `size` says the size the screen really took: whoever tells a
-PTY its size must tell it that one.
+A `ScreenBuffer` is made at a `GridSize` and told a new one (`resize`,
+which gives back the rows the new size moved past the bound on what is
+kept, below); it gives its size, its rows (`rows`: a `flux-cells` `Row`
+for each row of the screen in front, top first, each as far as its last
+cell that is not blank, `Row::trimmed`, but for a row whose line goes on
+in the next, which is whole and says so, `wrapping`. That a wrapped row
+is handed out untrimmed, and so that a `PaneFrame` now holds such rows
+of the screen, blanks and all, is Claude's, not yet read by Matt:
+nothing drawn changes, as a blank draws nothing) and which `Screen` is
+in front (`in_front`: `Main` or `Alternate`). A size under the library's
+least is held at two columns and one row (`size.rs`), and `size` says
+the size the screen really took: whoever tells a PTY its size must tell
+it that one.
 `cursor` says where the cursor of the screen in front is, a
 `flux-cells` `Cursor` (`cursor.rs`): the cell the next character
 goes in, by column and row of the screen; whether the program
@@ -59,32 +56,29 @@ for none. Each is said once a screen (`NoSuchCursor`), as a
 color no program can ask for is, and by the one guard
 (`said_once.rs`, `SaidOnce`): the cursor is read at every
 frame, as the rows are.
-`modes` says what a program has asked for that outlasts the
-bytes that asked (`Modes`, `modes.rs`, the screen's own type),
-each read from the library's own mode bits: `app_cursor`, the
-cursor-key mode (DECCKM, `CSI ? 1 h` and `l`); `in_front`, the
-screen in front; `mouse_reports`, whether it asked to be told of
-the mouse in any of the three ways (`CSI ? 1000 h`, `1002`,
-`1003`: how a report is written, `1006`, asks for none); and
-`alternate_scroll`, the wheel as arrows on the alternate screen
-(`CSI ? 1007 h` and `l`); `bracketed_paste`, marks round a paste
+`modes` says what a program has asked for that outlasts the bytes that
+asked (`Modes`, `modes.rs`, the screen's own type), each read from the
+library's own mode bits: `app_cursor`, the cursor-key mode (DECCKM, `CSI
+? 1 h` and `l`); `in_front`, the screen in front; `mouse_reports`,
+whether it asked to be told of the mouse in any of the three ways (`CSI
+? 1000 h`, `1002`, `1003`: how a report is written, `1006`, asks for
+none); and `alternate_scroll`, the wheel as arrows on the alternate
+screen (`CSI ? 1007 h` and `l`); `bracketed_paste`, marks round a paste
 (`CSI ? 2004 h` and `l`); and `focus_reports`, to be told of the
-keyboard gained and lost (`CSI ? 1004 h` and `l`). The wheel as
-arrows is on where no program
-said: it is the library's default (`TermMode::default`), and
-xterm's is off. The recorded vim asks for the last two while it
-shows, and takes them back as it leaves. `Modes::default()` is what a new screen has. Each
-mode is said for both screens, and a full reset takes them
-back. The Kitty
-keyboard protocol is off (the library's `kitty_keyboard`): a
-program that pushes flags changes nothing, and one that asks
-(`CSI ? u`) gets no answer, so it takes the terminal as having
-none. It is not one switch to turn on: the library keeps every
-set of flags pushed, and at the 4,096th push it panics (seen: a
-test with the switch on). The step that turns it on (T6c) must
-hold a program to fewer, as the old Flux did (32, counted for
-each screen by its own parser, the pushes past that popped), add
-the three flags to `Modes`, and tell of each answer.
+keyboard gained and lost (`CSI ? 1004 h` and `l`). The wheel as arrows
+is on where no program said: it is the library's default
+(`TermMode::default`), and xterm's is off. The recorded vim asks for the
+last two while it shows, and takes them back as it leaves.
+`Modes::default()` is what a new screen has. Each mode is said for both
+screens, and a full reset takes them back. The Kitty keyboard protocol
+is off (the library's `kitty_keyboard`): a program that pushes flags
+changes nothing, and one that asks (`CSI ? u`) gets no answer, so it
+takes the terminal as having none. It is not one switch to turn on: the
+library keeps every set of flags pushed, and at the 4,096th push it
+panics (seen: a test with the switch on). The step that turns it on
+(T6c) must hold a program to fewer, as the old Flux did (32, counted for
+each screen by its own parser, the pushes past that popped), add the
+three flags to `Modes`, and tell of each answer.
 Bytes come in one way, `feed`, which gives a `Feed` (`feed.rs`):
 a stepper that holds the screen for as long as it lives. Each
 `step` feeds the screen up to and including the last byte of the
@@ -174,6 +168,14 @@ the question is told as its OSC, as any OSC is, and whoever is
 told answers from that, so an answer from the screen too would
 be a second one. A question about the size in pixels is not
 answered yet: the screen is not handed a cell's pixels.
+`Titled`: a program's title (OSC 0 and 2), after its `Osc`, as the
+library read it, or one that was kept and is put back (`Title::PutBack`,
+`CSI 22 t` and `23 t`). It is a value of its own, never among the
+answers; it is anyone's text, cut at 2 KiB (`TITLE_MOST`), and an empty
+one is none, as is one that is no UTF-8. A reset leaves none and tells
+none. The library, which would keep a title whole and 4,096 set aside,
+is handed the cut one in its place (`listener.rs`). (Claude's, not yet
+read by Matt.)
 `RowsWait`: no byte's doing, and the one thing told that is not
 in the bytes. It says that rows above the main screen go, the
 oldest first, unless they are lifted now, before the next step
@@ -508,17 +510,10 @@ its own targets (`alacritty_terminal`, `vte`): a title, a link,
 and each OSC it has no use for. A test holds Flux's own lines to
 hold no byte fed and the library's to those targets, which the
 log writes only as warnings and errors (below, "Logging").
-Its public tests are `tests/flux_screenbuffer_tests/`, a file
-for each subject, with `tests/tapes/vim-80x24.bin`: a real vim
-recorded with the system's `script` (`vim.rs` says how), 2,277
-bytes with no path, user or host name in them.
-`lift_at_mark_generated.rs` cuts made-up programs at random, with
-new sizes, and holds what is given and what stays to a second
-screen never lifted from.
-It pins a fault of the library's too: a narrower screen may
-put the cursor on the last character of a line with a wide one
-in it, and not after it. `rows_wait.rs` holds that no row is lost to
-whoever lifts when told, to the same bytes fed one at a time with a
-lift after each. `prompt.rs` is a prompt drawn again, by hand, with
-zsh's bytes; the real zsh is `flux-shell`'s `tests/pty/widths.rs`.
+Its public tests are `tests/flux_screenbuffer_tests/`, with
+`tests/tapes/vim-80x24.bin`: a real vim recorded with the system's
+`script` (`vim.rs` says how), with no path, user or host name in it.
+`lift_at_mark_generated.rs` cuts made-up programs at random and holds
+what is given and what stays to a second screen never lifted from. The
+real zsh's prompt drawn again is `flux-shell`'s `tests/pty/widths.rs`.
 The tests at the foot of a file are of what is not public.

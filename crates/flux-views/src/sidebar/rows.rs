@@ -1,27 +1,22 @@
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Text};
-use flux_font::{Font, Weight};
 use flux_math::{Padding, Point, Rect};
 use flux_theme::Theme;
 
 use super::Sidebar;
-use super::second_line::{self, second_line};
+use super::words::{FIRST_FONT, SECOND_FONT, Words};
 use crate::constants::{
     DOT, DOT_REACH, DOT_RING, ICON_SIZE, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET, ROW_PADDING,
-    SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, TEXT_SIZE, WORDS_SHOW_FROM,
+    SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
 };
-use crate::fit;
-use crate::one_line::in_a_line;
 use crate::row_says::Dot;
 use crate::view::Context;
 
 // A row a tab, in the mux's order, under the sidebar's head: an icon
-// with a dot for what the tab's shells do, and the tab's name over a dim
-// line of what runs there and the branch. The tab in front is marked, and
-// so, fainter, is the row under the pointer. A closed rail has the icons
-// and their dots alone; the words fade in as it opens.
-
-const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
+// with a dot for what the tab's shells do, and its words (`words.rs`).
+// The tab in front is marked, and so, fainter, is the row under the
+// pointer. A closed rail has the icons and their dots alone; the words
+// fade in as it opens.
 
 // `bounds` are what is drawn of the sidebar and `open` what it is laid out
 // in: a line is cut for that, so a rail that opens uncovers its words and
@@ -33,7 +28,7 @@ pub(super) fn draw(
     context: Context<'_>,
     list: &mut DrawList,
 ) {
-    let words = sidebar.form.words(context.now);
+    let shown = sidebar.form.words(context.now);
     let tabs = context.tabs;
     let places = places(bounds).zip(places(open));
     for (index, (tab, (row, open_row))) in tabs.tabs().iter().zip(places).enumerate() {
@@ -51,14 +46,13 @@ pub(super) fn draw(
         if let Some(dot) = says.dot {
             draw_dot(dot, icon, look.ground, context.theme, list);
         }
-        if words <= WORDS_SHOW_FROM {
+        if shown <= WORDS_SHOW_FROM {
             continue;
         }
         let left = icon.right() + ROW_ICON_GAP;
         let room = words_room(open_row).right() - left;
-        let name = in_a_line(&tab.title(context.home));
-        let name = fit::cut_between(&name, ["", ""], FONT, room, context.text);
-        let second = second_line(&says, room, context.text);
+        let Words { first, second } =
+            Words::of(&says, &tab.title(context.home), room, context.text);
         let [above, under] = lines(row, left, second.is_some(), context);
         // As a rail opens, its words stop where the row's room does.
         list.clip(words_room(row), |list| {
@@ -67,15 +61,15 @@ pub(super) fn draw(
                     content,
                     origin,
                     font,
-                    color: color.with_alpha(color.a * words),
+                    color: color.with_alpha(color.a * shown),
                 });
             };
-            if let Some(name) = name {
-                line(name, above, FONT, look.ink);
+            if let Some(first) = first {
+                line(first, above, FIRST_FONT, look.ink);
             }
             if let Some(second) = second {
                 let dim = context.theme.ui.input_dim;
-                line(second, under, second_line::FONT, dim);
+                line(second, under, SECOND_FONT, dim);
             }
         });
     }
@@ -168,17 +162,17 @@ fn middle(row: Rect, tall: f32) -> f32 {
     row.origin.y + (row.size.height - tall) / 2.0
 }
 
-// Where the title starts and the line under it, the two in the middle of
-// the row's height; with no line under it the title is.
+// Where the first line starts and the one under it, the two in the middle
+// of the row's height; with none under it the first is.
 fn lines(row: Rect, left: f32, has_second: bool, context: Context<'_>) -> [Point; 2] {
-    let title = context.text.line_height(FONT);
+    let first = context.text.line_height(FIRST_FONT);
     let under = if has_second {
-        context.text.line_height(second_line::FONT)
+        context.text.line_height(SECOND_FONT)
     } else {
         0.0
     };
-    let top = middle(row, title + under);
-    [Point::new(left, top), Point::new(left, top + title)]
+    let top = middle(row, first + under);
+    [Point::new(left, top), Point::new(left, top + first)]
 }
 
 const fn words_room(row: Rect) -> Rect {

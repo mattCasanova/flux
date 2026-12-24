@@ -16,3 +16,4 @@ mod scrollback;
 mod scrolling;
 mod strips;
 mod terminal;
+mod titles;

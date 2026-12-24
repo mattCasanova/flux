@@ -2,7 +2,14 @@ use std::collections::VecDeque;
 use std::mem;
 
 use crate::finder::Found;
-use crate::happened::{Happened, Screen};
+use crate::happened::{Happened, Screen, Title};
+use crate::listener::TitleNow;
+
+// What the library said by itself of a stretch of bytes.
+pub(crate) struct Said {
+    pub(crate) answers: Vec<Vec<u8>>,
+    pub(crate) title: Option<TitleNow>,
+}
 
 // What is told of one stretch of bytes the screen has just been fed,
 // which ends at the last byte of what was found: the answers the
@@ -10,7 +17,7 @@ use crate::happened::{Happened, Screen};
 // screens are those in front `before` the stretch and `after` it.
 pub(crate) fn tell(
     told: &mut VecDeque<Happened>,
-    answers: Vec<Vec<u8>>,
+    Said { answers, mut title }: Said,
     found: &mut Vec<Found>,
     before: Screen,
     after: Screen,
@@ -26,8 +33,14 @@ pub(crate) fn tell(
     let mut switched = before != after;
     for one in found.drain(..) {
         match one {
-            Found::Osc { payload, ended } => told.push_back(Happened::Osc { payload, ended }),
-            Found::OscNotWhole(why) => told.push_back(Happened::OscNotWhole(why)),
+            Found::Osc { payload, ended } => {
+                told.push_back(Happened::Osc { payload, ended });
+                told.extend(title.take().map(set));
+            }
+            Found::OscNotWhole(why) => {
+                told.push_back(Happened::OscNotWhole(why));
+                told.extend(title.take().map(set));
+            }
             Found::Cleared(what) => told.push_back(Happened::Cleared(what)),
             Found::Batch(batch) => told.push_back(Happened::Batch(batch)),
             Found::ScreenAsked => {
@@ -45,12 +58,18 @@ pub(crate) fn tell(
             Found::MayAnswer | Found::MayPush(_) | Found::ErasedBelow(_) | Found::Up => {}
         }
     }
+    // By no OSC, so by the one other thing that changes it.
+    told.extend(title.map(|now| Happened::Titled(Title::PutBack(now.title))));
     if switched {
         log::error!(
             "the screens switched at a byte where nothing was found to ask it: {after:?} is told as in front all the same"
         );
         told.push_back(Happened::Switched(after));
     }
+}
+
+fn set(now: TitleNow) -> Happened {
+    Happened::Titled(Title::Set(now.title))
 }
 
 #[cfg(test)]
@@ -60,7 +79,7 @@ mod tests {
     use flux_testlog::logged;
     use log::Level;
 
-    use super::tell;
+    use super::{Said, tell};
     use crate::finder::Found;
     use crate::happened::{Cleared, Happened, Screen};
 
@@ -71,7 +90,11 @@ mod tests {
         after: Screen,
     ) -> Vec<Happened> {
         let mut told = VecDeque::new();
-        tell(&mut told, answers, &mut found, before, after);
+        let said = Said {
+            answers,
+            title: None,
+        };
+        tell(&mut told, said, &mut found, before, after);
         assert!(found.is_empty(), "what was found is used up");
         told.into()
     }

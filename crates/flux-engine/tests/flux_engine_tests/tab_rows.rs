@@ -1,13 +1,15 @@
 // What each tab's row says of its shells, and when a frame is asked for
 // it.
 
+use std::slice;
+
 use flux_drawlist::{DrawList, Icon};
 use flux_engine::{News, Router};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_math::Rect;
 use flux_mux::PaneId;
-use flux_testlog::logged;
+use flux_testlog::logged_by;
 use flux_theme::Theme;
 use flux_views::Dot;
 use flux_window::App as _;
@@ -195,6 +197,45 @@ fn a_command_begun_in_front_and_ended_behind_is_not_seen_yet() {
     assert_eq!(dots(&panes.router), [Some(Dot::Finished), None]);
 }
 
+fn sets(title: &str) -> String {
+    format!("\x1b]0;{title}\x07")
+}
+
+#[test]
+fn a_programs_title_is_its_rows_first_line_while_it_runs_in_front_and_behind() {
+    let title = "Fix the parser";
+    let titled = row(title, "repo \u{b7} main", Some(Dot::Running));
+    let (mut front, its_pane) = on_main();
+    let shells = [sets("me@here"), starts("claude")].concat();
+    assert!(front.wrote(its_pane, &shells));
+    let untitled = row("repo", "claude \u{b7} main", Some(Dot::Running));
+    assert_eq!(rows(&front.router), slice::from_ref(&untitled));
+    assert!(front.wrote(its_pane, &sets(title)));
+    assert_eq!(rows(&front.router), slice::from_ref(&titled));
+
+    let (mut panes, pane) = on_main_behind();
+    assert!(panes.wrote(pane, &shells));
+    assert_eq!(rows(&panes.router)[0], untitled);
+    assert!(panes.wrote(pane, &sets(title)), "drawn anew behind");
+    assert_eq!(rows(&panes.router)[0], titled);
+    assert!(!panes.wrote(pane, &sets(title)), "and not for the same");
+    assert!(panes.wrote(pane, &ends(0)));
+    assert_eq!(
+        rows(&panes.router)[0],
+        row("repo", "main", Some(Dot::Finished))
+    );
+}
+
+#[test]
+fn the_title_is_that_of_the_pane_in_focus() {
+    let (mut panes, left) = on_main();
+    panes.router.act(Action::SplitRight);
+    assert!(panes.wrote(left, &[starts("vim"), sets("notes.md")].concat()));
+    assert_eq!(rows(&panes.router)[0].name, "repo");
+    panes.router.act(Action::FocusPaneLeft);
+    assert_eq!(rows(&panes.router)[0].name, "notes.md");
+}
+
 // All of each comes in one take, so none was seen to run.
 #[test]
 fn the_same_failure_twice_is_two_and_one_that_was_seen_is_not_told_again() {
@@ -325,15 +366,19 @@ fn a_frame_is_asked_for_when_a_row_behind_changes_and_never_for_output_there() {
 }
 
 #[test]
-fn no_line_of_the_log_holds_a_command() {
-    let ((), lines) = logged(|| {
+fn no_line_of_the_log_holds_a_command_or_a_title() {
+    let ((), mut lines) = logged_by(|| {
         let (mut panes, pane) = on_main_behind();
-        assert!(panes.wrote(pane, &starts("SECRET")));
+        assert!(panes.wrote(pane, &[starts("SECRET"), sets("SECRET")].concat()));
+        assert_eq!(rows(&panes.router)[0].name, "SECRET");
+        assert!(panes.wrote(pane, &sets("")));
         assert_eq!(rows(&panes.router)[0].under, "SECRET \u{b7} main");
         assert!(panes.wrote(pane, &ends(1)));
         panes.router.act(Action::PrevTab);
         panes.router.act(Action::CloseTab);
     });
+    // The library's own are held to its name elsewhere, and refused by it.
+    lines.retain(|line| line.target.starts_with("flux"));
     assert!(lines.len() > 3, "{lines:?}");
     assert!(!format!("{lines:?}").contains("SECRET"), "{lines:?}");
 }

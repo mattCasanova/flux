@@ -17,7 +17,8 @@ pub enum Happened {
     OscNotWhole(NotWhole),
     Cleared(Cleared),
     // The program reset the terminal: the screen and what scrolled
-    // off it are gone, and every mode is as at the start.
+    // off it are gone, every mode is as at the start, and there is no
+    // title, nor any kept.
     Reset,
     // Which screen is in front from this byte on.
     Switched(Screen),
@@ -30,6 +31,9 @@ pub enum Happened {
     // program asks a color and then what the terminal is, and reads
     // which answer comes back first.
     Replied(Vec<u8>),
+    // The program's title is another, or is said again: told after the OSC
+    // that set it, as the library read that one.
+    Titled(Title),
     // Rows that have left the main screen's top wait to be lifted
     // (`Feed::lift`), and what is fed next may move more off it
     // than the library has room to keep: lifted now, none is lost.
@@ -39,6 +43,16 @@ pub enum Happened {
     // oldest rows past the library's bound, as a screen nobody
     // lifts from always has.
     RowsWait,
+}
+
+// None is no title: an empty one is none. It is anyone's text, no longer
+// than `TITLE_MOST`.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Title {
+    Set(Option<String>),
+    // One that was kept aside (`CSI 22 t`) and is the title again
+    // (`CSI 23 t`), which may be from before the program that asks.
+    PutBack(Option<String>),
 }
 
 // How an OSC was ended. An answer made from its payload ends as the
@@ -88,7 +102,19 @@ impl fmt::Debug for Happened {
             Self::Switched(to) => write!(f, "Switched({to:?})"),
             Self::Batch(batch) => write!(f, "Batch({batch:?})"),
             Self::Replied(bytes) => write!(f, "Replied({} bytes)", bytes.len()),
+            Self::Titled(title) => write!(f, "Titled({title:?})"),
             Self::RowsWait => f.write_str("RowsWait"),
         }
+    }
+}
+
+impl fmt::Debug for Title {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (how, title) = match self {
+            Self::Set(title) => ("Set", title),
+            Self::PutBack(title) => ("PutBack", title),
+        };
+        let bytes = title.as_ref().map_or(0, String::len);
+        write!(f, "{how}({bytes} bytes)")
     }
 }

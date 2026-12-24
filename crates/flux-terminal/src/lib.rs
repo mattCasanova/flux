@@ -9,6 +9,7 @@ mod marks;
 mod output;
 mod setup;
 mod terminal;
+mod titles;
 
 // What a shell on a terminal is told the terminal is: the screen's
 // to say, handed up so that whoever starts a shell need not name

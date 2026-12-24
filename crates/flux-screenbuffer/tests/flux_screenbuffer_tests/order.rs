@@ -1,6 +1,6 @@
-use flux_screenbuffer::{Batch, Cleared, Happened, NotWhole, Screen};
+use flux_screenbuffer::{Batch, Cleared, Happened, NotWhole, Screen, Title};
 
-use crate::helpers::{Told, osc, osc_st, replied, screen, text, told};
+use crate::helpers::{Told, osc, osc_st, replied, screen, set, text, told};
 
 #[test]
 fn an_osc_is_told_with_the_screen_holding_what_came_before_it_and_nothing_after() {
@@ -33,12 +33,13 @@ fn two_things_are_each_told_with_the_screen_at_their_own_byte() {
 // cancel, one of 15 parts and one of 16; a clear of each kind, the
 // column mode among them; both screens; a batch; two modes in one
 // sequence, three times; a question about the cursor and one about
-// a mode; and a reset.
+// a mode; a title kept, another set and the first put back; and a reset.
 const EVERYTHING: &[u8] = "ab\r\n\u{e9}\u{6f22}e\u{301}\x1b]133;A\x07c\x1b]7;file://h/p\x1b\\d\
     \x1b[2J\x1b[He\x1b[?1049halt\x1b[6n\x1b[?25$p\x1b[?2026hf\x1b[?2026l\x1b[?1049lg\
     \x1b[3J\x1b[2;3Hh\x1b[?3;1049hi\x1b[?1049lj\x1b[?2026;1049hk\x1b[?2026;1049ll\
     \x1b[?3lm\x1b]2;cut\x18n\x1b]1;2;3;4;5;6;7;8;9;10;11;12;13;14;15\x07o\
-    \x1b]1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16\x07p\x1bcend"
+    \x1b]1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16\x07p\
+    \x1b[22t\x1b]0;h\u{e9}\x07q\x1b[23t\x1bcend"
     .as_bytes();
 
 // What every byte fed in these parts, one after another, told, and
@@ -78,8 +79,12 @@ fn the_bytes_that_are_split_tell_things_of_every_kind() {
             Happened::Switched(Screen::Main),
             Happened::Cleared(Cleared::Screen),
             osc_st(b"2;cut"),
+            set("cut"),
             osc(b"1;2;3;4;5;6;7;8;9;10;11;12;13;14;15"),
             Happened::OscNotWhole(NotWhole::TooManyParts),
+            osc("0;h\u{e9}".as_bytes()),
+            set("h\u{e9}"),
+            Happened::Titled(Title::PutBack(Some("cut".to_owned()))),
             Happened::Reset,
         ]
     );

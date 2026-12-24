@@ -18,6 +18,8 @@ pub struct BlockId(u64);
 pub struct Runs {
     pub block: BlockId,
     pub line: CommandLine,
+    // What it calls itself, where it has said.
+    pub title: Option<HiddenBytes>,
 }
 
 // Which command ended, and how: two in a row may end the same way.
@@ -148,6 +150,8 @@ pub(crate) struct Blocks {
     // until another ends well. The block of either may have gone.
     last_ended: Option<Ended>,
     last_failed: Option<BlockId>,
+    // Of the command that runs, and gone with it.
+    title: Option<HiddenBytes>,
 }
 
 impl Blocks {
@@ -265,6 +269,7 @@ impl Blocks {
             && let What::Command(command) = &mut last.what
         {
             command.end(end);
+            self.title = None;
             self.last_ended = Some(Ended {
                 block: last.id,
                 how: end,
@@ -312,7 +317,14 @@ impl Blocks {
         last.command().map(|command| Runs {
             block: last.id,
             line: command.line().clone(),
+            title: self.title.clone(),
         })
+    }
+
+    pub(crate) fn title_is(&mut self, title: Option<HiddenBytes>) {
+        if self.kept.back().is_some_and(Kept::is_running) {
+            self.title = title;
+        }
     }
 
     // Every line before `gone` has gone, of those before `end`. A

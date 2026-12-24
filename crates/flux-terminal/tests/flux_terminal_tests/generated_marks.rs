@@ -9,6 +9,7 @@ use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
 use crate::helpers::{Dice, setup};
 use crate::marks::{nonce, ours};
 use crate::strips::heights;
+use crate::titles::sets;
 
 // The proof that marks change nothing a person sees. The program of
 // `generated.rs` is now commands: between them its shell sends marks,
@@ -18,7 +19,8 @@ use crate::strips::heights;
 // size and every scroll the two takes are held equal, and so is each
 // frame in them: rows, cursor, and the part of a row off the top.
 //
-// What only marks tell, the facts of a take, is held to what was sent.
+// What only marks tell, the facts of a take, is held to what was sent, and
+// the title of the command that runs with it.
 //
 // The shell is one that ends its command's last line, as zsh does. The
 // cases where the two rightly differ are in `marks_view.rs`.
@@ -29,6 +31,8 @@ const RAN_FOR: Duration = Duration::from_millis(5);
 // What the marks sent so far say of a command.
 #[derive(Clone, Copy, Default)]
 struct Sent {
+    // The number of the title it has set, where one runs.
+    title: Option<usize>,
     runs: bool,
     started: usize,
     // Which of those started it was, and how it ended.
@@ -43,20 +47,29 @@ enum Mark {
     Start,
     // With its code.
     End(i32),
+    // No mark, but told in order with them. Each is another.
+    Title(usize),
 }
 
 impl Sent {
     // One that runs when a prompt or a start comes had its end missed.
     const fn and(self, mark: Mark) -> Self {
+        if let Mark::Title(number) = mark {
+            return Self {
+                title: if self.runs { Some(number) } else { None },
+                ..self
+            };
+        }
         let how = match mark {
             Mark::End(exit_code) => End::Known {
                 exit_code,
                 ran_for: Some(RAN_FOR),
             },
-            Mark::Prompt | Mark::Start => End::NotKnown,
+            Mark::Prompt | Mark::Start | Mark::Title(_) => End::NotKnown,
         };
         let is_a_start = matches!(mark, Mark::Start);
         Self {
+            title: None,
             runs: is_a_start,
             started: if is_a_start {
                 self.started + 1
@@ -91,6 +104,7 @@ struct Two {
     waits: Vec<Mark>,
     // How often the shell sent its folder: each is another.
     folders: usize,
+    titles: usize,
     // How many ends it sent: each has its number for a code.
     ends: i32,
     prompted: bool,
@@ -109,6 +123,7 @@ impl Two {
             sent: Sent::default(),
             waits: Vec::new(),
             folders: 0,
+            titles: 0,
             ends: 0,
             prompted: false,
             splits: Dice::new(seed ^ SPLITS),
@@ -148,6 +163,17 @@ impl Two {
         self.ends += 1_i32;
         self.is_sent(Mark::End(self.ends));
         self.write(ours(&format!("D;{}", self.ends), "ms=5;").as_bytes());
+    }
+
+    fn is_titled(&mut self) {
+        self.titles += 1;
+        // Nothing there is out of its reach, unless a mark waits before it.
+        if self.waits.is_empty() {
+            self.sent = self.sent.and(Mark::Title(self.titles));
+        } else {
+            self.waits.push(Mark::Title(self.titles));
+        }
+        self.write(sets(&self.titles.to_string()).as_bytes());
     }
 
     fn is_sent(&mut self, mark: Mark) {
@@ -229,6 +255,12 @@ impl Two {
         assert_eq!(runs.is_some(), self.sent.runs, "{steps}");
         let running = facts.running.as_ref().map(|running| running.block);
         assert_eq!(running, runs, "{steps}");
+        let title = facts.running.as_ref().and_then(|one| one.title.clone());
+        let sent = self
+            .sent
+            .title
+            .map(|number| number.to_string().into_bytes());
+        assert_eq!(title, sent.map(Into::into), "{steps}");
         let command_of = |count: usize| {
             let mut commands = self
                 .marked
@@ -285,6 +317,9 @@ const MAIN: &[u8] = b"\x1b[?1049l";
 fn next_command(two: &mut Two, dice: &mut Dice) {
     two.write(END_OF_LINE);
     two.end();
+    if two.titles.is_multiple_of(2) {
+        two.is_titled();
+    }
     if dice.roll(4) == 0 {
         two.write(b"[1]  + done\r\n");
     }
@@ -300,7 +335,13 @@ fn next_command(two: &mut Two, dice: &mut Dice) {
         _ => {}
     }
     let typed = TYPED[dice.roll(TYPED.len())];
+    if two.titles.is_multiple_of(3) {
+        two.is_titled();
+    }
     two.start(&[typed, "\r\n"].concat());
+    if two.ends % 4_i32 != 0_i32 {
+        two.is_titled();
+    }
 }
 
 // It draws on the alternate screen, and now and then dies there: then
@@ -309,6 +350,7 @@ fn next_command(two: &mut Two, dice: &mut Dice) {
 fn on_the_alternate_screen(two: &mut Two, dice: &mut Dice) {
     two.write(END_OF_LINE);
     two.alternate();
+    two.is_titled();
     match dice.roll(4) {
         0..=1 => next_command(two, dice),
         2 => {

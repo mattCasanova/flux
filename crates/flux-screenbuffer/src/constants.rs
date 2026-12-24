@@ -51,6 +51,11 @@ pub(crate) const NO_BOUND: usize = 1 << 30;
 // up to a mebibyte of, a third longer as it is sent.
 pub(crate) const OSC_MOST: usize = 2 * 1024 * 1024;
 
+// The most of a program's title handed on, in bytes: as much as a row makes
+// a line of (500 characters, `flux-views`), were each as long as one can
+// be. More is cut, between two characters.
+pub(crate) const TITLE_MOST: usize = 2_048;
+
 // The parser keeps this many parts of an OSC (`MAX_OSC_PARAMS`,
 // `vte/src/lib.rs`). What follows is in no part: it is dropped, its
 // `;` with it, and no word said, so one that comes with this many

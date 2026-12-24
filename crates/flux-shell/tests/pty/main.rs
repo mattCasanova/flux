@@ -17,4 +17,5 @@ mod nested;
 mod running;
 mod screens;
 mod startup;
+mod titles;
 mod widths;

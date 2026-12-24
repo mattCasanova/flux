@@ -20,9 +20,9 @@ it printed, or neither (a job's notice, all of a pane without marks):
   ends it. Both end a line left open, also with no row. An end with
   none running closes nothing and keeps its rows. A start while one
   runs ends that one, how not known (`End::NotKnown`).
-- A command's line and folder are `HiddenBytes`: `Debug` counts them.
+- What a person or a program wrote is `HiddenBytes`: `Debug` counts it.
 - `last_ended` and `last_failed`, one command until another ends well,
-  outlive the blocks they name; `newest_prompt` does not.
+  outlive their blocks. `newest_prompt`, and a running title, do not.
 - A prompt has the branch it was drawn on, which whoever looks it up
   tells it, with the folder that is of (`branch_is`), and goes with it.
   Before that it may show a guess, what was told of the prompt before in

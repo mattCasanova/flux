@@ -6,7 +6,9 @@ use flux_paneframe::HiddenBytes;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RowSays {
     // Of its pane in focus: the command that runs there, whole and as it
-    // was typed, and the branch of the folder it is in.
+    // was typed, the title that has set, and the branch of the folder it
+    // is in.
+    pub title: Option<HiddenBytes>,
     pub command: Option<HiddenBytes>,
     pub branch: Option<HiddenBytes>,
     // Of all its panes.

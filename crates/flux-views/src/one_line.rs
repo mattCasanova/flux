@@ -37,6 +37,14 @@ pub(crate) fn first_line(command: &HiddenBytes) -> Option<String> {
     lines.find(|line| !line.is_empty()).map(in_a_line)
 }
 
+// A program's title. None where nothing of it would be seen: a row of
+// marks says less than its folder.
+pub(crate) fn title_line(title: &HiddenBytes) -> Option<String> {
+    let text = String::from_utf8_lossy(title.as_bytes());
+    let is_seen = |character: char| !character.is_whitespace() && shown(character) != NO_TEXT;
+    text.chars().any(is_seen).then(|| in_a_line(text.trim()))
+}
+
 // A tab is a space, as it is to whoever reads it. What would break the
 // line, draw nothing or reorder what is beside it shows as a mark: a name
 // is not to be read as another.
@@ -64,7 +72,7 @@ const fn is_unseen(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{as_a_line, first_line, in_a_line, path_in_a_line};
+    use super::{as_a_line, first_line, in_a_line, path_in_a_line, title_line};
 
     #[test]
     fn a_command_of_several_lines_is_its_first_with_anything_on_it() {
@@ -109,6 +117,17 @@ mod tests {
             assert_eq!(in_a_line(seen), seen);
             assert_eq!(path_in_a_line(seen), seen);
         }
+    }
+
+    #[test]
+    fn a_title_of_nothing_that_can_be_seen_is_none_and_of_one_that_can_is_whole() {
+        let of = |title: &str| title_line(&title.as_bytes().to_vec().into());
+        let long = "\u{200b}".repeat(600);
+        for unseen in ["", " \t", "\u{200b}", "\u{202e} \u{feff}\x7f", &long] {
+            assert_eq!(of(unseen), None, "{}", unseen.escape_unicode());
+        }
+        assert_eq!(of("\u{200b}a").as_deref(), Some("\u{fffd}a"));
+        assert_eq!(of(" notes.md ").as_deref(), Some("notes.md"));
     }
 
     #[test]

@@ -45,7 +45,8 @@ fn newest(terminal: &Terminal, is_a_command: bool) -> Option<BlockId> {
 fn runs(command: Option<BlockId>) -> Option<Runs> {
     let block = command?;
     let line = CommandLine::NotKnown;
-    Some(Runs { block, line })
+    let title = None;
+    Some(Runs { block, line, title })
 }
 
 fn has_failed(command: Option<BlockId>) -> Option<Ended> {

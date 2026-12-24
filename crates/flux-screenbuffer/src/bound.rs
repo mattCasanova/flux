@@ -17,8 +17,8 @@ use crate::listener::Listener;
 // screen is in front, and the grid's own `update_history` reaches
 // only the one in front. The library takes its settings whole, so
 // the screen's are kept here and told again with each bound. The
-// title the library sends its listener at each telling is left
-// there, as every title is.
+// title the library sends its listener at each telling is the one it
+// had, and is forgotten before the next byte (`ScreenBuffer::show`).
 pub(crate) struct Bound {
     settings: Config,
     out_of_the_way: bool,

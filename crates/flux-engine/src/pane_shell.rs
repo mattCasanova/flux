@@ -20,9 +20,9 @@ use crate::wheel_arrows::WheelArrows;
 
 // What only a pane with a shell has, as one value: the shell,
 // whether it has ended, what its program last asked for and what its
-// marks last told of it. What such a pane comes to have besides (a
-// title) is a field here. Its input box will not be: that is a type
-// of its own, with its own state, which this one owns.
+// marks last told of it, a program's title among that. What such a pane
+// comes to have besides is a field here. Its input box will not be: that
+// is a type of its own, with its own state, which this one owns.
 #[derive(Debug)]
 pub(crate) struct PaneShell {
     pane: PaneId,
@@ -153,6 +153,7 @@ impl PaneShell {
         let runs = self.facts.running.as_ref();
         let prompt = self.facts.prompt.as_ref();
         RowSays {
+            title: runs.and_then(|runs| runs.title.clone()),
             command: runs.and_then(|runs| match &runs.line {
                 CommandLine::Said(line) => Some(line.clone()),
                 CommandLine::TooLong | CommandLine::NotKnown => None,

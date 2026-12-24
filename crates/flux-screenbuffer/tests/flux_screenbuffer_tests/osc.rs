@@ -1,6 +1,6 @@
 use flux_screenbuffer::{Happened, NotWhole};
 
-use crate::helpers::{happened, one, osc, osc_st, screen, text, told};
+use crate::helpers::{happened, one, osc, osc_st, screen, set, text, told};
 
 #[test]
 fn an_osc_says_whether_a_bell_or_st_ended_it_and_gives_the_same_payload_for_both() {
@@ -21,8 +21,8 @@ fn an_osc_says_whether_a_bell_or_st_ended_it_and_gives_the_same_payload_for_both
 #[test]
 fn an_osc_ended_by_st_is_told_before_what_follows_it_reaches_the_screen() {
     let mut screen = screen(20, 2);
-    let (told, row) = one(&mut screen, b"a\x1b]0;title\x1b\\b");
-    assert_eq!(told, osc_st(b"0;title"));
+    let (told, row) = one(&mut screen, b"a\x1b]9;words\x1b\\b");
+    assert_eq!(told, osc_st(b"9;words"));
     assert_eq!(row, "a");
     assert_eq!(text(&screen)[0], "ab", "and the `\\` draws nothing");
 }
@@ -35,6 +35,7 @@ fn an_osc_is_told_whether_or_not_the_library_knows_it() {
         happened(&mut screen, bytes),
         [
             osc(b"2;a title"),
+            set("a title"),
             osc(b"7;file://host/tmp"),
             osc(b"133;A"),
             osc(b"1337;X=1"),
@@ -68,7 +69,7 @@ fn a_control_character_inside_an_osc_is_left_out_of_its_payload() {
     let mut screen = screen(20, 2);
     assert_eq!(
         happened(&mut screen, b"\x1b]2;a\nb\tc\rd\x00e\x08f\x1fg\x07"),
-        [osc(b"2;abcdefg")]
+        [osc(b"2;abcdefg"), set("abcdefg")]
     );
     assert_eq!(text(&screen), ["", ""], "and none of them moved the cursor");
 }
@@ -78,7 +79,7 @@ fn a_delete_inside_an_osc_is_kept_in_its_payload() {
     let mut screen = screen(20, 2);
     assert_eq!(
         happened(&mut screen, b"\x1b]2;a\x7fb\x07"),
-        [osc(b"2;a\x7fb")]
+        [osc(b"2;a\x7fb"), set("a\x7fb")]
     );
 }
 

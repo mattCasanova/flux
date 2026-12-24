@@ -228,6 +228,27 @@ mod tests {
         assert_eq!(fed(&mark("F", "folder=/a;")), 4, "the folder it was in");
     }
 
+    // A program that turns a character of its title as it works sets one many
+    // times a second.
+    #[test]
+    fn a_pane_not_shown_is_woken_once_for_any_number_of_titles_until_it_is_taken() {
+        let (shared, wakes) = hidden();
+        let fed = |bytes: &[u8]| {
+            shared.feed(bytes).expect("the lock is whole");
+            wakes.load(Ordering::SeqCst)
+        };
+        let before = fed(&mark("C", ""));
+        let _taken = shared.take();
+        for number in 0..1_000_u16 {
+            let title = format!("\x1b]0;{number}\x07");
+            assert_eq!(fed(title.as_bytes()), before + 1);
+        }
+        let title = shared.take().facts.running.and_then(|runs| runs.title);
+        assert_eq!(title, Some(b"999".to_vec().into()), "the last of them");
+        assert_eq!(fed(b"\x1b]0;999\x07"), before + 1, "the same one again");
+        assert_eq!(fed(b"\x1b]0;1000\x07"), before + 2);
+    }
+
     #[test]
     fn a_shell_that_ends_having_written_nothing_wakes_once() {
         let (shared, wakes) = shared();
