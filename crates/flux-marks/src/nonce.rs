@@ -10,7 +10,7 @@ use crate::constants::NONCE_BYTES;
 // same user, nor a recording of this pane's own raw output played
 // back in it. It is made of a fixed count of bytes, so there is none
 // that is empty or short enough to guess.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Nonce(String);
 
 impl Nonce {

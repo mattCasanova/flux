@@ -11,6 +11,7 @@ publish.workspace = true
 flux-blocks = { workspace = true }
 flux-cells = { workspace = true }
 flux-color = { workspace = true }
+flux-marks = { workspace = true }
 flux-math = { workspace = true }
 flux-palette = { workspace = true }
 flux-paneframe = { workspace = true }

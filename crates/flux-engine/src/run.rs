@@ -1,12 +1,19 @@
+use std::env;
 use std::error::Error;
+use std::ffi::OsString;
+use std::path::Path;
 use std::process::ExitCode;
 
 use flux_config::Config;
 use flux_keys::Keymap;
 use flux_window::{MenuConfig, WindowConfig};
 
-use crate::constants::{APP_NAME, FOLDER, LOG, ON_A_MAC, VERSION};
+use crate::constants::{
+    APP_NAME, FOLDER, LOG, ON_A_MAC, SCRIPTS_FOLDER, VERSION, ZDOTDIR_VARIABLE,
+};
 use crate::engine::{Engine, Settled};
+use crate::marked_shells::MarkedShells;
+use crate::shell_sessions::ShellToStart;
 use crate::{keyboard, settings, shell_choice};
 
 pub fn run() -> ExitCode {
@@ -31,7 +38,8 @@ pub fn run() -> ExitCode {
     let keymap = settings::keymap(&config.keys);
     // Chosen once: every pane starts the same shell.
     let shell = shell_choice::from_environment();
-    let home = std::env::home_dir();
+    let marks = marked_shells(&shell, &state, |name| env::var_os(name));
+    let home = env::home_dir();
     if home.is_none() {
         log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
     }
@@ -50,6 +58,7 @@ pub fn run() -> ExitCode {
             folder: folder.as_deref().ok(),
             home,
             shell,
+            marks,
         };
         Engine::start(window, waker, settled)
     }) {
@@ -62,6 +71,15 @@ pub fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+// `variable` gives what the environment has by a name.
+fn marked_shells<V>(shell: &ShellToStart, state: &Path, variable: V) -> Option<MarkedShells>
+where
+    V: Fn(&str) -> Option<OsString>,
+{
+    let zdotdir = variable(ZDOTDIR_VARIABLE);
+    MarkedShells::of(&shell.program, &state.join(SCRIPTS_FOLDER), zdotdir)
 }
 
 fn window_config(config: &Config, keymap: Keymap) -> WindowConfig {
@@ -87,10 +105,56 @@ fn tell_terminal(error: &(dyn Error + 'static)) {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
     use flux_config::{Config, Terminal};
     use flux_keys::{Keymap, OptionAsAlt};
+    use flux_shell::Known;
+    use flux_terminal::TerminalSetup;
+    use flux_testdir::Scratch;
+    use flux_testscene::default_theme;
 
-    use super::window_config;
+    use super::{marked_shells, window_config};
+    use crate::shell_sessions::ShellToStart;
+
+    #[test]
+    fn a_zsh_is_handed_the_zdotdir_the_environment_has_and_none_where_it_has_none() {
+        let state = Scratch::for_this_test(&[]);
+        let shell = ShellToStart {
+            program: PathBuf::from("/bin/zsh"),
+            login: true,
+        };
+        for theirs in [Some("/their/zdotdir"), None] {
+            let marked = marked_shells(&shell, state.path(), |name| {
+                theirs.filter(|_| name == "ZDOTDIR").map(OsString::from)
+            })
+            .unwrap_or_else(|| panic!("zsh has a script"));
+            let known = Known {
+                program: Path::new("/bin/zsh"),
+                login: true,
+                folder: None,
+                term: "",
+                colorterm: "",
+                marks: None,
+            };
+            let setup = TerminalSetup::new(default_theme().palette());
+            let (launch, _) = marked
+                .for_one_shell()
+                .unwrap_or_else(|| panic!("its files are written"))
+                .ready(known, setup)
+                .unwrap_or_else(|error| panic!("{error}"));
+            let handed = launch
+                .set
+                .iter()
+                .find_map(|(name, value)| (name == "FLUX_ZDOTDIR").then(|| value.clone()));
+            assert_eq!(handed, theirs.map(OsString::from));
+        }
+        assert!(
+            state.path().join("shell").is_dir(),
+            "under the state folder"
+        );
+    }
 
     #[test]
     fn the_window_is_told_the_settings_title_size_and_which_option_keys_are_alt() {

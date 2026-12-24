@@ -5,6 +5,7 @@
 mod create;
 mod error;
 mod format;
+mod private;
 mod read;
 mod write;
 mod write_error;

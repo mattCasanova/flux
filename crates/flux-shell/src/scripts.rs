@@ -44,9 +44,9 @@ impl Scripts {
         &self.files
     }
 
-    // `write` is called with each file, and puts it there or says why
-    // it could not. A path is of its own contents, so a file that is
-    // there already is the one asked for.
+    // `write` is called with each file, and sees that it is there with
+    // these contents or says why it could not. One that is there
+    // already may have been changed since it was written.
     pub fn write<E, W>(self, write: W) -> Result<WrittenScripts, E>
     where
         W: FnMut(&ScriptFile) -> Result<(), E>,

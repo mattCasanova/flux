@@ -10,7 +10,7 @@ use std::convert::Infallible;
 
 use flux_shell::{
     Chosen, Known, Launch, LaunchError, Marks, NotNamed, ScriptFile, Scripts, WrittenScripts,
-    choose, launch,
+    choose, launch, sends_marks,
 };
 
 // Made up, so that a value read from the machine the tests run on
@@ -235,7 +235,9 @@ fn value_of<'a>(launch: &'a Launch, wanted: &str) -> Option<&'a OsStr> {
 fn a_shell_flux_has_no_script_for_is_started_the_same_with_marks_asked_for() {
     for program in ["/bin/bash", "/bin/sh", "/usr/bin/fish"] {
         assert_eq!(marked(program, Some("/theirs")), launched(program, true));
+        assert!(!sends_marks(Path::new(program)), "{program}");
     }
+    assert!(sends_marks(Path::new("/bin/zsh")));
 }
 
 #[test]

@@ -5,6 +5,7 @@ mod mark;
 mod nonce;
 mod read;
 
+pub use constants::NONCE_BYTES;
 pub use error::{Fault, MarkError};
 pub use mark::{CommandLine, MarkKind, ShellBytes, ShellMark};
 pub use nonce::Nonce;

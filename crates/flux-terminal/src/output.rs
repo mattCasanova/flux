@@ -7,6 +7,7 @@ use flux_screenbuffer::{Screen, ScreenBuffer};
 use crate::feed::{Fed, feed};
 use crate::frame::{frame, room};
 use crate::lost::Lost;
+use crate::marks::MarkReader;
 use crate::scrolled::Under;
 
 // All that is kept of what a program wrote: its screen, and the
@@ -53,8 +54,19 @@ impl Output {
     // the rows that wait are kept each time the screen says they
     // must be (`feed.rs`), and what the feed left above the screen
     // is kept here, after it.
-    pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
-        let Fed { answers, wiped } = feed(&mut self.screen, &mut self.scrollback, palette, bytes);
+    pub(crate) fn feed(
+        &mut self,
+        palette: &Palette,
+        marks: &mut Option<MarkReader>,
+        bytes: &[u8],
+    ) -> Vec<u8> {
+        let Fed { answers, wiped } = feed(
+            &mut self.screen,
+            &mut self.scrollback,
+            palette,
+            marks,
+            bytes,
+        );
         if wiped {
             self.scrolled = None;
         }

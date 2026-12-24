@@ -20,6 +20,17 @@ impl Kind {
     }
 }
 
+// Whether Flux has a script for the shell a program is. One it has
+// none for sends no marks whatever is asked of it, so whoever reads
+// marks asks this first.
+#[must_use]
+pub fn sends_marks(program: &Path) -> bool {
+    match Kind::of(program) {
+        Kind::Zsh => true,
+        Kind::Plain => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

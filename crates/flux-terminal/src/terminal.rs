@@ -4,13 +4,14 @@ use flux_math::{GridSize, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::Latest;
 
+use crate::marks::MarkReader;
 use crate::output::Output;
 use crate::setup::TerminalSetup;
 
 // What makes one pane's shell, joined, with no thread and no lock:
-// its screen and the lines kept of what has left the screen's top
-// today, and its marks and its blocks as their steps come. Whoever
-// runs a shell wraps this, and a test holds one bare.
+// its screen, the lines kept of what has left the screen's top and
+// what reads its marks today, and its blocks as their step comes.
+// Whoever runs a shell wraps this, and a test holds one bare.
 #[derive(Debug)]
 pub struct Terminal {
     // The screen and the lines kept of what has left it. The
@@ -24,6 +25,8 @@ pub struct Terminal {
     // while Flux runs. The step that changes one adds the way to
     // tell a terminal, here.
     palette: Palette,
+    // None where its shell sends no marks.
+    marks: Option<MarkReader>,
     // The size it was last told, or was made at: not always the
     // one its screen took, so a new size is told from an old one
     // by this and never by the screen's.
@@ -36,9 +39,15 @@ pub struct Terminal {
 impl Terminal {
     #[must_use]
     pub fn new(size: GridSize, setup: TerminalSetup) -> Self {
+        let TerminalSetup {
+            palette,
+            scrollback_lines,
+            nonce,
+        } = setup;
         Self {
-            output: Output::new(size, setup.scrollback_lines()),
-            palette: setup.into_palette(),
+            output: Output::new(size, scrollback_lines),
+            palette,
+            marks: nonce.map(MarkReader::new),
             told: size,
             changed: true,
             ended: false,
@@ -56,7 +65,7 @@ impl Terminal {
             return Vec::new();
         }
         self.changed = true;
-        self.output.feed(&self.palette, bytes)
+        self.output.feed(&self.palette, &mut self.marks, bytes)
     }
 
     // The size its screen really has, which is not always the one
@@ -107,8 +116,11 @@ impl Terminal {
     // It is said here, and not beside the terminal, so that whoever
     // takes a frame learns of the end with the frame it belongs to.
     // The screen is left as it is.
-    pub const fn end(&mut self) {
+    pub fn end(&mut self) {
         self.ended = true;
+        if let Some(marks) = &self.marks {
+            marks.shell_ended();
+        }
     }
 
     // The frame is taken, not read: it is given once for each

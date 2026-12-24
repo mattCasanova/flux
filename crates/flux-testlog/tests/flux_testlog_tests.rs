@@ -2,7 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_testlog::{Line, at, logged, logged_by};
+use flux_testlog::{Line, at, logged, logged_by, logged_here};
 use log::Level;
 
 #[test]
@@ -41,6 +41,43 @@ fn another_thread_s_lines_are_not_caught() {
             .unwrap_or_else(|_| panic!("the other thread panicked"));
     });
     assert_eq!(lines, []);
+}
+
+fn texts(lines: &[Line]) -> Vec<&str> {
+    lines.iter().map(|line| line.text.as_str()).collect()
+}
+
+#[test]
+fn a_thread_that_asks_is_given_its_own_lines_since_it_last_asked() {
+    let (given, mine) = logged(|| {
+        log::info!("the test's");
+        std::thread::spawn(|| {
+            log::warn!("first");
+            log::warn!("second");
+            let before = logged_here();
+            log::warn!("third");
+            [before, logged_here(), logged_here()]
+        })
+        .join()
+        .unwrap_or_else(|_| panic!("the other thread panicked"))
+    });
+    assert_eq!(
+        given.each_ref().map(|lines| texts(lines)),
+        [vec!["first", "second"], vec!["third"], vec![]]
+    );
+    assert_eq!(at(&mine, Level::Info), ["the test's"]);
+}
+
+#[test]
+fn asked_inside_a_logged_on_its_own_thread_it_takes_that_ones_lines() {
+    let (taken, left) = logged(|| {
+        log::info!("before");
+        let taken = logged_here();
+        log::info!("after");
+        taken
+    });
+    assert_eq!(texts(&taken), ["before"]);
+    assert_eq!(at(&left, Level::Info), ["after"]);
 }
 
 #[test]

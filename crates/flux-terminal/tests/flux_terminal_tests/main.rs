@@ -6,6 +6,7 @@ mod colors;
 mod generated;
 mod helpers;
 mod library;
+mod marks;
 mod scrollback;
 mod scrolling;
 mod terminal;

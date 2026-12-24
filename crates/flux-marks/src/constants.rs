@@ -37,4 +37,4 @@ pub(crate) const ROOT: u8 = b'/';
 pub(crate) const MOST_BYTES: usize = 64 * 1024;
 
 // 128 bits, which nobody guesses.
-pub(crate) const NONCE_BYTES: usize = 16;
+pub const NONCE_BYTES: usize = 16;

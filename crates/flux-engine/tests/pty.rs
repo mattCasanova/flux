@@ -13,7 +13,8 @@
 // handed a program and no environment, so the program it is handed
 // is a script, in a folder made for the test, that sets a made-up
 // home and a fixed prompt, takes out what names a file to read at
-// the start, and becomes `/bin/sh`.
+// the start, and becomes `/bin/sh`. The tests of a shell's marks
+// start a real zsh the same way.
 //
 // Each test waits for news up to a deadline: none sleeps for a
 // while and hopes.
@@ -32,8 +33,8 @@ use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell, Router, ShellSessions,
-    ShellStart, ShellToStart, StateStart, Wake, WindowShape,
+    EngineClipboard, EngineShell, Handed, MakeShell, MarkedShells, News, NoShell, Router,
+    ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
@@ -41,7 +42,7 @@ use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
 use flux_shellsession::StartError;
 use flux_testdir::Scratch;
-use flux_testlog::logged_by;
+use flux_testlog::{Line, logged_by, logged_here};
 use flux_testpty::{
     BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT, or_skip,
 };
@@ -290,20 +291,32 @@ fn with_a_real_shell_of(
         program,
         login: false,
     };
-    let sessions = ShellSessions::new(shell, Some(home.to_path_buf()), move |pane| {
+    let sessions = ShellSessions::new(shell, Some(home.to_path_buf()), None, move |pane| {
         let tell = tell.clone();
         Wake::new(move || {
             // A test that has ended hears no more wakes.
             let _gone = tell.send(pane);
         })
     });
+    let router = router_of(sessions, |shells| {
+        (start(home, theme, shells, clipboard), handed)
+    })?;
+    Some((router, news))
+}
+
+// None where no PTY opens here.
+fn router_of<'a, S>(sessions: ShellSessions, state: S) -> Option<Router>
+where
+    S: FnOnce(Box<dyn MakeShell>) -> (StateStart, Handed<'a>),
+{
     let skipped = Rc::new(Cell::new(false));
     let shells = Box::new(OrSkip {
         sessions,
         skipped: Rc::clone(&skipped),
     });
-    let router = Router::new(start(home, theme, shells, clipboard), handed);
-    (!skipped.get()).then_some((router, news))
+    let (start, handed) = state(shells);
+    let router = Router::new(start, handed);
+    (!skipped.get()).then_some(router)
 }
 
 #[test]
@@ -692,5 +705,167 @@ fn a_command_pasted_from_the_clipboard_and_entered_is_run_by_the_real_shell() {
     for line in &lines {
         assert!(!line.text.contains(PRINTED), "{line:?}");
         assert!(!line.text.contains("echo"), "{line:?}");
+    }
+}
+
+const ZSH: &str = "/bin/zsh";
+// The prompt is set in their `.zshrc` and nowhere else, so one that
+// is drawn says that file was read.
+const THEIR_ZSHRC: &str = "unset HISTFILE\nPS1='flux-engine-pty> '\n";
+
+// Named `zsh`, as that is how Flux knows one: it has a made-up home,
+// and becomes the real zsh with what Flux set for it. A `ZDOTDIR` of
+// whoever runs the tests is not Flux's, and is taken out.
+fn script_for_zsh(home: &Path, scripts: &Path) -> String {
+    let [home, scripts] = [home, scripts].map(|folder| {
+        let folder = folder.to_str().expect("a folder whose name is text");
+        assert!(!folder.contains('\''), "{folder} cannot be quoted");
+        folder
+    });
+    format!(
+        "#!/bin/sh\n\
+         HOME='{home}'; export HOME\n\
+         case \"$ZDOTDIR\" in '{scripts}'/*) ;; *) unset ZDOTDIR ;; esac\n\
+         exec {ZSH}\n"
+    )
+}
+
+// What the reader's thread logs is its own, and no test's: so the
+// wake, which is called on that thread, hands on what it has logged
+// so far. Wakes are merged, the one of a shell's end among them: what
+// is logged after the last take may be handed on by no wake.
+fn with_a_real_zsh(
+    test: &Path,
+    after_the_scripts_are_written: impl FnOnce(&Path),
+) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
+    // Many a Linux has no zsh.
+    let _zsh = or_skip(fs::metadata(ZSH), |_| true)?;
+    let (home, bin, scripts) = (test.join("home"), test.join("bin"), test.join("scripts"));
+    fs::create_dir_all(&home).expect("a home");
+    fs::create_dir_all(&bin).expect("a folder for the program");
+    fs::write(home.join(".zshrc"), THEIR_ZSHRC).expect("their file is written");
+    let program = bin.join("zsh");
+    fs::write(&program, script_for_zsh(&home, &scripts)).expect("the script is written");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
+        .expect("the script may be run");
+
+    let marks = MarkedShells::of(&program, &scripts, None);
+    assert!(marks.is_some(), "zsh has a script");
+    after_the_scripts_are_written(&scripts);
+    let (tell, news) = channel();
+    let (say, said) = channel();
+    let shell = ShellToStart {
+        program,
+        login: false,
+    };
+    let sessions = ShellSessions::new(shell, Some(home.clone()), marks, move |pane| {
+        let (tell, say) = (tell.clone(), say.clone());
+        Wake::new(move || {
+            // A test that has ended hears no more of either.
+            let _nobody_reads = say.send(logged_here());
+            let _gone = tell.send(pane);
+        })
+    });
+    let router = router_of(sessions, |shells| {
+        let clipboard = Box::new(Holding(Held::Nothing));
+        (start(&home, default_theme(), shells, clipboard), handed())
+    })?;
+    Some((router, news, said))
+}
+
+// A command and then `exit`, typed as keys to a real zsh: what
+// Flux's own code logged on the shell's thread meanwhile.
+fn logged_of_a_command_and_an_exit(
+    test: &Path,
+    after_the_scripts_are_written: impl FnOnce(&Path),
+) -> Option<Vec<Line>> {
+    let (lines, on_this_thread) = logged_by(|| {
+        let (mut router, news, said) = with_a_real_zsh(test, after_the_scripts_are_written)?;
+        let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+        type_a_line(&mut router, COMMAND);
+        let waited_for = "what the command prints";
+        let (_news, drawn) = until_drawn(&mut router, &news, handed(), waited_for, |drawn| {
+            drawn.len() >= 3 && drawn.get(2).is_some_and(|row| row == PROMPT)
+        });
+        assert_eq!(
+            drawn,
+            [&format!("{PROMPT} {COMMAND}"), PRINTED, PROMPT],
+            "a person sees what they always did"
+        );
+        type_a_line(&mut router, "exit");
+        let _ended = until(&mut router, &news, handed(), "the end", Router::quitting);
+        drop(router);
+        until_the_shell_is_gone(&news);
+        Some(said.iter().flatten().collect::<Vec<Line>>())
+    });
+    let lines = lines?;
+    for line in &on_this_thread {
+        assert!(line.level > log::Level::Warn, "{line:?}");
+    }
+    Some(
+        lines
+            .into_iter()
+            .filter(|line| line.target.starts_with("flux"))
+            .collect(),
+    )
+}
+
+// Which marks were read, in order, by their kinds. How many bytes
+// the folder has, and how long the command took, are the machine's.
+//
+// The mark of `exit` itself may come after the last wake, so it is
+// not asked for. All before it are handed on by the wake of its echo:
+// the prompt it was typed at had been taken, so that one is due.
+fn assert_each_mark_was_read(lines: &[Line]) {
+    let kinds: Vec<&str> = lines
+        .iter()
+        .filter(|line| line.text.starts_with("a shell's mark at"))
+        .map(|line| {
+            assert_eq!(line.level, log::Level::Debug, "{line:?}");
+            let (_, mark) = line.text.split_once(": ").expect("a place, then a mark");
+            mark.split([' ', '(']).next().expect("a kind")
+        })
+        .collect();
+    let of_exit = kinds.strip_prefix(
+        [
+            "Folder",
+            "PromptStart",
+            "PromptEnd",
+            "CommandStart",
+            "CommandEnd",
+            "PromptStart",
+            "PromptEnd",
+        ]
+        .as_slice(),
+    );
+    assert!(
+        matches!(of_exit, Some([] | ["CommandStart"])),
+        "a prompt, a command and a prompt: {kinds:?}"
+    );
+    for line in lines {
+        for unsaid in ["echo", PRINTED, "flux=", "home"] {
+            assert!(!line.text.contains(unsaid), "{unsaid}: {line:?}");
+        }
+    }
+}
+
+#[test]
+fn a_panes_terminal_reads_the_marks_of_the_real_zsh_the_engine_started_for_it() {
+    let test = Scratch::for_this_test(&[]);
+    if let Some(lines) = logged_of_a_command_and_an_exit(test.path(), |_| {}) {
+        assert_each_mark_was_read(&lines);
+    }
+}
+
+// A zsh started by files that are gone would read none of the
+// person's own, and draw a prompt of the system's.
+#[test]
+fn a_real_zsh_whose_scripts_were_removed_since_the_start_has_them_and_its_own_files_again() {
+    let test = Scratch::for_this_test(&[]);
+    let lines = logged_of_a_command_and_an_exit(test.path(), |scripts| {
+        fs::remove_dir_all(scripts).expect("the scripts are removed");
+    });
+    if let Some(lines) = lines {
+        assert_each_mark_was_read(&lines);
     }
 }

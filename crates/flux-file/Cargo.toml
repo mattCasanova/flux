@@ -1,6 +1,6 @@
 [package]
 name = "flux-file"
-description = "Reads and writes Flux's own TOML files: the checks, the version, the migrations, one line changed"
+description = "Reads and writes Flux's own files: a TOML file's checks, version, migrations and one line changed, and a private file kept as it is to be"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

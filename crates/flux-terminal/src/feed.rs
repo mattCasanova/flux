@@ -1,9 +1,11 @@
 use flux_blocks::Scrollback;
+use flux_marks::{MarkKind, ShellMark};
 use flux_palette::Palette;
 use flux_screenbuffer::{Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer};
 
 use crate::answers::Answers;
 use crate::color_question::{self, Answer};
+use crate::marks::{MarkRead, MarkReader};
 
 // Feeds the screen what a program wrote and acts on each thing that
 // happens in it, the screen then as it was at that thing's byte.
@@ -19,6 +21,7 @@ pub(crate) fn feed(
     screen: &mut ScreenBuffer,
     scrollback: &mut Scrollback,
     palette: &Palette,
+    marks: &mut Option<MarkReader>,
     bytes: &[u8],
 ) -> Fed {
     let mut answers = Answers::default();
@@ -28,6 +31,11 @@ pub(crate) fn feed(
         match happened {
             Happened::Osc { payload, ended } => {
                 answers.colors_answered(osc(&payload, ended, palette));
+                match marks.as_mut().and_then(|marks| marks.osc(&payload)) {
+                    Some(MarkRead::Whole(mark)) => marked(&mark, feed.screen()),
+                    Some(MarkRead::Broken(kind)) => mark_broken(kind),
+                    None => {}
+                }
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
             Happened::Cleared(what) => wiped |= cleared(what, &mut feed, scrollback),
@@ -64,13 +72,30 @@ pub(crate) struct Fed {
 //
 // This is handed the program's bytes, so it is not handed the
 // answers: it gives back `Answer`s, which hold none of them
-// (`answers.rs`). No other OSC is read yet. A shell's mark starts or
-// ends a block and lifts its rows off the screen (step T2c); a copy
-// to the clipboard (T6d) and a title (T9) are told to whoever holds
-// the terminal, and neither is an answer.
+// (`answers.rs`). A shell's mark is read beside this (`marks.rs`),
+// and is answered nothing. No other OSC is read yet: a copy to the
+// clipboard (T6d) and a title (T9) are told to whoever holds the
+// terminal, and neither is an answer.
 fn osc(payload: &[u8], ended: OscEnd, palette: &Palette) -> Vec<Answer> {
     color_question::answers(payload, ended, palette)
 }
+
+// One mark of the pane's own shell, the screen as it was at the
+// mark's last byte. The step that cuts what is written into blocks
+// (B2a) acts here. It must take rows that are on the screen, down to
+// the mark, and `flux-screenbuffer` has no way to yet: a lift gives
+// only rows that have left the screen's top.
+fn marked(mark: &ShellMark, screen: &ScreenBuffer) {
+    let cursor = screen.cursor();
+    log::debug!(
+        "a shell's mark at column {}, row {}: {mark:?}",
+        cursor.column(),
+        cursor.row()
+    );
+}
+
+// A command whose end is broken is still to be ended (B2a).
+const fn mark_broken(_kind: Option<MarkKind>) {}
 
 // By its kind alone: an OSC holds what a program wrote.
 fn osc_not_whole(why: NotWhole) {
@@ -127,10 +152,10 @@ fn reset(scrollback: &mut Scrollback) {
 }
 
 // Nothing is lifted while the alternate screen is in front, which
-// the screen holds itself: a lift there gives no row. Marks and
-// blocks will have more to do here (T2c).
+// the screen holds itself: a lift there gives no row. Blocks will
+// have more to do here (B2a).
 const fn switched(_to: Screen) {}
 
 // A batch's changes are shown as one, a mark inside it among them
-// (step T2c): the screen never holds a batch's bytes back itself.
+// (B2a): the screen never holds a batch's bytes back itself.
 const fn batched(_batch: Batch) {}

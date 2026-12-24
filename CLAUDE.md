@@ -1315,8 +1315,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
 - `flux-marks`: reads the marks a shell's script sends, pure. `read`
   is handed an OSC's payload and the pane's `Nonce`, and gives a
   `ShellMark`, none, or a `MarkError`. `flux-shell`'s script for
-  zsh sends them, and nothing that ships reads them yet (the next
-  step's, B1b2). The grammar is
+  zsh sends them, and a pane's `flux-terminal` reads them. The
+  grammar is
   written down in one place, at the top of `read.rs`:
   `133;KIND;flux=NONCE;what is said;COUNT`. `A` is a prompt's start
   and `B` its end, with nothing said. `C` is a command's start, with
@@ -1346,7 +1346,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   same user, nor a recording of this pane's own raw output played
   back in it. A `Nonce` is made of 16 bytes it is handed, so none is
   empty or short, and is written as 32 hex digits (`as_text`); this
-  crate reads no random source and no environment.
+  crate reads no random source and no environment (the engine makes
+  one for each shell).
   A payload that does not say it is Flux's, with no part that begins
   `flux=`, is none and no fault: another OSC, or a mark of fish's
   own or iTerm2's. One that says so and cannot be read is one of two
@@ -1388,18 +1389,20 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `Terminal` holds its `Output` (`output.rs`), which is a
   `ScreenBuffer` and a `flux-blocks` `Scrollback`, the lines it
   keeps of what has left its screen (below, "The lines kept"),
-  and a `flux-palette` `Palette`;
-  marks and blocks join them as their steps come. It is
+  a `flux-palette` `Palette`, and what reads its shell's marks,
+  where it sends any (below, "The marks");
+  blocks join them as their step comes. It is
   made at a size and with a `TerminalSetup` (`setup.rs`), what a
   terminal is made with, one value with private fields: the
-  palette, and how many lines it keeps. A setup is made by
+  palette, how many lines it keeps, and the nonce its shell signs
+  its marks with, if it signs any. A setup is made by
   `TerminalSetup::new`, which takes the palette, as there is no
   terminal without colors, and has the rest as the settings have
   it where their file says nothing (10,000 lines,
   `SCROLLBACK_LINES` in `constants.rs`, which a test of the
   engine holds to the default settings); `with_scrollback_lines`
-  gives it back with another count, as a `TerminalStyle` is
-  changed. So what a terminal comes to be made with later is a
+  gives it back with another count, and `with_nonce` with a nonce,
+  as a `TerminalStyle` is changed. So what a terminal comes to be made with later is a
   field and a method there, and whoever starts a shell hands on
   the one thing. (The value and its name, a stand-in, are
   Claude's, not yet read by Matt.) A terminal is told a new size
@@ -1412,11 +1415,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   is in its public face. Its switch names every kind of `Happened`
   with one call each and no catch-all, so a new kind stops the
   build there. Some of those calls do nothing yet, and each says
-  which step fills it (a mark, a switch and a batch at
-  T2c; a copy at T6d; a title at T9); rows that wait are kept
+  which step fills it (a switch and a batch at
+  B2a; a copy at T6d; a title at T9); rows that wait are kept
   and a clear moves the floor or wipes (below); an
-  OSC that did not come whole is said at debug, by its kind. One
-  OSC is read: a question about a color (below). What
+  OSC that did not come whole is said at debug, by its kind. Two
+  OSCs are read: a question about a color, and a shell's mark
+  (both below). What
   `feed` gives back is only what its caller must do: the bytes the
   program is answered, the screen's own and a color's among them,
   in the order it asked, to be
@@ -1708,8 +1712,30 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the escape of another sequence, is told as one ended by ST, and
   is answered so. (That such a question is answered all the same
   is Claude's, not yet read by Matt.)
+  The marks (`marks.rs`; what is said of each is Claude's, not yet
+  read by Matt). A terminal made with a nonce has a `MarkReader`,
+  which `feed.rs` hands each OSC at the OSC's own byte. One
+  made with none has no reader, so no mark in it is read. The
+  reader acts on nothing: it gives back what it read (`MarkRead`,
+  a whole mark, or a broken one's kind), and `feed.rs` acts, as it
+  does for a clear. A whole mark goes to `marked`, which today says
+  at debug where the cursor is and the mark, as `flux-marks`'
+  `Debug` shows it, and does nothing else. A broken one's kind goes
+  to `mark_broken`, which does nothing yet: a command whose end is
+  broken is still to be ended. Both are for the step that cuts
+  blocks (B2a), and what they are handed is not all it needs: it
+  must take rows that are on the screen, down to the mark, and
+  `flux-screenbuffer` has no verb for that. `Feed::lift` gives only
+  rows that have left the screen's top.
+  The reader says in the log what it could not read: a forged mark
+  at debug, once a pane, and a broken one of the shell's own as a
+  warning, once a pane for each kind and fault, as a fault of the
+  script comes back at every prompt. At a shell's end (`end`) it
+  says at debug that a shell given a nonce never sent a mark, as
+  where an `/etc/zshenv` sets `ZDOTDIR`; a pane closed by hand is
+  dropped before that end, and nothing is said.
   Of Flux's crates it names
-  `flux-screenbuffer`, `flux-blocks`, `flux-cells`,
+  `flux-screenbuffer`, `flux-blocks`, `flux-cells`, `flux-marks`,
   `flux-paneframe`, `flux-palette`,
   `flux-color` and `flux-math` (and
   `flux-testlog` for its tests), and a test keeps
@@ -1724,7 +1750,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   program wrote is sent back in an answer, the order among the
   screen's own
   answers with the bytes split at every place and fed one at a
-  time, and that a question is answered once. `scrollback.rs` is
+  time, and that a question is answered once. `marks.rs` reads each
+  mark by the line it logs, which says where the cursor was: whole,
+  split at every place and a byte at a time; forged, broken and not
+  signed; with no nonce; among questions about colors; and that no
+  line of Flux's holds a nonce, a typed line or a folder.
+  `scrollback.rs` is
   the lines kept and the frame: a full screen alone, a taller
   pane with kept lines above and the cursor as far down, a line
   wrapped at a narrower width and whole again at the first, the
@@ -1827,9 +1858,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   one, and `Marks` needs one. A zsh started by files that are not
   there would read none of the person's own. The nonce goes in one
   variable for every shell (`FLUX_NONCE`), whose value `Debug` of a
-  `Launch` hides. The engine asks for no marks yet (B1b2: it writes
-  the files off the thread that draws, and starts every pane plain
-  if it cannot).
+  `Launch` hides. `sends_marks` says whether a program is a shell
+  with a script, for whoever makes the nonce to ask first. The
+  engine writes the files and makes the nonce (`marked_shells.rs`).
   zsh's two files are in `zsh/`. `zshenv` is what zsh reads first, as
   `ZDOTDIR` names its folder: it takes the nonce out of the
   environment, reads `marks.zsh`, puts `ZDOTDIR` back, and reads the
@@ -1913,9 +1944,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   with, and a wake, a
   plain function: it names neither the window nor the engine. The
   setup holds the colors its program is answered with when it asks
-  what a color is and how many lines of scrollback its terminal
-  keeps: the terminal is made with it, and nothing
-  changes either after. It
+  what a color is, how many lines of scrollback its terminal
+  keeps and the nonce its marks are read by: the terminal is made with it, and nothing
+  changes any after. It
   takes the `Launch` apart with every field named, so one it gains
   stops the build there. It checks the folder and forks the
   program on its caller's thread, the one that draws: that is let
@@ -2131,8 +2162,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   Those of the rule are at the foot of `board.rs`. (That the
   clipboard is opened at the first read and not at start is
   Claude's, not yet read by Matt.)
-- `flux-file`: reads and writes Flux's own TOML files, so no other
-  crate checks, opens, versions or changes a file. Reading gives a
+- `flux-file`: reads and writes Flux's own files, so no other
+  crate checks, opens, versions or changes one. All but
+  `keep_private` (last) is of its TOML files. Reading gives a
   file up to its table. `read` refuses
   what is not a plain file (a pipe would hang the start) or is past
   the format's size, parses the TOML (a mistake is given its line),
@@ -2165,6 +2197,15 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   to keep waiting. The only crate that names `toml_edit`, and none
   of its types is in the public API. What it gives back has no `version` line: the reader
   of the table need not know what version the file was.
+  `keep_private` (`private.rs`) is for a file that is all Flux's
+  own, a shell's script: handed the file, its text and the topmost
+  folder that is Flux's, it sees that the file holds that text and
+  no other, and that nobody but the person can read or write it
+  (0600) or those folders (0700). What is so already is left alone;
+  else it is put right, the text written beside the file and moved
+  into place as `set` moves it. A failure names the file or the
+  folder and which of these it was (`KeepError`). (It is Claude's, not yet read by Matt, and
+  so is its place in this crate.)
   Its public tests are `tests/flux_file_tests/`, a file for each
   subject; those of what a change does to a file's text make a
   file of that text and `set` it. The three left at the foot of
@@ -2397,7 +2438,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   returned and what it logged on its thread, and `at` keeps one
   level's lines. `logged_by` gives each `Line` with who logged it
   (its target, the module it came from), for a test of what one
-  crate logs while a crate it calls logs too. Tests running side by
+  crate logs while a crate it calls logs too. `logged_here` gives
+  what the thread that asks has logged so far, for work on a thread
+  the test did not start: the engine's test of marks asks it in a
+  shell's wake, which is called on that shell's reading thread.
+  Asked on a test's own thread inside `logged`, it takes that one's
+  lines; asked before any `logged` has set the logger, it fails.
+  Tests running side by
   side never see each other's lines. It holds the one exception to
   "no globals" (below).
 - `flux-window`: the operating system's side, the window and its event
@@ -3179,9 +3226,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   is a login shell is the old Flux's rule where its settings say
   nothing: one on a Mac, as a Mac's terminals start one, and not
   on Linux (`LOGIN_SHELL` in `constants.rs`; the settings'
-  `[shell] login` is not read yet). The home folder is read
+  `[shell] login` is not read yet). The home folder and the
+  person's `ZDOTDIR` are read
   there too: `run` and what it calls are all that read the
-  environment. `[terminal] option_as_alt` goes two ways at start
+  environment. It writes the shells' script files, before the
+  window opens (`MarkedShells`, below). `[terminal] option_as_alt`
+  goes two ways at start
   (`keyboard.rs`, as `terminal_font.rs` is for `[font]`): the
   window's config is told which Option keys are Alt
   (`window_config` in `run.rs`), and the keyboard a key typed to a
@@ -3192,8 +3242,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `flux_window::run` a window config
   and `Engine::start`, which is handed the window, its `Waker` and
   what `run` read (`Settled`: the settings, the keymap, the
-  keyboard, the settings folder, the home folder and the shell to
-  start); the
+  keyboard, the settings folder, the home folder, the shell to
+  start and what its marks need); the
   engine
   owns the window and the renderer from then on, implements `App`, and
   asks for its own redraws. It meets both through traits
@@ -3853,10 +3903,34 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the pane goes on drawing). It is made in `Engine::start`, where
   the `Messenger` is, and handed what it needs then: the shell to
   start (`ShellToStart`: the program and whether it is a login
-  shell), the home folder, and who makes a
-  pane's wake. It reads no environment. `make` turns a
+  shell), the home folder, what the shells' marks need, and who
+  makes a pane's wake. It reads no environment. `make` turns a
   `ShellStart` into a `flux-shell` `Launch` and starts a session,
-  which it hands the start's size and a copy of its setup.
+  which it hands the start's size and a copy of its setup, with the
+  shell's nonce in it where the shell signs marks.
+  What a shell's marks need is `MarkedShells` (`marked_shells.rs`;
+  all of it is Claude's, not yet read by Matt). There is one only
+  where `flux-shell` has a script for the shell every pane starts:
+  `run` makes it (`MarkedShells::of`), and hands it the `ZDOTDIR` it
+  read. Making it writes the script files under `shell` in the state
+  folder. If one cannot be written that is one warning with its
+  cause, and each shell's start tries again. Folders of older
+  scripts are left there, as an older Flux may still be running.
+  For each shell (`for_one_shell`) the files are looked
+  at again and put right if they are gone or changed, as a zsh whose
+  files are gone reads none of the person's own. That is on the
+  thread that draws, beside the fork: a tenth of a millisecond with
+  the nonce where nothing is wrong, and some 16 where both files
+  must be written (measured once, on a Mac). Files that go
+  between that look and zsh's own reading are not guarded against.
+  Then a new nonce is made, 16 bytes of `/dev/urandom`. Either
+  failing is a warning, and that one shell is plain.
+  The two ends cannot have two nonces: `SignedStart` holds the one,
+  in a field private to its file, and it leaves by one function
+  (`ready`), which gives the launch that hands it to the shell and
+  the `TerminalSetup` that hands it to the terminal, together. A
+  plain shell's terminal is made with none. The disk and the random
+  source are met at a private trait, `Supplies`, for the tests.
   What the launch says the terminal is (`TERM`, `COLORTERM`) is no
   choice handed in: the maker names the session's two constants.
   A shell whose folder is gone (the session's `NoFolder`) starts
@@ -4144,7 +4218,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   and its `Parts`, a shell's two traits with `ShellStart`,
   `Sent`, `NoShell` and `TestCards`, the clipboard's trait
   (`EngineClipboard`), the real maker (`ShellSessions`, with
-  `ShellToStart`), `Saved`, the `Inbox` with its `Messenger`,
+  `ShellToStart` and `MarkedShells`), `Saved`, the `Inbox` with its `Messenger`,
   `Wake`, `News` and `NotSaved`, the four traits (`EngineWindow`,
   `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State`
   is not public, and nothing outside the router names it.
@@ -4162,12 +4236,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   test of `Router` is public. Those left at the foot of
   `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
   `kept.rs`, `wheel_arrows.rs`, `scrolling.rs`,
-  `reason.rs`, `shell_sessions.rs`, `shell_choice.rs`,
-  `keyboard.rs`, `run.rs` and
+  `reason.rs`, `shell_sessions.rs`, `marked_shells.rs`,
+  `shell_choice.rs`, `keyboard.rs`, `run.rs` and
   `engine.rs` are
   of what is not public (of `keyboard.rs`: the keyboard made of
   each platform and each choice of the settings; of `run.rs`: the
-  window's config made of the settings; of `Contents`: a pane asked for or typed
+  window's config made of the settings, and that a zsh is handed
+  the environment's `ZDOTDIR`; of `Contents`: a pane asked for or typed
   to that nothing fills, a pane of a tab behind, and where the
   person was, that a shell is started with the colors of the
   theme its keep was handed and the contents' count of lines;
@@ -4178,8 +4253,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   height, which no measurer of a public test has, and a turn of
   no rows;
   of `engine.rs`: a pane's wake; of the real maker:
-  the `Launch` it makes of a pane, and the fall back to the home
-  folder; of the shell's choice: what it says in the log); three of
+  the `Launch` it makes of a pane, the fall back to the home
+  folder, and that a shell and its terminal are started with one
+  nonce; of a shell's marks: each failure and what is said of it,
+  and the files put back; of the shell's choice: what it says in the log); three of
   `settings.rs`'s run the real thread that writes
   the settings file, and wait for it on a channel. What a shell
   is told of a cell's pixels is `pixels.rs`: a shell is started
@@ -4234,7 +4311,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   search field, a tab going behind, a pane closed, that a
   report rests no view, that a report goes by what the program
   asks at the moment, and that a shell found ended by the take
-  before a report has its pane closed in that change. Eight
+  before a report has its pane closed in that change. Ten
   tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `Router` made with the real maker, whose
@@ -4263,7 +4340,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   rest, where it draws the newest again; and in the eighth the
   stand-in clipboard holds a command, which is pasted by its
   action and drawn on the shell's command line, and Enter then
-  runs it and the pane draws what it printed.
+  runs it and the pane draws what it printed. The last two start a
+  real zsh, skipped where there is none, with a made-up home whose
+  `.zshrc` sets the prompt: a command and `exit` are typed as key
+  inputs, and the pane draws what it did with no marks, while its
+  terminal logs each mark up to `exit`'s, in order; the second with the script
+  files removed after they were written, which are there again.
   The wheel is `wheel.rs`: with noting shells, that the wheel
   scrolls the pane under the pointer and no other and the focus
   stays, the rows a notch and a distance come to, that the wheel

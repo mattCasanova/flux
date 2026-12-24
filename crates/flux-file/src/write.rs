@@ -167,7 +167,7 @@ fn set_in_place(table: &mut dyn TableLike, change: &Change) -> Result<(), WriteE
     Ok(())
 }
 
-fn replace(real: &Path, permissions: Permissions, text: &str) -> std::io::Result<()> {
+pub(crate) fn replace(real: &Path, permissions: Permissions, text: &str) -> std::io::Result<()> {
     let partial = beside(real);
     let written = write_then_move(&partial, real, permissions, text);
     if written.is_err()

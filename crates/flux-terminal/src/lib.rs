@@ -4,6 +4,7 @@ mod constants;
 mod feed;
 mod frame;
 mod lost;
+mod marks;
 mod output;
 mod scrolled;
 mod setup;

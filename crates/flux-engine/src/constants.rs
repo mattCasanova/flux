@@ -28,6 +28,13 @@ const LOG_WARNINGS_ONLY: [&str; 2] = ["alacritty_terminal", "vte"];
 // shell named with no folder is looked for in.
 pub(crate) const SHELL_VARIABLE: &str = "SHELL";
 pub(crate) const SEARCH_PATH_VARIABLE: &str = "PATH";
+// Where a person has zsh read their startup files, if not in their
+// home.
+pub(crate) const ZDOTDIR_VARIABLE: &str = "ZDOTDIR";
+// Under Flux's state folder: the files its shells read as they
+// start.
+pub(crate) const SCRIPTS_FOLDER: &str = "shell";
+pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
 // The old Flux's, where its settings say nothing: a shell is started
 // as the system's own terminals start one. On a Mac that is a login
 // shell, as its login files are where the search path is set up; on

@@ -12,6 +12,7 @@ use flux_window::{App, StartError, Waker, Window};
 
 use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
+use crate::marked_shells::MarkedShells;
 use crate::news::News;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::router::{Router, StateStart, WindowShape};
@@ -51,6 +52,7 @@ pub(crate) struct Settled<'a> {
     pub(crate) folder: Option<&'a Path>,
     pub(crate) home: Option<PathBuf>,
     pub(crate) shell: ShellToStart,
+    pub(crate) marks: Option<MarkedShells>,
 }
 
 // The wake a pane's shell is handed: it tells the engine which pane
@@ -87,6 +89,7 @@ impl Engine<Window, Renderer, SystemClock> {
             folder,
             home,
             shell,
+            marks,
         } = settled;
         let renderer = Renderer::new(
             window.clone(),
@@ -103,7 +106,7 @@ impl Engine<Window, Renderer, SystemClock> {
         // which pane it is.
         let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
         let of_the_shells = messenger.clone();
-        let shells = ShellSessions::new(shell, home.clone(), move |pane| {
+        let shells = ShellSessions::new(shell, home.clone(), marks, move |pane| {
             wake_of(&of_the_shells, pane)
         });
         let clock = SystemClock;
