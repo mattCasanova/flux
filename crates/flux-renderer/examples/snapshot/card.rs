@@ -1,5 +1,5 @@
 use flux_color::Color;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Fill, Outline};
 use flux_font::CellSize;
@@ -32,10 +32,14 @@ const EDGE: Outline = Outline {
     width: 2.0,
     color: RULER,
 };
-// One row of full blocks, the font's own: where they do not fill
-// their cells, the paper shows between them. And one column of
-// fills, a cell each, which do.
+// One row of full blocks, and under it every block element in turn,
+// from the first again after the last: each is to fill its part of
+// its cell, so no paper shows in the first row, nor between it and
+// what reaches the top of the second. And one column of fills, a
+// cell each, which the full blocks are to match.
 const BLOCK_ROW: u16 = 12;
+const EVERY_BLOCK_ROW: u16 = 13;
+const BLOCK_ELEMENTS: RangeInclusive<char> = '\u{2580}'..='\u{259f}';
 const FILLED_COLUMN: u16 = 45;
 // Behind a run of characters, as a selection is: one fill.
 const SELECTED: Color = Color::new(1.0, 0.85, 0.3, 1.0);
@@ -161,6 +165,10 @@ fn cell_at(row: u16, column: u16) -> Option<Cell> {
     }
     if row == BLOCK_ROW {
         return Some(Cell::new(column, '█', BLOCK));
+    }
+    if row == EVERY_BLOCK_ROW {
+        let block = BLOCK_ELEMENTS.cycle().nth(usize::from(column))?;
+        return Some(Cell::new(column, block, INK));
     }
     if row == 0 {
         return Some(ruler(column));

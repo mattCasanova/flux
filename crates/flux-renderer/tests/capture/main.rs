@@ -2,6 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod blocks;
 mod cell_fill;
 mod cell_grid;
 mod cell_pixels;

@@ -1,14 +1,17 @@
 use std::ops::Range;
 
-use flux_drawlist::CellGrid;
+use flux_color::Color;
+use flux_drawlist::{Cell, CellGrid, CellText};
 use flux_font::{Face, Font};
 use flux_math::num::f32_from_u32;
 use flux_math::{PixelSize, Point, Scale};
 
+use crate::atlas::Uv;
 use crate::cell_fill::areas;
 use crate::cell_glyphs::Look;
 use crate::clip::Clipped;
 use crate::quad::{PixelRect, Quad, Shape};
+use crate::ruled::{self, Parts};
 use crate::to_quads::{ToQuads, glyph_quad, whole_pixel};
 
 // Where a grid's cells are, in pixels. The grid's corner goes on a
@@ -76,32 +79,65 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
         let Some(span) = cells.span(fill.row, &fill.columns) else {
             continue;
         };
-        out.extend(areas(span, fill.kind, scale).map(|area| Quad {
-            area,
-            uv: white,
-            color: fill.color,
-            own_colors: false,
-            shape: Shape::SQUARE,
-            clip: PixelRect::EVERYWHERE,
-        }));
+        out.extend(areas(span, fill.kind, scale).map(|area| solid(area, fill.color, white)));
     }
     for row in &grid.rows {
         for cell in &row.cells {
-            let font = Font {
+            let at = At {
+                corner: cells.corner(cell.column, row.row),
+                cell: pixels,
+                text_size: grid.size,
+            };
+            add_cell(cell, at, to, out);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct At {
+    corner: (f32, f32),
+    cell: PixelSize,
+    text_size: f32,
+}
+
+fn add_cell(cell: &Cell, at: At, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) {
+    if let Some(parts) = by_rule(&cell.text, at.cell) {
+        let white = to.atlas.white();
+        let parts = parts.into_iter().flatten();
+        out.extend(parts.map(|part| solid(part.area(at.corner), part.color(cell.color), white)));
+    } else {
+        let look = Look {
+            font: Font {
                 face: Face::Mono,
-                size: grid.size,
+                size: at.text_size,
                 weight: cell.weight,
                 slant: cell.slant,
-            };
-            let look = Look { font, scale };
-            let glyphs = to.glyphs.cell(to.atlas, to.queue, &cell.text, look);
-            let corner = cells.corner(cell.column, row.row);
-            out.extend(
-                glyphs
-                    .iter()
-                    .map(|glyph| glyph_quad(corner, *glyph, cell.color)),
-            );
-        }
+            },
+            scale: to.scale,
+        };
+        let glyphs = to.glyphs.cell(to.atlas, to.queue, &cell.text, look);
+        let quads = glyphs.iter();
+        out.extend(quads.map(|glyph| glyph_quad(at.corner, *glyph, cell.color)));
+    }
+}
+
+// A cluster is the font's: a block with a selector after it asks
+// for another picture.
+fn by_rule(text: &CellText, cell: PixelSize) -> Option<Parts> {
+    match text {
+        CellText::Char(character) => ruled::parts(*character, cell),
+        CellText::Cluster(_) => None,
+    }
+}
+
+const fn solid(area: PixelRect, color: Color, white: Uv) -> Quad {
+    Quad {
+        area,
+        uv: white,
+        color,
+        own_colors: false,
+        shape: Shape::SQUARE,
+        clip: PixelRect::EVERYWHERE,
     }
 }
 

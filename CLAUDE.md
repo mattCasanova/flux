@@ -2451,15 +2451,49 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   after that a frame is one lookup for each cell and no shaping.
   `Glyphs` owns both things kept of the atlas, each glyph's place
   in it and each cell's glyphs, and `Glyphs::clear` empties both;
-  nothing calls it yet, as nothing changes the font. A block
-  character is still the font's own glyph, which need not fill its
-  cell (Menlo's full block is two rows short of a 17-pixel cell):
-  blocks and lines that Flux draws itself come in a later step.
+  nothing calls it yet, as nothing changes the font.
+  A block element (U+2580 to U+259F: halves, eighths, quadrants,
+  shades, the full block) is drawn by rule and not by the font, the
+  old Flux's way: the font's own is the size of its ink, so in a
+  cell three times a letter's height it is a thin band. `ruled.rs`
+  is the pure part, with no GPU: `parts` is handed a character and
+  the cell's size in pixels, and gives the rects of whole pixels it
+  covers, each a `Part` with its share of the text's color, or none
+  for a character the font draws. A letter costs it one compare.
+  `ruled/blocks.rs` reads the table of the 32 (`BLOCKS` in
+  `constants/blocks.rs`), each one rect or two in eighths of the cell.
+  Every split is made by one rule that drops the fraction (`cut`),
+  so `▀` meets `▄` and `▌` meets `▐` at every size, and a piece the
+  cut leaves no pixel keeps one. The old Flux's nudging of a
+  shape's edges is not ported: a cell here is whole pixels.
+  `cell_grid.rs` puts the parts where the cell's glyphs would go,
+  over every fill: nothing is shaped and nothing goes in the atlas,
+  and weight and slant change nothing. A block in a cluster (a
+  selector after it) is the font's, and so is one in a line of
+  `Text`, which has no cell.
+  A shade (`░▒▓`) is the whole cell in the text's color, a quarter,
+  a half or three quarters opaque, and the GPU lays it over what is
+  behind the cell, which a cell is not told. That is the color the
+  old Flux mixed itself, to a step of 255, as the frame's format is
+  not sRGB and so blends the numbers a color is written in. (That
+  the GPU mixes a shade is Claude's, not yet read by Matt.)
+  Accepted (Claude's, not yet read by Matt): a block cursor on a
+  lone `█` shows as no block where the theme's `cursor_text` is its
+  background; an underline, a bar or a border on one is not seen at
+  all, as a cursor is a fill and the block covers its whole cell. A
+  selection, when it comes, is a fill too, so a selected `█` would
+  show none: the step that builds selection must tint the text's
+  color of these characters, as the old Flux did (`ruled_ink`). In a
+  cell under 8 pixels wide `▏` is as wide as `▎`, and in one under 8
+  tall (14 points at a line height of 0.5 and a scale of 1) `▇` is
+  the whole cell, over the row `▔` keeps. The box drawing lines (U+2500 to U+257F) are still the
+  font's, and join the blocks in `ruled/` in a later step.
   The snapshot example (`examples/snapshot/`, a file for each
   scene) draws a scene to a PNG at a scale: `shapes` at 1 when
   neither is named, and `card`, a terminal's test card of 80
   columns by 24 rows, with a ruler along the top, the four looks, a
-  row of the font's full blocks, fills (the paper, a fill a row; one
+  row of full blocks over a row of every block element in turn,
+  fills (the paper, a fill a row; one
   behind a run of characters; a column and squares of one cell
   each), and a clip that cuts its last column and its last row in
   half.
@@ -2496,18 +2530,27 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   one pixel at least and its cell at most, that a border leaves
   the middle clear and draws no corner twice, that a later fill is over an earlier,
   that a character is over a fill of any kind, and that each
-  kind is cut by its clip, and, in `cell_pixels.rs`,
+  kind is cut by its clip, in `blocks.rs`, at those scales and at
+  line heights 1.2 and 3, that two by two full blocks are one rect
+  with no seam, that Claude Code's mascot is ink where a quadrant is
+  on and the background where it is off, to the pixel, and each
+  shade's color, and in one tall cell that a block is cut by its
+  clip and that bold italic changes no pixel of one, and, in
+  `cell_pixels.rs`,
   that the cell in pixels is the cell in points times the scale,
   whole, at scales 1, 1.5 and 2, follows a new scale, and is the
   pixels each way that one cell of a grid is drawn), and its other public
   tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
   their files, of what is not public: among them the parts each
-  kind of fill is made of (`cell_fill.rs`), and two that open a
+  kind of fill is made of (`cell_fill.rs`), those a block element
+  is made of (`ruled.rs` and `ruled/blocks.rs`, at every width to 40
+  pixels and every height to 100), and those that open a
   GPU, and are skipped where none opens, as a pixel test is: at
   the foot of `to_quads.rs`, that a list's quads, with clips and
   with none, are one run in the list's order, a fill one quad
-  before its grid's characters; and at the foot of `quads.rs`,
+  before its grid's characters, and that a block element is rects
+  and no glyph; and at the foot of `quads.rs`,
   that such quads are one run of instances for the one draw call.
 - `flux-views`: what Flux shows, built SwiftUI's way. A `View` lays
   itself out in the bounds it is given, adds itself to a `DrawList`
@@ -3956,7 +3999,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `scrolled`, fills the same pane with the same lines and hands
   in a wheel turned five rows and a half up over it: the pane
   draws lines that had left the screen, the first of them half
-  off its top.
+  off its top. Two scenes, `mascot` and `mascot-tall`, fill a pane
+  with a terminal fed Claude Code's mascot on a background of its
+  own and a run of shades: the first at the default line height,
+  the second at 3, the one setting of a scene that is not the
+  default.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -4124,7 +4171,7 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
                             # composing, vim, no-shell, scrollback,
-                            # scrolled
+                            # scrolled, mascot, mascot-tall
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

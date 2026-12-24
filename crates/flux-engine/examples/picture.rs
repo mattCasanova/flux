@@ -1,8 +1,9 @@
 // Draws the app itself with no window and writes it as a PNG, so what
 // Flux looks like can be seen, by a person or an agent, without
 // running it or recording the screen. Nothing of the person's is
-// read: the settings are the defaults, the theme and the keys the
-// built-in ones, and the home folder a made-up one.
+// read: the settings are the defaults, but for one scene's line
+// height, the theme and the keys the built-in ones, and the home
+// folder a made-up one.
 //
 //     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 
@@ -65,6 +66,27 @@ const ON_THE_PANE: Point = Point::new(500.0, 120.0);
 // the pane is wide.
 const SCROLLBACK_RED_LINE: u16 = 5;
 const SCROLLBACK_LONG_LINE: u16 = 8;
+// A picture made of block elements, on a background its program
+// set: Claude Code's mascot, which is where they were seen drawn
+// wrong. Once with the default settings' lines, and once with lines
+// three times the text's size apart, where a font's own block is a
+// thin band across the middle of its cell.
+const MASCOT_SCENE: &str = "mascot";
+const MASCOT_TALL_SCENE: &str = "mascot-tall";
+const MASCOT_TALL_LINE_HEIGHT: f32 = 3.0;
+const MASCOT_SIZE: GridSize = GridSize {
+    columns: 40,
+    rows: 7,
+};
+const MASCOT: &str = concat!(
+    "$ ./mascot\r\n",
+    "\x1b[38;2;215;119;87;48;2;60;64;90m",
+    " ▐▛███▜▌ \r\n",
+    "▝▜█████▛▘\r\n",
+    "  ▘▘ ▝▝  \x1b[m\r\n",
+    "shades \x1b[38;2;215;119;87;48;2;60;64;90m░░▒▒▓▓██\x1b[m\r\n",
+    "$ ",
+);
 // What a Mac says once it has no PTY left to open.
 const NO_PTY_LEFT: &str = "no PTY could be opened: Device not configured (os error 6)";
 // A real vim, recorded: what it wrote from its start to its end.
@@ -249,6 +271,8 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 Step::Give(Input::Wheel(SCROLLED_UP)),
             ],
         ),
+        (MASCOT_SCENE, vec![]),
+        (MASCOT_TALL_SCENE, vec![]),
     ]
 }
 
@@ -279,6 +303,9 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     if scene == SCROLLBACK_SCENE || scene == SCROLLED_SCENE {
         return Ok(Fills::Fed(counted(), SCROLLBACK_SIZE));
     }
+    if scene == MASCOT_SCENE || scene == MASCOT_TALL_SCENE {
+        return Ok(Fills::Fed(MASCOT.as_bytes().to_vec(), MASCOT_SIZE));
+    }
     if scene != VIM_SCENE {
         return Ok(Fills::TestCards);
     }
@@ -288,6 +315,14 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
         .and_then(|end| VIM_TAPE.get(..end))
         .ok_or("the tape has no vim at rest in it")?;
     Ok(Fills::Fed(at_rest.to_vec(), VIM_SIZE))
+}
+
+fn config_of(scene: &str) -> Config {
+    let mut config = Config::default();
+    if scene == MASCOT_TALL_SCENE {
+        config.font.line_height = MASCOT_TALL_LINE_HEIGHT;
+    }
+    config
 }
 
 fn main() -> ExitCode {
@@ -331,7 +366,7 @@ fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
 fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     let steps = steps_of(scene)?;
     let fills = fills_of(scene)?;
-    let config = Config::default();
+    let config = config_of(scene);
     let terminal = TerminalFace {
         family: &config.font.family,
         line_spacing: config.font.line_height,

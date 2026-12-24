@@ -265,6 +265,48 @@ mod tests {
         assert_eq!(quads[4].uv, parts.atlas.white());
     }
 
+    // A block element is rects of the atlas's white pixel, as a fill
+    // is: no glyph of it is made, whatever its weight and its slant,
+    // and a shade is one rect, part clear.
+    #[test]
+    fn a_block_element_is_rects_in_its_cell_and_no_glyph() {
+        let Some(mut parts) = Parts::open() else {
+            return;
+        };
+        let mut list = DrawList::new();
+        list.cell_grid(CellGrid {
+            origin: Point::new(0.0, 0.0),
+            size: 14.0,
+            rows: vec![CellRow {
+                row: 0,
+                cells: vec![
+                    Cell::new(0, '█', Color::WHITE),
+                    Cell::new(1, '▛', Color::WHITE).bold().italic(),
+                    Cell::new(2, '▒', Color::WHITE),
+                ],
+            }],
+            fills: Vec::new(),
+        });
+        let quads = parts.quads(&list);
+        assert_eq!(quads.len(), 4, "one, two for three quadrants, and one");
+        assert!(quads.iter().all(|quad| quad.uv == parts.atlas.white()));
+        let cell = parts.cells.pixels(&mut parts.glyphs, 14.0, Scale(1.0));
+        let (wide, tall) = (f32_from_u32(cell.width), f32_from_u32(cell.height));
+        let cell_at = |column: f32| PixelRect {
+            left: column * wide,
+            top: 0.0,
+            right: (column + 1.0) * wide,
+            bottom: tall,
+        };
+        assert_eq!(quads[0].area, cell_at(0.0));
+        assert_eq!(
+            (quads[0].color, quads[1].color),
+            (Color::WHITE, Color::WHITE)
+        );
+        assert_eq!(quads[3].area, cell_at(2.0));
+        assert_eq!(quads[3].color, Color::new(1.0, 1.0, 1.0, 0.5));
+    }
+
     // The same things, some in one clip and some in another, are the
     // same one run, each quad carrying its own clip: a build that
     // clipped by the GPU's scissor would need a run a clip. The last

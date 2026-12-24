@@ -106,6 +106,8 @@ fn an_icon_is_drawn_only_inside_its_clip() {
     });
 }
 
+// A letter, so that a glyph is cut: a block element is rects, as a
+// fill is, and has its own test (`blocks.rs`).
 #[test]
 fn a_grid_s_cells_and_fills_are_drawn_only_inside_its_clip() {
     let size = PixelSize {
@@ -113,7 +115,7 @@ fn a_grid_s_cells_and_fills_are_drawn_only_inside_its_clip() {
         height: 64,
     };
     assert_cut_to([10, 12, 50, 46], size, |list| {
-        let rows = (0..3).map(|row| full_row(row, '█', 10)).collect();
+        let rows = (0..3).map(|row| full_row(row, 'M', 10)).collect();
         list.cell_grid(CellGrid {
             fills: vec![Fill::new(1, 0..10, RED_INK), Fill::new(2, 3..12, RED_INK)],
             ..grid(Point::new(4.0, 4.0), rows)

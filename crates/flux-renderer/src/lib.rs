@@ -20,6 +20,7 @@ mod png;
 mod quad;
 mod quads;
 mod renderer;
+mod ruled;
 mod surface;
 mod to_quads;
 
