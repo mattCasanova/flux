@@ -12,12 +12,13 @@ use crate::constants::SHAPE_NOT_ASKED;
 use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::finder::{Finder, Found};
-use crate::happened::Screen;
+use crate::happened::{Cleared, Screen};
 use crate::lift::{above, lift, past_the_bound};
 use crate::listener::{Answers, Listener, listener};
 use crate::modes::Modes;
 use crate::never_holds::NeverHolds;
 use crate::on_screen::{DownTo, lift_on_screen};
+use crate::prompt::{Prompt, room_under_the_cursor, with_rows_brought_down};
 use crate::rows::rows;
 use crate::size::{Lines, held};
 use crate::style::Unasked;
@@ -36,6 +37,8 @@ pub struct ScreenBuffer {
     no_such_cursor: NoSuchCursor,
     bound: Bound,
     lost: usize,
+    // While a shell is at a prompt, or draws one.
+    prompt: Option<Prompt>,
 }
 
 impl ScreenBuffer {
@@ -54,6 +57,7 @@ impl ScreenBuffer {
             no_such_cursor: NoSuchCursor::new(),
             bound,
             lost: 0,
+            prompt: None,
         }
     }
 
@@ -93,6 +97,7 @@ impl ScreenBuffer {
         // What a byte fed before left past the bound, and nobody
         // lifted.
         let mut past = self.past_the_bound();
+        let prompt_up = self.prompt_lines_up();
         self.unbind();
         if size.rows != self.size.rows && size.columns != self.size.columns {
             self.size.rows = size.rows;
@@ -101,8 +106,15 @@ impl ScreenBuffer {
         }
         self.term.resize(Lines(size));
         self.size = size;
+        if prompt_up.is_some() {
+            let rows = room_under_the_cursor(self.term.grid());
+            with_rows_brought_down(&mut self.term, size, rows, |_| {});
+        }
         past.extend(self.past_the_bound());
         self.settle();
+        if let Some(prompt) = &mut self.prompt {
+            prompt.is_lines_up(self.term.grid(), prompt_up);
+        }
         past
     }
 
@@ -131,7 +143,13 @@ impl ScreenBuffer {
         if self.in_front() == Screen::Alternate {
             return Vec::new();
         }
-        let rows = lift(&mut self.term, &self.bound, &self.unasked);
+        let waiting = self.term.grid().history_size();
+        let most = self
+            .prompt
+            .as_ref()
+            .map_or(waiting, |prompt| prompt.may_go(waiting));
+        let rows = lift(&mut self.term, &self.bound, &self.unasked, most);
+        self.oldest_went(rows.len());
         self.settle();
         rows
     }
@@ -145,6 +163,7 @@ impl ScreenBuffer {
             return None;
         }
         let rows = lift_on_screen(&mut self.term, &self.bound, &self.unasked, down_to);
+        self.oldest_went(rows.len());
         self.settle();
         Some(rows)
     }
@@ -227,7 +246,63 @@ impl ScreenBuffer {
     }
 
     pub(crate) fn show(&mut self, bytes: &[u8]) {
+        let before = self.waiting();
         self.processor.advance(&mut self.term, bytes);
+        if let (Some(before), Some(after)) = (before, self.waiting()) {
+            self.oldest_went(before.saturating_sub(after));
+        }
+    }
+
+    // Before the last byte of a sequence, which is what was found.
+    pub(crate) fn about_to(&mut self, found: &[Found]) {
+        let draw = found.iter().find_map(|one| match one {
+            Found::ErasedBelow(draw) => Some(*draw),
+            _ => None,
+        });
+        if let (Some(draw), Screen::Main, Some(prompt)) = (draw, self.in_front(), &mut self.prompt)
+        {
+            prompt.is_erased_below(&mut self.term, self.size, draw);
+        }
+    }
+
+    pub(crate) fn has_done(&mut self, found: &[Found]) {
+        let (Screen::Main, Some(prompt)) = (self.in_front(), &mut self.prompt) else {
+            return;
+        };
+        for one in found {
+            match one {
+                Found::Cleared(Cleared::Screen) | Found::Reset => {
+                    prompt.starts_on_a_clear_screen(self.term.grid());
+                }
+                Found::Up => prompt.holds_the_cursor(self.term.grid_mut()),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn prompt_starts(&mut self) {
+        let mut prompt = Prompt::default();
+        if self.in_front() == Screen::Main {
+            prompt.starts_here(self.term.grid_mut());
+        }
+        self.prompt = Some(prompt);
+    }
+
+    pub(crate) const fn prompt_is_left(&mut self) {
+        self.prompt = None;
+    }
+
+    fn prompt_lines_up(&self) -> Option<usize> {
+        if self.in_front() == Screen::Alternate {
+            return None;
+        }
+        self.prompt.as_ref()?.lines_up(self.term.grid())
+    }
+
+    fn oldest_went(&mut self, count: usize) {
+        if let Some(prompt) = &mut self.prompt {
+            prompt.oldest_went(count);
+        }
     }
 
     pub(crate) fn answers(&self) -> Vec<Vec<u8>> {
@@ -263,7 +338,9 @@ impl ScreenBuffer {
     // whoever was to lift them was told and did not.
     pub(crate) fn settle(&mut self) {
         if self.in_front() == Screen::Main {
-            self.lost += self.bound.put_back(&mut self.term);
+            let went = self.bound.put_back(&mut self.term);
+            self.lost += went;
+            self.oldest_went(went);
         }
     }
 

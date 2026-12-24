@@ -9,6 +9,7 @@ mod listener;
 mod modes;
 mod never_holds;
 mod on_screen;
+mod prompt;
 mod room;
 mod rows;
 mod said_once;
@@ -16,6 +17,7 @@ mod screen_buffer;
 mod size;
 mod style;
 mod tell;
+mod zsh_draw;
 
 pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM};
 pub use feed::Feed;

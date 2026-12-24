@@ -4,8 +4,8 @@ use flux_marks::{MarkKind, ShellMark};
 use flux_screenbuffer::Feed;
 
 // Whether the shell's prompt is there to be typed at, as its marks
-// say it. Where on the screen it is, no mark can say for long: a
-// shell draws its prompt again with none.
+// say it. Which row it is on is the screen's to say, as a shell draws
+// its prompt again with no mark (`Feed::prompt_starts`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Prompt {
     // A command runs, or the shell has sent no prompt's mark yet.
@@ -50,7 +50,7 @@ impl Cuts {
     ) {
         match mark {
             ShellMark::PromptStart => self.prompt_starts(feed, scrollback),
-            ShellMark::PromptEnd => self.prompt = Prompt::Open,
+            ShellMark::PromptEnd => self.prompt_ends(feed),
             ShellMark::CommandStart(line) => self.command_starts(said(line), feed, scrollback),
             ShellMark::CommandEnd { exit_code, ran_for } => {
                 self.command_ends(End::Known { exit_code, ran_for }, feed, scrollback);
@@ -69,7 +69,7 @@ impl Cuts {
     ) {
         match kind {
             Some(MarkKind::PromptStart) => self.prompt_starts(feed, scrollback),
-            Some(MarkKind::PromptEnd) => self.prompt = Prompt::Open,
+            Some(MarkKind::PromptEnd) => self.prompt_ends(feed),
             Some(MarkKind::CommandStart) => {
                 self.command_starts(CommandLine::NotKnown, feed, scrollback);
             }
@@ -97,6 +97,21 @@ impl Cuts {
             self.cut(Cut::End(End::NotKnown), feed, scrollback);
         }
         self.prompt = Prompt::Drawing;
+        feed.prompt_starts();
+    }
+
+    // Its start was missed where none is being drawn: then it is taken
+    // to be of one line.
+    fn prompt_ends(&mut self, feed: &mut Feed<'_>) {
+        if self.prompt == Prompt::Closed {
+            feed.prompt_starts();
+        }
+        self.prompt = Prompt::Open;
+    }
+
+    const fn prompt_closes(&mut self, feed: &mut Feed<'_>) {
+        self.prompt = Prompt::Closed;
+        feed.prompt_is_left();
     }
 
     fn command_starts(
@@ -105,12 +120,12 @@ impl Cuts {
         feed: &mut Feed<'_>,
         scrollback: &mut Scrollback,
     ) {
-        self.prompt = Prompt::Closed;
+        self.prompt_closes(feed);
         self.cut(Cut::Start(line, self.folder.clone()), feed, scrollback);
     }
 
     fn command_ends(&mut self, end: End, feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
-        self.prompt = Prompt::Closed;
+        self.prompt_closes(feed);
         self.cut(Cut::End(end), feed, scrollback);
     }
 

@@ -1,11 +1,13 @@
 use alacritty_terminal::vte::{Params, Parser, Perform};
 
 use crate::constants::{
-    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, COLUMNS_MODE, DELETE_LINES, ERASE_IN_DISPLAY,
-    ERASE_SCREEN, ERASE_SCROLLBACK, FULL_RESET, IDENTIFY, OSC_BETWEEN_PARTS, OSC_MOST,
-    OSC_PARTS_KEPT, PRIVATE, REPEAT, RESET_MODE, SCROLL_UP, SET_MODE,
+    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, CARRIAGE_RETURN, COLUMNS_MODE, CURSOR_UP,
+    DELETE_LINES, ERASE_BELOW, ERASE_IN_DISPLAY, ERASE_SCREEN, ERASE_SCROLLBACK, FULL_RESET,
+    IDENTIFY, LOOK, OSC_BETWEEN_PARTS, OSC_MOST, OSC_PARTS_KEPT, PRIVATE, REPEAT, RESET_MODE,
+    SCROLL_UP, SET_MODE, ST_LAST_BYTE,
 };
 use crate::happened::{Batch, Cleared, NotWhole, OscEnd};
+use crate::zsh_draw::{Draw, ZshDraw};
 
 // What Flux's own parser found at one byte, from the bytes alone.
 pub(crate) enum Found {
@@ -25,6 +27,12 @@ pub(crate) enum Found {
     // than it has bytes, at this byte. It is nothing to tell: the
     // feed stops here to see that there is room for them.
     MayPush(Pushes),
+    // An erase of all from the cursor down, and whether a shell draws
+    // its prompt whole after it. Nothing to tell: the feed stops before
+    // this byte, as the erase may have to be done elsewhere.
+    ErasedBelow(Option<Draw>),
+    // The cursor went up, which it may not do past a shell's prompt.
+    Up,
 }
 
 // How many rows a sequence may move off the main screen's top by
@@ -74,6 +82,7 @@ impl Finder {
 #[derive(Default)]
 struct Notes {
     found: Vec<Found>,
+    zsh_draw: ZshDraw,
 }
 
 impl Notes {
@@ -98,6 +107,18 @@ impl Notes {
 }
 
 impl Perform for Notes {
+    fn print(&mut self, _character: char) {
+        self.zsh_draw.wrote();
+    }
+
+    fn execute(&mut self, byte: u8) {
+        if byte == CARRIAGE_RETURN {
+            self.zsh_draw.stayed_on_its_row();
+        } else {
+            self.zsh_draw.did(byte);
+        }
+    }
+
     fn osc_dispatch(&mut self, params: &[&[u8]], bell_terminated: bool) {
         // The parser says only whether a bell ended it: an OSC cut
         // short by a cancel or by another sequence comes as one
@@ -107,6 +128,7 @@ impl Perform for Notes {
         } else {
             OscEnd::St
         };
+        self.zsh_draw.stayed_on_its_row();
         self.found.push(osc(params, ended));
     }
 
@@ -115,8 +137,24 @@ impl Perform for Notes {
         if ignore {
             return;
         }
+        let moved = !matches!(
+            action,
+            CURSOR_UP | LOOK | ERASE_IN_DISPLAY | SET_MODE | RESET_MODE
+        );
+        if moved {
+            self.zsh_draw.wrote();
+        }
         match (action, intermediates) {
+            (CURSOR_UP, []) => {
+                self.zsh_draw.went_up(usize::from(count(params)));
+                self.found.push(Found::Up);
+            }
+            (LOOK, []) => self.zsh_draw.set_a_look(params),
             (ERASE_IN_DISPLAY, []) => match first(params) {
+                ERASE_BELOW => {
+                    let draw = self.zsh_draw.erased_below();
+                    self.found.push(Found::ErasedBelow(draw));
+                }
                 ERASE_SCREEN => {
                     self.found.push(Found::Cleared(Cleared::Screen));
                     self.found.push(Found::MayPush(Pushes::Screen));
@@ -132,14 +170,23 @@ impl Perform for Notes {
                 self.found
                     .push(Found::MayPush(Pushes::Characters(count(params))));
             }
-            (SET_MODE, [PRIVATE]) => self.modes(params, true),
-            (RESET_MODE, [PRIVATE]) => self.modes(params, false),
+            (SET_MODE, [PRIVATE]) => {
+                self.zsh_draw.stayed_on_its_row();
+                self.modes(params, true);
+            }
+            (RESET_MODE, [PRIVATE]) => {
+                self.zsh_draw.stayed_on_its_row();
+                self.modes(params, false);
+            }
             _ if ANSWERED.contains(&action) => self.found.push(Found::MayAnswer),
             _ => {}
         }
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
+        if byte != ST_LAST_BYTE {
+            self.zsh_draw.wrote();
+        }
         match (byte, intermediates) {
             (FULL_RESET, []) => self.found.push(Found::Reset),
             (IDENTIFY, []) => self.found.push(Found::MayAnswer),

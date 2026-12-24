@@ -19,6 +19,7 @@ mod log;
 mod modes;
 mod order;
 mod osc;
+mod prompt;
 mod replies;
 mod rows;
 mod rows_wait;

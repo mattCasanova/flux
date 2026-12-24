@@ -87,7 +87,7 @@ fn blank(grid: &mut Grid<LibraryCell>, first: Line, rows: usize) {
     }
 }
 
-fn above_the_cursor(grid: &Grid<LibraryCell>) -> usize {
+pub(crate) fn above_the_cursor(grid: &Grid<LibraryCell>) -> usize {
     (0..grid.screen_lines())
         .take_while(|row| grid.cursor.point.line > *row)
         .count()

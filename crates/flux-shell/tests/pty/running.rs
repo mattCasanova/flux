@@ -10,11 +10,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flux_cells::Row;
+use flux_color::Color;
 use flux_marks::{CommandLine, Nonce, ShellMark, read};
 use flux_math::GridSize;
+use flux_palette::Palette;
+use flux_paneframe::PaneFrame;
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, Started, start};
 use flux_screenbuffer::{Batch, Cleared, Happened, Screen, ScreenBuffer};
 use flux_shell::{Known, Launch, Marks, Scripts, WrittenScripts, launch};
+use flux_terminal::{Terminal, TerminalSetup};
 use flux_testdir::Scratch;
 use flux_testpty::or_skip;
 
@@ -29,6 +33,8 @@ pub(crate) const SIZE: GridSize = GridSize {
 const DEADLINE: Duration = Duration::from_secs(20);
 // After which an interrupt is taken as lost.
 const LOST: Duration = Duration::from_secs(5);
+// How long bytes are gathered before a pane is looked at again.
+const SOON: Duration = Duration::from_millis(5);
 pub(crate) const PROMPT: &str = "> ";
 // A `.zshrc` for a test that turns on none of its own.
 pub(crate) const PLAIN: &str = "unset HISTFILE\nPS1='> '\n";
@@ -91,6 +97,10 @@ pub(crate) struct Zsh {
     writer: PtyWriter,
     chunks: Receiver<Vec<u8>>,
     screen: ScreenBuffer,
+    // A pane's own, told the same: what a person sees.
+    pub(crate) pane: Terminal,
+    // The last it gave.
+    frame: Option<PaneFrame>,
     pub(crate) bytes: Vec<u8>,
     pub(crate) moments: Vec<Moment>,
     pub(crate) cleared: Vec<(Cleared, usize)>,
@@ -173,6 +183,21 @@ fn launch_of(how: &How<'_>, test: &Path) -> (Launch, Vec<(OsString, OsString)>) 
     (launch, set)
 }
 
+const fn pty_size(size: GridSize) -> PtySize {
+    PtySize {
+        columns: size.columns,
+        rows: size.rows,
+        cell_width: 0,
+        cell_height: 0,
+    }
+}
+
+// The terminal of a pane, given the shell's nonce.
+fn pane() -> Terminal {
+    let palette = Palette::new(Color::BLACK, Color::BLACK);
+    Terminal::new(SIZE, TerminalSetup::new(palette).with_nonce(nonce()))
+}
+
 fn read_on_a_thread(mut reader: PtyReader) -> Receiver<Vec<u8>> {
     let (sender, chunks) = channel();
     thread::spawn(move || {
@@ -200,12 +225,7 @@ impl Zsh {
                 unset: &everything,
                 set: &set,
                 folder: launch.folder.as_deref(),
-                size: PtySize {
-                    columns: SIZE.columns,
-                    rows: SIZE.rows,
-                    cell_width: 0,
-                    cell_height: 0,
-                },
+                size: pty_size(SIZE),
             }),
             cannot_here,
         )?;
@@ -219,6 +239,8 @@ impl Zsh {
             writer,
             chunks: read_on_a_thread(reader),
             screen: ScreenBuffer::new(SIZE),
+            pane: pane(),
+            frame: None,
             bytes: Vec::new(),
             moments: Vec::new(),
             cleared: Vec::new(),
@@ -265,6 +287,14 @@ impl Zsh {
         self.send(format!("\x1b[200~{text}\x1b[201~"));
     }
 
+    // As a pane does: its screen first, and then the shell's PTY.
+    pub(crate) fn resize(&mut self, size: GridSize) {
+        let _past = self.screen.resize(size);
+        self.pane.resize(size);
+        let pty = self.pty.as_ref().expect("the shell runs");
+        pty.resize(pty_size(size)).expect("a shell is told a size");
+    }
+
     fn prompts(&self) -> usize {
         self.moments
             .iter()
@@ -287,6 +317,38 @@ impl Zsh {
 
     pub(crate) fn until_shown(&mut self, text: &str) {
         self.until(text, |zsh| zsh.rows().iter().any(|row| row.contains(text)));
+    }
+
+    // What a person sees: the pane's rows, and its cursor's column and
+    // row.
+    pub(crate) fn shown_in_the_pane(&mut self) -> (Vec<String>, (u16, u16)) {
+        // Nothing is fed to have a frame: it would fall in the middle of
+        // what the shell writes.
+        if let Some(frame) = self.pane.latest().frame {
+            self.frame = Some(frame);
+        }
+        let frame = self.frame.as_ref().expect("a first take is a frame");
+        let cursor = frame.cursor().expect("a pane's shell has a cursor");
+        (texts(frame.rows()), (cursor.column(), cursor.row()))
+    }
+
+    pub(crate) fn until_shown_in_the_pane(
+        &mut self,
+        named: &str,
+        state: impl Fn(&[String], (u16, u16)) -> bool,
+    ) {
+        let start = Instant::now();
+        loop {
+            let (rows, cursor) = self.shown_in_the_pane();
+            if state(&rows, cursor) {
+                return;
+            }
+            assert!(
+                start.elapsed() < DEADLINE && !self.ended,
+                "never shown: {named}: {rows:#?}, the cursor at {cursor:?}"
+            );
+            let _some = self.comes(SOON, |_| false);
+        }
     }
 
     // An interrupt of what is typed, and the prompt after it. zsh 5.9
@@ -333,6 +395,7 @@ impl Zsh {
     fn feed(&mut self, bytes: &[u8]) {
         let nonce = nonce();
         self.bytes.extend_from_slice(bytes);
+        let _answers = self.pane.feed(bytes);
         let mut feed = self.screen.feed(bytes);
         while let Some(happened) = feed.step() {
             // Lifted at each thing told, so what has left the screen

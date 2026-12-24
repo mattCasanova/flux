@@ -240,3 +240,39 @@ fn a_pane_with_marks_has_a_little_more_to_show_at_some_new_sizes() {
         "a taller pane whose scrollback is erased"
     );
 }
+
+// As a shell draws its prompt again for a new size, from where it took
+// it to be at the last: here two rows too far up.
+#[test]
+fn only_an_open_prompt_is_drawn_where_it_was() {
+    let again = "\r\x1b[A\x1b[A\x1b[0m\x1b[27m\x1b[24m\x1b[J> ls";
+    let above = [&start(), "a\r\nb\r\n", &end()].concat();
+    let at_a_prompt = [&above, &ours("A", ""), "> ", &ours("B", ""), "ls"].concat();
+    let still_drawn = [&above, "note\r\n", &ours("A", ""), "> ls"].concat();
+    let its_start_missed = [&above, "note\r\n", &ours("B", ""), "ls"].concat();
+    let runs = [&at_a_prompt, "\r\n", &start(), "x\r\ny\r\nz"].concat();
+    for (bytes, marked, plain) in [
+        (&at_a_prompt, ["a", "b", "> ls", ""], ["> ls", "", "", ""]),
+        (
+            &still_drawn,
+            ["a", "b", "note", "> ls"],
+            ["a", "> ls", "", ""],
+        ),
+        (
+            &its_start_missed,
+            ["a", "b", "note", "> ls"],
+            ["a", "> ls", "", ""],
+        ),
+        // The command's own rows, which it may erase.
+        (
+            &runs,
+            ["a", "b", "> ls", "> ls"],
+            ["a", "b", "> ls", "> ls"],
+        ),
+    ] {
+        let mut two = Two::fed(bytes);
+        two.feed(again);
+        let shown = [&mut two.marked, &mut two.plain].map(|terminal| shown(terminal).0);
+        assert_eq!(shown, [rows(marked), rows(plain)]);
+    }
+}

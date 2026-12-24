@@ -324,6 +324,38 @@ row blanked in a color and then made wider keeps it. (The two
 verbs, their names, `None`, what becomes
 of a saved cursor and of a wrap, and which row is not given are
 Claude's, not yet read by Matt.)
+A shell's prompt (`prompt.rs`; all of it is Claude's, not yet read by
+Matt, in place of the old Flux's rule, `state/redraw.rs`). Told a new
+size, a shell draws its prompt again from as many rows up as it was at
+the width it last drew at. The screen has wrapped it since; and of
+many sizes at once each gets a draw, the first ones late. So from
+`Feed::prompt_starts` to `prompt_is_left` the screen keeps the row the
+prompt starts on, and a draw is done there and not where the shell's
+count of rows puts it, but for the two cases below. What it promises
+then:
+- Nothing is erased before the shell draws. One that never does has
+  its prompt and what is typed wrapped as any text.
+- A draw erases nothing above the prompt, and the prompt is kept on
+  the screen at a new size where it fits. Rows under the cursor (a
+  menu) may be cut for it: the shell draws them.
+- `CSI A` stops at the prompt's row, and nothing else does: a move to
+  a row by its number goes above it. Stopped, a program that goes up
+  five rows and down five ends lower than it began.
+- The shell's count is followed, and the prompt's row is from then on
+  where that draw began, under a line's end with no row gone up (a
+  job's notice came between, or a line's rest is asked for), and where
+  more lines end under the prompt than it goes up rows (others have
+  printed there).
+- An erase of all below from above the prompt (`CSI H`, `CSI J`) moves
+  the prompt's row there, and one of the whole screen to its first.
+- A draw is told by zsh's bytes, and no other shell's: `zsh_draw.rs`,
+  which goes once Flux's input box holds the typing.
+Limits: what a job prints with no word from the shell loses as many
+rows as the prompt's cursor is under its first, as in any terminal. A
+`precmd` hook that fails sends the prompt's start late, and a prompt
+of two rows then leaves its first behind, once. With the main screen
+behind the alternate one a new size loses the row, until the next
+draw.
 The library has no verb that takes its oldest rows. They are
 read through its grid, a row above the screen being the grid
 at a line under nought, each read a sum and a turn round a ring.
@@ -478,69 +510,14 @@ log writes only as warnings and errors (below, "Logging").
 Its public tests are `tests/flux_screenbuffer_tests/`, a file
 for each subject, with `tests/tapes/vim-80x24.bin`: a real vim
 recorded with the system's `script` (`vim.rs` says how), 2,277
-bytes with no path, user or host name in them. `history.rs` is
-the rows kept where nobody lifts: a test for each way a row
-leaves and each way it comes back or does not. `wraps.rs` is
-which rows say they wrap, at each new width too, what each
-cell of a wide character is, and that a row ending in one has
-both its cells in any color. `lift.rs` is the lift: each way a
-row leaves, lifted once with its cells as written, its kinds
-and whether it wraps; that a lift takes the oldest rows and
-leaves the rest, which a taller screen then shows; a wrapped
-line, whole and not before; a line past the bound, open; the
-alternate screen; what each new size gives back, that the
-library holds none of it after, and that whoever drops it has
-the rows it always had; and a line cut by a new size in both
-dimensions, whole again in what the new size gave and the
-lifts after it. `lift_at_mark.rs` is the two lifts at a mark:
-each at its edges, and all the program set.
-`lift_at_mark_and_waiting.rs` is the same two with thousands of
-rows waiting: none lost, and each given once and in order.
-`draws_in_place.rs` is programs that do (a bar, a menu, a
-prompt), which show the same with the rows above them taken.
-`lift_at_mark_generated.rs` cuts made-up
-programs at random, with new sizes, and holds what is given and
-what stays to a second screen never lifted from, which is
-brought to the same place by a program's sequences alone; and
-holds each character written to be in one place and in order.
+bytes with no path, user or host name in them.
+`lift_at_mark_generated.rs` cuts made-up programs at random, with
+new sizes, and holds what is given and what stays to a second
+screen never lifted from.
 It pins a fault of the library's too: a narrower screen may
 put the cursor on the last character of a line with a wide one
-in it, and not after it. `above.rs` is the rows that wait, read and not
-taken, and the count of rows lost: every row past the bound
-where nobody lifts, none where a caller lifts when told, and
-none for what a new size gave. `rows_wait.rs` is that no row is lost to
-whoever lifts when told: a made-up program writes numbered
-lines, scrolls, deletes, erases and repeats, at three sizes,
-fed whole and split by dice with a fixed seed, and what comes
-out is held, row for row and the blank ones too, to what comes
-out of the same bytes fed one at a time with a lift after
-each, which turns on no rule of the feed's; a second program
-writes anything at all (tabs, reverse line feeds, lines
-inserted, regions, origin mode, the column mode, the alternate
-screen) and is held to the same; the rule's edge, one row more
-than there is room for, is come to on purpose; rows come
-before the same things however the bytes are split; and
-whoever never lifts has the screen of one who does
-(`lifting.rs` is what the three share, among it the count that
-fails a feed which says rows wait for ever, where the test
-would else never end).
-`colors.rs` is a cell's style: each way
-a program asks for a color or a mark, each reset, and what an
-erase leaves. `cursor.rs` is the cursor: its place after text,
-after each move, at the right edge after a full row, on each
-screen and after each new size; hidden and shown; each shape
-asked for and each way the asking is taken back. The few at
-the foot of `feed.rs`, `room.rs` (the rule as a table, its
-edge a row either side),
-`tell.rs`, `listener.rs`, `cursor.rs` and `screen_buffer.rs` are
-of what is not public: a count no parser gives, an answer at a
-stop that asked for none, the listener's two should-not-happens,
-the cursor's two, and that a second reading of such a cursor
-adds no line,
-that as many rows are kept as the bound says, after a new size
-too, that the rows a new size left past it behind the
-alternate screen stay until the main one is back and then go
-at the next byte where nobody lifts, and a color no
-program can ask for, put in a cell by hand: that it is the
-default color and an error in the log, and that a second such
-cell and a second reading of the rows add no line.
+in it, and not after it. `rows_wait.rs` holds that no row is lost to
+whoever lifts when told, to the same bytes fed one at a time with a
+lift after each. `prompt.rs` is a prompt drawn again, by hand, with
+zsh's bytes; the real zsh is `flux-shell`'s `tests/pty/widths.rs`.
+The tests at the foot of a file are of what is not public.

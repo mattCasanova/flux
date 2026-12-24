@@ -343,9 +343,9 @@ yet).
   its end was missed. So does the next start.
 - A broken mark does what a whole one would, with nothing known: no
   code, no line, no folder.
-- `Terminal::prompt` says whether a prompt is open, and not on which
-  row: a shell draws it again with no mark (Ctrl+L, a new width), so
-  a row kept from the mark would be wrong.
+- While a prompt is open (`Terminal::prompt`) the screen has it drawn
+  again where it was (`flux-screenbuffer`, "A shell's prompt"). The
+  generated comparison leaves that out; `marks_view.rs` pins it.
 - On the alternate screen nothing can be taken: each start and end
   told there waits, in order, and is done as the main screen comes
   back (`owed`). A command begun and ended there is a block with no
@@ -374,8 +374,7 @@ script comes back at every prompt. At a shell's end (`end`) it
 says at debug that a shell given a nonce never sent a mark, as
 where an `/etc/zshenv` sets `ZDOTDIR`; a pane closed by hand is
 dropped before that end, and nothing is said.
-A batch (mode 2026) is not held back yet, and a mark in one is acted
-on as any is.
+A batch (mode 2026) is not held back yet.
 Of Flux's crates it names
 `flux-screenbuffer`, `flux-blocks`, `flux-cells`, `flux-marks`,
 `flux-paneframe`, `flux-palette`,

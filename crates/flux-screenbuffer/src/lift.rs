@@ -13,9 +13,15 @@ use crate::style::Unasked;
 // Takes out of the library every row above the main screen that a
 // lift may take, oldest first, and gives them as Flux's own. To
 // lift is to move: the library holds none of them after, so no row
-// is in two stores. The main screen is in front.
-pub(crate) fn lift(term: &mut Term<Listener>, bound: &Bound, unasked: &Unasked) -> Vec<Row> {
-    let taken = liftable(term.grid());
+// is in two stores. The main screen is in front. `most` is how many
+// may be taken, whatever else could be.
+pub(crate) fn lift(
+    term: &mut Term<Listener>,
+    bound: &Bound,
+    unasked: &Unasked,
+    most: usize,
+) -> Vec<Row> {
+    let taken = liftable(term.grid()).min(most);
     oldest(term, bound, unasked, taken)
 }
 

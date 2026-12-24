@@ -893,6 +893,7 @@ dependencies = [
  "flux-marks",
  "flux-math",
  "flux-palette",
+ "flux-paneframe",
  "flux-pty",
  "flux-screenbuffer",
  "flux-terminal",

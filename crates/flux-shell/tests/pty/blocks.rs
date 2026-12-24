@@ -1,12 +1,9 @@
-// What a pane's terminal makes of a real zsh: every byte it wrote,
-// handed to a terminal that was given its nonce.
+// What a pane's terminal makes of a real zsh.
 
 use flux_blocks::{Block, CommandLine, End, HiddenBytes, Run};
-use flux_color::Color;
-use flux_palette::Palette;
-use flux_terminal::{Prompt, Terminal, TerminalSetup};
+use flux_terminal::Prompt;
 
-use crate::running::{PLAIN, SIZE, Zsh, nonce};
+use crate::running::{PLAIN, Zsh};
 
 fn text(bytes: &HiddenBytes) -> String {
     String::from_utf8_lossy(bytes.as_bytes()).into_owned()
@@ -33,12 +30,9 @@ fn three_commands_are_three_blocks_each_with_what_it_printed_and_how_it_ended() 
     for line in typed {
         zsh.run(line);
     }
-    let setup = TerminalSetup::new(Palette::new(Color::BLACK, Color::BLACK)).with_nonce(nonce());
-    let mut terminal = Terminal::new(SIZE, setup);
-    let _answers = terminal.feed(&zsh.bytes);
-    assert_eq!(terminal.prompt(), Prompt::Open);
+    assert_eq!(zsh.pane.prompt(), Prompt::Open);
 
-    let blocks: Vec<Block<'_>> = terminal.blocks().collect();
+    let blocks: Vec<Block<'_>> = zsh.pane.blocks().collect();
     let (between, ran): (Vec<&Block<'_>>, Vec<&Block<'_>>) =
         blocks.iter().partition(|block| block.command().is_none());
     let prompts: Vec<Vec<String>> = between.into_iter().map(lines).collect();

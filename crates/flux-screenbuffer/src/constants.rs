@@ -65,6 +65,8 @@ pub const OSC_BETWEEN_PARTS: u8 = b';';
 // The last byte of each control sequence read here, and what marks
 // one as private.
 pub(crate) const ERASE_IN_DISPLAY: char = 'J';
+pub(crate) const CURSOR_UP: char = 'A';
+pub(crate) const LOOK: char = 'm';
 pub(crate) const SCROLL_UP: char = 'S';
 pub(crate) const DELETE_LINES: char = 'M';
 pub(crate) const REPEAT: char = 'b';
@@ -72,9 +74,17 @@ pub(crate) const SET_MODE: char = 'h';
 pub(crate) const RESET_MODE: char = 'l';
 pub(crate) const PRIVATE: u8 = b'?';
 pub(crate) const FULL_RESET: u8 = b'c';
+// The end of an OSC, which moves no cursor.
+pub(crate) const ST_LAST_BYTE: u8 = b'\\';
+pub(crate) const LINE_FEED: u8 = b'\n';
+pub(crate) const CARRIAGE_RETURN: u8 = b'\r';
 pub(crate) const IDENTIFY: u8 = b'Z';
 
 // What an erase in display erases, by its first number.
+pub(crate) const ERASE_BELOW: u16 = 0;
+// The looks zsh turns off, a sequence each, straight before it erases
+// and draws its prompt: all of them, then inverse, then underline.
+pub(crate) const ZSH_DRAWS_AFTER: [u16; 3] = [0, 27, 24];
 pub(crate) const ERASE_SCREEN: u16 = 2;
 pub(crate) const ERASE_SCROLLBACK: u16 = 3;
 

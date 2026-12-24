@@ -4,7 +4,7 @@ use std::fmt;
 use flux_cells::Row;
 
 use crate::finder::Found;
-use crate::happened::Happened;
+use crate::happened::{Cleared, Happened};
 use crate::on_screen::DownTo;
 use crate::room::{Next, Piece, most, next};
 use crate::screen_buffer::ScreenBuffer;
@@ -137,6 +137,19 @@ impl<'a> Feed<'a> {
         Some(rows)
     }
 
+    // A shell's prompt starts where the cursor is. From here on each
+    // time the shell draws it again, for a new size or for itself, it
+    // is drawn where it was, and a new size keeps it on the screen
+    // where it fits. Until `prompt_is_left`.
+    pub fn prompt_starts(&mut self) {
+        self.screen.prompt_starts();
+    }
+
+    // What is written now is no prompt.
+    pub const fn prompt_is_left(&mut self) {
+        self.screen.prompt_is_left();
+    }
+
     const fn unfed(&self) -> usize {
         self.rest.len() + self.unshown.len()
     }
@@ -179,16 +192,25 @@ impl<'a> Feed<'a> {
     // What is shown next of the bytes read. A sequence that may
     // push more rows than it has bytes does so at its last byte,
     // which is the last read: that byte is a piece by itself, and
-    // all before it one.
+    // all before it one. So is one the screen must be as it is just
+    // before: an erase that may be done elsewhere, and one of the
+    // rows above the screen, which are counted.
     fn piece(&self) -> Piece {
         let pusher = self.found.iter().find_map(|one| match one {
             Found::MayPush(pushes) => Some(most(*pushes, self.screen.size())),
             _ => None,
         });
+        let alone = pusher.is_some()
+            || self.found.iter().any(|one| {
+                matches!(
+                    one,
+                    Found::ErasedBelow(_) | Found::Cleared(Cleared::Scrollback)
+                )
+            });
         match (pusher, self.unshown.len()) {
             (Some(rows), 1) => Piece::Pusher(rows),
-            (Some(_), bytes) => Piece::Bytes(bytes - 1),
-            (None, bytes) => Piece::Bytes(bytes),
+            (_, bytes @ 2..) if alone => Piece::Bytes(bytes - 1),
+            (_, bytes) => Piece::Bytes(bytes),
         }
     }
 
@@ -196,9 +218,13 @@ impl<'a> Feed<'a> {
         let (shown, unshown) = self.unshown.split_at(bytes.min(self.unshown.len()));
         // The screens switch at the last byte read and at no other.
         let before = self.screen.in_front();
+        if unshown.is_empty() {
+            self.screen.about_to(&self.found);
+        }
         self.screen.show(shown);
         self.unshown = unshown;
         if unshown.is_empty() {
+            self.screen.has_done(&self.found);
             let answers = self.screen.answers();
             let after = self.screen.in_front();
             tell(&mut self.told, answers, &mut self.found, before, after);
