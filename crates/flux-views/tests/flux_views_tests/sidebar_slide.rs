@@ -115,7 +115,7 @@ fn an_open_rail_is_over_the_main_area_and_under_a_notice() {
 }
 
 #[test]
-fn the_plus_stays_put_as_a_rail_opens_and_the_field_comes_after_it() {
+fn the_plus_and_the_field_have_one_place_in_a_rail_and_in_full() {
     let given = given_tabs(1, 0);
     let t0 = Instant::now();
     let sidebar = opening(t0);
@@ -124,22 +124,26 @@ fn the_plus_stays_put_as_a_rail_opens_and_the_field_comes_after_it() {
             .find(|&(icon, ..)| icon == wanted)
             .map(|(_, rect, _)| rect)
     };
-    for now in [t0, t0 + TRAVEL / 3, t0 + TRAVEL] {
+    let full = Sidebar::new(SidebarForm::Full, FULL);
+    let in_full = drawn(&full, at(&given, t0));
+    let plus = icon(&in_full, Icon::Plus);
+    let field = icon(&in_full, Icon::Search);
+    assert_eq!(plus, Some(Rect::new(16.0, 43.0, 16.0, 16.0)));
+    assert_eq!(field, Some(Rect::new(42.0, 43.0, 16.0, 16.0)));
+    for (now, its_field) in [
+        (t0, None),
+        (t0 + TRAVEL / 6, field),
+        (t0 + TRAVEL * 2 / 3, field),
+        (t0 + TRAVEL, field),
+    ] {
         let list = drawn(&sidebar, at(&given, now));
-        assert_eq!(
-            icon(&list, Icon::Plus),
-            Some(Rect::new(16.0, 43.0, 16.0, 16.0))
-        );
+        assert_eq!(icon(&list, Icon::Plus), plus, "{:?}", now - t0);
+        assert_eq!(icon(&list, Icon::Search), its_field, "{:?}", now - t0);
         assert_eq!(
             hit(&sidebar, &given, now, ON_THE_PLUS),
             Some(Hit::Button(Action::NewTab))
         );
     }
-    let closed = drawn(&sidebar, at(&given, t0));
-    assert_eq!(icon(&closed, Icon::Search), None);
-    let open = drawn(&sidebar, at(&given, t0 + TRAVEL));
-    let field = icon(&open, Icon::Search);
-    assert_eq!(field, Some(Rect::new(42.0, 43.0, 16.0, 16.0)));
     let search = Some(Hit::Sidebar(SidebarHit::Search));
     assert_eq!(hit(&sidebar, &given, t0 + TRAVEL, ON_THE_FIELD), search);
     let at_rest = Sidebar::new(SidebarForm::Rail, FULL);

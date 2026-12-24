@@ -624,25 +624,25 @@ mod tests {
         assert_eq!(frame.pixel(92, 5), Some(TITLE_BAR));
     }
 
-    const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+    const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
 
     // The middle of the plus, where its two strokes cross. At 16
     // pixels a stroke is a pixel and a third wide and lies across two
     // pixels, so each is most of the way to the icon's color.
     fn plus_drawn(frame: &Frame) -> bool {
         frame
-            .pixel(209, 51)
+            .pixel(24, 51)
             .is_some_and(|pixel| brightness(pixel) > brightness(HEAD) + 150)
     }
 
     #[test]
-    fn the_plus_is_drawn_at_the_right_of_the_sidebars_head_and_bare_off_the_pointer() {
+    fn the_plus_is_drawn_at_the_left_of_the_sidebars_head_and_bare_off_the_pointer() {
         let Some(frame) = capture(&SHOWN, None) else {
             return;
         };
-        assert!(plus_drawn(&frame), "{:?}", frame.pixel(209, 51));
-        assert_eq!(frame.pixel(203, 45), Some(HEAD), "between its arms");
-        assert_eq!(frame.pixel(197, 39), Some(HEAD), "no wash behind it");
+        assert!(plus_drawn(&frame), "{:?}", frame.pixel(24, 51));
+        assert_eq!(frame.pixel(18, 45), Some(HEAD), "between its arms");
+        assert_eq!(frame.pixel(12, 39), Some(HEAD), "no wash behind it");
     }
 
     #[test]
@@ -651,13 +651,13 @@ mod tests {
             return;
         };
         assert!(plus_drawn(&frame));
-        let wash = frame.pixel(198, 51).expect("a pixel");
+        let wash = frame.pixel(13, 51).expect("a pixel");
         assert!(
             brightness(wash) > brightness(HEAD) + 30,
             "a wash behind it: {wash:?}"
         );
-        assert_eq!(frame.pixel(193, 51), Some(HEAD), "and not past it");
-        assert_eq!(frame.pixel(209, 71), Some(TOOLTIP), "under the button");
+        assert_eq!(frame.pixel(8, 51), Some(HEAD), "and not past it");
+        assert_eq!(frame.pixel(24, 71), Some(TOOLTIP), "under the button");
     }
 
     #[test]
@@ -699,21 +699,21 @@ mod tests {
         let Some(frame) = capture(&SHOWN, None) else {
             return;
         };
-        let ring = frame.pixel(10, 50).expect("a pixel");
+        let ring = frame.pixel(44, 50).expect("a pixel");
         assert!(
             brightness(ring) > brightness(HEAD) + 60,
             "the ring: {ring:?}"
         );
-        assert_eq!(frame.pixel(15, 50), Some(HEAD), "inside the ring");
-        assert_eq!(frame.pixel(25, 51), Some(HEAD), "between it and the words");
-        let words = lettered(&frame, 28, 191);
+        assert_eq!(frame.pixel(49, 50), Some(HEAD), "inside the ring");
+        assert_eq!(frame.pixel(59, 51), Some(HEAD), "between it and the words");
+        let words = lettered(&frame, 62, 222);
         assert!(words > 10, "the placeholder: {words} lit pixels");
         assert_eq!(
-            lettered(&frame, 130, 191),
+            lettered(&frame, 164, 222),
             0,
-            "it ends well short of the plus"
+            "it ends well short of the edge"
         );
-        assert_ne!(frame.pixel(29, 45), Some(CURSOR));
+        assert_ne!(frame.pixel(63, 45), Some(CURSOR));
     }
 
     #[test]
@@ -722,11 +722,11 @@ mod tests {
             return;
         };
         for y in [43, 51, 58] {
-            assert_eq!(frame.pixel(29, y), Some(CURSOR), "the caret at {y}");
+            assert_eq!(frame.pixel(63, y), Some(CURSOR), "the caret at {y}");
         }
-        assert_ne!(frame.pixel(29, 41), Some(CURSOR), "above it");
-        assert_ne!(frame.pixel(29, 60), Some(CURSOR), "below it");
-        assert_ne!(frame.pixel(32, 45), Some(CURSOR), "right of it");
+        assert_ne!(frame.pixel(63, 41), Some(CURSOR), "above it");
+        assert_ne!(frame.pixel(63, 60), Some(CURSOR), "below it");
+        assert_ne!(frame.pixel(66, 45), Some(CURSOR), "right of it");
     }
 
     // The words are the text's own color, far brighter than the
@@ -736,17 +736,17 @@ mod tests {
         let Some(frame) = capture(&searching("flux"), None) else {
             return;
         };
-        let bright = (28..191)
+        let bright = (62..222)
             .filter_map(|x| frame.pixel(x, 51))
             .filter(|&pixel| brightness(pixel) > brightness(HEAD) + 300)
             .count();
         assert!(bright > 3, "the words: {bright} bright pixels");
-        let caret = (28..191).find(|&x| frame.pixel(x, 44) == Some(CURSOR));
+        let caret = (62..222).find(|&x| frame.pixel(x, 44) == Some(CURSOR));
         assert!(
-            caret.is_some_and(|x| (40..70).contains(&x)),
+            caret.is_some_and(|x| (74..104).contains(&x)),
             "the caret, after four letters: {caret:?}"
         );
-        assert_eq!(lettered(&frame, 80, 191), 0, "no placeholder behind them");
+        assert_eq!(lettered(&frame, 114, 222), 0, "no placeholder behind them");
     }
 
     // The icon's light color at 18 in 100 over the title bar: a little

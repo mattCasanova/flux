@@ -197,7 +197,7 @@ fn click_on(running: &mut Running, at: flux_math::Point) {
     running.engine.input(crate::drive::LEFT_RELEASE);
 }
 
-const EMPTY_FIELDS_CARET: Rect = Rect::new(29.0, 43.0, 1.5, 16.0);
+const EMPTY_FIELDS_CARET: Rect = Rect::new(63.0, 43.0, 1.5, 16.0);
 
 #[test]
 fn the_window_is_told_the_carets_area_when_it_changes_and_not_again() {
@@ -210,7 +210,7 @@ fn the_window_is_told_the_carets_area_when_it_changes_and_not_again() {
     running.engine.input(Input::Key(named(NamedKey::Shift)));
     assert_eq!(caret_areas(&running), [EMPTY_FIELDS_CARET], "not again");
     running.engine.input(Input::Key(typed("f")));
-    let after_f = Rect::new(35.5, 43.0, 1.5, 16.0);
+    let after_f = Rect::new(69.5, 43.0, 1.5, 16.0);
     assert_eq!(caret_areas(&running), [EMPTY_FIELDS_CARET, after_f]);
 }
 
@@ -219,13 +219,13 @@ fn while_text_is_composed_the_window_is_told_where_all_of_it_is() {
     let mut running = running();
     click_on(&mut running, ON_THE_SEARCH);
     running.engine.input(composing("ni", Some(2..2)));
-    let under_ni = Rect::new(28.0, 43.0, 13.0, 16.0);
+    let under_ni = Rect::new(62.0, 43.0, 13.0, 16.0);
     assert_eq!(caret_areas(&running), [EMPTY_FIELDS_CARET, under_ni]);
     running.engine.input(ended());
     running.engine.input(composed("你"));
     assert_eq!(
         caret_areas(&running).last(),
-        Some(&Rect::new(35.5, 43.0, 1.5, 16.0)),
+        Some(&Rect::new(69.5, 43.0, 1.5, 16.0)),
         "the caret again, after what was composed"
     );
 }

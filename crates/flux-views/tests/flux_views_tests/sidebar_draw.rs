@@ -12,7 +12,7 @@ use crate::helpers::AsContext as _;
 const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
 const SIDEBAR: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
 const GROUND: Option<Hit> = Some(Hit::Sidebar(SidebarHit::Ground));
-const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
 const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
 const ON_THE_SECOND_ROW: Point = Point::new(100.0, 110.0);
@@ -84,7 +84,7 @@ fn a_point_on_the_search_field_or_its_icon_hits_search() {
     let given = three();
     let search = Some(Hit::Sidebar(SidebarHit::Search));
     assert_eq!(hit(&given, BOUNDS, ON_THE_SEARCH), search);
-    assert_eq!(hit(&given, BOUNDS, Point::new(12.0, 51.0)), search);
+    assert_eq!(hit(&given, BOUNDS, Point::new(46.0, 51.0)), search);
     assert_eq!(hit(&given, BOUNDS, Point::new(100.0, 36.0)), search);
 }
 
@@ -107,9 +107,9 @@ fn a_row_s_place_with_no_tab_in_it_is_the_ground() {
 fn a_point_off_the_rows_the_search_field_and_the_plus_hits_the_ground() {
     let given = three();
     for (at, why) in [
-        (Point::new(4.0, 51.0), "in the head, left of the field"),
-        (Point::new(193.0, 51.0), "between the field and the plus"),
-        (Point::new(225.0, 51.0), "right of the plus"),
+        (Point::new(4.0, 51.0), "in the head, left of the plus"),
+        (Point::new(40.0, 51.0), "between the plus and the field"),
+        (Point::new(225.0, 51.0), "right of the field"),
         (Point::new(100.0, 70.0), "between the head and the rows"),
         (Point::new(100.0, 106.5), "in the gap between two rows"),
         (Point::new(100.0, 176.0), "under the last row"),

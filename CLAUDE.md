@@ -2989,13 +2989,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   to it; a title is clipped to its row's room, short of the edge. It
   draws a head, then a row for each tab. The head is a band of the
   theme's `background` (the rows lie on `tab_bg`) with a line under it:
-  the search field from its left, and at its right the plus that opens
-  a tab, as in Matt's picture of 2026-12-20. In a rail the plus is over
-  the icons and stays there as it opens, with the field after it from
-  as soon as there is room for one. The old Flux's plus was over the
-  icons in both forms, and its head had no band (that the plus has one
-  place in full and another in a rail, and the band in a rail, are
-  Claude's, not yet read by Matt). The rows are in the mux's order,
+  the plus that opens a tab at its left, over the rows' icons, and after
+  it the search field. The plus is there in a rail too, closed or open,
+  so it never moves (Matt, 2026-12-23: "I want it on the left all the
+  time"; it takes the place of his picture of 2026-12-20, which had it
+  at the right). The field is laid out as the open sidebar has it, and
+  a rail uncovers it as it opens. The old Flux's plus was over the
+  icons in both forms too, and its head had no band (the band in a rail
+  is Claude's, not yet read by Matt). The rows are in the mux's order,
   each the old Flux's icon for a shell (`SquareTerminal`) and its title
   10 points after it, which fades in as a rail opens, at one height in
   both forms, 32 points and not the old rail's 46, so each icon is at

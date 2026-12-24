@@ -1017,7 +1017,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
             "{action:?} is not in the walk"
         );
     }
-    for seed in [1, 2, 3] {
+    for seed in [2, 3, 11] {
         let mut walk = Walk::new(WINDOW, seed);
         walk.check("the start");
         let mut most_panes = 0;

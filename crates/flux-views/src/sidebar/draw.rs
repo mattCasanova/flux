@@ -6,9 +6,9 @@ use flux_math::{Padding, Point, Rect};
 use super::Sidebar;
 use super::form::Form;
 use crate::constants::{
-    FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET,
-    ROW_PADDING, SIDEBAR_EDGE_REACH, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET, SIDEBAR_TOP_PADDING,
-    TEXT_SIZE, WORDS_SHOW_FROM,
+    FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, RAIL_WIDTH, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP,
+    ROW_INSET, ROW_PADDING, SIDEBAR_EDGE_REACH, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET,
+    SIDEBAR_TOP_PADDING, TEXT_SIZE, WORDS_SHOW_FROM,
 };
 use crate::hit::{Hit, SidebarHit};
 use crate::icon_button::IconButton;
@@ -16,16 +16,15 @@ use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
 // How the sidebar is drawn: a head, then a row a tab. The head is a
-// band of the window's own color with the search field and, at its
-// right, the plus that opens another tab. The rows are the context's
+// band of the window's own color with the plus that opens another tab
+// and, after it, the search field. The rows are the context's
 // tabs, in the mux's order, each an icon and its title: the tab in
 // front is marked, and so, fainter, is the row under the pointer.
-// As a rail it is the same, less what there is no room for: the icons
-// alone while it is closed, and as it opens the titles, fading in,
-// and the field. Its plus is over the icons and stays there, with the
-// field after it, so nothing slides under the pointer. All of it is
-// laid out in the width drawn at that moment, and shows nowhere past
-// it: beside an open rail are the panes.
+// As a rail it is the same, uncovered as it opens: the plus and the
+// icons alone while it is closed, then the titles, fading in, and the
+// field. Each is where the full sidebar has it, so nothing slides
+// under the pointer. None of it shows past the width drawn at that moment:
+// beside an open rail are the panes.
 
 const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
@@ -35,18 +34,18 @@ const PLUS: IconButton = IconButton {
     on: false,
 };
 
-pub(super) fn tooltip(form: Form, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
-    plus_rect(form, bounds).and_then(|plus| PLUS.tooltip(plus, context))
+pub(crate) fn tooltip(bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+    plus_rect(bounds).and_then(|plus| PLUS.tooltip(plus, context))
 }
 
 impl View for Sidebar {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         list.clip(bounds, |list| {
             draw_ground(bounds, context, list);
-            if let Some(plus) = plus_rect(self.form, bounds) {
+            if let Some(plus) = plus_rect(bounds) {
                 PLUS.draw(plus, context, list);
             }
-            if let Some(search) = search_rect(self.form, bounds) {
+            if let Some(search) = uncovered_search(self, bounds) {
                 self.search.draw(search, context, list);
             }
             draw_rows(self.form.words(context.now), bounds, context, list);
@@ -59,10 +58,13 @@ impl View for Sidebar {
         if self.form == Form::Full && on_edge(bounds, at) {
             return Some(Hit::Sidebar(SidebarHit::Edge));
         }
-        plus_rect(self.form, bounds)
+        if !bounds.contains(at) {
+            return None;
+        }
+        plus_rect(bounds)
             .and_then(|plus| PLUS.hit(plus, context, at))
             .or_else(|| {
-                search_rect(self.form, bounds)
+                uncovered_search(self, bounds)
                     .and_then(|search| self.search.hit(search, context, at))
             })
             .or_else(|| {
@@ -71,11 +73,7 @@ impl View for Sidebar {
                     .position(|row| row.contains(at))
                     .map(|row| Hit::Sidebar(SidebarHit::Row(row)))
             })
-            .or_else(|| {
-                bounds
-                    .contains(at)
-                    .then_some(Hit::Sidebar(SidebarHit::Ground))
-            })
+            .or(Some(Hit::Sidebar(SidebarHit::Ground)))
     }
 }
 
@@ -161,44 +159,39 @@ fn head_line(bounds: Rect) -> Rect {
     )
 }
 
-// In the middle of the head: at its right, as far from the sidebar's
-// edge line as a row is, or in a rail with its icon over the rows'
-// icons. None where the sidebar has no room for it.
-fn plus_rect(form: Form, bounds: Rect) -> Option<Rect> {
-    let side = ICON_SIZE + 2.0 * ICON_PADDING;
-    let left = match form {
-        Form::Rail(_) => bounds.origin.x + ROW_INSET + ROW_PADDING - ICON_PADDING,
-        Form::Full | Form::Hidden { .. } => bounds.right() - LINE - ROW_INSET - side,
+// The field where the open sidebar has it. None in a closed rail,
+// whose strip would have the start of its icon. `bounds` are what is
+// drawn, or hit.
+pub(super) fn uncovered_search(sidebar: &Sidebar, bounds: Rect) -> Option<Rect> {
+    let width = match sidebar.form {
+        Form::Rail(_) if bounds.size.width <= RAIL_WIDTH => return None,
+        Form::Rail(_) => sidebar.width.max(bounds.size.width),
+        Form::Full | Form::Hidden { .. } => bounds.size.width,
     };
+    let Rect { origin, size } = bounds;
+    search_rect(Rect::new(origin.x, origin.y, width, size.height))
+}
+
+// In the middle of the head, its icon over the rows' icons: from the
+// sidebar's left alone, so it has one place whatever the sidebar is.
+// None where the sidebar has no room for it.
+fn plus_rect(bounds: Rect) -> Option<Rect> {
+    let side = ICON_SIZE + 2.0 * ICON_PADDING;
     let plus = Rect::new(
-        left,
+        bounds.origin.x + ROW_INSET + ROW_PADDING - ICON_PADDING,
         bounds.origin.y + (SIDEBAR_HEAD - side) / 2.0,
         side,
         side,
     );
-    let fits = plus.origin.x >= bounds.origin.x
-        && plus.right() <= bounds.right()
-        && plus.bottom() <= bounds.bottom();
-    fits.then_some(plus)
+    (plus.right() <= bounds.right() && plus.bottom() <= bounds.bottom()).then_some(plus)
 }
 
-// The head's whole height, so the field is easy to press: from inside
-// the sidebar's left to just short of the plus, or in a rail from
-// just after the plus to inside the sidebar's right. None where that
-// leaves no room for words after its icon, as in a closed rail.
-pub(super) fn search_rect(form: Form, bounds: Rect) -> Option<Rect> {
-    let plus = plus_rect(form, bounds)?;
-    let (left, right) = match form {
-        Form::Rail(_) => (
-            plus.right() + FIELD_GAP,
-            bounds.right() - SIDEBAR_HEAD_INSET,
-        ),
-        Form::Full | Form::Hidden { .. } => (
-            bounds.origin.x + SIDEBAR_HEAD_INSET,
-            plus.origin.x - FIELD_GAP,
-        ),
-    };
-    let width = right - left;
+// The head's whole height, so the field is easy to press: from just
+// after the plus to inside the sidebar's right. None where that
+// leaves no room for words after its icon.
+fn search_rect(bounds: Rect) -> Option<Rect> {
+    let left = plus_rect(bounds)?.right() + FIELD_GAP;
+    let width = bounds.right() - SIDEBAR_HEAD_INSET - left;
     (width > ICON_SIZE + FIELD_GAP).then(|| Rect::new(left, bounds.origin.y, width, SIDEBAR_HEAD))
 }
 
@@ -276,14 +269,13 @@ mod tests {
     use super::{edge, first_row, plus_rect, search_rect, tooltip};
     use crate::constants::SEARCH_PLACEHOLDER;
     use crate::hit::{Hit, SidebarHit};
-    use crate::sidebar::form::Form;
     use crate::sidebar::{Sidebar, SidebarForm};
     use crate::view::View;
     use crate::view::tests::AsContext as _;
 
     const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
     const SIDEBAR: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
-    const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+    const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
     const GROUND: Option<Hit> = Some(Hit::Sidebar(SidebarHit::Ground));
 
     // Three tabs with the second in front.
@@ -319,11 +311,8 @@ mod tests {
     }
 
     #[test]
-    fn the_plus_is_at_the_right_of_the_head_in_its_middle() {
-        assert_eq!(
-            plus_rect(Form::Full, BOUNDS),
-            Some(Rect::new(195.0, 37.0, 28.0, 28.0))
-        );
+    fn the_plus_is_at_the_left_of_the_head_over_the_rows_icons() {
+        assert_eq!(plus_rect(BOUNDS), Some(Rect::new(10.0, 37.0, 28.0, 28.0)));
         let given = given();
         let list = drawn(&given);
         let plus = list.icons().find(|(icon, ..)| *icon == Icon::Plus);
@@ -331,17 +320,17 @@ mod tests {
             plus,
             Some((
                 Icon::Plus,
-                Rect::new(201.0, 43.0, 16.0, 16.0),
+                Rect::new(16.0, 43.0, 16.0, 16.0),
                 given.theme.ui.tab_text
             ))
         );
     }
 
     #[test]
-    fn the_search_field_runs_from_the_head_s_left_to_just_short_of_the_plus() {
+    fn the_search_field_runs_from_just_after_the_plus_to_the_head_s_right() {
         assert_eq!(
-            search_rect(Form::Full, BOUNDS),
-            Some(Rect::new(8.0, 34.0, 183.0, 34.0))
+            search_rect(BOUNDS),
+            Some(Rect::new(42.0, 34.0, 180.0, 34.0))
         );
         let given = given();
         let list = drawn(&given);
@@ -350,14 +339,14 @@ mod tests {
             search,
             Some((
                 Icon::Search,
-                Rect::new(8.0, 43.0, 16.0, 16.0),
+                Rect::new(42.0, 43.0, 16.0, 16.0),
                 given.theme.ui.input_dim
             ))
         );
         let words = list.texts().next();
         assert_eq!(
             words.map(|text| (text.content.as_str(), text.origin.x, text.color)),
-            Some((SEARCH_PLACEHOLDER, 28.0, given.theme.ui.input_dim))
+            Some((SEARCH_PLACEHOLDER, 62.0, given.theme.ui.input_dim))
         );
     }
 
@@ -375,17 +364,17 @@ mod tests {
         let caret = list.rects().find(|(_, color)| *color == given.theme.cursor);
         assert_eq!(
             caret.map(|(rect, _)| rect),
-            Some(Rect::new(42.0, 43.0, 1.5, 16.0))
+            Some(Rect::new(76.0, 43.0, 1.5, 16.0))
         );
     }
 
     #[test]
     fn a_sidebar_with_no_room_for_the_plus_has_neither_it_nor_the_search_field() {
         let narrow = Rect::new(0.0, 34.0, 30.0, 566.0);
-        assert_eq!(plus_rect(Form::Full, narrow), None);
-        assert_eq!(search_rect(Form::Full, narrow), None);
+        assert_eq!(plus_rect(narrow), None);
+        assert_eq!(search_rect(narrow), None);
         let short = Rect::new(0.0, 34.0, 230.0, 30.0);
-        assert_eq!(plus_rect(Form::Full, short), None);
+        assert_eq!(plus_rect(short), None);
         let given = three();
         let mut list = DrawList::new();
         SIDEBAR.draw(narrow, given.context(None), &mut list);
@@ -398,12 +387,12 @@ mod tests {
 
     #[test]
     fn a_sidebar_with_room_for_the_plus_alone_has_no_search_field() {
-        // 28 for the plus and its 7 from the right, 8 from the left,
-        // and 4 between: 13 points are left, fewer than an icon needs.
+        // 28 for the plus and its 10 from the left, 8 from the right,
+        // and 4 between: 10 points are left, fewer than an icon needs.
         let narrow = Rect::new(0.0, 34.0, 60.0, 566.0);
-        assert!(plus_rect(Form::Full, narrow).is_some());
-        assert_eq!(search_rect(Form::Full, narrow), None);
-        assert_eq!(hit(&three(), narrow, Point::new(15.0, 51.0)), GROUND);
+        assert!(plus_rect(narrow).is_some());
+        assert_eq!(search_rect(narrow), None);
+        assert_eq!(hit(&three(), narrow, Point::new(45.0, 51.0)), GROUND);
     }
 
     #[test]
@@ -411,10 +400,10 @@ mod tests {
         let given = given();
         let list = drawn_under(&given, Some(ON_THE_PLUS));
         let washes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
-        assert_eq!(washes, [Rect::new(195.0, 37.0, 28.0, 28.0)]);
-        let tip = tooltip(Form::Full, BOUNDS, given.context(Some(ON_THE_PLUS)));
+        assert_eq!(washes, [Rect::new(10.0, 37.0, 28.0, 28.0)]);
+        let tip = tooltip(BOUNDS, given.context(Some(ON_THE_PLUS)));
         assert_eq!(tip.map(|tip| tip.action), Some(Action::NewTab));
-        assert_eq!(tooltip(Form::Full, BOUNDS, given.context(None)), None);
+        assert_eq!(tooltip(BOUNDS, given.context(None)), None);
     }
 
     #[test]

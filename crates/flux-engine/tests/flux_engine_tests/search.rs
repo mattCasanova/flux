@@ -50,7 +50,7 @@ fn typing_goes_nowhere_until_the_search_field_is_pressed() {
 #[test]
 fn a_press_on_the_search_field_puts_the_caret_in_it_before_its_placeholder() {
     let router = searching();
-    assert_eq!(caret(&router), Some(Rect::new(29.0, 43.0, 1.5, 16.0)));
+    assert_eq!(caret(&router), Some(Rect::new(63.0, 43.0, 1.5, 16.0)));
     assert_eq!(said(&router), [PLACEHOLDER, "~"]);
 }
 
@@ -67,7 +67,7 @@ fn what_is_typed_takes_the_placeholder_s_place_and_the_caret_follows_it() {
     assert!(type_key(&mut router, "f"));
     assert!(type_key(&mut router, "l"));
     assert_eq!(said(&router), ["fl", "~"]);
-    assert_eq!(caret(&router).map(|caret| caret.origin.x), Some(42.0));
+    assert_eq!(caret(&router).map(|caret| caret.origin.x), Some(76.0));
     assert!(press_named(&mut router, NamedKey::Backspace));
     assert_eq!(said(&router), ["f", "~"]);
     assert!(press_named(&mut router, NamedKey::Backspace));

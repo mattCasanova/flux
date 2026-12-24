@@ -7,7 +7,7 @@ use crate::constants::TITLE_BAR_HEIGHT;
 use crate::hit::Hit;
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
-use crate::sidebar::Sidebar;
+use crate::sidebar::{self, Sidebar};
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
 
@@ -147,7 +147,7 @@ impl View for Root<'_> {
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| self.sidebar.tooltip(sidebar, context))
+                    .and_then(|sidebar| sidebar::tooltip(sidebar, context))
             });
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);

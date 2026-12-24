@@ -8,13 +8,12 @@ use flux_math::{Point, Rect};
 use flux_testscene::{HalfItsSize, typed};
 
 use crate::drive::{
-    Drive as _, ON_THE_SEARCH, WASH, WINDOW, any_moment, cells, chord_of, click, every_pane, flux,
-    handed, ids, noting, press, said, sidebar_drawn, washes, with_sidebar,
+    Drive as _, ON_THE_PLUS, ON_THE_SEARCH, WASH, WINDOW, any_moment, cells, chord_of, click,
+    every_pane, flux, handed, ids, noting, press, said, sidebar_drawn, washes, with_sidebar,
 };
 
 const RAIL: Rect = Rect::new(0.0, 34.0, 48.0, 566.0);
 const FULL: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
-const ON_THE_RAIL_S_PLUS: Point = Point::new(24.0, 51.0);
 const ON_THE_FIRST_SLOT: Point = Point::new(24.0, 90.0);
 const BY_THE_RAIL_S_SIDE: Point = Point::new(49.0, 300.0);
 
@@ -105,7 +104,7 @@ fn a_shell_started_beside_a_rail_has_its_room_from_the_first() {
 #[test]
 fn a_press_on_an_icon_brings_its_tab_in_front_and_one_on_the_plus_opens_one() {
     let mut router = rail_from_the_settings();
-    assert!(click(&mut router, ON_THE_RAIL_S_PLUS));
+    assert!(click(&mut router, ON_THE_PLUS));
     assert_eq!(ids(&router).len(), 2);
     assert_eq!(router.tabs().current(), 1);
     assert!(click(&mut router, ON_THE_FIRST_SLOT));

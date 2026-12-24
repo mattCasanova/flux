@@ -8,7 +8,6 @@ use flux_mux::Mux;
 use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
 use crate::hit::{Hit, SidebarHit};
 use crate::text_field::{Answer, TextField};
-use crate::tooltip::Tooltip;
 use crate::view::Context;
 
 use self::form::Form;
@@ -18,6 +17,7 @@ mod draw;
 mod form;
 mod reveal;
 
+pub(crate) use self::draw::tooltip;
 pub use self::form::SidebarForm;
 
 // The sidebar, one object: it holds which form it is in, how wide it
@@ -235,11 +235,7 @@ impl Sidebar {
     // is drawn in. None while the field has not the keys.
     #[must_use]
     pub fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
-        draw::search_rect(self.form, bounds)
+        draw::uncovered_search(self, bounds)
             .and_then(|search| self.search.caret_area(search, context))
-    }
-
-    pub(crate) fn tooltip(&self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
-        draw::tooltip(self.form, bounds, context)
     }
 }

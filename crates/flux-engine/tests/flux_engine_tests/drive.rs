@@ -289,7 +289,7 @@ pub(crate) fn with_tabs(count: usize) -> Router {
 }
 
 pub(crate) const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
-pub(crate) const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+pub(crate) const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
 pub(crate) const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
 
 pub(crate) fn hovered(router: &Router) -> Vec<Rect> {

@@ -14,7 +14,7 @@ const SHOWN: Root<'static> = Root {
     window_buttons_width: 78.0,
 };
 const PLACEHOLDER: &str = "Search tabs...";
-const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
+const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
 const HIDDEN: Root<'static> = Root {
     sidebar: &Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0),
     ..SHOWN
@@ -60,12 +60,12 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             ),
             (
                 Icon::Plus,
-                Rect::new(201.0, 43.0, 16.0, 16.0),
+                Rect::new(16.0, 43.0, 16.0, 16.0),
                 given.theme.ui.tab_text
             ),
             (
                 Icon::Search,
-                Rect::new(8.0, 43.0, 16.0, 16.0),
+                Rect::new(42.0, 43.0, 16.0, 16.0),
                 given.theme.ui.input_dim
             ),
             (
