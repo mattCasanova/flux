@@ -1,5 +1,5 @@
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
-use flux_engine::{EngineShell, MakeShell, NoShell, Router, ShellStart, StateStart};
+use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
 use flux_paneframe::{Latest, Modes, Screen};
@@ -19,6 +19,8 @@ const NOTHING_NEW: Latest = Latest {
         in_front: Screen::Main,
         mouse_reports: false,
         alternate_scroll: true,
+        bracketed_paste: false,
+        focus_reports: false,
     },
 };
 
@@ -39,7 +41,9 @@ impl EngineShell for Threadless {
         self.0.latest()
     }
 
-    fn send(&mut self, _: Vec<u8>) {}
+    fn send(&mut self, _: Vec<u8>) -> Sent {
+        Sent::Taken
+    }
 
     fn scroll(&mut self, by: RowsUp) {
         self.0.scroll(by);
@@ -300,7 +304,9 @@ impl EngineShell for NeverAFrame {
         NOTHING_NEW
     }
 
-    fn send(&mut self, _: Vec<u8>) {}
+    fn send(&mut self, _: Vec<u8>) -> Sent {
+        Sent::Taken
+    }
 
     fn scroll(&mut self, _: RowsUp) {}
 
@@ -344,7 +350,9 @@ impl EngineShell for OneFrame {
         self.0.latest()
     }
 
-    fn send(&mut self, _: Vec<u8>) {}
+    fn send(&mut self, _: Vec<u8>) -> Sent {
+        Sent::Taken
+    }
 
     fn scroll(&mut self, _: RowsUp) {}
 

@@ -7,6 +7,8 @@ const NOT_ASKED: Modes = Modes {
     in_front: Screen::Main,
     mouse_reports: false,
     alternate_scroll: true,
+    bracketed_paste: false,
+    focus_reports: false,
 };
 const ASKED: Modes = Modes {
     app_cursor: true,
@@ -26,6 +28,8 @@ fn a_new_screen_has_been_asked_nothing() {
             in_front: Screen::Main,
             mouse_reports: false,
             alternate_scroll: true,
+            bracketed_paste: false,
+            focus_reports: false,
         }
     );
 }
@@ -81,6 +85,49 @@ fn the_wheel_as_arrows_is_on_until_a_program_resets_it_and_on_again_once_set() {
 fn a_full_reset_takes_back_the_mouse_and_the_wheel_too() {
     let mut screen = screen(20, 4);
     let _set = happened(&mut screen, b"\x1b[?1000h\x1b[?1007l");
+    assert_eq!(happened(&mut screen, b"\x1bc"), [Happened::Reset]);
+    assert_eq!(screen.modes(), NOT_ASKED);
+}
+
+// What is pasted comes between two marks while a program asks for
+// that (`CSI ? 2004 h`), and a program is told of the keyboard
+// gained and lost while it asks for that (`CSI ? 1004 h`).
+#[test]
+fn a_paste_in_marks_and_reports_of_the_focus_are_asked_for_when_set_and_not_once_reset() {
+    let pasted = Modes {
+        bracketed_paste: true,
+        ..NOT_ASKED
+    };
+    let focus = Modes {
+        focus_reports: true,
+        ..NOT_ASKED
+    };
+    for (mode, asked) in [("2004", pasted), ("1004", focus)] {
+        let mut screen = screen(20, 4);
+        let set = format!("\x1b[?{mode}h");
+        assert_eq!(happened(&mut screen, set.as_bytes()), []);
+        assert_eq!(screen.modes(), asked, "{mode}");
+        let _switched = happened(&mut screen, b"\x1b[?1049h");
+        assert_eq!(
+            screen.modes(),
+            Modes {
+                in_front: Screen::Alternate,
+                ..asked
+            },
+            "{mode} holds on the other screen"
+        );
+        let _back = happened(&mut screen, b"\x1b[?1049l");
+        let reset = format!("\x1b[?{mode}l");
+        assert_eq!(happened(&mut screen, reset.as_bytes()), []);
+        assert_eq!(screen.modes(), NOT_ASKED, "{mode}");
+    }
+}
+
+#[test]
+fn a_full_reset_takes_back_the_paste_s_marks_and_the_reports_of_the_focus() {
+    let mut screen = screen(20, 4);
+    let _set = happened(&mut screen, b"\x1b[?2004h\x1b[?1004h");
+    assert!(screen.modes().bracketed_paste && screen.modes().focus_reports);
     assert_eq!(happened(&mut screen, b"\x1bc"), [Happened::Reset]);
     assert_eq!(screen.modes(), NOT_ASKED);
 }

@@ -17,6 +17,8 @@ const NOTHING_ASKED: Modes = Modes {
     in_front: Screen::Main,
     mouse_reports: false,
     alternate_scroll: true,
+    bracketed_paste: false,
+    focus_reports: false,
 };
 
 // A screen of `rows` with its cursor at `column` and `row`.

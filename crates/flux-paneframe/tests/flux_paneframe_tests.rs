@@ -104,6 +104,8 @@ fn what_a_shell_gives_back_says_what_its_program_asked_for_with_a_frame_or_with_
             in_front: Screen::Main,
             mouse_reports: false,
             alternate_scroll: true,
+            bracketed_paste: false,
+            focus_reports: false,
         },
         "as a screen is before a program has asked anything"
     );

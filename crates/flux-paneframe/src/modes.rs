@@ -4,6 +4,10 @@
 // the wheel does what the program's screen takes it as, on the
 // thread that draws, with nothing asked of the shell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate thing a program may ask of the terminal, set on its own"
+)]
 pub struct Modes {
     // The arrows, Home and End in their application form (DECCKM):
     // vim and less ask for it.
@@ -18,6 +22,12 @@ pub struct Modes {
     // Whether the wheel, on the alternate screen, is sent as the
     // arrow keys (mode 1007). It is on where no program said.
     pub alternate_scroll: bool,
+    // Whether what is pasted is to come between two marks (mode
+    // 2004), so the program tells it from what is typed.
+    pub bracketed_paste: bool,
+    // Whether the program asked to be told when it gains the
+    // keyboard and when it loses it (mode 1004).
+    pub focus_reports: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +44,8 @@ impl Default for Modes {
             in_front: Screen::Main,
             mouse_reports: false,
             alternate_scroll: true,
+            bracketed_paste: false,
+            focus_reports: false,
         }
     }
 }

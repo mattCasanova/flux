@@ -128,8 +128,7 @@ mod tests {
             home: Some(Path::new(HOME)),
             frames: seen.frames,
             terminal: TerminalStyle::new(TERMINAL_FONT),
-            typing_in: seen.mux.current_tab().map(Tab::focus),
-            window_has_keyboard: true,
+            has_keyboard: seen.mux.current_tab().map(Tab::focus),
             notice: seen.notice,
         };
         root.draw(bounds, context, &mut list);

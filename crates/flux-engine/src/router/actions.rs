@@ -4,7 +4,7 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, refusal, scene, way_out};
+use super::{State, paste, refusal, scene, way_out};
 use crate::handed::Handed;
 
 // No arm makes or drops a shell: the door the state was handed
@@ -26,6 +26,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::FocusPaneRight => focus_toward(state, Toward::Right),
         Action::FocusPaneUp => focus_toward(state, Toward::Up),
         Action::FocusPaneDown => focus_toward(state, Toward::Down),
+        Action::Paste => paste::paste(state, handed.now),
     }
 }
 

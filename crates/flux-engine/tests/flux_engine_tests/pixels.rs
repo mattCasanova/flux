@@ -3,7 +3,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use flux_config::Config;
-use flux_engine::{EngineShell, Handed, MakeShell, News, NoShell, Router, ShellStart, WindowShape};
+use flux_engine::{
+    EngineShell, Handed, MakeShell, News, NoShell, Router, Sent, ShellStart, WindowShape,
+};
 use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
@@ -236,7 +238,9 @@ impl EngineShell for Bare {
         self.terminal.latest()
     }
 
-    fn send(&mut self, _: Vec<u8>) {}
+    fn send(&mut self, _: Vec<u8>) -> Sent {
+        Sent::Taken
+    }
 
     fn scroll(&mut self, by: RowsUp) {
         self.terminal.scroll(by);

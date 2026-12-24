@@ -29,8 +29,12 @@ pub trait EngineShell: fmt::Debug {
     // which says the screen shows what the last frame given did.
     fn latest(&mut self) -> Latest;
     // Bytes for its program: what was typed. They are queued, and
-    // this never waits on the program reading them.
-    fn send(&mut self, bytes: Vec<u8>);
+    // this never waits on the program reading them. What became of
+    // them is said, for whoever has more to say of it than the log
+    // does: a key refused is the log's alone, and a paste refused
+    // is told to the person.
+    #[must_use]
+    fn send(&mut self, bytes: Vec<u8>) -> Sent;
     // Its pane's view goes this many rows through what its program
     // wrote and Flux kept: up toward older lines, no further than
     // the oldest, and down no further than where the view rests.
@@ -42,6 +46,17 @@ pub trait EngineShell: fmt::Debug {
     // program writes. The take after gives a frame where it was
     // elsewhere.
     fn rest(&mut self);
+}
+
+// What became of bytes sent a shell's program. Taken is queued,
+// whole, to be written in their turn, and no more than that: a
+// program may never read them. Refused is dropped, whole, with
+// nothing tried again: too much waits for a program that is not
+// reading, or its shell takes no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sent {
+    Taken,
+    Refused,
 }
 
 // What a new shell needs to start: which pane it is for, the folder

@@ -202,12 +202,13 @@ fn a_cursor_s_line_grows_with_the_cell_and_is_never_under_two_points() {
             width: 8.0,
             height: tall,
         });
-        let kind_of = |asked: CursorShape, window_has_keyboard: bool| {
+        let kind_of = |asked: CursorShape, has_keyboard: bool| {
             let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
+            let with_it = given.context(None);
             let context = Context {
                 text: &measure,
-                window_has_keyboard,
-                ..given.context(None)
+                has_keyboard: with_it.has_keyboard.filter(|_| has_keyboard),
+                ..with_it
             };
             fills_with(context)[0].kind
         };
@@ -259,32 +260,23 @@ fn only_the_pane_typing_goes_to_draws_its_cursor_solid_and_the_other_draws_a_bor
     let (given, [left, right]) = two_panes();
     assert_eq!(given.tabs.current_tab().map(Tab::focus), Some(right));
     assert_eq!(kinds(given.context(None)), [[BORDER], [FillKind::Whole]]);
-    let typing_in_the_left = Context {
-        typing_in: Some(left),
+    let the_left_has_it = Context {
+        has_keyboard: Some(left),
         ..given.context(None)
     };
-    assert_eq!(kinds(typing_in_the_left), [[FillKind::Whole], [BORDER]]);
+    assert_eq!(kinds(the_left_has_it), [[FillKind::Whole], [BORDER]]);
 }
 
-// The sidebar's search has the keys: a key typed goes to no pane.
+// The sidebar's search has the keys, or the window has not the
+// keyboard: which of the two is not a view's to know.
 #[test]
-fn while_typing_goes_to_no_pane_every_pane_draws_a_border() {
+fn while_no_pane_has_the_keyboard_every_pane_draws_a_border() {
     let (given, _) = two_panes();
     let nobody = Context {
-        typing_in: None,
+        has_keyboard: None,
         ..given.context(None)
     };
     assert_eq!(kinds(nobody), [[BORDER], [BORDER]]);
-}
-
-#[test]
-fn while_the_window_has_not_the_keyboard_every_pane_draws_a_border() {
-    let (given, _) = two_panes();
-    let without = Context {
-        window_has_keyboard: false,
-        ..given.context(None)
-    };
-    assert_eq!(kinds(without), [[BORDER], [BORDER]]);
 }
 
 #[test]
@@ -293,7 +285,7 @@ fn a_border_is_drawn_for_every_shape_asked_for_and_for_every_shape_of_the_settin
         for asked in SHAPES {
             let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
             let without = Context {
-                window_has_keyboard: false,
+                has_keyboard: None,
                 ..with_style(&given, settings)
             };
             assert_eq!(fills_with(without), [block(&given, 4, 0).of_kind(BORDER)]);
@@ -335,7 +327,7 @@ fn the_character_at_an_underline_a_bar_or_a_border_keeps_its_own_color() {
         );
     }
     let without_the_keys = Context {
-        typing_in: None,
+        has_keyboard: None,
         ..given.context(None)
     };
     assert_eq!(inks(without_the_keys), [(0, ink), (1, ink)]);

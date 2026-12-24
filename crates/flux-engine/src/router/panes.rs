@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use flux_mux::PaneId;
 
-use super::{State, refusal, scene, way_out};
+use super::{State, keys, refusal, scene, way_out};
 use crate::contents::KeepWith;
 use crate::handed::Handed;
 use crate::kept::{Kept, Round, Unfilled};
@@ -70,6 +70,7 @@ fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
         text: handed.text,
         pixels: handed.pixels,
         theme: &state.theme,
+        has_keyboard: keys::has_keyboard(state),
     };
     state.contents.keep(&state.mux, room, with)
 }

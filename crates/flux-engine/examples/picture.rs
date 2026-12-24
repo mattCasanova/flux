@@ -14,10 +14,11 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use flux_cells::CursorShape;
+use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, ShellStart, StateStart,
-    TestCards, WindowShape,
+    EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, Sent,
+    ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::TerminalFace;
 use flux_input::{Button, Composing, Input, Press, Wheel};
@@ -128,7 +129,9 @@ impl EngineShell for Threadless {
     }
 
     // No program is there to read it.
-    fn send(&mut self, _: Vec<u8>) {}
+    fn send(&mut self, _: Vec<u8>) -> Sent {
+        Sent::Taken
+    }
 
     fn scroll(&mut self, by: RowsUp) {
         self.0.scroll(by);
@@ -159,6 +162,17 @@ impl MakeShell for Shells {
                 Ok(Box::new(Threadless(terminal)))
             }
         }
+    }
+}
+
+// A picture reads nothing of the person's, their clipboard least
+// of all: this one holds nothing, and no scene pastes.
+#[derive(Debug)]
+struct NothingCopied;
+
+impl EngineClipboard for NothingCopied {
+    fn read(&mut self) -> Result<Held, ClipboardError> {
+        Ok(Held::Nothing)
     }
 }
 
@@ -404,6 +418,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
             }),
         scrollback_lines: usize_from_u32(config.scrollback.lines),
         shells: Box::new(shells),
+        clipboard: Box::new(NothingCopied),
     })
 }
 

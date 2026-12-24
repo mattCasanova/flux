@@ -27,12 +27,13 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart,
-    StateStart, Wake, WindowShape,
+    EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell, Router, ShellSessions,
+    ShellStart, ShellToStart, StateStart, Wake, WindowShape,
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
@@ -112,7 +113,12 @@ fn handed() -> Handed<'static> {
     }
 }
 
-fn start(home: &Path, theme: Theme, shells: Box<dyn MakeShell>) -> StateStart {
+fn start(
+    home: &Path,
+    theme: Theme,
+    shells: Box<dyn MakeShell>,
+    clipboard: Box<dyn EngineClipboard>,
+) -> StateStart {
     StateStart {
         window: WINDOW,
         keymap: Keymap::defaults(),
@@ -124,6 +130,7 @@ fn start(home: &Path, theme: Theme, shells: Box<dyn MakeShell>) -> StateStart {
         terminal: TerminalStyle::new(TERMINAL_FONT),
         scrollback_lines: LINES_KEPT,
         shells,
+        clipboard,
     }
 }
 
@@ -252,6 +259,27 @@ fn with_a_real_shell_themed(
     handed: Handed<'_>,
     theme: Theme,
 ) -> Option<(Router, Receiver<PaneId>)> {
+    with_a_real_shell_of(home, handed, theme, Box::new(Holding(Held::Nothing)))
+}
+
+// What stands in for the system's clipboard, which no test reads:
+// it holds what the test put on it.
+#[derive(Debug)]
+struct Holding(Held);
+
+impl EngineClipboard for Holding {
+    fn read(&mut self) -> Result<Held, ClipboardError> {
+        Ok(self.0.clone())
+    }
+}
+
+// The same, with what stands in for the clipboard.
+fn with_a_real_shell_of(
+    home: &Path,
+    handed: Handed<'_>,
+    theme: Theme,
+    clipboard: Box<dyn EngineClipboard>,
+) -> Option<(Router, Receiver<PaneId>)> {
     let program = home.join(SCRIPT);
     fs::write(&program, script(home)).expect("the script is written");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
@@ -274,7 +302,7 @@ fn with_a_real_shell_themed(
         sessions,
         skipped: Rc::clone(&skipped),
     });
-    let router = Router::new(start(home, theme, shells), handed);
+    let router = Router::new(start(home, theme, shells, clipboard), handed);
     (!skipped.get()).then_some((router, news))
 }
 
@@ -622,4 +650,47 @@ fn a_real_shells_program_reads_the_background_of_the_theme_the_state_was_handed(
     );
     drop(router);
     until_the_shell_is_gone(&news);
+}
+
+// What the stand-in clipboard holds, pasted by its action: through
+// the router, the pane's content and the session's writer to the
+// real shell, which has the bytes as typed. A plain `/bin/sh` asks
+// for no marks round a paste, so the line is on its command line as
+// it was copied; Enter then runs it, and what it prints is drawn.
+#[test]
+fn a_command_pasted_from_the_clipboard_and_entered_is_run_by_the_real_shell() {
+    let home = Scratch::for_this_test(&[]);
+    let (drawn, lines) = logged_by(|| {
+        let board = Box::new(Holding(Held::Text(COMMAND.to_owned())));
+        let (mut router, news) =
+            with_a_real_shell_of(home.path(), handed(), default_theme(), board)?;
+        let _at_the_prompt = until_the_prompt_is_drawn(&mut router, &news, handed());
+        router.run(Action::Paste, handed());
+        let pasted = format!("{PROMPT} {COMMAND}");
+        let (_told, echoed) = until_drawn(&mut router, &news, handed(), "the paste", |drawn| {
+            drawn.first().is_some_and(|row| *row == pasted)
+        });
+        assert_eq!(echoed, [pasted], "pasted, and not yet run");
+        assert!(!router.input(Input::Key(named(NamedKey::Enter)), handed()));
+        let waited_for = "what the command prints";
+        let (_news, drawn) = until_drawn(&mut router, &news, handed(), waited_for, |drawn| {
+            drawn.len() >= 3 && drawn.get(2).is_some_and(|row| row == PROMPT)
+        });
+        drop(router);
+        until_the_shell_is_gone(&news);
+        Some(drawn)
+    });
+    let Some(drawn) = drawn else {
+        return;
+    };
+
+    assert_eq!(
+        drawn,
+        [&format!("{PROMPT} {COMMAND}"), PRINTED, PROMPT],
+        "the command line pasted, what it printed, and the prompt again"
+    );
+    for line in &lines {
+        assert!(!line.text.contains(PRINTED), "{line:?}");
+        assert!(!line.text.contains("echo"), "{line:?}");
+    }
 }

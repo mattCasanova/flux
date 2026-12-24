@@ -110,13 +110,13 @@ fn show(folder: &Path) -> Result<(), String> {
         let at_the_prompt = rows.iter().rfind(|row| !row.is_empty()) == Some(&PROMPT.to_owned());
         step = match step {
             Step::Started if at_the_prompt => {
-                session.send(TYPED.as_bytes().to_vec());
+                let _sent = session.send(TYPED.as_bytes().to_vec());
                 Step::Typed
             }
             Step::Typed if at_the_prompt && rows.iter().any(|row| row == "hello") => {
                 print(&rows);
                 // Ended before its folder is removed from under it.
-                session.send(EXIT.as_bytes().to_vec());
+                let _sent = session.send(EXIT.as_bytes().to_vec());
                 Step::Leaving
             }
             Step::Leaving if latest.ended => return Ok(()),

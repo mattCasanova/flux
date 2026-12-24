@@ -1,20 +1,24 @@
+use std::fmt::{self, Debug, Formatter};
+use std::path::PathBuf;
+
 use flux_input::{Composed, Composing, KeyInput, Modifiers};
 use flux_keys::Keyboard;
 
 // What is typed to a pane, as one message: it is handed down, a
 // method a layer, to whatever fills the pane, which alone knows
 // what becomes of each kind and whether what is drawn changed. A
-// new kind (a paste) is a variant here, and the compiler asks
-// whoever matches on it for its arm.
+// new kind is a variant here, and the compiler asks whoever matches
+// on it for its arm.
 //
-// Each kind holds a `flux-input` type, whose `Debug` leaves out
-// what was typed, so this one's does too.
+// Each kind holds a type whose `Debug` leaves out what was typed
+// (`flux-input`'s, and `Pasted`), so this one's does too.
 //
 // A key comes with what was held and with the keyboard it was typed
 // on: what it sends a program turns on all three, and only what
 // fills the pane knows what the program asked besides. Text an
 // input method made comes with neither: it is text, whatever was
-// held.
+// held. What is pasted comes as it was copied, text or files: what
+// it is sent as turns on who takes it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Typing<'a> {
     Key {
@@ -24,4 +28,78 @@ pub(crate) enum Typing<'a> {
     },
     Composed(&'a Composed),
     Composing(&'a Composing),
+    Paste(Pasted<'a>),
+}
+
+// What was pasted, as it came off the clipboard: text, or files.
+// Files travel as files, and are written as text only by whoever
+// takes them: how a path is typed turns on the taker (a program is
+// typed a path with no quote open; an input box will quote one by
+// the quote open at its cursor), and some take none.
+//
+// It is what a person copied, so it is printed no more than what
+// they typed is, and less: not its length, as a password is copied
+// more often than typed.
+#[derive(Clone, Copy)]
+pub(crate) enum Pasted<'a> {
+    Text(&'a str),
+    Files(&'a [PathBuf]),
+}
+
+impl Debug for Pasted<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Text(_) => "Text(hidden)",
+            Self::Files(_) => "Files(hidden)",
+        })
+    }
+}
+
+// What came of something typed, on its way back up from whoever
+// took it. `new` is what is then shown, where typing changed it: a
+// pane's frame, and further up only that there is one. `outcome`
+// is what became of what was typed. Of a key nobody reads it: a
+// key refused is the log's alone. Of a paste, whoever pasted says
+// it on screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Typed<New> {
+    pub(crate) new: New,
+    pub(crate) outcome: Outcome,
+}
+
+// One answer, the worst of what happened: files with a name left
+// out whose other paths a shell then refused were refused.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    // There was nothing to send, or nobody to take it.
+    #[default]
+    Nothing,
+    // All of it was taken: by a field of Flux's own, or by a shell,
+    // to be written to its program.
+    Taken,
+    // The pane's shell took none of it: its program is not reading.
+    Refused,
+    // Files, handed to what takes none.
+    FilesNotTaken,
+    // Files, some with names that cannot be typed. Those were left
+    // out, and the rest, if there were any, were taken.
+    NamesLeftOut,
+}
+
+impl<New: Default> Typed<New> {
+    pub(crate) fn nothing() -> Self {
+        Self {
+            new: New::default(),
+            outcome: Outcome::Nothing,
+        }
+    }
+}
+
+impl<New> Typed<New> {
+    pub(crate) fn map<Other>(self, new: impl FnOnce(New) -> Other) -> Typed<Other> {
+        Typed {
+            new: new(self.new),
+            outcome: self.outcome,
+        }
+    }
 }

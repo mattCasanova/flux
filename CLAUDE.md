@@ -126,7 +126,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   setting's control, or a press on one tab's row, is not one.
   `menu.rs` says which action is in which menu (`MENUS` in
   `constants.rs`, the old Flux's plan less the lines whose actions
-  Flux has not yet; Edit and Help come back with their first
+  Flux has not yet; Edit is back with Paste, its one line, third
+  as the old Flux had it, and Help comes back with its first
   action): plain data, the same on every system, with the lines the
   system provides itself (`SystemItem`: About, Hide, Minimize).
   Every action is in one menu and no more, and a test keeps a new
@@ -195,8 +196,55 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   system gives with it, as in the old Flux. Each key's bytes are
   rows of tables in `constants.rs` (`CONTROL_KEYS`, `OLD_FORMS`),
   searched from the first row.
+  `Paste` is a row of the action table, in the group `Edit`, with
+  the old Flux's name, label and key: the leader and V (Cmd+V on a
+  Mac, Ctrl+Shift+V on Linux). What a paste sends is said beside
+  `key_bytes`, pure, in `paste.rs` (its marks and signs in
+  `constants.rs`). `paste_bytes` is
+  handed the text and whether the program asked for marks round a
+  paste (mode 2004). Where it did, the text goes between
+  `ESC [ 200 ~` and `ESC [ 201 ~`, its line ends as they were
+  copied, with three characters first taken out of it, in one
+  pass (`NOT_IN_A_MARKED_PASTE`): every escape (U+001B), the one
+  character that means `ESC [` (U+009B), and every Ctrl+C
+  (U+0003). With no escape left there is no end mark in the text,
+  whole or in halves, and nothing for the closing mark to join
+  with: left in, an end mark would end the paste early and the
+  rest would reach the program as typed. Ctrl+C goes as some
+  shells end a marked paste when one comes. Marked text with
+  nothing left in it sends nothing. Where the program asked for
+  no marks, each line's end, a line feed alone or after a return,
+  is sent as one return, the key that ends a line: a program that
+  reads keys raw takes a line feed as Ctrl+J, and for one that
+  reads lines the PTY turns the return into a line feed. Nothing
+  else is changed there, an escape neither. No text sends
+  nothing. Both rules are Alacritty's (its `event.rs`, `paste`),
+  with U+009B added, and both differ from the old Flux's, which
+  took out the end mark alone, reading all the text again for
+  each layer of marks nested in it, and sent a line feed as it
+  was (its `Pane::paste`). (Both are Claude's, not yet read by
+  Matt.) `paths_as_typed`
+  writes copied files as the old Flux typed them to a program:
+  each path with a backslash before every character that is not
+  plain (a letter, a digit, a letter past ASCII, or one of
+  `_ - . / , : @ % +`), and a space after each. A path that is
+  not text, holds a control character or has no characters at
+  all is left out and counted
+  (`TypedPaths`' `left_out`); a `TypedPaths` prints only that
+  count. How a path is quoted is no matter of keys: it sits here
+  as a stand-in until the input box, which will quote a path by
+  the quote open at its cursor, or dropped files need it, when it
+  gets a crate of its own, which is Matt's to decide (Claude's,
+  not yet read by Matt). `keyboard_report_bytes`
+  (`keyboard_report.rs`) says what a program that asked to be told
+  of the keyboard (mode 1004, "focus reporting") is sent: `ESC [ I`
+  for `KeyboardReport::Gained` and `ESC [ O` for
+  `KeyboardReport::Lost`. It is named for the keyboard, as the
+  window's own gain and loss are, and is no focus of the mux's.
   Its public tests are `tests/flux_keys_tests/`, a file for each
-  subject (`alt.rs` is the table of what Alt sends, a row a key,
+  subject (`paste.rs` is a paste's bytes and files' paths,
+  `keyboard_report.rs` the two reports; `alt.rs` is the table of
+  what Alt sends, a row a key,
   on Linux's keyboard and a Mac's with each choice). The few left at the foot of `keymap.rs`, `chord.rs` and
   `key_bytes.rs` name what is not public: each platform's leading
   modifiers, `LATER_ACTIONS`, the table of named keys, a keymap's
@@ -569,8 +617,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   what the shell's program has asked for (`modes`, a `Modes`:
   `app_cursor`, the arrows in their application form; `in_front`,
   which `Screen` is in front, the crate's own enum; `mouse_reports`,
-  whether it asked to be told of the mouse; and `alternate_scroll`,
-  whether the wheel is arrows on the alternate screen), at
+  whether it asked to be told of the mouse; `alternate_scroll`,
+  whether the wheel is arrows on the alternate screen;
+  `bracketed_paste`, whether it asked for marks round a paste; and
+  `focus_reports`, whether it asked to be told of the keyboard
+  gained and lost), at
   every take, with a frame or with none: whoever holds the pane
   keeps the last and turns a key into bytes by it, and says where
   a turn of the wheel goes, on the thread
@@ -649,9 +700,13 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   the mouse in any of the three ways (`CSI ? 1000 h`, `1002`,
   `1003`: how a report is written, `1006`, asks for none); and
   `alternate_scroll`, the wheel as arrows on the alternate screen
-  (`CSI ? 1007 h` and `l`). That last is on where no program
+  (`CSI ? 1007 h` and `l`); `bracketed_paste`, marks round a paste
+  (`CSI ? 2004 h` and `l`); and `focus_reports`, to be told of the
+  keyboard gained and lost (`CSI ? 1004 h` and `l`). The wheel as
+  arrows is on where no program
   said: it is the library's default (`TermMode::default`), and
-  xterm's is off. `Modes::default()` is what a new screen has. Each
+  xterm's is off. The recorded vim asks for the last two while it
+  shows, and takes them back as it leaves. `Modes::default()` is what a new screen has. Each
   mode is said for both screens, and a full reset takes them
   back. The Kitty
   keyboard protocol is off (the library's `kitty_keyboard`): a
@@ -1732,7 +1787,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   view back at rest, each `Terminal`'s own under the lock, as a
   new size is told, so each waits for one step of the reader at
   most, and neither wakes anyone: whoever asked takes the frame
-  after; `send` queues bytes typed to the shell. One holder is
+  after; `send` queues bytes typed to the shell, and says what
+  became of them (`Sent`: `Taken`, or `Refused`), at once and
+  without waiting. One holder is
   meant, and the type says so: `resize`, `latest`, `show`,
   `scroll` and `rest` take
   `&mut self`, as two sizes told at once could reach the PTY out
@@ -1809,9 +1866,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   stops waiting then, so a large send counts for less as it goes
   and what is typed meanwhile is refused only while a bound's
   worth truly waits. A write that is interrupted is tried again.
-  A send refused is dropped. Nothing tries it again, and `send`
-  tells its caller nothing: telling the person is the step's that
-  pastes (T6a). It is a warning in the log, in its kind's own
+  A send refused is dropped. Nothing tries it again. `typed` says
+  which it was (`Sent`), and `send` hands that on, `#[must_use]`:
+  whoever pasted says a paste refused on screen (`flux-engine`),
+  and a key's answer is let go by name. `Taken` is taken to be
+  written, not written: a send taken and then dropped with the
+  queue at the thread's end is still `Taken`. A send of no bytes
+  is `Taken`, as there was nothing to refuse. An answer's refusal
+  is told to nobody. A refusal is also a warning in the log, in its kind's own
   words (the program is not reading what is typed; the program
   asks and does not read its answers), once: a refusal is not
   said again until a send has been taken while less than half
@@ -1878,6 +1940,48 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   so what is taken and refused is counted and not timed). The
   `prompt` example starts `/bin/sh` in a folder of its own, with a
   made-up cell, and prints its screen as text.
+- `flux-clipboard`: the system's clipboard, to read (Matt's yes to
+  the crate and its library, 2026-12-22). The only crate that
+  names `arboard` (version 3, with its default features, as the
+  old Flux had it: the one feature is what reads a picture), and
+  none of its types is in the public API; it names none of Flux's
+  crates. A `Clipboard` is made without asking the system for
+  anything: the system's clipboard is opened at the first `read`,
+  so one that cannot be opened is that read's error and no
+  failure at start, and is tried again at the next. `read` gives
+  what the clipboard holds as one value, `Held`, in the old
+  Flux's order (its `handle_paste` and `Board`): `Files`, their
+  paths, where any were copied; else `Text`, where there is any;
+  else `Picture`, a picture and no text; else `Nothing`. Each
+  kind is asked for only where the one before it gave nothing, a
+  picture last, as the system reads one whole to say it is
+  there; a picture that is there and could not be decoded is a
+  `Picture` all the same, and a warning. A kind the clipboard
+  has none of is no error; any other failure of a read ends it
+  (`ClipboardError`: `NotOpened`, or `NotRead` with which `Kind`,
+  each keeping its cause). A file's path is handed on as the
+  library gave it: the old Flux took a return off the end of
+  each, which `arboard` 3.7.0 takes off itself as it splits the
+  list of copied files (`paths_from_uri_list`), so a second one
+  taken off would be a name's own. On X11 a read that timed out,
+  after the library's 4 seconds, comes back as "nothing there"
+  and cannot be told from it: a clipboard whose owner hangs reads
+  as an empty one. The rule is a private function over a private
+  trait of the three reads (`board.rs`), so it is tested with a
+  made-up board: no test and no example reads the real
+  clipboard. `Held` prints its kind and never what it holds
+  (`Files(hidden)`), as what was copied is no line of the log's.
+  It only reads: nothing here sets the clipboard yet. A read
+  waits on the program that owns what was copied, and where it
+  is made from is its caller's to answer for (`flux-engine`,
+  below, "Paste"). Its public tests are
+  `tests/flux_clipboard_tests.rs`: what is printed, the errors'
+  words and causes, that a clipboard is made without the system,
+  and that only this crate names the library and no public item
+  is written with its types.
+  Those of the rule are at the foot of `board.rs`. (That the
+  clipboard is opened at the first read and not at start is
+  Claude's, not yet read by Matt.)
 - `flux-file`: reads and writes Flux's own TOML files, so no other
   crate checks, opens, versions or changes a file. Reading gives a
   file up to its table. `read` refuses
@@ -2547,13 +2651,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `Looks::of` takes nothing more. What is behind that cell is left
   as it is, and the block is drawn over it. Under an underline, a
   bar or a border a character keeps its own color. The view is
-  handed who has the keys and works nothing out: `Context` says
-  which pane a key typed now would go to (`typing_in`, none while
-  the sidebar's search has the keys) and whether the window has
-  the keyboard (`window_has_keyboard`), and `MainArea` hands each
-  `PaneView` the one fact, both together (`typed_at`: the
-  sidebar's `has_keys` is another thing, and does not count the
-  window). No cursor blinks: a
+  handed who has the keyboard and works nothing out: `Context`
+  says which pane has it (`has_keyboard`: the pane a key typed
+  now would go to, while the window has the keyboard, and none
+  while the sidebar's search has the keys or the window has not
+  the keyboard), one fact, as no view needs the two apart, and
+  `MainArea` hands each `PaneView` whether it is that pane
+  (`typed_at`: the sidebar's `has_keys` is another thing, and
+  does not count the window). No cursor blinks: a
   shape that was asked for as blinking is drawn steady. Not drawn
   yet, each its own step's: text an input method is putting
   together, at the cursor; the cursor on a wide character's second
@@ -2624,7 +2729,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   `key` takes a key and says what it did (`Answer`): `Edited`,
   `Nothing`, or `Enter` or `Escape`, which only its owner can act
   on; without the keys it takes none. It holds one line: control
-  characters and line breaks are left out. What an input method is
+  characters and line breaks are left out. `paste` puts pasted
+  text in at the caret as text an input method made goes in: the
+  lines of a paste are joined, what was being composed is ended,
+  and a field without the keys takes none (`Sidebar::paste` hands
+  it to the search field). What an input method is
   putting together (`compose`) is the field's to show and no part
   of its text: it is kept split where the method marks it
   (`text_field/composing.rs`, a `Composition`), and drawn at the
@@ -2668,9 +2777,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   pane's `flux-paneframe` `PaneFrame` by its `PaneId` (`frames`, a
   `&dyn Frames`),
   how the settings say the terminal's text is drawn (`terminal`,
-  a `TerminalStyle`), which pane a key typed now would go to and
-  whether the window has the keyboard (`typing_in`,
-  `window_has_keyboard`, for a pane's cursor), and the
+  a `TerminalStyle`), which pane has the keyboard
+  (`has_keyboard`, for a pane's cursor), and the
   `flux-notices` `Notice` showing at the moment of the draw, if
   any. A `TerminalStyle` (`terminal_style.rs`) is one value, with
   private fields: the `Font` of the terminal's text (`font`),
@@ -2865,7 +2973,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   shown changed, not whether it took the key. What an input method
   sends, `composing` and `composed`, is typing, goes where
   a key that types does and never to the keymap), `actions.rs` (the switch on
-  `Action`), `pointer.rs` (a move, a press by what is under the
+  `Action`), `paste.rs` (what the clipboard holds, read and sent
+  where typing goes; below), `pointer.rs` (a move, a press by what is under the
   pointer, what holds it and what it is drawn as), `wheel.rs` (a
   turn of the wheel, by what is under the pointer; below), `news.rs` (the
   switch on `News`, what another thread told), `panes.rs` (what
@@ -2959,7 +3068,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   home, `State`'s `theme`, and a keep is lent it each time. What a
   keep is handed with the tabs and their room is one value with a
   name for each thing (`KeepWith` in `contents.rs`: `text`, who
-  measures; `pixels`, who says the cell in pixels; `theme`), made
+  measures; `pixels`, who says the cell in pixels; `theme`; and
+  `has_keyboard`, the pane that has the keyboard, if one has), made
   in `router/panes.rs` at each keep, so one thing more for a keep
   is a field there. A shell is started with a `TerminalSetup` of
   the theme's palette (`Theme::palette`) and the count of lines,
@@ -3022,20 +3132,25 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   are kept (below).
   What is typed to a pane is one message, `Typing` (`typing.rs`):
   a key with the modifiers held and the keyboard it was typed on,
-  text an input method made, or
-  text it is still putting together; a paste will be a fourth.
+  text an input method made,
+  text it is still putting together, or a paste (`Pasted`, text
+  or files as they were copied, whose `Debug` prints none of it,
+  not its length).
   The router (`keys.rs`) hands it to `Contents::type_in` for
   the pane, and one
   method a layer (`type_in`) carries it down to what fills the
-  pane. The answer, whether what is drawn changed, comes back up
-  from there: `Contents` says no itself only for a pane nothing
+  pane. The answer comes back up from there, a `Typed`: whether
+  what is drawn changed, and what became of what was typed
+  (`Outcome`, below, "Paste"), which only a paste's
+  sender reads. `Contents` says no itself only for a pane nothing
   fills. The router knows no key's bytes, not Enter's.
   `PaneShell::type_in` matches on the message with every kind
   named. A key asks `flux-keys`' `key_bytes` with the keyboard
   that came with it and what the program asked
   (`read`, which names every field of `Modes`, makes of them
-  what a key is turned into bytes by and where the wheel goes,
-  and holds the
+  what a key is turned into bytes by, where the wheel goes,
+  whether a paste goes in its marks and whether the program is
+  told of the keyboard, and holds the
   Kitty protocol's three off until T6c), and sends what it gives;
   a key that gives none sends nothing. The keyboard is a value
   handed in where the state is made (`StateStart.keyboard`), kept
@@ -3044,7 +3159,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   under the router names the platform, so a test hands a router
   either platform's (`tests/flux_engine_tests/keyboard.rs`). Text
   an input method made
-  goes as its UTF-8, and is never Alt, whatever is held. Text still being composed is not a
+  goes as its UTF-8, and is never Alt, whatever is held. A paste
+  first asks the shell what it has, then asks `flux-keys`'
+  `paste_bytes` with whether the program asks for marks, and is
+  one send (below, "Paste"). Text still being composed is not a
   pane's to show yet and sends nothing: its arm there
   is where the step that draws it at a pane's cursor will. No
   state is kept of it, so a method that never says it has ended
@@ -3060,8 +3178,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   does: whatever is sent a program as typed finds its pane's
   view at rest, as in the old Flux, where typing went back to
   the newest line (`PaneShell::typed`: a key that sends bytes,
-  and text an input method made; what sends nothing leaves the
-  view where it is). So where the wheel has turned the view
+  text an input method made, and a paste; what sends nothing
+  leaves the view where it is). So where the wheel has turned the view
   since it was last put at rest, the shell is told to rest
   before the bytes are sent, and then asked what it has, and
   `type_in` gives back the frame, one method a layer as the
@@ -3144,7 +3262,9 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   engine for each change), asked what it has (`latest`, one
   call that gives one value, `flux-paneframe`'s `Latest`, whose
   frame is none where nothing is new), sent bytes for its
-  program (`send`: queued, and it never waits), told to move its
+  program (`send`: queued, and it never waits; it says what
+  became of them, the engine's own `Sent`, `Taken` or `Refused`,
+  made of the session's in `shell_sessions.rs`), told to move its
   pane's view some rows through what its program wrote
   (`scroll`, a `RowsUp`) and told to put the view back at rest
   (`rest`): the take after either gives the frame, where the
@@ -3198,9 +3318,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   whose shell has ended (`Kept`'s `ended`, in the mux's order). It
   asks that of what fills each pane, after the telling, and notes
   it nowhere else, so an end is handed back wherever it was
-  found: at news of the shell before the `keep`, or in it, at a
-  new shell's first take, at the take after a new size, or at the
-  take of a pane shown again. Whoever is handed either list owes
+  found: at news of the shell before the `keep`, at the take a
+  paste asks first, or in the `keep`, at a
+  new shell's first take, at the take after a new size, at the
+  take of a pane shown again, or at the take before a pane's
+  program is told of the keyboard. Whoever is handed either list owes
   for each pane what takes it off the list, and then a keep
   again: a pane that could not be filled is closed, or has the
   reason said in it; a pane whose shell has ended is closed.
@@ -3354,7 +3476,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   that a view the wheel turned is put at rest by the first thing
   typed to its pane, and no view by anything else; and that
   nothing outside an input scrolls or rests one. It counts the
-  turns that scrolled a pane and the views put at rest. Now and
+  turns that scrolled a pane and the views put at rest. It
+  pastes, by each of the three ways an action is run, with a
+  stand-in clipboard that holds a line: what is pasted is sent
+  whole, in one send, its line end a return, to the pane that had
+  the keys and to no other, or goes into the search field while that has them and
+  to no shell; it counts both. Now and
   then in the walk no shell can be started,
   for a while, and a pane opened then must be closed again. And
   now and then a shell ends by itself, with news of it at once or
@@ -3421,10 +3548,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   drawn ten lines further back once the window is ten rows
   taller, from the lines the terminal keeps; and `fakes.rs`' `Desk`, whose
   terminals a test goes on feeding once the state holds them, as
-  a shell's thread would, and which notes what each is sent and
-  what each answered its program:
+  a shell's thread would, which notes what each is sent and
+  what each answered its program, and whose shells a test has
+  refuse what they are sent:
   `shell_news.rs`, `shell_ends.rs`, `typing.rs`, `cursor.rs`,
-  `colors.rs` and `wheel.rs`
+  `colors.rs`, `wheel.rs`, `paste.rs` and `focus_reports.rs`
   use it)
   and in the `picture` example.
   The engine names `flux-terminal` for the one value, the
@@ -3450,16 +3578,54 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   with the keyboard, and one that opened without and was never
   told so draws a cursor as if typed at, which is less wrong
   than a window with the keyboard that draws none to type at
-  (Claude's, not yet read by Matt). With each draw and each hit
-  the views are handed it, and the pane a key typed now would go
-  to (`keys::typing_in`, the router's `typist` where that is a
-  pane), so a pane's cursor is drawn solid only where typing
+  (Claude's, not yet read by Matt). Which pane has the keyboard
+  is said once, by one function beside `typist`
+  (`keys::has_keyboard`): the pane a key typed now would go to,
+  where that is a pane, while the window has the keyboard. With
+  each draw and each hit the views are handed that one fact
+  (`Context.has_keyboard`), so a pane's cursor is drawn solid only where typing
   goes: not in a pane without the focus, not while the sidebar's
   search has the keys, and nowhere while the window has not the
   keyboard. The old Flux drew a cursor only in the pane with the
   focus, and the same whether or not its window had the
   keyboard. The search field's own caret does not change when the
   window loses the keyboard: that is not built.
+  That same fact is what a program is told of the keyboard, where
+  it asked (mode 1004, `Modes`' `focus_reports`). The old Flux
+  sent no such report: this is the design's rule
+  (`shell-design-research/keys.md`: when "window focused and pane
+  focused" changes). A pane has
+  the keyboard as `keys::has_keyboard` says, which is when its
+  cursor is drawn solid. `Contents` keeps which pane was last
+  told it has the keyboard (`told_it_has_keyboard`), and each
+  keep is handed who has it now (`KeepWith`'s `has_keyboard`):
+  in a keep that tells the shells, where
+  that is another pane than the last, the one that had it is told
+  it lost it and the one that has it that it gained it, by a
+  method of its own a layer (`report_keyboard`, a `flux-keys`
+  `KeyboardReport`, down
+  `PaneContent`, `Fills` and `PaneShell`). `PaneShell` first
+  asks its shell what it has, a take, and sends
+  `keyboard_report_bytes` only where the program asks at that
+  moment: by the modes of the last take, a program that asked
+  just before the window lost the keyboard, with news of that
+  still on its way, would be told nothing. What that take found
+  written is kept and drawn. It may also find the shell ended,
+  which is why the telling is in the keep, before the keep asks
+  which shells have ended: the pane is closed in that change, as
+  at any take, and such a shell is told nothing.
+  So the window losing the keyboard tells the one pane typed at
+  and no pane beside it, which was told when the focus left it;
+  the focus moving between panes or tabs, and the sidebar's
+  search taking the keys and giving them back, tell as the
+  window does; and no place that moves the focus says so. A pane
+  that has closed is told nothing. A report is no typing: it
+  goes by no `Typing`, rests no view, and one refused is the
+  log's alone. A program is told nothing at the moment it asks.
+  (That a pane's own focus tells its program, as the window's
+  does, that it is told where the panes are kept, that its shell
+  is asked first, and that asking is answered nothing are
+  Claude's, not yet read by Matt.)
   Each part keeps its own hold, and `held` in `pointer.rs` is the
   one place that asks them all (`Held`: the sidebar's edge, or a
   gap), so a new thing to hold is a new arm the compiler asks for.
@@ -3529,7 +3695,74 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   an input box. A press on the field
   gives it the keys; Escape, a press anywhere else, or hiding the
   sidebar takes them away, and what was typed stays. Nothing is
-  searched yet: that waits for groups. Every way out
+  searched yet: that waits for groups.
+  Paste (`router/paste.rs`) reads the clipboard, hands what it
+  holds to whoever has the keys, and says on screen what came of
+  it; it holds no rule about a taker. The clipboard is
+  met at a trait (`clipboard.rs`, `EngineClipboard`: `read`, which
+  gives `flux-clipboard`'s `Held` or its error, values a test
+  makes), boxed and handed in where the state is made
+  (`StateStart.clipboard`), as the maker of shells is: the engine
+  hands the real `Clipboard`, a test a stand-in that holds what
+  the test put on it (`fakes.rs`, `Board`), and the `picture`
+  example one of its own that holds nothing. The clipboard is
+  read on the thread that draws, when the action runs. That
+  breaks "Work that waits on something outside Flux is not done
+  on the thread that draws": a read waits on the program that
+  owns what was copied. The reason: what is pasted must be what
+  the clipboard held at the press, the read is most often the
+  system's own short call, and the old Flux read it so. What it
+  can cost: a Mac sets no limit on how long that program may
+  take to answer, and on X11 the library waits up to 4 seconds a
+  read, of up to three reads, with no frame drawn and no key
+  taken meanwhile. It is an exception, Claude's, for Matt to
+  rule on; not yet read by him. What was read travels as it was
+  copied: `Typing::Paste` holds a `Pasted`, text or files
+  (`Pasted::Text`, `Pasted::Files`, whose `Debug` prints neither),
+  and goes to whoever has the keys (`typist`) down the road a
+  key travels. The taker says what it is typed as and whether it
+  takes it. A pane's shell (`PaneShell::paste`) writes files as
+  their paths (`flux-keys`' `paths_as_typed`) and text as it is,
+  each through `paste_bytes`, in marks where its program asks,
+  with the view put at rest first as for any typing. It asks its
+  shell what the program wants at that moment, a take, as a turn
+  of the wheel does, and not the modes of the last take: a paste
+  that lands just after vim asked for marks would else go in as
+  keys typed, and one just after vim left would be marked for a
+  shell that asked for none. A key goes by the last take, as
+  before. The sidebar's search field takes text at its caret,
+  one line, and takes no files (`keys.rs`, `in_the_sidebar`).
+  What came of it comes back up as one value, `Typed`'s
+  `outcome` (`Outcome`, in `typing.rs`): `Nothing`, `Taken`,
+  `Refused` (the shell took none of it, from
+  `EngineShell::send`'s answer), `FilesNotTaken`, or
+  `NamesLeftOut`; the worst of what happened, so files a shell
+  refused are `Refused` though a name was left out too.
+  `router/paste.rs` matches on it with every kind named. A paste
+  is one send, whole or not at all: one refused is a warning
+  notice, "the program is not reading: the paste was not sent",
+  through `refusal::refuse`. Files handed to what takes none are
+  said in a warning notice, "files cannot be pasted here", words
+  that name no taker, as whoever says them asked nobody who took
+  it. A file whose name cannot be typed is left out and said,
+  "that file's name cannot be typed", the old Flux's words, and
+  the rest are pasted. A picture and no
+  text sends nothing and says so in the old Flux's words, a
+  notice that is information. Nothing on the clipboard is nothing
+  done. A clipboard that cannot be read is a warning notice in
+  the error's own words, cause by cause, through
+  `refusal::refuse`. A key refused is still the session's
+  line in the log alone. Nothing pasted is in the log at any
+  level, nor how much there was: what a file's name was is left
+  out of the line that says it was not pasted. The chord and the
+  menu's line are one press run once, by `MenuLink`. (Claude's,
+  not yet read by Matt: that files travel as files and the taker
+  writes them; the one `Outcome` and its order; that the search
+  field takes no files, in words of Claude's, where the old Flux
+  refused them to its find bar; that a name left out is said and
+  the rest still pasted, as the old Flux did; that a paste asks
+  its shell first; and the trait's
+  use of `flux-clipboard`'s own two types.) Every way out
   (the Quit action, the window's close button, the last pane
   closing, by hand or as its shell ends) goes through
   `way_out::quit`, where Flux will ask first
@@ -3552,7 +3785,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   a test drives with stand-ins: `Router`, what it is made from
   (`StateStart`), `WindowShape` and `Handed`, `Engine`
   and its `Parts`, a shell's two traits with `ShellStart`,
-  `NoShell` and `TestCards`, the real maker (`ShellSessions`, with
+  `Sent`, `NoShell` and `TestCards`, the clipboard's trait
+  (`EngineClipboard`), the real maker (`ShellSessions`, with
   `ShellToStart`), `Saved`, the `Inbox` with its `Messenger`,
   `Wake`, `News` and `NotSaved`, the four traits (`EngineWindow`,
   `EngineRenderer`, `Clock`, `Settings`) and `SAME_PRESS`. `State`
@@ -3623,7 +3857,27 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   once among them, where it goes on and not back), a tab's only
   pane and a tab behind, the last pane of all, an end found at
   each of the four takes and said once though its shell says it
-  twice, and one found by the keep after a closing. Six
+  twice, and one found by the keep after a closing. A paste is
+  `paste.rs`, with the stand-in clipboard: the text sent, a
+  return for each line end, to the pane in focus and no other,
+  in marks where that pane's program asks, by what it asks at
+  the moment with news of it still on its way, and with no
+  escape and no Ctrl+C left in it, files as their
+  paths, a name that cannot be typed, a picture, nothing, a
+  clipboard that cannot be read, the search field, files not
+  taken there, a paste the shell did not take said on screen and
+  a key not, files refused said as refused though a name was
+  left out, the view put at rest, the chord and the menu's line each
+  pasting once and one press as both pasting once, and that no
+  line of the log at any level holds a marker that was pasted
+  each of those ways, or its length. The reports of the keyboard
+  are `focus_reports.rs`, through real terminals: told when
+  asked and not when not, once for the same thing told twice,
+  between two panes, with the window without the keyboard, the
+  search field, a tab going behind, a pane closed, that a
+  report rests no view, that a report goes by what the program
+  asks at the moment, and that a shell found ended by the take
+  before a report has its pane closed in that change. Eight
   tests start
   a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
   session's are): a `Router` made with the real maker, whose
@@ -3649,7 +3903,10 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   in the seventh the shell prints 200 numbered lines and the
   wheel is turned ten notches up over its pane, which draws the
   lines ten before those it showed, and then down past its
-  rest, where it draws the newest again.
+  rest, where it draws the newest again; and in the eighth the
+  stand-in clipboard holds a command, which is pasted by its
+  action and drawn on the shell's command line, and Enter then
+  runs it and the pane draws what it printed.
   The wheel is `wheel.rs`: with noting shells, that the wheel
   scrolls the pane under the pointer and no other and the focus
   stays, the rows a notch and a distance come to, that the wheel
@@ -3681,7 +3938,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   as none can be pressed there. It reads no
   file of the person's and nothing of their environment: the
   default settings, the built-in default theme, the platform's
-  default keys, a made-up home folder, and in every pane the test
+  default keys, a made-up home folder, a clipboard of its own
+  that holds nothing, and in every pane the test
   card's fixed screen. It starts no shell. One scene, `no-shell`,
   is handed a maker that starts none: its one pane shows why, and
   a split is closed again with a notice. One scene, `vim`, fills its pane with a
@@ -3816,7 +4074,11 @@ until he has read it.
   value handed over (a `DrawList`, an `Input`) needs none: a test
   makes the value.
 - Work that waits on something outside Flux (the disk; later the
-  shell) is not done on the thread that draws.
+  shell) is not done on the thread that draws. (One thing breaks
+  this today: a paste reads the clipboard on that thread. The
+  reason and the cost are under "Layers", `flux-engine`, "Paste":
+  an exception, Claude's, for Matt to rule on; not yet read by
+  him.)
 - Only the engine reads the clock (`parts.rs`, `Clock`). Whatever
   else turns on the time is handed a moment, as a view is handed
   its bounds. (Claude's. It carried Matt's name until 2026-12-22,

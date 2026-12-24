@@ -89,8 +89,12 @@ fn a_pane_shown_again_has_what_is_new_taken_at_once() {
     desk.feed(behind, b"printed unseen");
     let _the_new_tabs = desk.takes();
 
+    // The pane that came on screen is taken from at once. The two
+    // takes after are of the keyboard: each pane is asked what its
+    // program wants told before it is told it lost the keyboard, or
+    // gained it.
     router.act(Action::PrevTab);
-    assert_eq!(desk.takes(), [behind], "the pane that came on screen");
+    assert_eq!(desk.takes(), [behind, in_front, behind]);
     assert_eq!(lines(&router.drawn()), [line(0, "printed unseen")]);
 
     router.act(Action::ToggleSidebar);

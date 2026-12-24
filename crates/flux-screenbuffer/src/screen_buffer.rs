@@ -203,6 +203,8 @@ impl ScreenBuffer {
             in_front: self.in_front(),
             mouse_reports: mode.intersects(TermMode::MOUSE_MODE),
             alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
+            bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
+            focus_reports: mode.contains(TermMode::FOCUS_IN_OUT),
         }
     }
 

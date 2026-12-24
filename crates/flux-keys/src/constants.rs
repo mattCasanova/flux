@@ -21,6 +21,9 @@ actions! {
         FocusPaneUp => "focus_pane_up", "Focus pane above";
         FocusPaneDown => "focus_pane_down", "Focus pane below";
     }
+    Edit: "Edit" {
+        Paste => "paste", "Paste";
+    }
     View: "View" {
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
         Quit => "quit", "Quit Flux";
@@ -28,10 +31,10 @@ actions! {
 }
 
 // The old Flux's menu bar, left to right, less the lines whose
-// actions Flux has not yet. Edit and Help come back with the first
-// action of theirs. Every action is in one menu and no more: a test
-// keeps a new one from being left out.
-pub const MENUS: [Menu; 5] = [
+// actions Flux has not yet. Help comes back with the first action
+// of its own. Every action is in one menu and no more: a test keeps
+// a new one from being left out.
+pub const MENUS: [Menu; 6] = [
     Menu {
         title: "Flux",
         role: Role::App,
@@ -60,6 +63,11 @@ pub const MENUS: [Menu; 5] = [
             Entry::Action(Action::ClosePane),
             Entry::Action(Action::CloseTab),
         ],
+    },
+    Menu {
+        title: "Edit",
+        role: Role::Plain,
+        entries: &[Entry::Action(Action::Paste)],
     },
     Menu {
         title: "View",
@@ -96,7 +104,7 @@ pub const MENUS: [Menu; 5] = [
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 41] = [
+pub(crate) const LATER_ACTIONS: [&str; 40] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -120,7 +128,6 @@ pub(crate) const LATER_ACTIONS: [&str; 41] = [
     "clear_pane",
     "rerun_block",
     "copy",
-    "paste",
     "undo",
     "redo",
     "find",
@@ -179,7 +186,7 @@ const CONTROL: Modifiers = Modifiers {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 13] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 14] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -226,6 +233,7 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 13] {
             Action::FocusPaneDown,
             Chord::new(leader, KeySpec::Named(NamedKey::ArrowDown)),
         ),
+        (Action::Paste, Chord::new(leader, KeySpec::Char('v'))),
         (
             Action::ToggleSidebar,
             Chord::new(leader, KeySpec::Char('b')),
@@ -372,3 +380,20 @@ pub(crate) const MAC_OPTION_ARROWS: [(NamedKey, &[u8]); 2] = [
     (NamedKey::ArrowLeft, b"\x1bb"),
     (NamedKey::ArrowRight, b"\x1bf"),
 ];
+
+// A paste's two marks where a program asked (2004), and what is
+// taken out of the text between them: ESC, its `ESC [` and Ctrl+C.
+pub(crate) const PASTE_START: &str = "\x1b[200~";
+pub(crate) const PASTE_END: &str = "\x1b[201~";
+pub(crate) const NOT_IN_A_MARKED_PASTE: [char; 3] = ['\u{1b}', '\u{9b}', '\u{3}'];
+// With no marks, each line's end is sent as the key that ends one.
+pub(crate) const LINE_ENDS_AS_ENTER: [(&str, &str); 2] = [("\r\n", "\r"), ("\n", "\r")];
+// A file's path typed to a shell with no quote open: a backslash
+// before every character but letters, digits and these, and a space.
+pub(crate) const PLAIN_SIGNS: [char; 9] = ['_', '-', '.', '/', ',', ':', '@', '%', '+'];
+pub(crate) const BEFORE_A_SIGN: char = '\\';
+pub(crate) const AFTER_A_PATH: char = ' ';
+
+// What a program that asked (1004) is told of the keyboard.
+pub(crate) const KEYBOARD_GAINED: &[u8] = b"\x1b[I";
+pub(crate) const KEYBOARD_LOST: &[u8] = b"\x1b[O";

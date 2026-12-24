@@ -146,7 +146,7 @@ impl Running {
     }
 
     fn typed(&self, line: &str) {
-        self.session.send(format!("{line}\n").into_bytes());
+        let _sent = self.session.send(format!("{line}\n").into_bytes());
     }
 
     fn waiting_wakes(&self) -> usize {
@@ -670,7 +670,7 @@ fn a_dropped_shell_that_floods_and_reads_nothing_still_ends() {
             .iter()
             .any(|row| row.contains("a deaf flood that does not end"))
     });
-    running.session.send(vec![b'x'; 1 << 20]);
+    let _sent = running.session.send(vec![b'x'; 1 << 20]);
     let Running { session, wakes, .. } = running;
 
     drop(session);
@@ -704,7 +704,7 @@ fn megabytes_sent_to_a_job_that_reads_nothing_wait_on_no_write_and_are_refused_p
     thread::spawn(move || {
         let ((), lines) = logged(|| {
             for _ in 0..SENDS {
-                session.send(vec![b'x'; SEND_BYTES]);
+                let _sent = session.send(vec![b'x'; SEND_BYTES]);
                 let _latest = session.latest();
             }
         });
@@ -746,7 +746,7 @@ fn a_program_with_a_megabyte_typed_to_it_unread_still_gets_the_answer_it_asks_fo
 
     let ((), lines) = logged(|| {
         for _ in 0..SENDS / 2 {
-            running.session.send(vec![b'x'; SEND_BYTES]);
+            let _sent = running.session.send(vec![b'x'; SEND_BYTES]);
         }
     });
     assert_eq!(lines, [(Level::Warn, TYPED_REFUSED.to_owned())]);

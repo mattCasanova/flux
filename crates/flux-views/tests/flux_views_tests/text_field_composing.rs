@@ -326,3 +326,29 @@ fn a_marked_part_that_cuts_a_character_is_said_in_the_log_and_drawn_unmarked() {
     assert_eq!(lines_under(&field), [(28.0, 41.0, 1.0)]);
     assert_eq!(caret(&field), None);
 }
+
+#[test]
+fn pasted_text_goes_in_at_the_caret_as_one_line() {
+    let mut field = holding("flx", 1);
+    assert!(field.paste("u\r\nx a\tb\n"));
+    assert_eq!(
+        field.text(),
+        "flux abx",
+        "line ends and the tab are left out"
+    );
+    assert!(!field.paste("\n"));
+    assert!(!field.paste(""));
+    assert_eq!(field.text(), "flux abx");
+}
+
+#[test]
+fn a_paste_ends_what_was_being_composed_and_a_field_without_the_keys_takes_none() {
+    let mut field = holding("", 0);
+    assert!(field.compose(&accent()));
+    assert!(field.paste("ab"));
+    assert_eq!(field.text(), "ab");
+    assert_eq!(lines_under(&field), []);
+    assert!(field.blur());
+    assert!(!field.paste("cd"));
+    assert_eq!(field.text(), "ab");
+}

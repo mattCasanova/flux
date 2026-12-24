@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 flux-cells = { workspace = true }
+flux-clipboard = { workspace = true }
 flux-color = { workspace = true }
 flux-input = { workspace = true }
 flux-keys = { workspace = true }

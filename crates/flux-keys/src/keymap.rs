@@ -292,6 +292,28 @@ mod tests {
         }
     }
 
+    // The old Flux's: Cmd+V on a Mac, and on Linux Ctrl+Shift+V,
+    // as Ctrl+V alone is the shell's ("the next key as it is").
+    #[test]
+    fn the_leader_and_v_paste_on_both_platforms() {
+        for (mac, leader) in [(true, MAC_LEADER), (false, LINUX_LEADER)] {
+            assert_eq!(
+                Keymap::defaults_for(mac).key_is(&press("v"), leader),
+                KeyIs::Action(Action::Paste)
+            );
+        }
+        let ctrl = Modifiers {
+            control: true,
+            ..NONE
+        };
+        for mac in [true, false] {
+            assert_eq!(
+                Keymap::defaults_for(mac).key_is(&press("v"), ctrl),
+                KeyIs::Typing
+            );
+        }
+    }
+
     #[test]
     fn every_action_runs_from_the_chord_shown_for_it_on_both_platforms() {
         for mac in [true, false] {

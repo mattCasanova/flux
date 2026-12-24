@@ -1,3 +1,4 @@
+mod clipboard;
 mod constants;
 mod contents;
 mod engine;
@@ -26,6 +27,7 @@ mod typing;
 mod wake;
 mod wheel_arrows;
 
+pub use clipboard::EngineClipboard;
 pub use constants::SAME_PRESS;
 pub use engine::Engine;
 pub use handed::Handed;
@@ -35,7 +37,7 @@ pub use parts::{Clock, EngineRenderer, EngineWindow, Parts};
 pub use router::{Router, StateStart, WindowShape};
 pub use run::run;
 pub use saved::{Saved, Settings};
-pub use shell::{EngineShell, MakeShell, NoShell, ShellStart};
+pub use shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart};
 pub use shell_sessions::{ShellSessions, ShellToStart};
 pub use test_card::TestCards;
 pub use wake::Wake;

@@ -1,9 +1,11 @@
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::mem;
 use std::path::Path;
 
 use flux_font::{CellPixels, CellSize, Measure};
+use flux_keys::KeyboardReport;
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
@@ -15,7 +17,7 @@ use crate::kept::{Kept, Unfilled};
 use crate::pane_content::{PaneContent, Telling};
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, ShellStart};
-use crate::typing::Typing;
+use crate::typing::{Typed, Typing};
 
 // What fills each pane, kept by the pane's id, outside the mux. How
 // the terminal's text is drawn is here too, the one value of it the
@@ -41,6 +43,8 @@ pub(crate) struct Contents {
     // this alone is changed behind a `&self`.
     missed: RefCell<HashSet<PaneId>>,
     was: Option<(TabId, PaneId)>,
+    // The pane last told it has the keyboard, if one was.
+    told_it_has_keyboard: Option<PaneId>,
 }
 
 // What a keep is handed with the tabs and the room they lie in, one
@@ -62,6 +66,9 @@ pub(crate) struct KeepWith<'a> {
     pub(crate) text: &'a dyn Measure,
     pub(crate) pixels: &'a dyn CellPixels,
     pub(crate) theme: &'a Theme,
+    // The pane that has the keyboard, if one has (`keys.rs`,
+    // `has_keyboard`).
+    pub(crate) has_keyboard: Option<PaneId>,
 }
 
 // The terminal's cell on the screen of the moment, both ways, each
@@ -105,6 +112,7 @@ impl Contents {
             panes: HashMap::new(),
             missed: RefCell::new(HashSet::new()),
             was: None,
+            told_it_has_keyboard: None,
         }
     }
 
@@ -125,7 +133,9 @@ impl Contents {
     // cells than its shell was last told, or whose cells are another
     // number of pixels (a screen of another scale), is told the new
     // size, both in one telling. A pane that is not on screen is
-    // told its size when its tab next comes in front.
+    // told its size when its tab next comes in front. And the pane
+    // that has the keyboard is told so, and the one that had it
+    // that it lost it, where that is another pane than the last.
     //
     // Where a pane could not be filled, or a pane's shell is known
     // by then to have ended (at news of it before this keep, or at
@@ -136,7 +146,8 @@ impl Contents {
     //
     // Last, every pane whose shell has ended is handed back, however
     // the end was learned: by then, or in the telling, at the take
-    // after a new size or at the take of a pane shown again. So it
+    // after a new size, at the take of a pane shown again or at the
+    // take before a pane's program is told of the keyboard. So it
     // is asked of what fills each pane, after all of those, and
     // noted nowhere else.
     pub(crate) fn keep(&mut self, tabs: &Mux, room: Rect, with: KeepWith<'_>) -> Kept {
@@ -178,6 +189,7 @@ impl Contents {
         let a_pane_is_to_close = !kept.unfilled.is_empty() || !self.ended(tabs).is_empty();
         if !a_pane_is_to_close {
             kept.changed |= self.tell(tabs, room, cell);
+            kept.changed |= self.tell_who_has_the_keyboard(with.has_keyboard);
             self.was = tabs.current_tab().map(|tab| (tab.id(), tab.focus()));
         }
         kept.ended = self.ended(tabs);
@@ -274,16 +286,39 @@ impl Contents {
     // of changing the tabs that did not end in `keep`. It is said
     // once a pane, here or where its frame is asked for, and never
     // with what was typed.
-    pub(crate) fn type_in(&mut self, pane: PaneId, typing: Typing<'_>) -> bool {
+    pub(crate) fn type_in(&mut self, pane: PaneId, typing: Typing<'_>) -> Typed<bool> {
         let Some(content) = self.panes.get_mut(&pane) else {
             if self.missed.get_mut().insert(pane) {
                 log::error!(
                     "{pane:?} is typed to and nothing fills it: what is typed goes nowhere, and this is said once"
                 );
             }
-            return false;
+            return Typed::nothing();
         };
-        content.type_in(typing) && content.shown()
+        let shown = content.shown();
+        content.type_in(typing).map(|new| new && shown)
+    }
+
+    // Told at each keep that tells the shells, it is news only
+    // where another pane has the keyboard than the last told: the
+    // one that had it is told it lost it, and the one that has it
+    // that it gained it, each to say so to its program if that
+    // asked. So no place that moves the focus says so. A pane that
+    // has closed since is told nothing. True when what is drawn
+    // changed, which is when the take before a telling found
+    // something written.
+    fn tell_who_has_the_keyboard(&mut self, now: Option<PaneId>) -> bool {
+        let was = mem::replace(&mut self.told_it_has_keyboard, now);
+        if was == now {
+            return false;
+        }
+        let mut changed = false;
+        for (pane, report) in [(was, KeyboardReport::Lost), (now, KeyboardReport::Gained)] {
+            if let Some(content) = pane.and_then(|pane| self.panes.get_mut(&pane)) {
+                changed |= content.report_keyboard(report) && content.shown();
+            }
+        }
+        changed
     }
 
     // A turn of the wheel over a pane: true when what is drawn
@@ -351,7 +386,7 @@ mod tests {
     use crate::kept::Kept;
     use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;
-    use crate::typing::Typing;
+    use crate::typing::{Typed, Typing};
 
     const TERMINAL: TerminalStyle = TerminalStyle::new(TERMINAL_FONT);
     const LINES_KEPT: usize = 100;
@@ -373,6 +408,7 @@ mod tests {
             text: &HalfItsSize,
             pixels: &HalfItsSize,
             theme,
+            has_keyboard: None,
         };
         contents.keep(mux, room, with)
     }
@@ -443,7 +479,7 @@ mod tests {
             let text = contents.type_in(stranger, Typing::Composed(&composed));
             (a_key, text)
         });
-        assert_eq!(changed, (false, false));
+        assert_eq!(changed, (Typed::nothing(), Typed::nothing()));
         assert_eq!(
             lines,
             [(

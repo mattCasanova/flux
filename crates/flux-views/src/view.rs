@@ -29,12 +29,13 @@ pub struct Context<'a> {
     // text is drawn.
     pub frames: &'a dyn Frames,
     pub terminal: TerminalStyle,
-    // Who a key typed now would go to, where that is a pane: none
-    // while something else has the keys (the sidebar's search). And
-    // whether the window has the keyboard at all. A pane's cursor
-    // is drawn by the two.
-    pub typing_in: Option<PaneId>,
-    pub window_has_keyboard: bool,
+    // The pane that has the keyboard: the one a key typed now would
+    // go to, while the window has the keyboard. None while
+    // something else has the keys (the sidebar's search) or the
+    // window has not the keyboard: no view needs the two apart, and
+    // whoever hands this in says it once. A pane's cursor is drawn
+    // by it.
+    pub has_keyboard: Option<PaneId>,
     // What Flux has to say at this moment, if anything.
     pub notice: Option<&'a Notice>,
 }
@@ -76,8 +77,7 @@ pub(crate) mod tests {
                 frames: &self.frames,
                 terminal: TerminalStyle::new(TERMINAL_FONT),
                 // The pane in focus, in a window with the keyboard.
-                typing_in: self.tabs.current_tab().map(Tab::focus),
-                window_has_keyboard: true,
+                has_keyboard: self.tabs.current_tab().map(Tab::focus),
                 notice: None,
             }
         }

@@ -1,10 +1,11 @@
+use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
 use crate::scrolling::Scrolling;
-use crate::typing::Typing;
+use crate::typing::{Typed, Typing};
 
 // A pane holds a shell, or, where none could be started and the pane
 // stays open all the same, the reason. It is closed as any pane is:
@@ -60,9 +61,18 @@ impl Fills {
     // The frame the pane then shows, where typing changed it. A
     // reason takes nothing typed and says nothing: there is no
     // program to type to, and what it shows stays as it is.
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Option<PaneFrame> {
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<Option<PaneFrame>> {
         match self {
             Self::Shell(shell) => shell.type_in(typing),
+            Self::Reason(_) => Typed::nothing(),
+        }
+    }
+
+    // The keyboard gained or lost, for a program that asked to be
+    // told. A reason has no program to tell.
+    pub(crate) fn report_keyboard(&mut self, report: KeyboardReport) -> Option<PaneFrame> {
+        match self {
+            Self::Shell(shell) => shell.report_keyboard(report),
             Self::Reason(_) => None,
         }
     }

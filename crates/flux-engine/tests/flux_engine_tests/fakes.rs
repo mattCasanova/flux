@@ -5,11 +5,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
+use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    Clock, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Settings, ShellStart,
-    TestCards,
+    Clock, EngineClipboard, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Sent,
+    Settings, ShellStart, TestCards,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_input::PointerShape;
@@ -233,6 +234,59 @@ pub(crate) struct ShellsRecord {
     ending_at_once: Cell<bool>,
 }
 
+// What stands in for the system's clipboard, which no test reads:
+// it holds what the test put on it, or cannot be read for the
+// reason the test gave, and counts its reads.
+#[derive(Debug)]
+pub(crate) struct Board {
+    held: RefCell<Result<Held, &'static str>>,
+    reads: Cell<usize>,
+}
+
+impl Board {
+    pub(crate) fn holding(held: Held) -> Rc<Self> {
+        Rc::new(Self {
+            held: RefCell::new(Ok(held)),
+            reads: Cell::new(0),
+        })
+    }
+
+    pub(crate) fn empty() -> Rc<Self> {
+        Self::holding(Held::Nothing)
+    }
+
+    pub(crate) fn hold(&self, held: Held) {
+        *self.held.borrow_mut() = Ok(held);
+    }
+
+    // From now on it cannot be opened, for the reason given.
+    pub(crate) fn fail(&self, why: &'static str) {
+        *self.held.borrow_mut() = Err(why);
+    }
+
+    pub(crate) fn reads(&self) -> usize {
+        self.reads.get()
+    }
+
+    // What a state is handed as its clipboard.
+    pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EngineClipboard> {
+        Box::new(OnTheBoard(Rc::clone(self)))
+    }
+}
+
+#[derive(Debug)]
+struct OnTheBoard(Rc<Board>);
+
+impl EngineClipboard for OnTheBoard {
+    fn read(&mut self) -> Result<Held, ClipboardError> {
+        self.0.reads.set(self.0.reads.get() + 1);
+        match &*self.0.held.borrow() {
+            Ok(held) => Ok(held.clone()),
+            Err(why) => Err(ClipboardError::NotOpened(Box::new(io::Error::other(*why)))),
+        }
+    }
+}
+
 impl ShellsRecord {
     pub(crate) fn made(&self) -> Vec<Made> {
         self.made.borrow().clone()
@@ -410,8 +464,9 @@ impl EngineShell for NotedShell {
         }
     }
 
-    fn send(&mut self, bytes: Vec<u8>) {
+    fn send(&mut self, bytes: Vec<u8>) -> Sent {
         self.record.sent.borrow_mut().push((self.pane, bytes));
+        Sent::Taken
     }
 
     fn scroll(&mut self, by: RowsUp) {
@@ -439,6 +494,8 @@ pub(crate) struct Desk {
     takes: RefCell<Vec<PaneId>>,
     sent: RefCell<Vec<(PaneId, Vec<u8>)>>,
     answered: RefCell<Vec<(PaneId, Vec<u8>)>>,
+    rested: RefCell<Vec<PaneId>>,
+    refusing: Cell<bool>,
 }
 
 impl Desk {
@@ -465,6 +522,19 @@ impl Desk {
 
     pub(crate) fn end(&self, pane: PaneId) {
         self.terminal(pane).borrow_mut().end();
+    }
+
+    // Each terminal whose view was told to rest since the last
+    // look.
+    pub(crate) fn rested(&self) -> Vec<PaneId> {
+        self.rested.take()
+    }
+
+    // Whether every shell refuses what it is sent from now on, as
+    // one does whose program is not reading: nothing refused is
+    // among what was `sent`.
+    pub(crate) fn refuse(&self, refusing: bool) {
+        self.refusing.set(refusing);
     }
 
     // The panes a frame was taken of since the last look.
@@ -498,8 +568,12 @@ impl EngineShell for OnTheDesk {
         self.terminal.borrow_mut().latest()
     }
 
-    fn send(&mut self, bytes: Vec<u8>) {
+    fn send(&mut self, bytes: Vec<u8>) -> Sent {
+        if self.desk.refusing.get() {
+            return Sent::Refused;
+        }
         self.desk.sent.borrow_mut().push((self.pane, bytes));
+        Sent::Taken
     }
 
     fn scroll(&mut self, by: RowsUp) {
@@ -507,6 +581,7 @@ impl EngineShell for OnTheDesk {
     }
 
     fn rest(&mut self) {
+        self.desk.rested.borrow_mut().push(self.pane);
         self.terminal.borrow_mut().rest();
     }
 }

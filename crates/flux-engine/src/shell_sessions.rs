@@ -7,7 +7,7 @@ use flux_paneframe::Latest;
 use flux_shell::{Known, Launch, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 
-use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
+use crate::shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart};
 use crate::wake::Wake;
 
 // Which shell every pane starts. It is worked out once, where Flux
@@ -119,8 +119,11 @@ impl EngineShell for ShellSession {
         Self::latest(self)
     }
 
-    fn send(&mut self, bytes: Vec<u8>) {
-        Self::send(self, bytes);
+    fn send(&mut self, bytes: Vec<u8>) -> Sent {
+        match Self::send(self, bytes) {
+            flux_shellsession::Sent::Taken => Sent::Taken,
+            flux_shellsession::Sent::Refused => Sent::Refused,
+        }
     }
 
     fn scroll(&mut self, by: RowsUp) {

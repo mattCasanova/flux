@@ -1,5 +1,6 @@
 use std::mem;
 
+use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 
@@ -8,7 +9,7 @@ use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, NoShell, ShellStart};
-use crate::typing::Typing;
+use crate::typing::{Typed, Typing};
 
 // What fills one pane: what it holds (a shell, or why it has none),
 // the size that was last told, its cells and a cell's pixels,
@@ -107,10 +108,16 @@ impl PaneContent {
         self.keep(frame)
     }
 
-    // True when what the pane shows changed: typing puts a view
-    // that was scrolled back at rest.
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> bool {
-        let frame = self.fills.type_in(typing);
+    // What the pane shows is new where typing changed it: typing
+    // puts a view that was scrolled back at rest.
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<bool> {
+        self.fills.type_in(typing).map(|frame| self.keep(frame))
+    }
+
+    // True when what the pane shows changed: its shell is asked
+    // what it has before its program is told.
+    pub(crate) fn report_keyboard(&mut self, report: KeyboardReport) -> bool {
+        let frame = self.fills.report_keyboard(report);
         self.keep(frame)
     }
 

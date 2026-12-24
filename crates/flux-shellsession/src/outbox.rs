@@ -107,6 +107,19 @@ impl Counts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Ended;
 
+// What became of a send, for whoever has something to say of it on
+// screen: a paste refused is told to the person, where a key
+// refused is the log's alone. Taken is queued, whole, to be written
+// in its turn, and no more than that: a program may never read it.
+// Refused is dropped, whole: too much of its kind waits, or the
+// writing has ended. A send of no bytes is taken, as none of it is
+// dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sent {
+    Taken,
+    Refused,
+}
+
 impl Outbox {
     // The thread ends when every `Outbox` of this queue is dropped,
     // or at the first write the PTY refuses, and what then waits is
@@ -127,26 +140,32 @@ impl Outbox {
         Ok(Self { queue, counts })
     }
 
-    pub(crate) fn typed(&self, bytes: Vec<u8>) {
-        self.send(Kind::Typed, bytes);
+    pub(crate) fn typed(&self, bytes: Vec<u8>) -> Sent {
+        self.send(Kind::Typed, bytes)
     }
 
+    // An answer refused is told to nobody: the program that asked
+    // is the one not reading, and the log has it.
     pub(crate) fn answer(&self, bytes: Vec<u8>) {
-        self.send(Kind::Answer, bytes);
+        let _said_in_the_log = self.send(Kind::Answer, bytes);
     }
 
-    fn send(&self, kind: Kind, bytes: Vec<u8>) {
+    fn send(&self, kind: Kind, bytes: Vec<u8>) -> Sent {
         // Nothing to write, and it would wait uncounted.
         if bytes.is_empty() {
-            return;
+            return Sent::Taken;
         }
-        match self.offer(kind, bytes) {
-            Ok(room) => say(kind, room),
-            Err(Ended) => {
-                if self.counts.refused_at_the_end() {
-                    log::debug!("a shell's PTY takes no more: what is sent to it is dropped");
-                }
+        let Ok(room) = self.offer(kind, bytes) else {
+            if self.counts.refused_at_the_end() {
+                log::debug!("a shell's PTY takes no more: what is sent to it is dropped");
             }
+            return Sent::Refused;
+        };
+        say(kind, room);
+        if room.taken() {
+            Sent::Taken
+        } else {
+            Sent::Refused
         }
     }
 
@@ -280,7 +299,7 @@ mod tests {
     use flux_testlog::logged;
     use log::Level;
 
-    use super::{Counts, Ended, Kind, Most, Outbox, Queued, write};
+    use super::{Counts, Ended, Kind, Most, Outbox, Queued, Sent, write};
     use crate::constants::{MOST_ANSWER_BYTES, MOST_TYPED_BYTES};
     use crate::waiting::Room;
 
@@ -544,6 +563,25 @@ mod tests {
             [b"bbbb", b"cccc", b"eeee"],
             "what was taken, in the order sent, each whole"
         );
+    }
+
+    // What a paste is told: taken, whole, or refused, whole, and a
+    // send larger than the bound is taken while the program keeps
+    // up. After the writing has ended every send is refused.
+    #[test]
+    fn whoever_sends_what_is_typed_is_told_whether_it_was_taken_or_refused() {
+        let (outbox, program) = held(each(10));
+        assert_eq!(outbox.typed(b"a".to_vec()), Sent::Taken);
+        program.until_the_writer_is_in_a_write();
+        assert_eq!(outbox.typed(vec![b'p'; 25]), Sent::Taken, "one waits");
+        assert_eq!(outbox.typed(b"b".to_vec()), Sent::Refused, "26 wait");
+        assert_eq!(outbox.typed(Vec::new()), Sent::Taken, "nothing to drop");
+        assert_eq!(program.reads_all(2), [b"a".to_vec(), vec![b'p'; 25]]);
+
+        let (ended, sends) = unstarted(each(10));
+        drop(sends);
+        ended.counts.end();
+        assert_eq!(ended.typed(b"late".to_vec()), Sent::Refused);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use flux_paneframe::{Latest, Modes, PaneFrame};
 use crate::constants::{
     CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
 };
-use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
+use crate::shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart};
 
 // A stand-in for a shell: no program runs, and its screen is a card
 // that shows its own size. A ruler runs along the first row with a
@@ -59,8 +59,10 @@ impl EngineShell for TestCard {
         }
     }
 
-    // No program is there to read it.
-    fn send(&mut self, _bytes: Vec<u8>) {}
+    // No program is there to read it, and none to refuse it.
+    fn send(&mut self, _bytes: Vec<u8>) -> Sent {
+        Sent::Taken
+    }
 
     // A card is all in view: it keeps nothing to scroll to.
     fn scroll(&mut self, _by: RowsUp) {}

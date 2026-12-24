@@ -72,5 +72,6 @@ pub(crate) use actions;
 pub enum Category {
     Tabs,
     Panes,
+    Edit,
     View,
 }

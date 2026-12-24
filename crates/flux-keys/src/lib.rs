@@ -4,8 +4,10 @@ mod constants;
 mod error;
 mod key_bytes;
 mod keyboard;
+mod keyboard_report;
 mod keymap;
 pub mod menu;
+mod paste;
 
 pub use action::{ActionInfo, Category};
 pub use chord::{Chord, KeySpec};
@@ -13,4 +15,6 @@ pub use constants::Action;
 pub use error::{ChordError, OverrideProblem};
 pub use key_bytes::{Asked, key_bytes};
 pub use keyboard::{Keyboard, OptionAsAlt};
+pub use keyboard_report::{KeyboardReport, keyboard_report_bytes};
 pub use keymap::{KeyIs, Keymap};
+pub use paste::{TypedPaths, paste_bytes, paths_as_typed};

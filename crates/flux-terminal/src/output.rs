@@ -112,6 +112,8 @@ impl Output {
             in_front,
             mouse_reports,
             alternate_scroll,
+            bracketed_paste,
+            focus_reports,
         } = self.screen.modes();
         Modes {
             app_cursor,
@@ -121,6 +123,8 @@ impl Output {
             },
             mouse_reports,
             alternate_scroll,
+            bracketed_paste,
+            focus_reports,
         }
     }
 

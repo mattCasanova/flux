@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use flux_keys::Action;
+use flux_keys::{Action, Category};
 
 #[test]
 fn every_action_has_its_own_name_and_label() {
@@ -52,5 +52,14 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
     assert_eq!(Action::FocusPaneDown.name(), "focus_pane_down");
     assert_eq!(Action::ToggleSidebar.name(), "toggle_sidebar");
     assert_eq!(Action::Quit.name(), "quit");
-    assert_eq!(Action::ALL.len(), 13, "a new action? add its name here");
+    assert_eq!(Action::ALL.len(), 14, "a new action? add its name here");
+}
+
+#[test]
+fn paste_is_named_labeled_and_grouped_as_the_old_flux_had_it() {
+    let info = Action::Paste.info();
+    assert_eq!(info.name, "paste");
+    assert_eq!(info.label, "Paste");
+    assert_eq!(info.category, Category::Edit);
+    assert_eq!(Category::Edit.label(), "Edit");
 }

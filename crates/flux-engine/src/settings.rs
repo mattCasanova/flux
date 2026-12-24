@@ -190,6 +190,7 @@ mod tests {
     use std::sync::mpsc::channel;
     use std::time::{Duration, Instant};
 
+    use flux_clipboard::{ClipboardError, Held};
     use flux_config::{Config, FileError, SettingsFile, WriteError};
     use flux_keys::{Action, Chord, Keymap};
     use flux_paths::NoFolder;
@@ -201,6 +202,7 @@ mod tests {
     use log::Level;
 
     use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
+    use crate::clipboard::EngineClipboard;
     use crate::handed::Handed;
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
@@ -210,6 +212,16 @@ mod tests {
     use crate::wake::Wake;
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
+
+    // No test reads the system's clipboard, and none here pastes.
+    #[derive(Debug)]
+    struct NothingCopied;
+
+    impl EngineClipboard for NothingCopied {
+        fn read(&mut self) -> Result<Held, ClipboardError> {
+            Ok(Held::Nothing)
+        }
+    }
 
     fn built_in(name: &str) -> Theme {
         Themes::built_in()
@@ -572,6 +584,7 @@ mod tests {
                 terminal: TerminalStyle::new(TERMINAL_FONT),
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 shells: Box::new(TestCards),
+                clipboard: Box::new(NothingCopied),
             },
             Handed {
                 text: &HalfItsSize,

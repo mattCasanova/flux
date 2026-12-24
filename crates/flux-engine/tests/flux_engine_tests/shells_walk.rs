@@ -1,7 +1,9 @@
 use std::collections::HashSet;
+use std::mem;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use flux_clipboard::Held;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::Item;
 use flux_engine::{Handed, News, NotSaved, Router, WindowShape};
@@ -13,10 +15,10 @@ use flux_mux::{PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 
 use crate::drive::{
-    LEFT_PRESS, LEFT_RELEASE, WINDOW, chord_of, every_pane, holds, key_of, noting, panes_room,
-    places,
+    LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, key_of,
+    noting_with, panes_room, places,
 };
-use crate::fakes::ShellsRecord;
+use crate::fakes::{Board, ShellsRecord};
 
 const STEPS: usize = 2_500;
 // A screen the window can be on: the terminal's cell there, in
@@ -74,7 +76,7 @@ const SCREENS: [Screen; 4] = [
 ];
 // Every action but Quit, which ends a walk: those that open and
 // close panes more often than the rest.
-const ACTIONS: [Action; 16] = [
+const ACTIONS: [Action; 17] = [
     Action::NewTab,
     Action::SplitRight,
     Action::SplitRight,
@@ -91,7 +93,15 @@ const ACTIONS: [Action; 16] = [
     Action::FocusPaneDown,
     Action::ToggleSidebar,
     Action::NewTab,
+    Action::Paste,
 ];
+// What a walk's clipboard holds. Every shell of a walk is a test
+// card, whose program asks for no marks round a paste: a pane is
+// sent this with a return for its line break, and the search field
+// takes it less its line break.
+const PASTED: &str = "pasted\n";
+const PASTED_TO_A_PANE: &[u8] = b"pasted\r";
+const PASTED_IN_THE_FIELD: usize = 6;
 // No chord has one of these, whatever modifiers are held, so none
 // closes the last pane behind the walk's back.
 const TYPED: [&str; 4] = ["a", "x", "é", " "];
@@ -113,22 +123,29 @@ const NEWS_KINDS: usize = 2;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
-// at others. The three walks send 92, 69 and 75 keys, and 50, 43 and
-// 64 texts.
+// at others. The three walks send 84, 69 and 78 keys, and 49, 42 and
+// 57 texts.
 const LEAST_KEYS_SENT: usize = 50;
 const LEAST_TEXTS_SENT: usize = 30;
+// A walk pastes, by each of the three ways there are to run an
+// action, to whichever has the keys: a pane most often, and the
+// search field at times. The three walks paste 46, 41 and 42 times to
+// a pane and 6, 5 and 6 times to the field.
+const LEAST_PASTES_TO_A_PANE: usize = 25;
+const LEAST_PASTES_TO_THE_FIELD: usize = 3;
 // A walk's shells end by themselves, and their ends are found both
 // ways there are: at news of the shell, and with that news still on
 // its way, by a take that follows a new size or a tab coming in
-// front. The three walks find 40, 31 and 41 the first way and 33, 45
-// and 30 the second.
+// front, or that a paste or the keyboard's coming or going asks
+// its shell first. The three walks find 39, 39 and 42 the first way
+// and 31, 47 and 30 the second.
 const LEAST_ENDS_FOUND_EACH_WAY: usize = 20;
 // A walk turns its wheel with the pointer anywhere, and it is over
-// a pane often enough: the three walks scroll a pane 18, 13 and 15
+// a pane often enough: the three walks scroll a pane 18, 17 and 14
 // times.
 const LEAST_WHEELS_OVER_A_PANE: usize = 10;
-// And of the panes a wheel turned, some are typed to after: the
-// three walks put 9, 5 and 8 views at rest so.
+// And of the panes a wheel turned, some are typed to after, or
+// pasted to: the three walks put 11, 3 and 5 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
 // What the system says once no PTY is left.
 const NO_PTY: &str = "no PTY is left";
@@ -189,6 +206,14 @@ impl Dice {
     }
 }
 
+// Who a paste is for, as the walk works it out before the paste:
+// the pane that has the keys, or none while the search field has
+// them, and how many characters the field holds.
+struct BeforeAPaste {
+    pane: Option<PaneId>,
+    searched: usize,
+}
+
 // A router, with everything a walk changes that the router is handed
 // and does not hold: the window's size, the cell of the screen it is
 // on, in points and in pixels, and the time.
@@ -218,11 +243,18 @@ struct Walk {
     wheel_turned: HashSet<PaneId>,
     // How many views were put at rest for what was typed.
     rests: usize,
+    // True while the key of the chord that pastes is handed in: what
+    // that input sends is a paste, and no key's bytes.
+    pasting: bool,
+    pastes_to_a_pane: usize,
+    pastes_to_the_field: usize,
 }
 
 impl Walk {
     fn new(window: WindowShape, seed: u64) -> Self {
-        let (router, shells) = noting(window, Config::default().sidebar, &WithCell(PLAIN.cell));
+        let board = Board::holding(Held::Text(PASTED.to_owned()));
+        let sidebar = Config::default().sidebar;
+        let (router, shells) = noting_with(window, sidebar, &WithCell(PLAIN.cell), &board);
         Self {
             router,
             shells,
@@ -241,6 +273,9 @@ impl Walk {
             wheels_over_a_pane: 0,
             wheel_turned: HashSet::new(),
             rests: 0,
+            pasting: false,
+            pastes_to_a_pane: 0,
+            pastes_to_the_field: 0,
         }
     }
 
@@ -258,6 +293,7 @@ impl Walk {
         let focus = self.router.tabs().current_tab().map(Tab::focus);
         let composed = matches!(input, Input::Composed(_));
         let wheel = matches!(input, Input::Wheel(_));
+        let before = mem::take(&mut self.pasting).then(|| self.before_a_paste());
         match input {
             Input::PointerMoved(at) => self.pointer = Some(at),
             Input::PointerLeft => self.pointer = None,
@@ -267,16 +303,17 @@ impl Walk {
         // never asked of the router.
         let under_the_pointer = self.pane_under_the_pointer();
         let _changed = self.router.input(input, handed);
+        if let Some(before) = before {
+            return self.check_the_paste(&before);
+        }
         // What is typed goes to the pane that had the focus, of the
-        // tab in front, and to no other, and that pane's view is put
-        // at rest by the first thing sent it after a wheel turned it.
+        // tab in front, and to no other.
         let sent: Vec<PaneId> = self
             .shells
             .sent()
             .into_iter()
             .map(|(pane, _)| pane)
             .collect();
-        let mut to_rest = Vec::new();
         for pane in &sent {
             assert_eq!(Some(*pane), focus, "a key sent to a pane not in focus");
             if composed {
@@ -284,17 +321,64 @@ impl Walk {
             } else {
                 self.keys_sent += 1;
             }
-            if self.wheel_turned.remove(pane) {
-                to_rest.push(*pane);
-            }
         }
+        self.check_the_rests(&sent);
+        self.check_the_wheel(wheel, under_the_pointer, &sent);
+    }
+
+    // A pane's view is put at rest by the first thing sent it after
+    // a wheel turned it, a key or a paste, and by nothing else.
+    fn check_the_rests(&mut self, sent: &[PaneId]) {
+        let to_rest: Vec<PaneId> = sent
+            .iter()
+            .copied()
+            .filter(|pane| self.wheel_turned.remove(pane))
+            .collect();
         assert_eq!(
             self.shells.rested(),
             to_rest,
             "a view the wheel turned is put at rest by what is typed to its pane, and by nothing else"
         );
         self.rests += to_rest.len();
-        self.check_the_wheel(wheel, under_the_pointer, &sent);
+    }
+
+    // Who has the keys, and what the search field holds: worked out
+    // before a paste, from what the router shows of its tabs and
+    // its sidebar.
+    fn before_a_paste(&self) -> BeforeAPaste {
+        let sidebar = self.router.sidebar();
+        BeforeAPaste {
+            pane: if sidebar.has_keys() {
+                None
+            } else {
+                self.router.tabs().current_tab().map(Tab::focus)
+            },
+            searched: sidebar.search().text().chars().count(),
+        }
+    }
+
+    // What was pasted went to whichever had the keys and to nothing
+    // else: the pane in focus is sent it whole, in one send, and no
+    // other pane anything; or the search field has it, and no pane
+    // is sent a byte.
+    fn check_the_paste(&mut self, before: &BeforeAPaste) {
+        let sent = self.shells.sent();
+        let searched = self.router.sidebar().search().text().chars().count();
+        if let Some(pane) = before.pane {
+            assert_eq!(
+                sent,
+                [(pane, PASTED_TO_A_PANE.to_vec())],
+                "a paste goes to the pane that had the keys, and to no other"
+            );
+            assert_eq!(searched, before.searched, "and not to the search field");
+            self.pastes_to_a_pane += 1;
+            self.check_the_rests(&[pane]);
+        } else {
+            assert_eq!(sent, [], "the search field had the keys");
+            assert_eq!(searched, before.searched + PASTED_IN_THE_FIELD);
+            self.pastes_to_the_field += 1;
+            self.check_the_rests(&[]);
+        }
     }
 
     // A turn of the wheel scrolls the pane under the pointer and no
@@ -340,7 +424,11 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
+        let before = (action == Action::Paste).then(|| self.before_a_paste());
         self.router.run(action, handed);
+        if let Some(before) = before {
+            self.check_the_paste(&before);
+        }
     }
 
     fn pick(&mut self, action: Action) {
@@ -350,7 +438,11 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
         };
+        let before = (action == Action::Paste).then(|| self.before_a_paste());
         let _changed = self.router.pick(action, handed);
+        if let Some(before) = before {
+            self.check_the_paste(&before);
+        }
     }
 
     fn hear(&mut self, news: News) {
@@ -514,6 +606,14 @@ impl Walk {
             }
             other => other,
         };
+        // By the dice alone the search field seldom has the keys
+        // when a paste comes, so one paste in three presses on it
+        // first: where the sidebar shows, the paste is the field's.
+        if action == Action::Paste && self.dice.below(3) == 0 {
+            self.input(Input::PointerMoved(ON_THE_SEARCH));
+            self.input(LEFT_PRESS);
+            self.input(LEFT_RELEASE);
+        }
         match self.dice.below(3) {
             0 => {
                 self.run(action);
@@ -526,6 +626,7 @@ impl Walk {
             _ => {
                 let chord = chord_of(action);
                 self.input(Input::Modifiers(chord.modifiers));
+                self.pasting = action == Action::Paste;
                 self.input(key_of(chord));
                 self.input(Input::Modifiers(Modifiers::default()));
                 format!("{action:?} by its key")
@@ -672,7 +773,7 @@ impl Walk {
         assert_eq!(
             self.shells.sent(),
             [],
-            "after {after}: a shell is sent what is typed, and nothing but an input types"
+            "after {after}: a shell is sent what is typed or pasted, and nothing else"
         );
         assert_eq!(
             (self.shells.scrolled(), self.shells.rested()),
@@ -764,6 +865,19 @@ impl Walk {
         );
     }
 
+    fn check_it_pasted(&self) {
+        assert!(
+            self.pastes_to_a_pane > LEAST_PASTES_TO_A_PANE,
+            "the walk pasted to a pane: {}",
+            self.pastes_to_a_pane
+        );
+        assert!(
+            self.pastes_to_the_field > LEAST_PASTES_TO_THE_FIELD,
+            "and to the search field: {}",
+            self.pastes_to_the_field
+        );
+    }
+
     // What the walk came to, and then every tab closed.
     fn end(&mut self) {
         self.input(Input::QuitRequested);
@@ -805,6 +919,7 @@ impl Walk {
             found - self.ends_found_at_news
         );
         self.check_the_wheel_was_turned();
+        self.check_it_pasted();
         self.shells.start_again();
         while !every_pane(&self.router).is_empty() {
             self.run(Action::CloseTab);

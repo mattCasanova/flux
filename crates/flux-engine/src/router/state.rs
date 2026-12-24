@@ -9,6 +9,7 @@ use flux_notices::Notices;
 use flux_theme::Theme;
 use flux_views::{MainArea, Sidebar, TerminalStyle};
 
+use crate::clipboard::EngineClipboard;
 use crate::contents::Contents;
 use crate::menu_link::MenuLink;
 use crate::shell::MakeShell;
@@ -42,6 +43,9 @@ pub struct StateStart {
     // `[scrollback] lines`.
     pub scrollback_lines: usize,
     pub shells: Box<dyn MakeShell>,
+    // What a paste reads: the system's clipboard, or what stands in
+    // for it in a test.
+    pub clipboard: Box<dyn EngineClipboard>,
 }
 
 // Everything Flux knows, with no window and no GPU, and no more: it
@@ -68,6 +72,7 @@ pub(super) struct State {
     pub(super) menu: MenuLink,
     pub(super) quitting: bool,
     pub(super) contents: Contents,
+    pub(super) clipboard: Box<dyn EngineClipboard>,
 }
 
 impl State {
@@ -96,6 +101,7 @@ impl State {
             menu: MenuLink::new(),
             quitting: false,
             contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
+            clipboard: start.clipboard,
         }
     }
 }

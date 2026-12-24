@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use flux_clipboard::Clipboard;
 use flux_config::Config;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keyboard, Keymap};
@@ -121,6 +122,9 @@ impl Engine<Window, Renderer, SystemClock> {
                 terminal,
                 scrollback_lines: terminal_font::scrollback_lines(config),
                 shells: Box::new(shells),
+                // Made and not yet opened: the system is asked for
+                // its clipboard at the first paste.
+                clipboard: Box::new(Clipboard::new()),
             },
             handed(&renderer, clock.now()),
         );

@@ -1,13 +1,15 @@
 use std::mem;
 
-use flux_keys::{Asked, key_bytes};
+use flux_keys::{
+    Asked, KeyboardReport, key_bytes, keyboard_report_bytes, paste_bytes, paths_as_typed,
+};
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
 use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
 
 use crate::scrolling::Scrolling;
-use crate::shell::EngineShell;
-use crate::typing::Typing;
+use crate::shell::{EngineShell, Sent};
+use crate::typing::{Outcome, Pasted, Typed, Typing};
 use crate::wheel_arrows::WheelArrows;
 
 // What only a pane with a shell has, as one value: the shell,
@@ -116,7 +118,7 @@ impl PaneShell {
     // given back is what the pane then shows, where that is new:
     // typing puts the view at rest. What the shell echoes comes
     // back as news of it, and is no part of this.
-    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Option<PaneFrame> {
+    pub(crate) fn type_in(&mut self, typing: Typing<'_>) -> Typed<Option<PaneFrame>> {
         match typing {
             // What a key sends is the encoder's to say, by what the
             // program asked: nothing above this knows what Enter
@@ -125,25 +127,67 @@ impl PaneShell {
                 key,
                 held,
                 keyboard,
-            } => {
-                let (asked, _) = read(self.modes);
-                let bytes = key_bytes(key, held, keyboard, asked)?;
-                self.typed(bytes)
-            }
-            Typing::Composed(composed) => {
-                if composed.text.is_empty() {
-                    return None;
-                }
-                self.typed(composed.text.as_bytes().to_vec())
-            }
+            } => match key_bytes(key, held, keyboard, read(self.modes).keys) {
+                Some(bytes) => self.typed(bytes),
+                None => Typed::nothing(),
+            },
+            Typing::Composed(composed) => self.typed(composed.text.as_bytes().to_vec()),
+            Typing::Paste(pasted) => self.paste(pasted),
             // Text still being put together is not a pane's to show
             // yet, and none of it is its shell's: the method sends
             // what it made as text composed, and the keys it took
             // are not sent as keys at all. The step that draws a
             // pane's cursor draws this text at it, from here, and
             // says then that what is drawn changed.
-            Typing::Composing(_) => None,
+            Typing::Composing(_) => Typed::nothing(),
         }
+    }
+
+    // What a paste sends is the encoder's to say, as a key's is:
+    // in its marks where the program asked for them. That is asked
+    // of the shell now, with a take, as a turn of the wheel asks
+    // it, and not read as the last take left it: a paste that lands
+    // just after vim asked for marks, with news of that still on
+    // its way, would else go in as keys typed, and one just after
+    // vim left would hand a shell that asked for none the marks. A
+    // key does not ask: it goes by the last take, as it always did.
+    //
+    // Files are written here, as paths typed to a program: a shell
+    // or a program whose own line cannot be seen, so each path is
+    // spelled for no quote open (`paths_as_typed`). The paths go in
+    // the marks too.
+    fn paste(&mut self, pasted: Pasted<'_>) -> Typed<Option<PaneFrame>> {
+        let written = self.take();
+        let marked = read(self.modes).marked_paste;
+        let typed = match pasted {
+            Pasted::Text(text) => self.typed(paste_bytes(text, marked)),
+            Pasted::Files(files) => {
+                let paths = paths_as_typed(files);
+                let typed = self.typed(paste_bytes(&paths.text, marked));
+                let outcome = match typed.outcome {
+                    Outcome::Refused => Outcome::Refused,
+                    _ if paths.left_out > 0 => Outcome::NamesLeftOut,
+                    other => other,
+                };
+                Typed { outcome, ..typed }
+            }
+        };
+        typed.map(|rested| rested.or(written))
+    }
+
+    // The keyboard gained or lost is told the shell's program where
+    // it asked to be told, which is asked of the shell now, with a
+    // take, as a paste asks. It is no typing: the view stays where
+    // it is, and what became of the send is the log's alone. The
+    // frame given back is what the take found written, if anything.
+    // Where the take found the shell ended, there is no program to
+    // tell: its pane is closed by the keep this is part of.
+    pub(crate) fn report_keyboard(&mut self, report: KeyboardReport) -> Option<PaneFrame> {
+        let written = self.take();
+        if read(self.modes).focus_reports && !self.ended {
+            let _said_in_the_log = self.send(keyboard_report_bytes(report).to_vec());
+        }
+        written
     }
 
     // Whatever is sent a program as typed finds the view at rest,
@@ -152,14 +196,27 @@ impl PaneShell {
     // sends nothing (Cmd held, a key let go) leaves the view where
     // it is. Where no wheel has turned the view, the shell is asked
     // nothing, and the key is sent as it always was: nothing here
-    // waits on the shell then.
-    fn typed(&mut self, bytes: Vec<u8>) -> Option<PaneFrame> {
+    // waits on the shell then. Nothing to send is nothing typed:
+    // text of no characters, from an input method or a paste.
+    //
+    // What became of the send comes back with the frame: a paste
+    // refused is said on screen by whoever pasted.
+    fn typed(&mut self, bytes: Vec<u8>) -> Typed<Option<PaneFrame>> {
+        if bytes.is_empty() {
+            return Typed::nothing();
+        }
         let rested = mem::take(&mut self.wheel_turned);
         if rested {
             self.shell.rest();
         }
-        self.send(bytes);
-        if rested { self.take() } else { None }
+        let outcome = match self.send(bytes) {
+            Sent::Taken => Outcome::Taken,
+            Sent::Refused => Outcome::Refused,
+        };
+        Typed {
+            new: if rested { self.take() } else { None },
+            outcome,
+        }
     }
 
     // A turn of the wheel over the pane, which goes by what the
@@ -174,7 +231,7 @@ impl PaneShell {
     // does, or what the take found written.
     pub(crate) fn scroll(&mut self, scrolling: Scrolling) -> Option<PaneFrame> {
         let written = self.take();
-        let (asked, wheel) = read(self.modes);
+        let Asks { keys, wheel, .. } = read(self.modes);
         let moved = match wheel {
             WheelGoes::ThroughTheLinesKept => {
                 self.arrows.forget();
@@ -193,9 +250,9 @@ impl PaneShell {
                 None
             }
             WheelGoes::ToTheProgramAsArrows => {
-                let bytes = self.arrows.bytes(scrolling, asked);
+                let bytes = self.arrows.bytes(scrolling, keys);
                 if !bytes.is_empty() {
-                    self.send(bytes);
+                    let _said_in_the_log = self.send(bytes);
                 }
                 None
             }
@@ -204,12 +261,13 @@ impl PaneShell {
     }
 
     // Nothing is said of what is sent, at any level: it is what the
-    // person typed. A shell that has ended is not held back from
-    // here: its pane is closed in the change that learns of the
-    // end, so nothing is typed to it after, and what a session is
-    // sent once its writing has ended it drops by itself.
-    fn send(&mut self, bytes: Vec<u8>) {
-        self.shell.send(bytes);
+    // person typed, or pasted. A shell that has ended is not held
+    // back from here: its pane is closed in the change that learns
+    // of the end, so nothing is typed to it after, and what a
+    // session is sent once its writing has ended it drops by
+    // itself.
+    fn send(&mut self, bytes: Vec<u8>) -> Sent {
+        self.shell.send(bytes)
     }
 }
 
@@ -229,17 +287,30 @@ enum WheelGoes {
     Nowhere,
 }
 
-// What a program asked, as the two things made of it: what a key is
-// turned into bytes by, and where the wheel goes. Every field of
-// `Modes` is named, so one it gains stops the build here.
-const fn read(modes: Modes) -> (Asked, WheelGoes) {
+// What a program asked, as what is made of it here: what a key is
+// turned into bytes by, where the wheel goes, whether a paste goes
+// in its marks, and whether the program is told of the keyboard
+// gained and lost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Asks {
+    keys: Asked,
+    wheel: WheelGoes,
+    marked_paste: bool,
+    focus_reports: bool,
+}
+
+// Every field of `Modes` is named, so one it gains stops the build
+// here.
+const fn read(modes: Modes) -> Asks {
     let Modes {
         app_cursor,
         in_front,
         mouse_reports,
         alternate_scroll,
+        bracketed_paste,
+        focus_reports,
     } = modes;
-    let asked = Asked {
+    let keys = Asked {
         app_cursor,
         // The Kitty protocol's three stay off until the screen lets
         // a program turn them on (step T6c): until then a program
@@ -255,5 +326,10 @@ const fn read(modes: Modes) -> (Asked, WheelGoes) {
         (Screen::Alternate, false, true) => WheelGoes::ToTheProgramAsArrows,
         (Screen::Alternate, false, false) => WheelGoes::Nowhere,
     };
-    (asked, wheel)
+    Asks {
+        keys,
+        wheel,
+        marked_paste: bracketed_paste,
+        focus_reports,
+    }
 }

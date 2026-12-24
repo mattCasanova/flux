@@ -19,6 +19,7 @@ mod door;
 mod keys;
 mod news;
 mod panes;
+mod paste;
 mod pointer;
 mod refusal;
 mod scene;

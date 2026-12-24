@@ -43,9 +43,14 @@ pty-process = "0.5.4"
 # What the PTY needs besides: the signal that hangs a program up.
 # Named by `flux-pty` and no other crate.
 rustix = { version = "1.1", features = ["process"] }
+# The system's clipboard, as the old Flux had it, with its default
+# feature: a picture on the clipboard is read, to say that one is
+# there. Named by `flux-clipboard` and no other crate.
+arboard = "3"
 
 flux-math = { path = "crates/flux-math" }
 flux-input = { path = "crates/flux-input" }
+flux-clipboard = { path = "crates/flux-clipboard" }
 flux-color = { path = "crates/flux-color" }
 flux-palette = { path = "crates/flux-palette" }
 flux-font = { path = "crates/flux-font" }

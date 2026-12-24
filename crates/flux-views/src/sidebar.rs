@@ -150,6 +150,12 @@ impl Sidebar {
         self.search.composed(text)
     }
 
+    // What is pasted goes where typing does: into the search field,
+    // while it has the keys.
+    pub fn paste(&mut self, text: &str) -> bool {
+        self.search.paste(text)
+    }
+
     // Where its search field's caret is, in the bounds the sidebar
     // is drawn in. None while the field has not the keys.
     #[must_use]

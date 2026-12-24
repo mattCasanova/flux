@@ -251,3 +251,13 @@ fn hiding_the_sidebar_lets_go_of_its_edge() {
         "shown again, it waits for a press"
     );
 }
+
+#[test]
+fn what_is_pasted_goes_into_the_search_field_only_while_it_has_the_keys() {
+    let mut sidebar = sidebar();
+    assert!(!sidebar.paste("flux"), "nothing has the keys");
+    assert_eq!(sidebar.search().text(), "");
+    let mut searching = searching("a");
+    assert!(searching.paste(" b\nc"));
+    assert_eq!(searching.search().text(), "a bc");
+}

@@ -99,6 +99,15 @@ impl TextField {
         self.insert(text) || ended
     }
 
+    // What is pasted goes in at the caret as text an input method
+    // made does: less what one line cannot hold, so the lines of a
+    // paste are joined, and with what was being composed ended. A
+    // field without the keys takes none. True when what is shown
+    // changed.
+    pub fn paste(&mut self, text: &str) -> bool {
+        self.composed(text)
+    }
+
     // What the system is to keep an input method's list clear of:
     // the text being composed, or the caret where there is none.
     // None without the keys.

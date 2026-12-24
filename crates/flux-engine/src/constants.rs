@@ -45,6 +45,20 @@ pub(crate) const ON_A_MAC: bool = cfg!(target_os = "macos");
 // key's repeat.
 pub const SAME_PRESS: Duration = Duration::from_millis(30);
 
+// What a paste says on screen where it does not paste. The first
+// is the old Flux's, for a clipboard that holds a picture and no
+// text: Flux pastes no picture, and a program that takes them
+// (Claude Code) reads the clipboard itself when Ctrl+V reaches it.
+// The second is the old Flux's too, for a file whose name is not
+// text or holds a control character. The others are for a paste
+// its program is not reading, and for files pasted to what takes
+// none, which today is the sidebar's search field.
+pub(crate) const PICTURE_ONLY: &str =
+    "the clipboard holds a picture: Ctrl+V pastes it into a program that takes pictures";
+pub(crate) const NAME_NOT_TYPED: &str = "that file's name cannot be typed";
+pub(crate) const PASTE_NOT_SENT: &str = "the program is not reading: the paste was not sent";
+pub(crate) const FILES_NOT_TAKEN: &str = "files cannot be pasted here";
+
 // The old Flux's: a notch of a wheel that counts in lines is one
 // row. (A wheel that says how far it moved, a trackpad, goes that
 // far.)

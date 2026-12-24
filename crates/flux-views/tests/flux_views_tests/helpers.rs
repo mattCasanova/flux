@@ -23,8 +23,7 @@ impl AsContext for Given {
             terminal: TerminalStyle::new(TERMINAL_FONT),
             // The pane in focus, in a window with the keyboard: what a test
             // of anything else changes.
-            typing_in: self.tabs.current_tab().map(Tab::focus),
-            window_has_keyboard: true,
+            has_keyboard: self.tabs.current_tab().map(Tab::focus),
             notice: None,
         }
     }

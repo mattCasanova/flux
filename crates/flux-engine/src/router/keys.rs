@@ -5,7 +5,7 @@ use flux_views::Sidebar;
 
 use super::{State, actions};
 use crate::handed::Handed;
-use crate::typing::Typing;
+use crate::typing::{Outcome, Pasted, Typed, Typing};
 
 // A chord's action comes first, whatever has the keys: only a key
 // that is no chord's is typing.
@@ -22,14 +22,12 @@ pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool
         KeyIs::RestOfChord => false,
         KeyIs::Typing => {
             let (held, keyboard) = (state.modifiers, state.keyboard);
-            typing(
-                state,
-                Typing::Key {
-                    key,
-                    held,
-                    keyboard,
-                },
-            )
+            let typed = Typing::Key {
+                key,
+                held,
+                keyboard,
+            };
+            typing(state, typed).new
         }
     }
 }
@@ -37,11 +35,19 @@ pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool
 // What an input method sends is typing, and goes where a key that
 // types does: it is never a chord, so the keymap is not asked.
 pub(super) fn composing(state: &mut State, composing: &Composing) -> bool {
-    typing(state, Typing::Composing(composing))
+    typing(state, Typing::Composing(composing)).new
 }
 
 pub(super) fn composed(state: &mut State, composed: &Composed) -> bool {
-    typing(state, Typing::Composed(composed))
+    typing(state, Typing::Composed(composed)).new
+}
+
+// What is pasted is typing too, and goes where a key that types
+// does, as it was copied: who takes it says what it is typed as.
+// What came of it is handed back whole, for whoever pasted to say
+// on screen, where a key's is the log's alone.
+pub(super) fn paste(state: &mut State, pasted: Pasted<'_>) -> Typed<bool> {
+    typing(state, Typing::Paste(pasted))
 }
 
 // The menu's side of one press: the system may send a chord that is
@@ -71,12 +77,19 @@ fn typist(state: &State) -> Option<Typist> {
     state.mux.current_tab().map(|tab| Typist::Pane(tab.focus()))
 }
 
-// The pane a key typed now would go to, where that is a pane: its
-// cursor is drawn as the one typed at.
-pub(super) fn typing_in(state: &State) -> Option<PaneId> {
+// The pane that has the keyboard: the one a key typed now would go
+// to, where that is a pane, and only while the window has the
+// keyboard. It is said here and nowhere else. The views draw a
+// pane's cursor by it, solid in this pane and a border in every
+// other, and what fills the panes tells a program by it that it
+// gained the keyboard or lost it: so a program is told it has the
+// keyboard just when its cursor says so, not while the sidebar's
+// search field has the keys and not in a pane beside the one in
+// focus.
+pub(super) fn has_keyboard(state: &State) -> Option<PaneId> {
     match typist(state)? {
         Typist::Sidebar => None,
-        Typist::Pane(pane) => Some(pane),
+        Typist::Pane(pane) => state.window_has_keyboard.then_some(pane),
     }
 }
 
@@ -85,21 +98,35 @@ pub(super) fn typing_in(state: &State) -> Option<PaneId> {
 // back is whether what is shown changed, not whether it took the
 // key. What becomes of it in a pane is not said here: what fills the
 // pane knows.
-fn typing(state: &mut State, typed: Typing<'_>) -> bool {
+fn typing(state: &mut State, typed: Typing<'_>) -> Typed<bool> {
     match typist(state) {
         Some(Typist::Sidebar) => in_the_sidebar(&mut state.sidebar, typed),
         Some(Typist::Pane(pane)) => state.contents.type_in(pane, typed),
-        None => false,
+        None => Typed::nothing(),
     }
 }
 
 // The sidebar is the views' and cannot name the engine's message, so
 // each kind is handed to the method it has for it.
-fn in_the_sidebar(sidebar: &mut Sidebar, typed: Typing<'_>) -> bool {
-    match typed {
+fn in_the_sidebar(sidebar: &mut Sidebar, typed: Typing<'_>) -> Typed<bool> {
+    let new = match typed {
         // A field of Flux's own reads no key as a program would.
         Typing::Key { key, held, .. } => sidebar.key(key, held),
         Typing::Composing(composing) => sidebar.compose(composing),
         Typing::Composed(composed) => sidebar.composed(&composed.text),
+        Typing::Paste(Pasted::Text(text)) => sidebar.paste(text),
+        // Its one field holds what tabs are searched by, and no
+        // file's path is that.
+        Typing::Paste(Pasted::Files(_)) => {
+            return Typed {
+                new: false,
+                outcome: Outcome::FilesNotTaken,
+            };
+        }
+    };
+    // A field of Flux's own has no program to refuse it.
+    Typed {
+        new,
+        outcome: Outcome::Taken,
     }
 }

@@ -51,8 +51,7 @@ fn context<'a>(state: &'a State, text: &'a dyn Measure) -> Context<'a> {
         home: state.home.as_deref(),
         frames: &state.contents,
         terminal: state.contents.terminal(),
-        typing_in: keys::typing_in(state),
-        window_has_keyboard: state.window_has_keyboard,
+        has_keyboard: keys::has_keyboard(state),
         // Only a draw shows it, and a draw knows the moment.
         notice: None,
     }

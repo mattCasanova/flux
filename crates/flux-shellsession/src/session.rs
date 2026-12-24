@@ -9,7 +9,7 @@ use flux_terminal::{Terminal, TerminalSetup};
 
 use crate::constants::{MOST_ANSWER_BYTES, MOST_TYPED_BYTES, READER_THREAD};
 use crate::error::{ResizeError, StartError};
-use crate::outbox::{Most, Outbox};
+use crate::outbox::{Most, Outbox, Sent};
 use crate::reader::read;
 use crate::shared::Shared;
 use crate::told::Told;
@@ -187,9 +187,12 @@ impl ShellSession {
     // is sent in order whoever sends, so this alone asks for no
     // `&mut`. While too much of what was typed waits for a program
     // that is not reading, what is sent is dropped, whole, and that
-    // is a warning in the log.
-    pub fn send(&self, bytes: Vec<u8>) {
-        self.outbox.typed(bytes);
+    // is a warning in the log. What became of the send is said, for
+    // whoever has more to say of it than the log does: a paste
+    // refused is told to the person.
+    #[must_use]
+    pub fn send(&self, bytes: Vec<u8>) -> Sent {
+        self.outbox.typed(bytes)
     }
 }
 

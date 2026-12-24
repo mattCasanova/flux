@@ -102,7 +102,9 @@ fn while_vim_shows_the_files_text_is_in_the_default_color_and_its_tildes_in_brig
 }
 
 // vim asks for the arrows in their application form for as long as
-// it shows, and takes that back as it leaves.
+// it shows, and with them for marks round a paste and to be told of
+// the keyboard gained and lost, and takes all three back as it
+// leaves.
 #[test]
 fn vim_asks_for_the_cursor_keys_while_it_shows_and_not_once_it_has_quit() {
     let mut screen = screen(80, 24);
@@ -112,6 +114,8 @@ fn vim_asks_for_the_cursor_keys_while_it_shows_and_not_once_it_has_quit() {
         Modes {
             app_cursor: true,
             in_front: Screen::Alternate,
+            bracketed_paste: true,
+            focus_reports: true,
             ..Modes::default()
         }
     );

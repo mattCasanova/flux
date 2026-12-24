@@ -6,5 +6,7 @@ mod action;
 mod alt;
 mod chord;
 mod key_bytes;
+mod keyboard_report;
 mod keymap;
 mod menu;
+mod paste;

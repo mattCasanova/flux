@@ -14,7 +14,7 @@ use flux_testscene::{CELL_PIXELS, HOME, HalfItsSize, KEYBOARD, TERMINAL_FONT, de
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
-use crate::fakes::{Desk, DeskShells, NotingShells, ShellsRecord};
+use crate::fakes::{Board, Desk, DeskShells, NotingShells, ShellsRecord};
 
 // A test program cannot add methods to `Router`, another
 // crate's type, so the ones the tests call on it are a trait of
@@ -131,6 +131,9 @@ pub(crate) fn start_with(
         terminal: TerminalStyle::new(TERMINAL_FONT),
         scrollback_lines: LINES_KEPT,
         shells,
+        // Nothing on it: the tests of a paste (`paste.rs`) put
+        // their own there.
+        clipboard: Board::empty().stand_in(),
     }
 }
 
@@ -141,8 +144,21 @@ pub(crate) fn noting(
     sidebar: Sidebar,
     text: &dyn Measure,
 ) -> (Router, Rc<ShellsRecord>) {
+    noting_with(window, sidebar, text, &Board::empty())
+}
+
+// The same, with what stands in for the clipboard.
+pub(crate) fn noting_with(
+    window: WindowShape,
+    sidebar: Sidebar,
+    text: &dyn Measure,
+    board: &Rc<Board>,
+) -> (Router, Rc<ShellsRecord>) {
     let (shells, record) = NotingShells::new();
-    let start = start_with(window, Keymap::defaults(), sidebar, Box::new(shells));
+    let start = StateStart {
+        clipboard: board.stand_in(),
+        ..start_with(window, Keymap::defaults(), sidebar, Box::new(shells))
+    };
     (Router::new(start, at_any_moment(text)), record)
 }
 
@@ -374,10 +390,16 @@ pub(crate) fn on_a_desk() -> (Router, Rc<Desk>) {
 
 // The same, with the theme the state is handed.
 pub(crate) fn on_a_desk_themed(theme: Theme) -> (Router, Rc<Desk>) {
+    on_a_desk_with(theme, &Board::empty())
+}
+
+// The same, with what stands in for the clipboard.
+pub(crate) fn on_a_desk_with(theme: Theme, board: &Rc<Board>) -> (Router, Rc<Desk>) {
     let (shells, desk) = DeskShells::new();
     let sidebar = Config::default().sidebar;
     let start = StateStart {
         theme,
+        clipboard: board.stand_in(),
         ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
     };
     let router = Router::new(start, any_moment());

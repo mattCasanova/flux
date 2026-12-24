@@ -13,4 +13,5 @@ pub use error::{ResizeError, StartError};
 // What a shell is to be told the terminal is, for whoever makes the
 // `Launch` a session is started with.
 pub use flux_terminal::{COLORTERM, TERM};
+pub use outbox::Sent;
 pub use session::ShellSession;

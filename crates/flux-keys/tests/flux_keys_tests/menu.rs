@@ -39,6 +39,15 @@ fn no_menu_is_empty_or_starts_ends_or_doubles_a_line_between() {
     }
 }
 
+// The old Flux's place for it: after Shell, before View.
+#[test]
+fn paste_is_in_the_edit_menu_which_is_third() {
+    let titles: Vec<&str> = MENUS.iter().map(|menu| menu.title).collect();
+    assert_eq!(titles, ["Flux", "Shell", "Edit", "View", "Go", "Window"]);
+    assert_eq!(MENUS[2].entries, [Entry::Action(Action::Paste)]);
+    assert_eq!(MENUS[2].role, Role::Plain);
+}
+
 #[test]
 fn the_app_menu_is_first_and_ends_in_flux_s_own_quit() {
     let roles: Vec<Role> = MENUS.iter().map(|menu| menu.role).collect();
