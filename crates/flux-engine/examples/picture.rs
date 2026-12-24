@@ -251,16 +251,27 @@ impl EngineClipboard for NothingCopied {
     }
 }
 
+// The second of the three in front.
+const fn three_tabs() -> [Step; 3] {
+    [
+        Step::Run(Action::NewTab),
+        Step::Run(Action::NewTab),
+        Step::Run(Action::PrevTab),
+    ]
+}
+
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         (DEFAULT_SCENE, vec![]),
+        ("tabs", three_tabs().into()),
+        // The same tabs with the sidebar as a rail, each icon where
+        // the full panel has it.
         (
-            "tabs",
-            vec![
-                Step::Run(Action::NewTab),
-                Step::Run(Action::NewTab),
-                Step::Run(Action::PrevTab),
-            ],
+            "rail",
+            three_tabs()
+                .into_iter()
+                .chain([Step::Run(Action::SidebarRail)])
+                .collect(),
         ),
         (
             "panes",

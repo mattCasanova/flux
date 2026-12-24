@@ -5,12 +5,12 @@ use flux_keys::Action;
 use flux_math::{Point, Rect};
 use flux_mux::Mux;
 use flux_testscene::{Given, HalfItsSize, given, given_tabs};
-use flux_views::{Hit, Sidebar, SidebarHit, View};
+use flux_views::{Hit, Sidebar, SidebarForm, SidebarHit, View};
 
 use crate::helpers::AsContext as _;
 
 const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
-const SIDEBAR: Sidebar = Sidebar::new(true, 230.0);
+const SIDEBAR: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
 const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
 const ON_THE_SEARCH: Point = Point::new(100.0, 51.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
@@ -205,7 +205,7 @@ fn a_title_is_drawn_in_the_middle_of_its_row() {
         (title.font.size, title.font.weight),
         (13.0, Weight::Regular)
     );
-    assert_eq!(title.origin.x, 16.0);
+    assert_eq!(title.origin.x, 42.0, "the icon, and 10 points after it");
     let middle = title.origin.y + HalfItsSize.line_height(title.font) / 2.0;
     assert!((middle - (74.0 + 16.0)).abs() < 1e-4, "{middle}");
 }

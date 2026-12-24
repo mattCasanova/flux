@@ -72,6 +72,7 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
             [sidebar]
             width = 269
             rail = true
+            animate = false
             [cursor]
             blink = true
         "##,
@@ -88,6 +89,7 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
         "the one set, and the other's default"
     );
     assert!(config.sidebar.shown, "not set, so the default");
+    assert!(config.sidebar.rail);
     assert_eq!(config.sidebar.width, 269.0);
     assert_eq!(config.theme.name.as_deref(), Some("tokyo-night-neon"));
     let mut later = loaded.later;
@@ -96,7 +98,7 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
         later,
         [
             "[cursor] blink",
-            "[sidebar] rail",
+            "[sidebar] animate",
             "[theme] background",
             "[theme] red",
             "[window] confirm_quit",
@@ -166,6 +168,7 @@ fn the_defaults_are_the_old_flux_s_and_making_them_says_nothing() {
     assert_eq!(defaults.window.size, Size::new(1200.0, 800.0));
     assert_eq!(defaults.window.padding, Padding::new(10.0, 10.0));
     assert!(defaults.sidebar.shown);
+    assert!(!defaults.sidebar.rail);
     assert_eq!(defaults.sidebar.width, 230.0);
     assert_eq!(defaults.theme.name, None);
     assert!(defaults.theme.bold_is_bright);

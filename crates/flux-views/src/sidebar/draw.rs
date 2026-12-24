@@ -3,10 +3,11 @@ use flux_font::{Font, Weight};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
-use super::Sidebar;
+use super::{Sidebar, SidebarForm};
 use crate::constants::{
-    FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, ROW_GAP, ROW_HEIGHT, ROW_INSET, ROW_PADDING,
-    SIDEBAR_EDGE_REACH, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET, SIDEBAR_TOP_PADDING, TEXT_SIZE,
+    FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET,
+    ROW_PADDING, SIDEBAR_EDGE_REACH, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET, SIDEBAR_TOP_PADDING,
+    TEXT_SIZE,
 };
 use crate::hit::{Hit, SidebarHit};
 use crate::icon_button::IconButton;
@@ -16,8 +17,10 @@ use crate::view::{Context, View};
 // How the sidebar is drawn: a head, then a row a tab. The head is a
 // band of the window's own color with the search field and, at its
 // right, the plus that opens another tab. The rows are the context's
-// tabs, in the mux's order, each called by its title: the tab in
+// tabs, in the mux's order, each an icon and its title: the tab in
 // front is marked, and so, fainter, is the row under the pointer.
+// As a rail it is the same rows with no titles, each icon where it
+// was, under a head with no field and the plus over the icons.
 
 const FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
@@ -27,31 +30,34 @@ const PLUS: IconButton = IconButton {
     on: false,
 };
 
-pub(crate) fn tooltip(bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
-    plus_rect(bounds).and_then(|plus| PLUS.tooltip(plus, context))
+pub(super) fn tooltip(form: SidebarForm, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+    plus_rect(form, bounds).and_then(|plus| PLUS.tooltip(plus, context))
 }
 
 impl View for Sidebar {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         draw_ground(bounds, context, list);
-        if let Some(plus) = plus_rect(bounds) {
+        if let Some(plus) = plus_rect(self.form, bounds) {
             PLUS.draw(plus, context, list);
         }
-        if let Some(search) = search_rect(bounds) {
+        if let Some(search) = search_rect(self.form, bounds) {
             self.search.draw(search, context, list);
         }
-        draw_rows(bounds, context, list);
+        draw_rows(self.form, bounds, context, list);
     }
 
     // The edge reaches a little past the bounds, into what is beside
     // the sidebar, so it is asked before anything there.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
-        if on_edge(bounds, at) {
+        if self.form == SidebarForm::Full && on_edge(bounds, at) {
             return Some(Hit::Sidebar(SidebarHit::Edge));
         }
-        plus_rect(bounds)
+        plus_rect(self.form, bounds)
             .and_then(|plus| PLUS.hit(plus, context, at))
-            .or_else(|| search_rect(bounds).and_then(|search| self.search.hit(search, context, at)))
+            .or_else(|| {
+                search_rect(self.form, bounds)
+                    .and_then(|search| self.search.hit(search, context, at))
+            })
             .or_else(|| {
                 rows(bounds)
                     .take(context.tabs.tabs().len())
@@ -72,9 +78,10 @@ fn draw_ground(bounds: Rect, context: Context<'_>, list: &mut DrawList) {
     list.rect(edge(bounds), ui.divider);
 }
 
-fn draw_rows(bounds: Rect, context: Context<'_>, list: &mut DrawList) {
+fn draw_rows(form: SidebarForm, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
     let ui = &context.theme.ui;
     let tabs = context.tabs;
+    let line_height = context.text.line_height(FONT);
     for (index, (tab, row)) in tabs.tabs().iter().zip(rows(bounds)).enumerate() {
         let in_front = index == tabs.current();
         // The old Flux's marks: the focused color for the tab in
@@ -89,18 +96,21 @@ fn draw_rows(bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         if let Some(mark) = mark {
             list.rect(row, mark);
         }
+        let color = if in_front {
+            ui.tab_focused_text
+        } else {
+            ui.tab_text
+        };
+        let RowLayout { icon, title } = RowLayout::new(row, line_height);
+        list.icon(Icon::SquareTerminal, icon, color);
+        if form == SidebarForm::Rail {
+            continue;
+        }
         list.text(Text {
             content: tab.title(context.home),
-            origin: Point::new(
-                row.origin.x + ROW_PADDING,
-                row.origin.y + (row.size.height - context.text.line_height(FONT)) / 2.0,
-            ),
+            origin: title,
             font: FONT,
-            color: if in_front {
-                ui.tab_focused_text
-            } else {
-                ui.tab_text
-            },
+            color,
         });
     }
 }
@@ -134,25 +144,35 @@ fn head_line(bounds: Rect) -> Rect {
     )
 }
 
-// At the head's right, as far from the sidebar's edge line as a row
-// is, in the middle of the head. None where the sidebar has no room
-// for it.
-fn plus_rect(bounds: Rect) -> Option<Rect> {
+// In the middle of the head: at its right, as far from the sidebar's
+// edge line as a row is, or in a rail with its icon over the rows'
+// icons. None where the sidebar has no room for it.
+fn plus_rect(form: SidebarForm, bounds: Rect) -> Option<Rect> {
     let side = ICON_SIZE + 2.0 * ICON_PADDING;
+    let left = match form {
+        SidebarForm::Rail => bounds.origin.x + ROW_INSET + ROW_PADDING - ICON_PADDING,
+        SidebarForm::Full | SidebarForm::Hidden { .. } => bounds.right() - LINE - ROW_INSET - side,
+    };
     let plus = Rect::new(
-        bounds.right() - LINE - ROW_INSET - side,
+        left,
         bounds.origin.y + (SIDEBAR_HEAD - side) / 2.0,
         side,
         side,
     );
-    (plus.origin.x >= bounds.origin.x && plus.bottom() <= bounds.bottom()).then_some(plus)
+    let fits = plus.origin.x >= bounds.origin.x
+        && plus.right() <= bounds.right()
+        && plus.bottom() <= bounds.bottom();
+    fits.then_some(plus)
 }
 
 // The head's whole height, so the field is easy to press, from inside
-// the sidebar's left to just short of the plus. None where that
-// leaves no room for words after its icon.
-pub(super) fn search_rect(bounds: Rect) -> Option<Rect> {
-    let plus = plus_rect(bounds)?;
+// the sidebar's left to just short of the plus. None in a rail, and
+// where that leaves no room for words after its icon.
+pub(super) fn search_rect(form: SidebarForm, bounds: Rect) -> Option<Rect> {
+    if form == SidebarForm::Rail {
+        return None;
+    }
+    let plus = plus_rect(form, bounds)?;
     let left = bounds.origin.x + SIDEBAR_HEAD_INSET;
     let width = plus.origin.x - FIELD_GAP - left;
     (width > ICON_SIZE + FIELD_GAP).then(|| Rect::new(left, bounds.origin.y, width, SIDEBAR_HEAD))
@@ -183,6 +203,29 @@ fn first_row(bounds: Rect) -> Rect {
     )
 }
 
+// Where a row's parts are, each in the middle of its height. All
+// from the row's left, so each is at one place in both forms.
+struct RowLayout {
+    icon: Rect,
+    title: Point,
+}
+
+impl RowLayout {
+    fn new(row: Rect, line_height: f32) -> Self {
+        let centered = |height: f32| row.origin.y + (row.size.height - height) / 2.0;
+        let icon = Rect::new(
+            row.origin.x + ROW_PADDING,
+            centered(ICON_SIZE),
+            ICON_SIZE,
+            ICON_SIZE,
+        );
+        Self {
+            icon,
+            title: Point::new(icon.right() + ROW_ICON_GAP, centered(line_height)),
+        }
+    }
+}
+
 // Inside the sidebar's right side, between it and what is beside it.
 fn edge(bounds: Rect) -> Rect {
     let width = LINE.min(bounds.size.width);
@@ -205,12 +248,12 @@ mod tests {
     use super::{edge, first_row, plus_rect, search_rect, tooltip};
     use crate::constants::SEARCH_PLACEHOLDER;
     use crate::hit::{Hit, SidebarHit};
-    use crate::sidebar::Sidebar;
+    use crate::sidebar::{Sidebar, SidebarForm};
     use crate::view::View;
     use crate::view::tests::AsContext as _;
 
     const BOUNDS: Rect = Rect::new(0.0, 34.0, 230.0, 566.0);
-    const SIDEBAR: Sidebar = Sidebar::new(true, 230.0);
+    const SIDEBAR: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
     const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
 
     // Three tabs with the second in front.
@@ -247,7 +290,10 @@ mod tests {
 
     #[test]
     fn the_plus_is_at_the_right_of_the_head_in_its_middle() {
-        assert_eq!(plus_rect(BOUNDS), Some(Rect::new(195.0, 37.0, 28.0, 28.0)));
+        assert_eq!(
+            plus_rect(SidebarForm::Full, BOUNDS),
+            Some(Rect::new(195.0, 37.0, 28.0, 28.0))
+        );
         let given = given();
         let list = drawn(&given);
         let plus = list.icons().find(|(icon, ..)| *icon == Icon::Plus);
@@ -263,7 +309,10 @@ mod tests {
 
     #[test]
     fn the_search_field_runs_from_the_head_s_left_to_just_short_of_the_plus() {
-        assert_eq!(search_rect(BOUNDS), Some(Rect::new(8.0, 34.0, 183.0, 34.0)));
+        assert_eq!(
+            search_rect(SidebarForm::Full, BOUNDS),
+            Some(Rect::new(8.0, 34.0, 183.0, 34.0))
+        );
         let given = given();
         let list = drawn(&given);
         let search = list.icons().find(|(icon, ..)| *icon == Icon::Search);
@@ -303,14 +352,17 @@ mod tests {
     #[test]
     fn a_sidebar_with_no_room_for_the_plus_has_neither_it_nor_the_search_field() {
         let narrow = Rect::new(0.0, 34.0, 30.0, 566.0);
-        assert_eq!(plus_rect(narrow), None);
-        assert_eq!(search_rect(narrow), None);
+        assert_eq!(plus_rect(SidebarForm::Full, narrow), None);
+        assert_eq!(search_rect(SidebarForm::Full, narrow), None);
         let short = Rect::new(0.0, 34.0, 230.0, 30.0);
-        assert_eq!(plus_rect(short), None);
+        assert_eq!(plus_rect(SidebarForm::Full, short), None);
         let given = three();
         let mut list = DrawList::new();
         SIDEBAR.draw(narrow, given.context(None), &mut list);
-        assert_eq!(list.icons().count(), 0);
+        assert!(
+            list.icons().all(|(icon, ..)| icon == Icon::SquareTerminal),
+            "the rows' icons alone"
+        );
         assert_eq!(hit(&given, narrow, Point::new(15.0, 51.0)), None);
     }
 
@@ -319,8 +371,8 @@ mod tests {
         // 28 for the plus and its 7 from the right, 8 from the left,
         // and 4 between: 13 points are left, fewer than an icon needs.
         let narrow = Rect::new(0.0, 34.0, 60.0, 566.0);
-        assert!(plus_rect(narrow).is_some());
-        assert_eq!(search_rect(narrow), None);
+        assert!(plus_rect(SidebarForm::Full, narrow).is_some());
+        assert_eq!(search_rect(SidebarForm::Full, narrow), None);
         assert_eq!(hit(&three(), narrow, Point::new(15.0, 51.0)), None);
     }
 
@@ -330,9 +382,12 @@ mod tests {
         let list = drawn_under(&given, Some(ON_THE_PLUS));
         let washes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
         assert_eq!(washes, [Rect::new(195.0, 37.0, 28.0, 28.0)]);
-        let tip = tooltip(BOUNDS, given.context(Some(ON_THE_PLUS)));
+        let tip = tooltip(SidebarForm::Full, BOUNDS, given.context(Some(ON_THE_PLUS)));
         assert_eq!(tip.map(|tip| tip.action), Some(Action::NewTab));
-        assert_eq!(tooltip(BOUNDS, given.context(None)), None);
+        assert_eq!(
+            tooltip(SidebarForm::Full, BOUNDS, given.context(None)),
+            None
+        );
     }
 
     #[test]

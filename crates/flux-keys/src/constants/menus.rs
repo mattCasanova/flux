@@ -1,0 +1,74 @@
+use super::Action;
+use crate::menu::{Entry, Menu, Role, SystemItem};
+
+// The old Flux's menu bar, left to right, less the lines whose
+// actions Flux has not yet. Help comes back with the first action
+// of its own. Every action is in one menu and no more: a test keeps
+// a new one from being left out.
+pub const MENUS: [Menu; 6] = [
+    Menu {
+        title: "Flux",
+        role: Role::App,
+        entries: &[
+            Entry::System(SystemItem::About),
+            Entry::Separator,
+            Entry::System(SystemItem::Services),
+            Entry::Separator,
+            Entry::System(SystemItem::Hide),
+            Entry::System(SystemItem::HideOthers),
+            Entry::System(SystemItem::ShowAll),
+            Entry::Separator,
+            // Flux's own, not the system's: the system's ends the
+            // app without asking, whatever is running in it.
+            Entry::Action(Action::Quit),
+        ],
+    },
+    Menu {
+        title: "Shell",
+        role: Role::Plain,
+        entries: &[
+            Entry::Action(Action::NewTab),
+            Entry::Action(Action::SplitRight),
+            Entry::Action(Action::SplitDown),
+            Entry::Separator,
+            Entry::Action(Action::ClosePane),
+            Entry::Action(Action::CloseTab),
+        ],
+    },
+    Menu {
+        title: "Edit",
+        role: Role::Plain,
+        entries: &[Entry::Action(Action::Paste)],
+    },
+    Menu {
+        title: "View",
+        role: Role::Plain,
+        entries: &[
+            Entry::Action(Action::ToggleSidebar),
+            Entry::Action(Action::SidebarRail),
+            Entry::Separator,
+            Entry::System(SystemItem::Fullscreen),
+        ],
+    },
+    Menu {
+        title: "Go",
+        role: Role::Plain,
+        entries: &[
+            Entry::Action(Action::NextTab),
+            Entry::Action(Action::PrevTab),
+            Entry::Separator,
+            Entry::Action(Action::FocusPaneLeft),
+            Entry::Action(Action::FocusPaneRight),
+            Entry::Action(Action::FocusPaneUp),
+            Entry::Action(Action::FocusPaneDown),
+        ],
+    },
+    Menu {
+        title: "Window",
+        role: Role::Window,
+        entries: &[
+            Entry::System(SystemItem::Minimize),
+            Entry::System(SystemItem::Zoom),
+        ],
+    },
+];

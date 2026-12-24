@@ -4,4 +4,5 @@ pub enum Icon {
     PanelLeft,
     Plus,
     Search,
+    SquareTerminal,
 }

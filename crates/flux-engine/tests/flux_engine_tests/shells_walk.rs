@@ -15,7 +15,7 @@ use flux_mux::{PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 
 use crate::drive::{
-    LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, key_of,
+    LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds, in_full, key_of,
     noting_with, panes_room, places,
 };
 use crate::fakes::{Board, ShellsRecord};
@@ -76,7 +76,7 @@ const SCREENS: [Screen; 4] = [
 ];
 // Every action but Quit, which ends a walk: those that open and
 // close panes more often than the rest.
-const ACTIONS: [Action; 17] = [
+const ACTIONS: [Action; 18] = [
     Action::NewTab,
     Action::SplitRight,
     Action::SplitRight,
@@ -92,6 +92,7 @@ const ACTIONS: [Action; 17] = [
     Action::FocusPaneUp,
     Action::FocusPaneDown,
     Action::ToggleSidebar,
+    Action::SidebarRail,
     Action::NewTab,
     Action::Paste,
 ];
@@ -123,29 +124,29 @@ const NEWS_KINDS: usize = 2;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
-// at others. The three walks send 84, 69 and 78 keys, and 49, 42 and
-// 57 texts.
+// at others. The three walks send 89, 64 and 76 keys, and 48, 44 and
+// 59 texts.
 const LEAST_KEYS_SENT: usize = 50;
 const LEAST_TEXTS_SENT: usize = 30;
 // A walk pastes, by each of the three ways there are to run an
 // action, to whichever has the keys: a pane most often, and the
-// search field at times. The three walks paste 46, 41 and 42 times to
-// a pane and 6, 5 and 6 times to the field.
+// search field at times. The three walks paste 34, 35 and 31 times to
+// a pane and 6, 10 and 12 times to the field.
 const LEAST_PASTES_TO_A_PANE: usize = 25;
 const LEAST_PASTES_TO_THE_FIELD: usize = 3;
 // A walk's shells end by themselves, and their ends are found both
 // ways there are: at news of the shell, and with that news still on
 // its way, by a take that follows a new size or a tab coming in
 // front, or that a paste or the keyboard's coming or going asks
-// its shell first. The three walks find 39, 39 and 42 the first way
-// and 31, 47 and 30 the second.
+// its shell first. The three walks find 38, 35 and 48 the first way
+// and 37, 42 and 32 the second.
 const LEAST_ENDS_FOUND_EACH_WAY: usize = 20;
 // A walk turns its wheel with the pointer anywhere, and it is over
-// a pane often enough: the three walks scroll a pane 18, 17 and 14
+// a pane often enough: the three walks scroll a pane 18, 12 and 16
 // times.
 const LEAST_WHEELS_OVER_A_PANE: usize = 10;
 // And of the panes a wheel turned, some are typed to after, or
-// pasted to: the three walks put 11, 3 and 5 views at rest so.
+// pasted to: the three walks put 8, 3 and 6 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
 // What the system says once no PTY is left.
 const NO_PTY: &str = "no PTY is left";
@@ -608,8 +609,10 @@ impl Walk {
         };
         // By the dice alone the search field seldom has the keys
         // when a paste comes, so one paste in three presses on it
-        // first: where the sidebar shows, the paste is the field's.
+        // first, with the full panel brought back where the sidebar
+        // is hidden or a rail: only that has the field.
         if action == Action::Paste && self.dice.below(3) == 0 {
+            self.show_in_full();
             self.input(Input::PointerMoved(ON_THE_SEARCH));
             self.input(LEFT_PRESS);
             self.input(LEFT_RELEASE);
@@ -632,6 +635,17 @@ impl Walk {
                 format!("{action:?} by its key")
             }
         }
+    }
+
+    // From hidden the action makes a rail and then the full panel,
+    // so twice is enough.
+    fn show_in_full(&mut self) {
+        for _ in 0..2_u8 {
+            if !in_full(&self.router) {
+                self.run(Action::SidebarRail);
+            }
+        }
+        assert!(in_full(&self.router), "twice did not bring the panel back");
     }
 
     // News of a pane's shell: a pane that is open, in front or

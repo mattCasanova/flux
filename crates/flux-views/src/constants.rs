@@ -93,6 +93,11 @@ pub(crate) const ROW_GAP: f32 = 1.0;
 // The old Flux's: its rows' inset and padding, and its interface text.
 pub(crate) const ROW_INSET: f32 = 6.0;
 pub(crate) const ROW_PADDING: f32 = 10.0;
+// The old Flux's: between a row's icon and its title.
+pub(crate) const ROW_ICON_GAP: f32 = 10.0;
+// The old Flux's rail: an icon with a row's inset and padding on
+// each side of it, so each icon is where the full panel has it.
+pub(crate) const RAIL_WIDTH: f32 = 2.0 * (ROW_INSET + ROW_PADDING) + ICON_SIZE;
 pub(crate) const TEXT_SIZE: f32 = 13.0;
 // The first eight of the sixteen have a bright one each, this many
 // after it.

@@ -32,6 +32,7 @@ pub(crate) const PADDING_HORIZONTAL: &str = "padding_horizontal";
 pub(crate) const PADDING_VERTICAL: &str = "padding_vertical";
 pub(crate) const SIDEBAR: &str = "sidebar";
 pub(crate) const VISIBLE: &str = "visible";
+pub(crate) const RAIL: &str = "rail";
 pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
 pub(crate) const BOLD_IS_BRIGHT: &str = "bold_is_bright";
@@ -92,6 +93,7 @@ settings! {
         least: PADDING_LEAST, most: PADDING_MOST, default: PADDING_DEFAULT
     };
     SIDEBAR_VISIBLE = [SIDEBAR] VISIBLE: OnOrOff { default: true };
+    SIDEBAR_RAIL = [SIDEBAR] RAIL: OnOrOff { default: false };
     SIDEBAR_WIDTH = [SIDEBAR] WIDTH: Number { least: 60.0, most: 2000.0, default: 230.0 };
     THEME_NAME = [THEME] NAME: Name {};
     THEME_BOLD_IS_BRIGHT = [THEME] BOLD_IS_BRIGHT: OnOrOff { default: true };
@@ -117,7 +119,7 @@ settings! {
 pub(crate) const LATER: [(&str, &[&str]); 13] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
-    (SIDEBAR, &["rail", "animate"]),
+    (SIDEBAR, &["animate"]),
     ("session", &["restore"]),
     (CURSOR, &["blink"]),
     ("ui", &["font_size", "font_family"]),

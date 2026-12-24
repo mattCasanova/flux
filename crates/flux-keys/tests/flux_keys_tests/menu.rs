@@ -49,6 +49,22 @@ fn paste_is_in_the_edit_menu_which_is_third() {
 }
 
 #[test]
+fn the_view_menu_s_sidebar_lines_are_together_the_rail_s_second() {
+    let view = MENUS.iter().find(|menu| menu.title == "View");
+    let lines = view.map(|menu| &menu.entries[..2]);
+    assert_eq!(
+        lines,
+        Some(
+            [
+                Entry::Action(Action::ToggleSidebar),
+                Entry::Action(Action::SidebarRail),
+            ]
+            .as_slice()
+        )
+    );
+}
+
+#[test]
 fn the_app_menu_is_first_and_ends_in_flux_s_own_quit() {
     let roles: Vec<Role> = MENUS.iter().map(|menu| menu.role).collect();
     assert_eq!(roles.first(), Some(&Role::App));

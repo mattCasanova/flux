@@ -248,6 +248,21 @@ fn a_drag_cut_short_by_the_window_losing_the_keyboard_is_saved_too() {
     assert_eq!(*running.widths_saved.borrow(), [180.0]);
 }
 
+// The old Flux's: its key changed the form until Flux closed, and
+// the file's `rail` line was the settings page's to write.
+#[test]
+fn a_change_to_a_rail_and_back_saves_nothing_and_never_the_rail_s_own_width() {
+    let mut running = running();
+    let chord = chord_of(Action::SidebarRail);
+    running.engine.input(Input::Modifiers(chord.modifiers));
+    let frames = running.window.redraws_asked.get();
+    for changes in 1..=2 {
+        running.engine.input(key_of(chord));
+        assert_eq!(running.window.redraws_asked.get(), frames + changes);
+        assert_eq!(*running.widths_saved.borrow(), []);
+    }
+}
+
 // Three splits across: in a window this wide the third is refused,
 // which is said on screen.
 fn refuse_a_split(running: &mut Running) {

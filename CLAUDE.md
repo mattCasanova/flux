@@ -125,7 +125,7 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   action is something worth a key, a menu line or a palette line: a
   setting's control, or a press on one tab's row, is not one.
   `menu.rs` says which action is in which menu (`MENUS` in
-  `constants.rs`, the old Flux's plan less the lines whose actions
+  `constants/menus.rs`, the old Flux's plan less the lines whose actions
   Flux has not yet; Edit is back with Paste, its one line, third
   as the old Flux had it, and Help comes back with its first
   action): plain data, the same on every system, with the lines the
@@ -432,7 +432,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   terminal's cells, in points, in the order added. `Text` holds a
   `Font` and a `Color`. An
   `Outline` is a stroke just inside a rect. An `Icon` is a name
-  (`PanelLeft`, `Plus`, `Search`); the renderer maps the name to Lucide's SVG.
+  (`PanelLeft`, `Plus`, `Search`,
+  `SquareTerminal`); the renderer maps the name to Lucide's SVG.
   A `CellGrid` (`cells.rs`) is a terminal's cells as one item: where
   the top left of row 0, column 0 is, the size of the terminal's
   font, its rows and its fills. It is one item, and not a row an
@@ -2143,6 +2144,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   it, the old Flux's: bold text is drawn in the bright one of its
   color. It is no color and not a theme's to say, so it is here
   and in no theme file, and goes with whichever theme is in use.
+  `[sidebar] rail`, off where the file does not set it, starts the
+  sidebar as a rail (`Config::sidebar.rail`). It is read at start and
+  never written: the old Flux's key changed the form until Flux
+  closed, and only its settings page wrote the line. `animate` waits
+  in `LATER` for the rail to slide.
   `[cursor] style` is the shape of a pane's cursor where its
   program asks for none (`Config::cursor.style`, the crate's own
   `CursorStyle`), a choice of the old Flux's two words: `"block"`,
@@ -2861,15 +2867,28 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   (the pill, the text field) asks `fit.rs`: the longest start or
   end that fits, or the start with a mark after it. No view
   searches for the cut itself. The `Sidebar` (`sidebar.rs`, and
-  `sidebar/draw.rs` for its drawing) holds whether it shows, how
-  wide it is and its search `TextField`, with private fields, and
+  `sidebar/draw.rs` for its drawing) holds which form it is in, how
+  wide it is in full and its search `TextField`, with private fields,
+  and
   says what a press on one of its places does (`press`), what a
   key does (`key`) and whether typing is its own (`has_keys`,
   which whoever sends keys their way asks, and no field of the
   sidebar's). The tabs are the mux's: it reads them from the
   `Context` at each draw and keeps none, and a press on a row is
-  handed the `Mux` to change. Its right edge can be dragged, as in
-  the old Flux: a press within 3 points of it takes hold
+  handed the `Mux` to change. Its form is one value, a
+  `SidebarForm`: `Full`, `Rail`, or `Hidden`, which knows whether it
+  comes back as a rail. It is that and not two bools, so that what
+  only a rail has, how far it is open, can be the rail's own, and a
+  hidden sidebar can never be said to have it (the shape is Claude's,
+  not yet read by Matt). `toggle` hides it and shows it as it was;
+  `toggle_rail` makes it a rail or full, and from hidden shows a rail,
+  as the old Flux did. `room` is what it takes from the panes, and
+  `width` its width in full, which is the one saved: a rail's never
+  is. A rail is the old Flux's 48 points (`RAIL_WIDTH`), an icon with
+  a row's inset and padding on each side. It has no search field and
+  no edge to drag, and becoming one takes the keys from the field and
+  lets go of the edge, as hiding does. In full its right edge can be
+  dragged, as in the old Flux: a press within 3 points of it takes hold
   (`SidebarHit::Edge`), and until it is let go (`let_go`) the
   sidebar is as wide as where the pointer is (`drag`), in whole
   points, between the old Flux's narrowest and widest for a drag
@@ -2878,7 +2897,14 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   head, then a row for each tab. The head is a band of the theme's
   `background` (the rows lie on `tab_bg`) with a line under it: the
   search field from its left, and at its right the plus that opens a
-  tab. The rows are in the mux's order and called by their titles,
+  tab. In a rail the plus is over the icons, in the same band. The
+  old Flux's plus was over the icons in both forms and never moved,
+  and its head had no band (that the plus has two places, and the
+  band in a rail, are Claude's, not yet read by Matt). The rows are in the mux's order, each the old Flux's
+  icon for a shell (`SquareTerminal`) and, in full, its title 10
+  points after it, at one height in both forms, 32 points and not the
+  old rail's 46, so each icon is at the same place in both (the 32
+  in a rail is Claude's, not yet read by Matt),
   with the one in front marked and the row under the pointer marked
   fainter, down to the last row that fits whole. A `TextField` is one
   line to type in (`text_field.rs`, and `text_field/draw.rs` for its
@@ -3853,8 +3879,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   sidebar's search field while it has them, and else to the shell
   of the pane in focus, as in a plain terminal, until a pane has
   an input box. A press on the field
-  gives it the keys; Escape, a press anywhere else, or hiding the
-  sidebar takes them away, and what was typed stays. Nothing is
+  gives it the keys; Escape, a press anywhere else, hiding the
+  sidebar or making it a rail takes them away, and what was typed stays. Nothing is
   searched yet: that waits for groups.
   Paste (`router/paste.rs`) reads the clipboard, hands what it
   holds to whoever has the keys, and says on screen what came of
@@ -4292,7 +4318,7 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
                             # composing, vim, no-shell, scrollback,
-                            # scrolled, mascot, mascot-tall, boxes, boxes-tall,
+                            # rail, scrolled, mascot, mascot-tall, boxes, boxes-tall,
                             # wide
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and

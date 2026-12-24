@@ -39,20 +39,31 @@ fn an_action_is_found_by_its_name_and_nothing_else_is() {
 // A name in someone's settings file must keep meaning what it did.
 #[test]
 fn the_names_stay_as_the_old_flux_spelled_them() {
-    assert_eq!(Action::NewTab.name(), "new_tab");
-    assert_eq!(Action::CloseTab.name(), "close_tab");
-    assert_eq!(Action::NextTab.name(), "next_tab");
-    assert_eq!(Action::PrevTab.name(), "prev_tab");
-    assert_eq!(Action::SplitRight.name(), "split_right");
-    assert_eq!(Action::SplitDown.name(), "split_down");
-    assert_eq!(Action::ClosePane.name(), "close_pane");
-    assert_eq!(Action::FocusPaneLeft.name(), "focus_pane_left");
-    assert_eq!(Action::FocusPaneRight.name(), "focus_pane_right");
-    assert_eq!(Action::FocusPaneUp.name(), "focus_pane_up");
-    assert_eq!(Action::FocusPaneDown.name(), "focus_pane_down");
-    assert_eq!(Action::ToggleSidebar.name(), "toggle_sidebar");
-    assert_eq!(Action::Quit.name(), "quit");
-    assert_eq!(Action::ALL.len(), 14, "a new action? add its name here");
+    let names = [
+        (Action::NewTab, "new_tab"),
+        (Action::CloseTab, "close_tab"),
+        (Action::NextTab, "next_tab"),
+        (Action::PrevTab, "prev_tab"),
+        (Action::SplitRight, "split_right"),
+        (Action::SplitDown, "split_down"),
+        (Action::ClosePane, "close_pane"),
+        (Action::FocusPaneLeft, "focus_pane_left"),
+        (Action::FocusPaneRight, "focus_pane_right"),
+        (Action::FocusPaneUp, "focus_pane_up"),
+        (Action::FocusPaneDown, "focus_pane_down"),
+        (Action::Paste, "paste"),
+        (Action::ToggleSidebar, "toggle_sidebar"),
+        (Action::SidebarRail, "sidebar_rail"),
+        (Action::Quit, "quit"),
+    ];
+    for (action, name) in names {
+        assert_eq!(action.name(), name);
+    }
+    assert_eq!(
+        Action::ALL.len(),
+        names.len(),
+        "a new action? add its name here"
+    );
 }
 
 #[test]

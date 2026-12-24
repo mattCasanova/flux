@@ -18,7 +18,9 @@ mod tests {
     use flux_paneframe::PaneFrame;
     use flux_renderer::{Frame, Renderer};
     use flux_testscene::{CELL, HOME, TERMINAL, TERMINAL_FONT, default_theme, typed};
-    use flux_views::{Context, MainArea, Root, Sidebar, SidebarHit, TerminalStyle, View};
+    use flux_views::{
+        Context, MainArea, Root, Sidebar, SidebarForm, SidebarHit, TerminalStyle, View,
+    };
 
     const BACKGROUND: [u8; 4] = [0x24, 0x28, 0x3b, 0xff];
     // The default theme's title bar is its background's color.
@@ -35,8 +37,8 @@ mod tests {
         height: 300,
     };
 
-    const SHOWN: Sidebar = Sidebar::new(true, 230.0);
-    const HIDDEN: Sidebar = Sidebar::new(false, 230.0);
+    const SHOWN: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
+    const HIDDEN: Sidebar = Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0);
 
     fn capture(sidebar: &Sidebar, pointer: Option<Point>) -> Option<Frame> {
         capture_with(sidebar, 1, pointer)

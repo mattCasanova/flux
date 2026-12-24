@@ -7,7 +7,7 @@ use flux_math::{Padding, Point, Size};
 use flux_mux::Mux;
 use flux_notices::Notices;
 use flux_theme::Theme;
-use flux_views::{MainArea, Sidebar, TerminalStyle};
+use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
 use crate::clipboard::EngineClipboard;
 use crate::contents::Contents;
@@ -95,7 +95,7 @@ impl State {
             mux: Mux::new(start.home.clone()),
             home: start.home,
             theme: start.theme,
-            sidebar: Sidebar::new(start.sidebar.shown, start.sidebar.width),
+            sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width),
             main_area: MainArea::new(start.padding),
             notices: Notices::new(),
             menu: MenuLink::new(),
@@ -103,5 +103,13 @@ impl State {
             contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
             clipboard: start.clipboard,
         }
+    }
+}
+
+const fn sidebar_form(settings: SidebarSettings) -> SidebarForm {
+    match (settings.shown, settings.rail) {
+        (false, as_rail) => SidebarForm::Hidden { as_rail },
+        (true, true) => SidebarForm::Rail,
+        (true, false) => SidebarForm::Full,
     }
 }

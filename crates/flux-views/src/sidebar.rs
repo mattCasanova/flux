@@ -3,25 +3,36 @@ use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::Rect;
 use flux_mux::Mux;
 
-use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
+use crate::constants::{RAIL_WIDTH, SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
 use crate::hit::{Hit, SidebarHit};
 use crate::text_field::{Answer, TextField};
+use crate::tooltip::Tooltip;
 use crate::view::Context;
 
 mod draw;
 
-pub(crate) use draw::tooltip;
+// What the sidebar is just now. As a rail it is only as wide as its
+// icons: each tab's is where the full panel has it. One value, so
+// what only a rail has is the rail's own (how far it is open over
+// the panes will be), and no hidden sidebar is said to have it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarForm {
+    // It comes back as what it was.
+    Hidden { as_rail: bool },
+    Rail,
+    Full,
+}
 
-// The sidebar, one object: it holds whether it shows, how wide it is
-// and its search field; it says what a press or a key on it does; and
-// it draws itself (`draw.rs`), a head and then a row a tab. The tabs
-// are the mux's: it reads them at each draw and keeps none. The
-// engine's `State` owns one, and its router routes to it;
-// nothing else reaches its fields. The rail's slide will be held
-// here too.
+// The sidebar, one object: it holds which form it is in, how wide it
+// is in full and its search field; it says what a press or a key on
+// it does; and it draws itself (`draw.rs`), a head and then a row a
+// tab. The tabs are the mux's: it reads them at each draw and keeps
+// none. The engine's `State` owns one, and its router routes to it;
+// nothing else reaches its fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sidebar {
-    shown: bool,
+    form: SidebarForm,
+    // The full panel's, in every form.
     width: f32,
     // Its edge is held: from a press on it until the button is let
     // go, every move of the pointer is the edge's.
@@ -31,9 +42,9 @@ pub struct Sidebar {
 
 impl Sidebar {
     #[must_use]
-    pub const fn new(shown: bool, width: f32) -> Self {
+    pub const fn new(form: SidebarForm, width: f32) -> Self {
         Self {
-            shown,
+            form,
             width,
             edge_held: false,
             search: TextField::new(
@@ -46,9 +57,21 @@ impl Sidebar {
 
     #[must_use]
     pub const fn shown(&self) -> bool {
-        self.shown
+        !matches!(self.form, SidebarForm::Hidden { .. })
     }
 
+    // How much of the window's width it takes from the panes.
+    #[must_use]
+    pub const fn room(&self) -> f32 {
+        match self.form {
+            SidebarForm::Hidden { .. } => 0.0,
+            SidebarForm::Rail => RAIL_WIDTH,
+            SidebarForm::Full => self.width,
+        }
+    }
+
+    // How wide it is in full, which is the settings file's to keep:
+    // a rail or a hidden sidebar still has it.
     #[must_use]
     pub const fn width(&self) -> f32 {
         self.width
@@ -61,11 +84,30 @@ impl Sidebar {
         &self.search
     }
 
-    // A field that cannot be seen takes no keys, and an edge that
-    // cannot be seen is not held.
     pub fn toggle(&mut self) {
-        self.shown = !self.shown;
-        if !self.shown {
+        self.turn_into(match self.form {
+            SidebarForm::Hidden { as_rail: true } => SidebarForm::Rail,
+            SidebarForm::Hidden { as_rail: false } => SidebarForm::Full,
+            SidebarForm::Rail => SidebarForm::Hidden { as_rail: true },
+            SidebarForm::Full => SidebarForm::Hidden { as_rail: false },
+        });
+    }
+
+    // The old Flux's: from hidden it shows, as a rail, whatever it
+    // was before.
+    pub fn toggle_rail(&mut self) {
+        self.turn_into(match self.form {
+            SidebarForm::Rail => SidebarForm::Full,
+            SidebarForm::Full | SidebarForm::Hidden { .. } => SidebarForm::Rail,
+        });
+    }
+
+    // Only the full panel has a search field and an edge to drag: a
+    // field that cannot be seen takes no keys, and an edge that is
+    // not there is not held.
+    fn turn_into(&mut self, form: SidebarForm) {
+        self.form = form;
+        if form != SidebarForm::Full {
             self.search.blur();
             self.edge_held = false;
         }
@@ -160,6 +202,11 @@ impl Sidebar {
     // is drawn in. None while the field has not the keys.
     #[must_use]
     pub fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
-        draw::search_rect(bounds).and_then(|search| self.search.caret_area(search, context))
+        draw::search_rect(self.form, bounds)
+            .and_then(|search| self.search.caret_area(search, context))
+    }
+
+    pub(crate) fn tooltip(&self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+        draw::tooltip(self.form, bounds, context)
     }
 }

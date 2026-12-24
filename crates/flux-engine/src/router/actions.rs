@@ -14,6 +14,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
     log::debug!("action: {action:?}");
     match action {
         Action::ToggleSidebar => state.sidebar.toggle(),
+        Action::SidebarRail => state.sidebar.toggle_rail(),
         Action::Quit => way_out::quit(state),
         Action::NewTab => new_tab(state, handed.now),
         Action::NextTab => cycle_tab(state, Step::Next),

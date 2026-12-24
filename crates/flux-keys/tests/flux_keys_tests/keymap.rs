@@ -65,16 +65,18 @@ fn every_default_chord_reads_back_from_its_spelling() {
 
 // A default that drifts moves a key under someone's fingers.
 #[test]
-fn the_tab_chords_are_the_old_flux_s_on_both_platforms() {
+fn the_tab_and_rail_chords_are_the_old_flux_s_on_both_platforms() {
     let mac = [
         (Action::NewTab, "cmd+t"),
         (Action::CloseTab, "cmd+shift+w"),
+        (Action::SidebarRail, "cmd+shift+b"),
         (Action::NextTab, "cmd+]"),
         (Action::PrevTab, "cmd+["),
     ];
     let linux = [
         (Action::NewTab, "ctrl+shift+t"),
         (Action::CloseTab, "ctrl+alt+w"),
+        (Action::SidebarRail, "ctrl+alt+b"),
         (Action::NextTab, "ctrl+pagedown"),
         (Action::PrevTab, "ctrl+pageup"),
     ];
@@ -105,7 +107,11 @@ fn a_letter_alone_is_typing_not_a_binding() {
 #[test]
 fn an_extra_modifier_is_another_chord() {
     let keymap = Keymap::defaults_for(true);
-    assert_eq!(keymap.key_is(&press("b"), CMD_SHIFT), KeyIs::Typing);
+    assert_eq!(
+        keymap.key_is(&press("b"), CMD_SHIFT),
+        KeyIs::Action(Action::SidebarRail)
+    );
+    assert_eq!(keymap.key_is(&press("t"), CMD_SHIFT), KeyIs::Typing);
 }
 
 // Held down, the chord runs once: what the system sends again for

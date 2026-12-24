@@ -12,6 +12,7 @@ const fn svg(icon: Icon) -> &'static str {
         Icon::PanelLeft => include_str!("../lucide/panel-left.svg"),
         Icon::Plus => include_str!("../lucide/plus.svg"),
         Icon::Search => include_str!("../lucide/search.svg"),
+        Icon::SquareTerminal => include_str!("../lucide/square-terminal.svg"),
     }
 }
 
@@ -70,7 +71,12 @@ mod tests {
 
     use super::rasterize;
 
-    const EVERY: [Icon; 3] = [Icon::PanelLeft, Icon::Plus, Icon::Search];
+    const EVERY: [Icon; 4] = [
+        Icon::PanelLeft,
+        Icon::Plus,
+        Icon::Search,
+        Icon::SquareTerminal,
+    ];
 
     fn coverage(pixels: &[u8], side: usize, x: usize, y: usize) -> u8 {
         pixels

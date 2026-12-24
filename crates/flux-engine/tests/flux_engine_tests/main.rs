@@ -28,6 +28,7 @@ mod shells;
 mod shells_walk;
 mod sidebar;
 mod sidebar_edge;
+mod sidebar_rail;
 mod start;
 mod tabs;
 mod terminals;

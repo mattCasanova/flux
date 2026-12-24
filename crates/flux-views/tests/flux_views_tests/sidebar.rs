@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use flux_input::{Modifiers, NamedKey};
 use flux_mux::Mux;
 use flux_testscene::{HOME, named, typed};
-use flux_views::{Sidebar, SidebarHit};
+use flux_views::{Sidebar, SidebarForm, SidebarHit};
 
 const NONE: Modifiers = Modifiers {
     shift: false,
@@ -13,7 +13,7 @@ const NONE: Modifiers = Modifiers {
 };
 
 const fn sidebar() -> Sidebar {
-    Sidebar::new(true, 230.0)
+    Sidebar::new(SidebarForm::Full, 230.0)
 }
 
 // With the keys in its search field, and `text` typed there.
@@ -34,14 +34,19 @@ fn mux_with_tabs(count: usize) -> Mux {
 
 #[test]
 fn it_opens_as_it_is_made_and_toggles_from_there() {
-    for shown in [true, false] {
-        let mut sidebar = Sidebar::new(shown, 269.0);
+    for (form, shown) in [
+        (SidebarForm::Full, true),
+        (SidebarForm::Rail, true),
+        (SidebarForm::Hidden { as_rail: false }, false),
+        (SidebarForm::Hidden { as_rail: true }, false),
+    ] {
+        let mut sidebar = Sidebar::new(form, 269.0);
         assert_eq!(sidebar.shown(), shown);
         assert!((sidebar.width() - 269.0).abs() < f32::EPSILON);
         sidebar.toggle();
         assert_eq!(sidebar.shown(), !shown);
         sidebar.toggle();
-        assert_eq!(sidebar.shown(), shown);
+        assert_eq!(sidebar, Sidebar::new(form, 269.0), "as it was");
     }
 }
 
@@ -212,7 +217,7 @@ fn a_drag_stops_at_the_old_flux_s_narrowest_and_widest() {
 #[test]
 fn a_width_past_what_a_drag_makes_stands_until_the_edge_is_dragged() {
     let mut mux = mux_with_tabs(1);
-    let mut wide = Sidebar::new(true, 900.0);
+    let mut wide = Sidebar::new(SidebarForm::Full, 900.0);
     assert!(!wide.press(SidebarHit::Edge, &mut mux));
     assert!((wide.width() - 900.0).abs() < f32::EPSILON);
     assert!(wide.drag(899.0));

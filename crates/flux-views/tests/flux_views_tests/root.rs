@@ -3,20 +3,20 @@ use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Padding, Point, Rect};
 use flux_testscene::{Given, SIDEBAR_CHORD, given};
-use flux_views::{Hit, MainArea, Root, Sidebar, SidebarHit, View};
+use flux_views::{Hit, MainArea, Root, Sidebar, SidebarForm, SidebarHit, View};
 
 use crate::helpers::AsContext as _;
 
 const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
 const SHOWN: Root<'static> = Root {
-    sidebar: &Sidebar::new(true, 230.0),
+    sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
 };
 const PLACEHOLDER: &str = "Search tabs...";
 const ON_THE_PLUS: Point = Point::new(209.0, 51.0);
 const HIDDEN: Root<'static> = Root {
-    sidebar: &Sidebar::new(false, 230.0),
+    sidebar: &Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0),
     ..SHOWN
 };
 
@@ -67,6 +67,11 @@ fn the_title_bar_then_the_sidebar_then_the_main_area_are_drawn() {
                 Icon::Search,
                 Rect::new(8.0, 43.0, 16.0, 16.0),
                 given.theme.ui.input_dim
+            ),
+            (
+                Icon::SquareTerminal,
+                Rect::new(16.0, 82.0, 16.0, 16.0),
+                given.theme.ui.tab_focused_text
             ),
         ]
     );

@@ -21,6 +21,7 @@ fn flux_opens_with_the_sidebar_shown() {
 fn the_sidebar_opens_as_the_settings_say() {
     let mut router = with_sidebar(Sidebar {
         shown: false,
+        rail: false,
         width: 269.0,
     });
     assert_eq!(sidebar_drawn(&router), None);

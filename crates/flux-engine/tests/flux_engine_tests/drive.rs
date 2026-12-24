@@ -328,15 +328,24 @@ pub(crate) fn outline_sides(router: &Router) -> Vec<Rect> {
 
 pub(crate) const IN_THE_RIGHT_PANE: Point = Point::new(800.0, 300.0);
 
+pub(crate) fn in_full(router: &Router) -> bool {
+    let sidebar = router.sidebar();
+    (sidebar.room() - sidebar.width()).abs() < f32::EPSILON
+}
+
 // Where the panes lie in a window of `window`, worked out here and
 // not asked of the router: below the title bar, 34 points high, and
-// beside the sidebar while it shows, each as far as the window goes.
+// beside the sidebar while it shows, 48 wide as a rail, each as far
+// as the window goes.
 pub(crate) fn panes_room(router: &Router, window: Size) -> Rect {
-    let sidebar = if router.sidebar().shown() {
-        router.sidebar().width().min(window.width)
-    } else {
+    let sidebar = if !router.sidebar().shown() {
         0.0
-    };
+    } else if in_full(router) {
+        router.sidebar().width()
+    } else {
+        48.0
+    }
+    .min(window.width);
     let bar = window.height.min(34.0);
     Rect::new(sidebar, bar, window.width - sidebar, window.height - bar)
 }

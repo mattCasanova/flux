@@ -5,7 +5,7 @@ use crate::constants::TITLE_BAR_HEIGHT;
 use crate::hit::Hit;
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
-use crate::sidebar::{self, Sidebar};
+use crate::sidebar::Sidebar;
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
 
@@ -57,17 +57,15 @@ impl Root<'_> {
         let bar_height = TITLE_BAR_HEIGHT.min(size.height);
         let top = origin.y + bar_height;
         let height = size.height - bar_height;
-        let shown = self.sidebar.shown();
-        let sidebar_width = if shown {
-            self.sidebar.width().min(size.width)
-        } else {
-            0.0
-        };
+        let sidebar_width = self.sidebar.room().min(size.width);
         Layout {
             // Across the whole window, so its button stays put when
             // the sidebar hides, and a press shows it again.
             title_bar: Rect::new(origin.x, origin.y, size.width, bar_height),
-            sidebar: shown.then(|| Rect::new(origin.x, top, sidebar_width, height)),
+            sidebar: self
+                .sidebar
+                .shown()
+                .then(|| Rect::new(origin.x, top, sidebar_width, height)),
             main: Rect::new(
                 origin.x + sidebar_width,
                 top,
@@ -97,7 +95,7 @@ impl View for Root<'_> {
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| sidebar::tooltip(sidebar, context))
+                    .and_then(|sidebar| self.sidebar.tooltip(sidebar, context))
             });
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
@@ -125,16 +123,16 @@ mod tests {
 
     use super::{Layout, Root};
     use crate::main_area::MainArea;
-    use crate::sidebar::Sidebar;
+    use crate::sidebar::{Sidebar, SidebarForm};
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
     const SHOWN: Root<'static> = Root {
-        sidebar: &Sidebar::new(true, 230.0),
+        sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
         main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
     };
     const HIDDEN: Root<'static> = Root {
-        sidebar: &Sidebar::new(false, 230.0),
+        sidebar: &Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0),
         ..SHOWN
     };
 
@@ -153,7 +151,7 @@ mod tests {
     #[test]
     fn the_sidebar_is_as_wide_as_the_settings_say() {
         let wide = Root {
-            sidebar: &Sidebar::new(true, 269.0),
+            sidebar: &Sidebar::new(SidebarForm::Full, 269.0),
             ..SHOWN
         };
         let layout = wide.layout(WINDOW);
@@ -167,6 +165,20 @@ mod tests {
         assert_eq!(layout.title_bar, Rect::new(0.0, 0.0, 1000.0, 34.0));
         assert_eq!(layout.sidebar, None);
         assert_eq!(layout.main, Rect::new(0.0, 34.0, 1000.0, 566.0));
+    }
+
+    // The old Flux's rail: 48 points, whatever the full panel's
+    // width.
+    #[test]
+    fn a_rail_leaves_the_main_area_all_but_the_width_of_its_icons() {
+        let rail = Root {
+            sidebar: &Sidebar::new(SidebarForm::Rail, 230.0),
+            ..SHOWN
+        };
+        let layout = rail.layout(WINDOW);
+        assert_eq!(layout.title_bar, Rect::new(0.0, 0.0, 1000.0, 34.0));
+        assert_eq!(layout.sidebar, Some(Rect::new(0.0, 34.0, 48.0, 566.0)));
+        assert_eq!(layout.main, Rect::new(48.0, 34.0, 952.0, 566.0));
     }
 
     #[test]

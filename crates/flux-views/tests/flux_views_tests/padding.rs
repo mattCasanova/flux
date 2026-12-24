@@ -5,7 +5,7 @@ use flux_math::{GridSize, Padding, Point, Rect};
 use flux_mux::{Axis, PaneId};
 use flux_paneframe::PaneFrame;
 use flux_testscene::{CELL, Given, given};
-use flux_views::{Hit, MainArea, Root, Sidebar, View};
+use flux_views::{Hit, MainArea, Root, Sidebar, SidebarForm, View};
 
 use crate::helpers::AsContext as _;
 
@@ -165,8 +165,8 @@ fn a_point_in_the_padding_hits_no_pane_and_no_gap() {
 }
 
 const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
-const SHOWN: Sidebar = Sidebar::new(true, 230.0);
-const HIDDEN: Sidebar = Sidebar::new(false, 230.0);
+const SHOWN: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
+const HIDDEN: Sidebar = Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0);
 
 fn panes_room(sidebar: &Sidebar, padding: Padding, window: Rect) -> Rect {
     Root {
