@@ -9,15 +9,15 @@ use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    Clock, EngineClipboard, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Sent,
-    Settings, ShellStart, TestCards,
+    BranchAsked, Clock, EngineBranches, EngineClipboard, EngineRenderer, EngineShell, EngineWindow,
+    MakeShell, NoShell, Sent, Settings, ShellStart, TestCards,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_input::PointerShape;
 use flux_marks::Nonce;
 use flux_math::{PixelSize, Rect, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{Facts, Latest};
+use flux_paneframe::{BranchTold, Facts, Latest};
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 
@@ -292,6 +292,32 @@ impl EngineClipboard for OnTheBoard {
     }
 }
 
+// What stands in for whoever looks branches up: it notes what it is
+// asked, and the test answers, when it likes or never.
+#[derive(Debug, Default)]
+pub(crate) struct Lookups(RefCell<Vec<BranchAsked>>);
+
+impl Lookups {
+    // What it was asked since the last look, in the order asked.
+    pub(crate) fn asked(&self) -> Vec<BranchAsked> {
+        self.0.take()
+    }
+
+    // What a state is handed as who looks them up.
+    pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EngineBranches> {
+        Box::new(AskedOf(Rc::clone(self)))
+    }
+}
+
+#[derive(Debug)]
+struct AskedOf(Rc<Lookups>);
+
+impl EngineBranches for AskedOf {
+    fn ask(&mut self, asked: BranchAsked) {
+        self.0.0.borrow_mut().push(asked);
+    }
+}
+
 impl ShellsRecord {
     pub(crate) fn made(&self) -> Vec<Made> {
         self.made.borrow().clone()
@@ -496,6 +522,9 @@ impl EngineShell for NotedShell {
         }
     }
 
+    // A card has no prompt, so none is asked for.
+    fn branch_is(&mut self, _: BranchTold) {}
+
     fn send(&mut self, bytes: Vec<u8>) -> Sent {
         self.record.sent.borrow_mut().push((self.pane, bytes));
         Sent::Taken
@@ -600,6 +629,10 @@ impl EngineShell for OnTheDesk {
     fn latest(&mut self) -> Latest {
         self.desk.takes.borrow_mut().push(self.pane);
         self.terminal.borrow_mut().latest()
+    }
+
+    fn branch_is(&mut self, told: BranchTold) {
+        self.terminal.borrow_mut().branch_is(told);
     }
 
     fn send(&mut self, bytes: Vec<u8>) -> Sent {

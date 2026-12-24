@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flux_math::{GridSize, PaneHeights, RowsUp};
-use flux_paneframe::{Facts, Latest, Modes};
+use flux_paneframe::{BranchTold, Facts, Latest, Modes};
 use flux_terminal::Terminal;
 
 use crate::fair_lock::{FairLock, Poisoned};
@@ -134,6 +134,12 @@ impl Shared {
     pub(crate) fn rest(&self) {
         if let Ok(mut terminal) = self.terminal.lock() {
             terminal.rest();
+        }
+    }
+
+    pub(crate) fn branch_is(&self, told: BranchTold) {
+        if let Ok(mut terminal) = self.terminal.lock() {
+            terminal.branch_is(told);
         }
     }
 

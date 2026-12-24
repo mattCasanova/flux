@@ -4,6 +4,7 @@ use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 
+use crate::branches::{BranchAsked, BranchRead};
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
@@ -56,6 +57,21 @@ impl Fills {
     pub(crate) fn folder(&self) -> Option<&Path> {
         match self {
             Self::Shell(shell) => shell.folder(),
+            Self::Reason(_) => None,
+        }
+    }
+
+    // A reason has no prompt.
+    pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
+        match self {
+            Self::Shell(shell) => shell.branch_to_ask(),
+            Self::Reason(_) => None,
+        }
+    }
+
+    pub(crate) fn branch_is(&mut self, read: BranchRead) -> Option<PaneFrame> {
+        match self {
+            Self::Shell(shell) => shell.branch_is(read),
             Self::Reason(_) => None,
         }
     }

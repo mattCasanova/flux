@@ -5,15 +5,16 @@ use std::mem;
 use std::path::Path;
 use std::time::Instant;
 
-use flux_font::{CellPixels, CellSize, Measure};
+use flux_font::{CellSize, Measure};
 use flux_keys::KeyboardReport;
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
 use flux_paneframe::PaneFrame;
 use flux_terminal::TerminalSetup;
-use flux_theme::Theme;
 use flux_views::{Frames, MainArea, PaneSize, TerminalStyle};
 
+use crate::branches::{BranchAsked, BranchRead};
+use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Unfilled};
 use crate::pane_content::{PaneContent, Telling};
 use crate::scrolling::Scrolling;
@@ -46,28 +47,6 @@ pub(crate) struct Contents {
     was: Option<(TabId, PaneId)>,
     // The pane last told it has the keyboard, if one was.
     told_it_has_keyboard: Option<PaneId>,
-}
-
-// What a keep is handed with the tabs and the room they lie in, one
-// value with a name for each thing: who measures the cell in
-// points, who says it in pixels, and the theme. It is made where
-// the panes are kept (`router/panes.rs`), at each keep, of what the
-// state then holds, so one thing more for a keep is a field here.
-//
-// The theme is the state's own, lent: these contents keep no color
-// of it, so there is nothing to bring back in step when one is
-// changed. A shell that runs is not told a new theme: nothing changes
-// one yet, and the step that does adds that telling, as `tell` tells
-// a size.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct KeepWith<'a> {
-    pub(crate) text: &'a dyn Measure,
-    pub(crate) pixels: &'a dyn CellPixels,
-    pub(crate) theme: &'a Theme,
-    // The pane that has the keyboard, if one has (`keys.rs`,
-    // `has_keyboard`).
-    pub(crate) has_keyboard: Option<PaneId>,
-    pub(crate) now: Instant,
 }
 
 // The terminal's cell on the screen of the moment, both ways, each
@@ -355,6 +334,22 @@ impl Contents {
         panes.filter_map(|(pane, content)| Some((*pane, content.folder()?)))
     }
 
+    // Each pane's newest prompt, where it is another than the last.
+    pub(crate) fn branches_to_ask(&mut self) -> Vec<BranchAsked> {
+        let panes = self.panes.values_mut();
+        panes.filter_map(PaneContent::branch_to_ask).collect()
+    }
+
+    // A branch that was asked for. True when what is drawn changed. The
+    // pane may have closed since.
+    pub(crate) fn branch_is(&mut self, read: BranchRead) -> bool {
+        let Some(content) = self.panes.get_mut(&read.pane) else {
+            log::debug!("{:?} is gone: a branch read for it is dropped", read.pane);
+            return false;
+        };
+        content.branch_is(read) && content.shown()
+    }
+
     // The next moment the time of a command in view reads another.
     pub(crate) fn next_tick(&self) -> Option<Instant> {
         self.panes.values().filter_map(PaneContent::next_tick).min()
@@ -416,7 +411,8 @@ mod tests {
     use flux_views::{Frames as _, TerminalStyle};
     use log::Level;
 
-    use super::{Contents, KeepWith};
+    use super::Contents;
+    use crate::keep_with::KeepWith;
     use crate::kept::Kept;
     use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;

@@ -21,11 +21,13 @@
 
 use std::cell::Cell;
 use std::error::Error as _;
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use flux_clipboard::{ClipboardError, Held};
@@ -33,13 +35,15 @@ use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
-    EngineClipboard, EngineShell, Handed, MakeShell, MarkedShells, News, NoShell, Router,
-    ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
+    BranchAsked, BranchRead, EngineBranches, EngineClipboard, EngineShell, Handed, MakeShell,
+    MarkedShells, News, NoShell, Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake,
+    WindowShape,
 };
 use flux_input::{Input, Key, KeyInput, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
+use flux_paneframe::BranchTold;
 use flux_shellsession::StartError;
 use flux_testdir::Scratch;
 use flux_testlog::{Line, logged_by, logged_here};
@@ -93,6 +97,14 @@ impl MakeShell for OrSkip {
     }
 }
 
+// Most tests here have no branch to see.
+#[derive(Debug)]
+struct NobodyLooks;
+
+impl EngineBranches for NobodyLooks {
+    fn ask(&mut self, _: BranchAsked) {}
+}
+
 fn script(home: &Path) -> String {
     let home = home.to_str().expect("a folder whose name is text");
     assert!(!home.contains('\''), "{home} cannot be quoted");
@@ -132,6 +144,7 @@ fn start(
         scrollback_lines: LINES_KEPT,
         shells,
         clipboard,
+        branches: Box::new(NobodyLooks),
     }
 }
 
@@ -780,6 +793,15 @@ fn with_a_real_zsh(
     test: &Path,
     after_the_scripts_are_written: impl FnOnce(&Path),
 ) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
+    with_a_real_zsh_and(test, Box::new(NobodyLooks), after_the_scripts_are_written)
+}
+
+// The same, with who looks up a prompt's branch.
+fn with_a_real_zsh_and(
+    test: &Path,
+    branches: Box<dyn EngineBranches>,
+    after_the_scripts_are_written: impl FnOnce(&Path),
+) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
     // Many a Linux has no zsh.
     let _zsh = or_skip(fs::metadata(ZSH), |_| true)?;
     let (home, bin, scripts) = (test.join("home"), test.join("bin"), test.join("scripts"));
@@ -810,7 +832,11 @@ fn with_a_real_zsh(
     });
     let router = router_of(sessions, |shells| {
         let clipboard = Box::new(Holding(Held::Nothing));
-        (start(&home, default_theme(), shells, clipboard), handed())
+        let start = StateStart {
+            branches,
+            ..start(&home, default_theme(), shells, clipboard)
+        };
+        (start, handed())
     })?;
     Some((router, news, said))
 }
@@ -950,6 +976,73 @@ fn a_split_after_cd_through_a_link_in_a_real_zsh_starts_a_shell_that_says_the_li
             .collect();
         let link = Some(home.join("link"));
         assert_eq!(folders, [link.clone(), link]);
+        drop(router);
+        until_the_shell_is_gone(&news);
+        Some(())
+    });
+}
+
+// Reads each branch as it is asked, and has the test tell of it: the
+// thread that does it in Flux has a test of its own.
+#[derive(Debug)]
+struct ReadsAtOnce(Sender<BranchRead>);
+
+impl EngineBranches for ReadsAtOnce {
+    fn ask(&mut self, asked: BranchAsked) {
+        let folder = Path::new(OsStr::from_bytes(asked.folder.as_bytes()));
+        let branch = flux_git::branch(folder).expect("git's files are whole");
+        let read = BranchRead {
+            pane: asked.pane,
+            told: BranchTold {
+                prompt: asked.prompt,
+                folder: asked.folder,
+                branch: branch.map(Into::into),
+            },
+        };
+        self.0.send(read).expect("the test listens");
+    }
+}
+
+// The branch each header says, where it says one.
+fn branches(router: &Router) -> Vec<String> {
+    let list = router.draw_list(handed());
+    list.texts()
+        .map(|text| text.content.clone())
+        .filter(|text| text.starts_with("git:("))
+        .collect()
+}
+
+#[test]
+fn a_command_that_changes_the_branch_in_a_real_zsh_keeps_its_own_and_the_next_prompt_has_the_new() {
+    let test = Scratch::for_this_test(&[]);
+    let git = test.path().join("home/repo/.git");
+    fs::create_dir_all(&git).expect("a folder");
+    fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("git's file");
+    // Its wake hands on what is logged, which must be caught by then.
+    let (_ran, _lines) = logged_by(|| {
+        let (tell, reads) = channel();
+        let (mut router, news, _said) =
+            with_a_real_zsh_and(test.path(), Box::new(ReadsAtOnce(tell)), |_| {})?;
+        for (prompts, typed, expected) in [
+            (1, None, &[][..]),
+            (2, Some("cd repo"), &["git:(main)"]),
+            (
+                3,
+                Some("echo ref: refs/heads/x > .git/HEAD"),
+                &["git:(main)", "git:(x)"],
+            ),
+        ] {
+            if let Some(line) = typed {
+                type_a_line(&mut router, line);
+            }
+            let _news = until(&mut router, &news, handed(), "a prompt", |router| {
+                headers(router).len() == prompts
+            });
+            for read in reads.try_iter() {
+                let _drawn = router.hear(News::Branch(read), handed());
+            }
+            assert_eq!(branches(&router), expected);
+        }
         drop(router);
         until_the_shell_is_gone(&news);
         Some(())

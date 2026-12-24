@@ -10,6 +10,7 @@ use flux_mux::PaneId;
 use flux_renderer::Renderer;
 use flux_window::{App, StartError, Waker, Window};
 
+use crate::branch_worker::BranchWorker;
 use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
 use crate::marked_shells::MarkedShells;
@@ -128,6 +129,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 // Made and not yet opened: the system is asked for
                 // its clipboard at the first paste.
                 clipboard: Box::new(Clipboard::new()),
+                branches: Box::new(BranchWorker::start(messenger.clone())),
             },
             handed(&renderer, clock.now()),
         );
@@ -324,7 +326,7 @@ mod tests {
             .iter()
             .map(|news| match news {
                 News::Shell(pane) => Some(*pane),
-                News::NotSaved(_) => None,
+                News::NotSaved(_) | News::Branch(_) => None,
             })
             .collect();
         assert_eq!(panes, [Some(second), Some(first), Some(second)]);

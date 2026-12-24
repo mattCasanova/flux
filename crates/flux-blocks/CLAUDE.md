@@ -23,6 +23,10 @@ it printed, or neither (a job's notice, all of a pane without marks):
 - A command's line and folder are bytes (`HiddenBytes`), and `Debug`
   shows their count alone.
 - `last_ended` outlives the block it names; `newest_prompt` does not.
+- A prompt has the branch it was drawn on, which whoever looks it up
+  tells it, with the folder that is of (`branch_is`), and goes with it.
+  Before that it may show a guess, what was told of the prompt before in
+  the same folder, until the next starts. One made anew there keeps its own.
 - The budget is of lines, over all blocks. A block goes with its last
   line, and one that lost its first says so (`lost_lines`). One that
   runs never goes, though its lines do, nor does what begins on the
@@ -85,10 +89,8 @@ line is at a width with none made, counted a span at a time.
 A `Scrollback` (`scrollback.rs`) is the store: lines oldest
 first. `keep` takes rows a screen gave up and joins them on,
 the first onto the last line where that one is open.
-It holds
-a budget of lines, which `set_budget` changes, and past it the
-oldest go: said at debug, once until there is room again and
-not once a line. With a budget of none
+It holds a budget of lines, which `set_budget` changes, and past it the
+oldest go, said once at debug. With a budget of none
 it keeps nothing: no line, and
 no open part of a line still being written, so what comes of
 that line later is joined onto nothing and is not kept either.
@@ -97,11 +99,9 @@ counted since the store was made, those since gone among them.
 So a line's number outlives the budget, and outlives a `wipe`:
 it is the number of the lines gone and the line's place among
 those still kept, and none is stored with a line.
-It has a
-floor: `floor_here` puts it after the last line, and the lines
-under it are kept and are not where a view rests, which is what
-a program's clear of its screen asks. The floor is a line's
-number, so nothing changes it as the oldest lines go.
+It has a floor: `floor_here` puts it after the last line, and the lines
+under it are kept and are not where a view rests, which is what a
+program's clear of its screen asks.
 `wipe` empties the store and puts the floor at its end;
 `wipe_above` leaves the line a place is in, whole, and all under it.
 A `Place` (`place.rs`) is a place in the text kept: a line's

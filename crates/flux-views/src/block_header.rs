@@ -12,7 +12,8 @@ use flux_paneframe::{End, Headed, HiddenBytes, Run};
 use flux_theme::Theme;
 
 use crate::constants::{
-    HEADER_DOT, HEADER_GAP, HEADER_LINE_ALPHA, HEADER_MENU_ROOM, HEADER_TEXT_SIZE, LINE,
+    HEADER_BRANCH, HEADER_DOT, HEADER_GAP, HEADER_LINE_ALPHA, HEADER_MENU_ROOM, HEADER_TEXT_SIZE,
+    LINE,
 };
 use crate::fit;
 use crate::hit::Hit;
@@ -22,10 +23,10 @@ use crate::view::{Context, View};
 const FONT: Font = Font::ui(HEADER_TEXT_SIZE, Weight::Regular);
 
 // What Flux says above a prompt, in the strip of room there, which is
-// its bounds: the folder at its left, and at its right how the command
-// typed there runs or ended. The command itself is not said: it stands
-// right under. Without one, at a prompt that is open or that Ctrl+C
-// left, there is the folder alone. The old Flux's heading had it all
+// its bounds: the folder and its branch at its left, and at its right how
+// the command typed there runs or ended. The command itself is not said:
+// it stands right under. Without one, at a prompt that is open or that
+// Ctrl+C left, there is nothing at the right. The old Flux's heading had it all
 // at the left, in the terminal's font.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BlockHeader<'a> {
@@ -48,6 +49,7 @@ struct Layout {
     line: Rect,
     has_failed: bool,
     folder: Option<Words>,
+    branch: Option<Words>,
     dot: Option<Rect>,
     failed: Option<Words>,
     time: Option<Words>,
@@ -83,9 +85,10 @@ impl BlockHeader<'_> {
         }
     }
 
-    // From the right: the time, and the code or the dot before it. Then
-    // the folder has what they leave, and is cut to it. A part with no
-    // room is left off, the time first where the code failed.
+    // From the right: the time, and the code or the dot before it. What
+    // they leave is the folder's last name's, then the branch's, then the
+    // rest of the folder's. A part with no room is left off, the time
+    // first where the code failed.
     fn layout(self, bounds: Rect, context: Context<'_>) -> Layout {
         let went = self.went(context.now);
         let has_failed = went.failed.is_some();
@@ -106,24 +109,41 @@ impl BlockHeader<'_> {
             .then(|| room.take(HEADER_DOT, 0.0))
             .flatten()
             .map(|x| Rect::new(x, middle(bounds, HEADER_DOT), HEADER_DOT, HEADER_DOT));
+        let (folder, branch) = self.place(room, context.home);
         Layout {
             line: Rect::new(bounds.origin.x, bounds.origin.y, bounds.size.width, LINE),
             has_failed,
-            folder: self.folder(room, context.home),
+            folder,
+            branch,
             dot,
             failed,
             time,
         }
     }
 
-    fn folder(self, room: Room<'_>, home: Option<&Path>) -> Option<Words> {
-        let folder = said(self.heads.folder.as_ref()?, home);
-        let text = fit::cut_path(&folder, FONT, room.right - room.left, room.text)?;
-        let wide = room.text.width(&text, FONT);
-        Some(Words {
-            text,
-            at: Rect::new(room.left, room.top, wide, room.text.line_height(FONT)),
-        })
+    // Where the prompt was drawn: the folder, and the branch after it.
+    fn place(self, room: Room<'_>, home: Option<&Path>) -> (Option<Words>, Option<Words>) {
+        let Some(folder) = &self.heads.prompt.folder else {
+            return (None, None);
+        };
+        let folder = folder_said(folder, home);
+        let measure = room.text;
+        let all = room.right - room.left;
+        let least = measure.width(&fit::last_name(&folder), FONT);
+        let branch = self.heads.prompt.branch.as_ref().and_then(|branch| {
+            let left = all - least - HEADER_GAP;
+            let name = in_a_line(&String::from_utf8_lossy(branch.as_bytes()));
+            fit::cut_between(&name, HEADER_BRANCH, FONT, left, measure)
+        });
+        let taken = branch
+            .as_ref()
+            .map_or(0.0, |branch| HEADER_GAP + measure.width(branch, FONT));
+        let folder = fit::cut_path(&folder, FONT, all - taken, measure)
+            .map(|folder| room.at(room.left, folder));
+        let after = folder
+            .as_ref()
+            .map_or(room.left, |folder| folder.at.right() + HEADER_GAP);
+        (folder, branch.map(|branch| room.at(after, branch)))
     }
 }
 
@@ -150,12 +170,14 @@ impl Room<'_> {
     }
 
     fn words(&mut self, text: String, beside: f32) -> Option<Words> {
+        let x = self.take(self.text.width(&text, FONT), beside)?;
+        Some(self.at(x, text))
+    }
+
+    fn at(self, x: f32, text: String) -> Words {
         let wide = self.text.width(&text, FONT);
-        let x = self.take(wide, beside)?;
-        Some(Words {
-            text,
-            at: Rect::new(x, self.top, wide, self.text.line_height(FONT)),
-        })
+        let at = Rect::new(x, self.top, wide, self.text.line_height(FONT));
+        Words { text, at }
     }
 }
 
@@ -163,9 +185,13 @@ fn middle(bounds: Rect, tall: f32) -> f32 {
     bounds.origin.y + (bounds.size.height - tall) / 2.0
 }
 
-// A folder's name may hold any byte: one that is no text, or that would
-// break the line, shows as a mark in its place.
-fn said(folder: &HiddenBytes, home: Option<&Path>) -> String {
+// A folder's name may hold any byte, and a branch's: one that is no text,
+// or that would break the line, shows as a mark in its place.
+fn in_a_line(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
+fn folder_said(folder: &HiddenBytes, home: Option<&Path>) -> String {
     let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
     let under_home = home.and_then(|home| folder.strip_prefix(home).ok());
     let text = match under_home {
@@ -173,13 +199,14 @@ fn said(folder: &HiddenBytes, home: Option<&Path>) -> String {
         Some(rest) => format!("~/{}", rest.to_string_lossy()),
         None => folder.to_string_lossy().into_owned(),
     };
-    text.replace(char::is_control, "\u{fffd}")
+    in_a_line(&text)
 }
 
 // The old Flux's colors, by the theme's names for what has one and else
 // by the terminal colors it took them from.
 struct Colors {
     folder: Color,
+    branch: Color,
     time: Color,
     dot: Color,
     failed: Color,
@@ -191,6 +218,7 @@ impl Colors {
         let ansi = |color: Ansi| theme.indexed(color.number());
         Self {
             folder: ansi(Ansi::Blue),
+            branch: theme.foreground,
             time: ansi(Ansi::Cyan),
             dot: theme.ui.sidebar_running,
             failed: theme.ui.sidebar_failed,
@@ -214,6 +242,7 @@ impl View for BlockHeader<'_> {
         }
         for (words, color) in [
             (layout.folder, colors.folder),
+            (layout.branch, colors.branch),
             (layout.failed, colors.failed),
             (layout.time, colors.time),
         ] {
@@ -242,7 +271,7 @@ mod tests {
     use flux_color::Color;
     use flux_drawlist::DrawList;
     use flux_math::{Point, Rect, RowsTall};
-    use flux_paneframe::{CommandLine, End, Headed};
+    use flux_paneframe::{BranchTold, CommandLine, End, Headed};
     use flux_testscene::{Given, given};
 
     use super::BlockHeader;
@@ -268,8 +297,18 @@ mod tests {
     }
 
     fn headed(folder: &str, went: Went) -> Headed {
+        headed_on(folder, None, went)
+    }
+
+    fn headed_on(folder: &str, branch: Option<&[u8]>, went: Went) -> Headed {
         let mut kept = Scrollback::new(9);
         kept.start_prompt(0, Some(folder.as_bytes().to_vec().into()));
+        let prompt = kept.newest_prompt().expect("a prompt").block;
+        let _changed = kept.branch_is(BranchTold {
+            prompt,
+            folder: folder.as_bytes().to_vec().into(),
+            branch: branch.map(|name| name.to_vec().into()),
+        });
         if !matches!(went, Went::NotRun) {
             kept.start(&[], CommandLine::NotKnown, None);
         }
@@ -415,6 +454,71 @@ mod tests {
         assert_eq!(at(63.0), ["\u{2718} 1", "3s"]);
         assert_eq!(at(50.0), ["\u{2718} 1"]);
         assert_eq!(at(30.0), [""; 0]);
+    }
+
+    // What a strip so wide says of a branch, after a command that failed.
+    fn on_a_branch(folder: &str, branch: &[u8], wide: f32) -> Vec<(String, f32)> {
+        let given = given();
+        let mut list = DrawList::new();
+        BlockHeader {
+            heads: &headed_on(folder, Some(branch), ended(1, 3_000)),
+            since: None,
+        }
+        .draw(
+            Rect::new(240.0, 100.0, wide, 22.0),
+            given.context(None),
+            &mut list,
+        );
+        let said = said(&list).into_iter();
+        said.map(|(text, x, _)| (text.to_owned(), x)).collect()
+    }
+
+    #[test]
+    fn the_branch_is_after_the_folder_in_the_texts_color() {
+        let given = given();
+        let mut list = DrawList::new();
+        BlockHeader {
+            heads: &headed_on(FOLDER, Some(b"main"), Went::NotRun),
+            since: None,
+        }
+        .draw(STRIP, given.context(None), &mut list);
+        assert_eq!(
+            said(&list),
+            [
+                ("~/src/flux", 0.0, given.theme.ansi[4]),
+                ("git:(main)", 60.0 + 8.0, given.theme.foreground)
+            ]
+        );
+    }
+
+    // The right end takes 68 of each: its room, the time, the code and
+    // their gaps.
+    #[test]
+    fn as_it_narrows_the_folder_goes_down_to_its_last_name_then_the_branch_and_then_the_folder() {
+        let words = |wide: f32| -> Vec<String> {
+            let said = on_a_branch(FOLDER, b"a-branch", wide);
+            let words = said.into_iter().map(|(text, _)| text);
+            words.filter(|text| !text.ends_with(['1', 's'])).collect()
+        };
+        for (left, folder, branch) in [
+            (152.0, "~/src/flux", Some("git:(a-branch)")),
+            (151.0, "\u{2026}/flux", Some("git:(a-branch)")),
+            (128.0, "\u{2026}/flux", Some("git:(a-branch)")),
+            (127.0, "\u{2026}/flux", Some("git:(a-bran\u{2026})")),
+            (92.0, "\u{2026}/flux", Some("git:(a\u{2026})")),
+            (91.0, "~/src/flux", None),
+            (59.0, "\u{2026}/flux", None),
+            (35.0, "\u{2026}flux", None),
+        ] {
+            let expected: Vec<&str> = [Some(folder), branch].into_iter().flatten().collect();
+            assert_eq!(words(68.0 + left), expected, "{left} left");
+        }
+    }
+
+    #[test]
+    fn a_branch_whose_name_is_no_text_breaks_nothing() {
+        let said = on_a_branch("/a", b"b\xff\x1b[31m\n", 400.0);
+        assert_eq!(said[1].0, "git:(b\u{fffd}\u{fffd}[31m\u{fffd})");
     }
 
     #[test]

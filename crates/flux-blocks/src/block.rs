@@ -3,8 +3,9 @@ use std::iter;
 
 use crate::command::{Command, CommandLine, End, HiddenBytes, Run};
 use crate::line::Line;
+use crate::prompt_place::PromptPlace;
 use crate::scrollback::Scrollback;
-use crate::strip::Headed;
+use crate::strip::{BranchTold, DrawnPrompt, Headed};
 
 // A block's name for as long as its store lives: counted, and never
 // used again, so a new block never answers to the name of one gone.
@@ -67,14 +68,28 @@ struct Kept {
 
 #[derive(Debug)]
 enum What {
-    // A shell's prompt and the line typed at it, with the folder it was
-    // drawn in.
-    Prompt(Option<HiddenBytes>),
+    // A shell's prompt and the line typed at it.
+    Prompt(PromptPlace),
     Command(Command),
     Neither,
 }
 
 impl Kept {
+    // None where it is no prompt's.
+    const fn place(&self) -> Option<&PromptPlace> {
+        match &self.what {
+            What::Prompt(place) => Some(place),
+            What::Command(_) | What::Neither => None,
+        }
+    }
+
+    const fn place_mut(&mut self) -> Option<&mut PromptPlace> {
+        match &mut self.what {
+            What::Prompt(place) => Some(place),
+            What::Command(_) | What::Neither => None,
+        }
+    }
+
     const fn command(&self) -> Option<&Command> {
         match &self.what {
             What::Command(command) => Some(command),
@@ -83,7 +98,7 @@ impl Kept {
     }
 
     const fn is_prompt(&self) -> bool {
-        matches!(self.what, What::Prompt(_))
+        self.place().is_some()
     }
 
     fn is_running(&self) -> bool {
@@ -95,22 +110,19 @@ impl Kept {
 // A prompt, and what was started at it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Prompted<'a> {
-    prompt: &'a Kept,
+    id: BlockId,
+    place: &'a PromptPlace,
     next: Option<&'a Kept>,
 }
 
 impl Prompted<'_> {
     pub(crate) const fn id(self) -> BlockId {
-        self.prompt.id
+        self.id
     }
 
     pub(crate) fn headed(self) -> Headed {
         Headed {
-            block: self.prompt.id,
-            folder: match &self.prompt.what {
-                What::Prompt(folder) => folder.clone(),
-                What::Command(_) | What::Neither => None,
-            },
+            prompt: self.place.of(self.id),
             command: self.next.and_then(Kept::command).cloned(),
         }
     }
@@ -141,14 +153,25 @@ impl Blocks {
     // A prompt starts, at a line that need not be kept yet: `next` is
     // the number of the next that will be. One that nothing was written
     // at is the one that starts: a shell that says so twice, or draws it
-    // on a screen just cleared, has one.
+    // on a screen just cleared, has one, with all that was told of it
+    // where it is in the same folder yet.
     pub(crate) fn start_prompt(&mut self, folder: Option<HiddenBytes>, first: usize, next: usize) {
         self.end(End::NotKnown);
+        let before = self.newest().and_then(Kept::place).cloned();
         let same = self.none_from(first);
+        let place = match before {
+            Some(before) if same.is_some() && before.is_in(folder.as_ref()) => before,
+            Some(before) => before.next(folder),
+            None => PromptPlace::first(folder),
+        };
+        let mut prompts = self.kept.iter_mut().rev().filter_map(Kept::place_mut);
+        if let Some(newest) = prompts.next() {
+            newest.guess_no_more();
+        }
         if first > next {
             self.take_lines_from(next);
         }
-        self.begin(What::Prompt(folder), first);
+        self.begin(What::Prompt(place), first);
         if let (Some(id), Some(last)) = (same, self.kept.back_mut()) {
             last.id = id;
         }
@@ -204,10 +227,13 @@ impl Blocks {
             .range(from..)
             .enumerate()
             .take_while(move |(_, block)| block.first.max(gone) == line)
-            .filter(move |(_, block)| block.is_prompt() && is_shown(block.first))
-            .map(move |(index, prompt)| Prompted {
-                prompt,
-                next: self.kept.get(from + index + 1),
+            .filter(move |(_, block)| is_shown(block.first))
+            .filter_map(move |(index, block)| {
+                Some(Prompted {
+                    id: block.id,
+                    place: block.place()?,
+                    next: self.kept.get(from + index + 1),
+                })
             })
     }
 
@@ -240,9 +266,28 @@ impl Blocks {
         self.last_ended
     }
 
-    pub(crate) fn newest_prompt(&self) -> Option<BlockId> {
-        let newest = self.kept.iter().rev().find(|block| block.is_prompt());
-        newest.map(|prompt| prompt.id)
+    fn newest(&self) -> Option<&Kept> {
+        self.kept.iter().rev().find(|block| block.is_prompt())
+    }
+
+    pub(crate) fn newest_prompt(&self) -> Option<DrawnPrompt> {
+        let prompt = self.newest()?;
+        prompt.place().map(|place| place.of(prompt.id))
+    }
+
+    // True where the prompt is there, in that folder, and showed another.
+    pub(crate) fn branch_is(&mut self, told: BranchTold) -> bool {
+        let BranchTold {
+            prompt,
+            folder,
+            branch,
+        } = told;
+        let mut blocks = self.kept.iter_mut().rev();
+        let block = blocks.find(|block| block.id == prompt);
+        block
+            .and_then(Kept::place_mut)
+            .filter(|place| place.is_in(Some(&folder)))
+            .is_some_and(|place| place.is_told(branch))
     }
 
     pub(crate) fn running(&self) -> Option<BlockId> {

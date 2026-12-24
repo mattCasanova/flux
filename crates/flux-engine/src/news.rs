@@ -1,6 +1,8 @@
 use flux_config::{WriteError, Written};
 use flux_mux::PaneId;
 
+use crate::branches::BranchRead;
+
 // What a thread other than the one that draws has to tell the
 // engine. It never touches the state: it puts one of these in the
 // engine's `Inbox`, and the engine hands it on when the loop wakes.
@@ -15,6 +17,8 @@ pub enum News {
     // draws. A shell sends no second one until the first is answered
     // by a take.
     Shell(PaneId),
+    // The branch a prompt was drawn on, looked up as it was asked.
+    Branch(BranchRead),
 }
 
 impl News {
@@ -22,6 +26,7 @@ impl News {
         match self {
             Self::NotSaved(_) => "a setting not saved",
             Self::Shell(_) => "a shell with something new",
+            Self::Branch(_) => "a branch read",
         }
     }
 }

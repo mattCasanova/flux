@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::Latest;
+use flux_paneframe::{BranchTold, Latest};
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::{Terminal, TerminalSetup};
@@ -184,6 +184,16 @@ impl ShellSession {
     )]
     pub fn rest(&mut self) {
         self.shared.rest();
+    }
+
+    // The branch one of its prompts was drawn on, for the prompt's header.
+    // It wakes nobody: whoever tells it takes after.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: whoever tells it takes the frame that shows it"
+    )]
+    pub fn branch_is(&mut self, told: BranchTold) {
+        self.shared.branch_is(told);
     }
 
     // What is typed to the shell. It is queued and written by a

@@ -463,7 +463,7 @@ fn heads(terminal: &mut Terminal) -> Vec<(BlockId, String, String)> {
         .iter()
         .map(|strip| {
             let heads = &strip.heads;
-            let folder = heads.folder.as_ref().map_or_else(String::new, text);
+            let folder = heads.prompt.folder.as_ref().map_or_else(String::new, text);
             let command = heads.command.as_ref().map_or_else(String::new, |command| {
                 let line = match command.line() {
                     CommandLine::Said(line) => text(line),
@@ -471,7 +471,7 @@ fn heads(terminal: &mut Terminal) -> Vec<(BlockId, String, String)> {
                 };
                 format!("{line}: {:?}", command.run())
             });
-            (heads.block, folder, command)
+            (heads.prompt.block, folder, command)
         })
         .collect()
 }

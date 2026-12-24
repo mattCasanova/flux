@@ -16,6 +16,7 @@ flux-cells = { workspace = true }
 flux-clipboard = { workspace = true }
 flux-color = { workspace = true }
 flux-file = { workspace = true }
+flux-git = { workspace = true }
 flux-input = { workspace = true }
 flux-keys = { workspace = true }
 flux-marks = { workspace = true }
@@ -39,6 +40,7 @@ log = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+flux-blocks = { workspace = true }
 flux-pty = { workspace = true }
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }

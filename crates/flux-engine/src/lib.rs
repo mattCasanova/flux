@@ -1,3 +1,6 @@
+mod asks;
+mod branch_worker;
+mod branches;
 mod clipboard;
 mod constants;
 mod contents;
@@ -5,6 +8,7 @@ mod engine;
 mod fills;
 mod handed;
 mod inbox;
+mod keep_with;
 mod kept;
 mod keyboard;
 mod marked_shells;
@@ -29,6 +33,8 @@ mod typing;
 mod wake;
 mod wheel_arrows;
 
+pub use branch_worker::BranchWorker;
+pub use branches::{BranchAsked, BranchRead, EngineBranches};
 pub use clipboard::EngineClipboard;
 pub use constants::SAME_PRESS;
 pub use engine::Engine;

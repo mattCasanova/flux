@@ -9,6 +9,7 @@ use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
 use crate::line::Line;
 use crate::place::Place;
+use crate::strip::{BranchTold, DrawnPrompt};
 
 // The lines a terminal keeps of what has left its screen's top,
 // oldest first. Rows come in as a screen gives them up (`keep`) and
@@ -133,8 +134,16 @@ impl Scrollback {
 
     // The prompt started last, of those not gone or erased since.
     #[must_use]
-    pub fn newest_prompt(&self) -> Option<BlockId> {
+    pub fn newest_prompt(&self) -> Option<DrawnPrompt> {
         self.blocks.newest_prompt()
+    }
+
+    // The branch a prompt was drawn on, told once it is known. A prompt
+    // that has gone takes none, nor does one that has been drawn again in
+    // another folder than was asked of. True where that changes what its
+    // strip says.
+    pub fn branch_is(&mut self, told: BranchTold) -> bool {
+        self.blocks.branch_is(told)
     }
 
     pub(crate) fn prompts_at(&self, line: usize) -> impl Iterator<Item = Prompted<'_>> {

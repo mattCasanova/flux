@@ -358,22 +358,22 @@ each pinned in `marks_view.rs`:
   taller, shows some lines more; and an erase of the scrollback in a
   pane made taller leaves the lines drawn above its screen.
 The facts (`Latest`'s `facts`; all of it is Claude's, not yet read by
-Matt): the folder the shell said last, the newest prompt's block, the
-command that runs, and the last that ended, by its block, and how.
+Matt): the folder the shell said last, the newest prompt (its block,
+folder and branch, which `branch_is` is told), the command that runs, and
+the last that ended, by its block, and how.
 - Only signed marks tell them: a pane with no marks has none.
 - A folder is not known after a broken mark of one, nor how a command
   ended whose end was missed. A Ctrl+C or an empty line ends nothing.
 - The last that ended outlives its block, so a flood changes no fact. The
   one that can go is the newest prompt, with its block, where a job
-  floods between a command's end and the next prompt.
+  floods between a command's end and the next.
 The reader says in the log what it could not read: a forged mark
 at debug, once a pane, and a broken one of the shell's own as a
 warning, once a pane for each kind and fault, as a fault of the
 script comes back at every prompt. At a shell's end (`end`) it
 says at debug that a shell given a nonce never sent a mark, as
-where an `/etc/zshenv` sets `ZDOTDIR`; a pane closed by hand is
-dropped before that end, and nothing is said.
-A batch (mode 2026) is not held back yet.
+where an `/etc/zshenv` sets `ZDOTDIR`; a pane closed by hand is dropped
+before that, unsaid. A batch (mode 2026) is not held back yet.
 Of Flux's crates it names
 `flux-screenbuffer`, `flux-blocks`, `flux-cells`, `flux-marks`,
 `flux-paneframe`, `flux-palette`, `flux-color` and `flux-math` (and

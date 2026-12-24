@@ -34,6 +34,7 @@ pub(crate) const ZDOTDIR_VARIABLE: &str = "ZDOTDIR";
 // Under Flux's state folder: the files its shells read as they
 // start.
 pub(crate) const SCRIPTS_FOLDER: &str = "shell";
+pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
 pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
 // The old Flux's, where its settings say nothing: a shell is started
 // as the system's own terminals start one. On a Mac that is a login

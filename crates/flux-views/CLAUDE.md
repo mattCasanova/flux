@@ -68,17 +68,18 @@ take room that is no whole number of rows, so each run of rows
 between two is a grid of its own, as far down as the frame says. In
 each strip is a `BlockHeader` (`block_header.rs`; its look is the old
 Flux's where the plan's defaults say nothing, and what follows is
-Claude's, not yet read by Matt): a line across the pane at its top; at
-its left the folder, from `~`, in the terminal's blue, cut from its
-start; at its right the time, in cyan, before it the code in
-`sidebar_failed`, or while it runs a dot in `sidebar_running`; and past
-those 22 points kept for a menu button. The line is bright blue at
-half, and `sidebar_failed` where the command failed. With no command
-there is the folder alone. The command is not said, as it stands right
-under. Where there is no room the folder goes first, then the time.
-A time is said in its two largest units, cut and not rounded
-(`took.rs`): `7ms`, `0.4s`, `3s`, `1m 12s`, `2h 5m`; one that runs from
-its first whole second. A header is 22 points at any font. A frame
+Claude's, not yet read by Matt): a line across the pane at its top; at its
+left the folder, from `~`, in the terminal's blue, and the branch in the
+text's color, as `git:(main)`; at its right the time, in cyan, before it
+the code in `sidebar_failed`, or while it runs a dot in `sidebar_running`;
+and past those 22 points kept for a menu button. The line is bright blue
+at half, and `sidebar_failed` where the command failed. With no command
+there is no right end. The command is not said, as it stands right under.
+Room goes to the right end, then the folder's last name, then the branch,
+cut at its end, then the rest of the folder. A time is said in its two
+largest units, cut and not rounded (`took.rs`): `7ms`, `0.4s`, `3s`, `1m
+12s`, `2h 5m`; one that runs from its first whole second. A header is 22
+points at any font. A frame
 between two rows has its first grid start above the pane's top: the clip
 cuts the first row's top and the last row's foot. The view holds no rule
 of its own for where a row lies, and the cursor goes with its row.

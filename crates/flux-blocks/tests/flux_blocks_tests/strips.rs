@@ -1,5 +1,6 @@
 use flux_blocks::{
-    Column, Command, CommandLine, End, Headed, HiddenBytes, Run, Scrollback, ViewTop,
+    BlockId, BranchTold, Column, Command, CommandLine, End, Headed, HiddenBytes, Run, Scrollback,
+    ViewTop,
 };
 use flux_cells::Row;
 use flux_math::{RowsDown, RowsTall, RowsUp};
@@ -175,15 +176,149 @@ fn a_strip_says_the_prompts_folder_and_what_was_started_at_it_and_how_that_ended
         before.iter().map(runs).collect::<Vec<_>>(),
         [ended, None, ended, None]
     );
-    assert_eq!(before[0].folder, Some(hidden("/a")));
-    assert_eq!(before[3].folder, Some(hidden("/c")));
-    assert!(before.is_sorted_by(|one, next| one.block < next.block));
+    assert_eq!(before[0].prompt.folder, Some(hidden("/a")));
+    assert_eq!(before[3].prompt.folder, Some(hidden("/c")));
+    assert!(before.is_sorted_by(|one, next| one.prompt.block < next.prompt.block));
     kept.start(&rows(&["$c"]), line("c"), None);
     let running = headed(&kept);
-    assert_eq!(running[3].block, before[3].block, "the same strip");
+    assert_eq!(
+        running[3].prompt.block, before[3].prompt.block,
+        "the same strip"
+    );
     assert_eq!(runs(&running[3]), Some(Run::Running));
     let started = running[3].command.as_ref().map(Command::line);
     assert_eq!(started, Some(&line("c")));
+}
+
+fn branches(kept: &Scrollback) -> Vec<Option<String>> {
+    let text = |name: &HiddenBytes| String::from_utf8_lossy(name.as_bytes()).into_owned();
+    let of = |heads: Headed| heads.prompt.branch.as_ref().map(text);
+    headed(kept).into_iter().map(of).collect()
+}
+
+fn prompt_in(kept: &mut Scrollback, folder: &str, lines_above: usize) -> BlockId {
+    kept.start_prompt(lines_above, Some(hidden(folder)));
+    kept.newest_prompt().expect("a prompt").block
+}
+
+fn told(prompt: BlockId, folder: &str, branch: Option<&str>) -> BranchTold {
+    BranchTold {
+        prompt,
+        folder: hidden(folder),
+        branch: branch.map(hidden),
+    }
+}
+
+fn some<const N: usize>(names: [&str; N]) -> Vec<Option<String>> {
+    names.map(|name| Some(name.to_owned())).to_vec()
+}
+
+#[test]
+fn a_prompt_has_the_branch_of_the_one_before_in_its_folder_until_it_is_told_its_own() {
+    let mut kept = Scrollback::new(100);
+    let first = prompt_in(&mut kept, "/a", 0);
+    assert_eq!(branches(&kept), [None]);
+    assert!(kept.branch_is(told(first, "/a", Some("main"))));
+    assert!(!kept.branch_is(told(first, "/a", Some("main"))), "the same");
+    kept.start(&rows(&["$git checkout x"]), line("git"), None);
+    kept.end(&[], ENDED);
+    let second = prompt_in(&mut kept, "/a", 0);
+    assert_eq!(branches(&kept), some(["main", "main"]));
+    assert!(kept.branch_is(told(second, "/a", Some("x"))));
+    assert_eq!(
+        branches(&kept),
+        some(["main", "x"]),
+        "the first keeps its own"
+    );
+    let newest = kept.newest_prompt().expect("a prompt");
+    assert_eq!(newest.branch, Some(hidden("x")));
+
+    kept.keep(&rows(&["$"]));
+    let elsewhere = prompt_in(&mut kept, "/b", 0);
+    assert_eq!(kept.newest_prompt().expect("a prompt").branch, None);
+    assert!(
+        !kept.branch_is(told(elsewhere, "/b", None)),
+        "in no repository"
+    );
+    assert!(kept.branch_is(told(first, "/a", Some("late"))));
+    let late = [some(["late", "x"]), vec![None]].concat();
+    assert_eq!(branches(&kept), late, "to its own and no other");
+}
+
+#[test]
+fn a_prompt_drawn_again_keeps_its_branch_and_one_that_has_gone_takes_none() {
+    let mut kept = Scrollback::new(100);
+    let drawn = prompt_in(&mut kept, "/a", 0);
+    assert!(kept.branch_is(told(drawn, "/a", Some("main"))));
+    assert_eq!(prompt_in(&mut kept, "/a", 0), drawn, "made anew");
+    assert_eq!(branches(&kept), some(["main"]));
+    kept.prompt_is_at(2);
+    let moved = kept.newest_prompt().expect("a prompt");
+    assert_eq!((moved.block, moved.branch), (drawn, Some(hidden("main"))));
+    let command = {
+        kept.start(&[], line("a"), None);
+        kept.running().expect("it runs")
+    };
+    assert!(
+        !kept.branch_is(told(command, "/a", Some("x"))),
+        "no prompt's"
+    );
+    kept.end(&rows(&["1"]), ENDED);
+    kept.wipe();
+    assert!(!kept.branch_is(told(drawn, "/a", Some("x"))));
+    assert_eq!(kept.newest_prompt(), None);
+}
+
+fn runs_and_ends(kept: &mut Scrollback) {
+    kept.start(&rows(&["$"]), line("x"), None);
+    kept.end(&[], ENDED);
+}
+
+#[test]
+fn a_prompt_never_told_its_branch_has_none_once_the_next_has_started() {
+    let mut kept = Scrollback::new(100);
+    let first = prompt_in(&mut kept, "/a", 0);
+    let _drawn = kept.branch_is(told(first, "/a", Some("main")));
+    runs_and_ends(&mut kept);
+    let second = prompt_in(&mut kept, "/a", 0);
+    assert_eq!(branches(&kept), some(["main", "main"]), "a guess");
+    runs_and_ends(&mut kept);
+    let third = prompt_in(&mut kept, "/a", 0);
+    let main = || Some("main".to_owned());
+    assert_eq!(
+        branches(&kept),
+        [main(), None, None],
+        "of what was told alone"
+    );
+    assert!(kept.branch_is(told(third, "/a", Some("x"))));
+    assert!(kept.branch_is(told(second, "/a", Some("main"))), "late");
+    assert_eq!(branches(&kept), some(["main", "main", "x"]));
+}
+
+#[test]
+fn a_guess_that_is_told_to_be_right_shows_nothing_new_and_stays() {
+    let mut kept = Scrollback::new(100);
+    let first = prompt_in(&mut kept, "/a", 0);
+    let _drawn = kept.branch_is(told(first, "/a", Some("main")));
+    runs_and_ends(&mut kept);
+    let second = prompt_in(&mut kept, "/a", 0);
+    assert!(!kept.branch_is(told(second, "/a", Some("main"))));
+    runs_and_ends(&mut kept);
+    let _third = prompt_in(&mut kept, "/a", 0);
+    assert_eq!(branches(&kept), some(["main", "main", "main"]));
+}
+
+#[test]
+fn a_prompt_drawn_again_in_another_folder_takes_no_branch_of_the_first() {
+    let mut kept = Scrollback::new(100);
+    let drawn = prompt_in(&mut kept, "/a", 0);
+    let _drawn = kept.branch_is(told(drawn, "/a", Some("main")));
+    assert_eq!(prompt_in(&mut kept, "/b", 0), drawn, "the same block");
+    assert_eq!(branches(&kept), [None]);
+    assert!(!kept.branch_is(told(drawn, "/a", Some("main"))));
+    assert_eq!(branches(&kept), [None]);
+    assert!(kept.branch_is(told(drawn, "/b", Some("x"))));
+    assert_eq!(branches(&kept), some(["x"]));
 }
 
 // A strip stands above what is left of its prompt and its command, and
@@ -221,13 +356,13 @@ fn a_view_in_a_strip_stays_there_as_the_oldest_lines_go_and_until_its_own_does()
     kept.end(&rows(&["4"]), ENDED);
     let ended = headed(&kept);
     assert_eq!(ended.len(), 1, "and all but the last its command printed");
-    assert_eq!(ended[0].block, left[0].block);
-    assert_eq!(ended[0].folder, Some(hidden("/c")));
+    assert_eq!(ended[0].prompt.block, left[0].prompt.block);
+    assert_eq!(ended[0].prompt.folder, Some(hidden("/c")));
     kept.start_prompt(0, None);
     kept.keep(&rows(&["$"]));
     let next = headed(&kept);
     assert_eq!(next.len(), 1);
-    assert_ne!(next[0].block, left[0].block);
+    assert_ne!(next[0].prompt.block, left[0].prompt.block);
 }
 
 // What a command prints on, once it has cleared the screen or the lines
@@ -287,7 +422,7 @@ fn a_strip_goes_with_its_prompt_and_those_of_what_was_erased_go() {
         let (_, _, strips) = column
             .in_view(column.rest(RowsTall::of_rows(20)), RowsTall::of_rows(20))
             .into_parts();
-        let last = strips.last().map(|strip| strip.heads.block);
+        let last = strips.last().map(|strip| strip.heads.prompt.block);
         let above: Vec<usize> = strips.iter().map(|strip| strip.above_row).collect();
         (above, last)
     };

@@ -31,9 +31,9 @@ telling, so a program is sent one signal for a size that differs
 in both and none for its heights alone; `show` says whether its pane is
 on screen; `scroll` moves its pane's view some rows and `rest` puts it
 back at rest, each `Terminal`'s own under the lock, as a
-new size is told, so each waits for one step of the reader at
-most, and neither wakes anyone: whoever asked takes the frame
-after; `send` queues bytes typed to the shell, and says what
+new size is told, and `branch_is` tells a prompt its branch so, so each
+waits for one step of the reader at most, and none wakes anyone: whoever
+asked takes the frame after; `send` queues bytes typed to the shell, and says what
 became of them (`Sent`: `Taken`, or `Refused`), at once and
 without waiting. One holder is
 meant, and the type says so: `resize`, `latest`, `show`,

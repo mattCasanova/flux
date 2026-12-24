@@ -65,6 +65,7 @@ flux-testscene = { path = "crates/flux-testscene" }
 flux-window = { path = "crates/flux-window" }
 flux-renderer = { path = "crates/flux-renderer" }
 flux-file = { path = "crates/flux-file" }
+flux-git = { path = "crates/flux-git" }
 flux-log = { path = "crates/flux-log" }
 flux-mux = { path = "crates/flux-mux" }
 flux-notices = { path = "crates/flux-notices" }

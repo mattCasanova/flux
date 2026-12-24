@@ -715,6 +715,7 @@ dependencies = [
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
+ "flux-blocks",
  "flux-cells",
  "flux-clipboard",
  "flux-color",
@@ -722,6 +723,7 @@ dependencies = [
  "flux-drawlist",
  "flux-file",
  "flux-font",
+ "flux-git",
  "flux-input",
  "flux-keys",
  "flux-log",
@@ -764,6 +766,14 @@ name = "flux-font"
 version = "0.7.0"
 dependencies = [
  "flux-math",
+]
+
+[[package]]
+name = "flux-git"
+version = "0.7.0"
+dependencies = [
+ "flux-testdir",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

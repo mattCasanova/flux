@@ -74,6 +74,8 @@ you touch, and no others.
 - `flux-clipboard`: reads the system's clipboard; the only one that
   names `arboard`.
 - `flux-file`: reads and writes Flux's own files.
+- `flux-git`: the branch a folder's repository is on, read from git's
+  own files.
 - `flux-theme`: themes.
 - `flux-paths`: where Flux keeps its files.
 - `flux-config`: the settings file.

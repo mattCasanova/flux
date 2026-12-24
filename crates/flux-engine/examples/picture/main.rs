@@ -20,15 +20,15 @@ use flux_cells::CursorShape;
 use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
-    EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, Sent,
-    ShellStart, StateStart, TestCards, WindowShape,
+    BranchAsked, EngineBranches, EngineClipboard, EngineShell, Handed, MakeShell, News, NoShell,
+    NotSaved, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_input::{Button, Composing, Input, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
-use flux_paneframe::Latest;
+use flux_paneframe::{BranchTold, Latest};
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
 use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, typed};
@@ -178,7 +178,7 @@ enum Fills {
     Fed(Vec<u8>, GridSize),
     // The same for each pane in the order they are opened, in panes of
     // whatever size they are, by shells that send marks.
-    Sessions(Vec<Vec<u8>>),
+    Sessions(Vec<Vec<headers::Piece>>),
 }
 
 impl Fills {
@@ -206,6 +206,10 @@ impl EngineShell for Threadless {
 
     fn latest(&mut self) -> Latest {
         self.0.latest()
+    }
+
+    fn branch_is(&mut self, told: BranchTold) {
+        self.0.branch_is(told);
     }
 
     // No program is there to read it.
@@ -248,7 +252,20 @@ impl MakeShell for Shells {
                 }
                 let setup = start.setup.clone().with_nonce(headers::nonce());
                 let mut terminal = Terminal::in_pane(start.size.grid, start.size.heights, setup);
-                let _answers = terminal.feed(&written.remove(0));
+                for piece in written.remove(0) {
+                    let _answers = terminal.feed(piece.written.as_bytes());
+                    if let Some(prompt) = terminal.latest().facts.prompt {
+                        terminal.branch_is(BranchTold {
+                            prompt: prompt.block,
+                            folder: prompt
+                                .folder
+                                .ok_or_else(|| NoShell::new("no folder is said"))?,
+                            branch: Some(piece.branch.as_bytes().to_vec().into()),
+                        });
+                    }
+                }
+                // Its first frame is the engine's to take.
+                let _answers = terminal.feed(b"\x1b[m");
                 Ok(Box::new(Threadless(terminal)))
             }
         }
@@ -264,6 +281,14 @@ impl EngineClipboard for NothingCopied {
     fn read(&mut self) -> Result<Held, ClipboardError> {
         Ok(Held::Nothing)
     }
+}
+
+// The sessions say their branches themselves: no disk is asked.
+#[derive(Debug)]
+struct NobodyLooks;
+
+impl EngineBranches for NobodyLooks {
+    fn ask(&mut self, _: BranchAsked) {}
 }
 
 // The second of the three in front.
@@ -552,6 +577,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
         scrollback_lines: usize_from_u32(config.scrollback.lines),
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
+        branches: Box::new(NobodyLooks),
     })
 }
 

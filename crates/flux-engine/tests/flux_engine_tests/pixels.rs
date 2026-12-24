@@ -10,7 +10,7 @@ use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_math::{GridSize, PaneHeights, PixelSize, RowsTall, RowsUp, Scale, Size, TerminalSize};
-use flux_paneframe::Latest;
+use flux_paneframe::{BranchTold, Latest};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use flux_testscene::{CELL_PIXELS, HalfItsSize, STRIP_HEIGHT, WithCell, WithPixels};
@@ -254,6 +254,8 @@ impl EngineShell for Bare {
     fn latest(&mut self) -> Latest {
         self.terminal.latest()
     }
+
+    fn branch_is(&mut self, _: BranchTold) {}
 
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken

@@ -83,14 +83,14 @@ fn naming(word: &str) -> Vec<String> {
 // One pixel value passes through the engine, the terminal's cell on
 // its way from the renderer to a shell, and it is for the shell's
 // PTY alone. Who says it is named by the three files that carry
-// that: the renderer's trait, `Handed`, and where the panes are
-// kept, which asks. Only that last file names the value itself, to
-// ask for it and to put it in a shell's size.
+// that: the renderer's trait, `Handed`, and what a keep is handed.
+// Only where the panes are kept names the value itself, to ask for it
+// and to put it in a shell's size.
 #[test]
 fn only_the_files_that_carry_the_cell_s_pixels_to_a_shell_name_them() {
     assert_eq!(
         naming("CellPixels"),
-        ["contents.rs", "handed.rs", "parts.rs"]
+        ["handed.rs", "keep_with.rs", "parts.rs"]
     );
     assert_eq!(naming("cell_pixels"), ["contents.rs"]);
 }

@@ -9,6 +9,7 @@ use flux_notices::Notices;
 use flux_theme::Theme;
 use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
+use crate::branches::EngineBranches;
 use crate::clipboard::EngineClipboard;
 use crate::contents::Contents;
 use crate::menu_link::MenuLink;
@@ -46,6 +47,7 @@ pub struct StateStart {
     // What a paste reads: the system's clipboard, or what stands in
     // for it in a test.
     pub clipboard: Box<dyn EngineClipboard>,
+    pub branches: Box<dyn EngineBranches>,
 }
 
 // Everything Flux knows, with no window and no GPU, and no more: it
@@ -73,6 +75,7 @@ pub(super) struct State {
     pub(super) quitting: bool,
     pub(super) contents: Contents,
     pub(super) clipboard: Box<dyn EngineClipboard>,
+    pub(super) branches: Box<dyn EngineBranches>,
 }
 
 impl State {
@@ -103,6 +106,7 @@ impl State {
             quitting: false,
             contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
             clipboard: start.clipboard,
+            branches: start.branches,
         }
     }
 }

@@ -16,13 +16,36 @@ pub struct Strip {
     pub heads: Headed,
 }
 
+// A prompt and where it was drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Headed {
-    // The prompt's own block, so it is the same from the prompt's start
-    // until its command has ended, and after.
+pub struct DrawnPrompt {
+    // Its own block, so it is the same from the prompt's start until its
+    // command has ended, and after.
     pub block: BlockId,
     // The shell's as it drew the prompt, where it has said one.
     pub folder: Option<HiddenBytes>,
+    // Its repository's then, as whoever looked it up said
+    // (`Scrollback::branch_is`). Until they have, and while no prompt has
+    // started after it, it is a guess: what they said of the one before,
+    // where that was drawn in the same folder.
+    pub branch: Option<HiddenBytes>,
+}
+
+// What was found of the branch a prompt was drawn on. It says of which
+// folder that is: a prompt drawn again in another keeps its block, and is
+// not what was asked about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchTold {
+    pub prompt: BlockId,
+    pub folder: HiddenBytes,
+    // None where the folder is in no repository, or git's own files do
+    // not say.
+    pub branch: Option<HiddenBytes>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Headed {
+    pub prompt: DrawnPrompt,
     // None until one is started at the prompt: for ever where Ctrl+C or
     // an empty line left it.
     pub command: Option<Command>,

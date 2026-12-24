@@ -3,13 +3,13 @@ use std::mem;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
-use flux_keys::{
-    Asked, KeyboardReport, key_bytes, keyboard_report_bytes, paste_bytes, paths_as_typed,
-};
+use flux_keys::{KeyboardReport, key_bytes, keyboard_report_bytes, paste_bytes, paths_as_typed};
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
-use flux_paneframe::{Facts, HiddenBytes, Latest, Modes, PaneFrame, Screen};
+use flux_paneframe::{BlockId, Facts, HiddenBytes, Latest, Modes, PaneFrame};
 
+use crate::asks::{Asks, WheelGoes, read};
+use crate::branches::{BranchAsked, BranchRead};
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
@@ -31,6 +31,8 @@ pub(crate) struct PaneShell {
     modes: Modes,
     // As the last take gave them.
     facts: Facts,
+    // The prompt a branch was last asked for, and the folder it was in.
+    branch_asked: Option<(BlockId, HiddenBytes)>,
     // The wheel as arrows, for a program on the alternate screen.
     arrows: WheelArrows,
     // Whether the wheel has turned the view since it was last put
@@ -56,6 +58,7 @@ impl PaneShell {
             ended: false,
             modes: Modes::default(),
             facts: Facts::NONE,
+            branch_asked: None,
             arrows: WheelArrows::default(),
             wheel_turned: false,
             run_time: RunTime::default(),
@@ -130,9 +133,31 @@ impl PaneShell {
     // folder may have gone since: a shell started in it then starts in
     // the home folder (`shell_sessions.rs`).
     pub(crate) fn folder(&self) -> Option<&Path> {
-        let said = self.facts.folder.as_ref().map(HiddenBytes::as_bytes);
-        said.map(|bytes| Path::new(OsStr::from_bytes(bytes)))
-            .filter(|folder| folder.is_absolute())
+        self.facts.folder.as_ref().and_then(from_the_root)
+    }
+
+    // The newest prompt's branch is to be looked up, once a prompt and a
+    // folder, as one drawn again may be in another: as it is drawn, which is as near as Flux comes to the branch its command
+    // will run on. It is asked for in the prompt's own folder, as the
+    // shell may have gone on to another.
+    pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
+        let prompt = self.facts.prompt.as_ref()?;
+        let folder = prompt.folder.as_ref()?;
+        let this = Some((prompt.block, folder.clone()));
+        if self.branch_asked == this || from_the_root(folder).is_none() {
+            return None;
+        }
+        self.branch_asked = this;
+        Some(BranchAsked {
+            pane: self.pane,
+            prompt: prompt.block,
+            folder: folder.clone(),
+        })
+    }
+
+    pub(crate) fn branch_is(&mut self, read: BranchRead) -> Option<PaneFrame> {
+        self.shell.branch_is(read.told);
+        self.take()
     }
 
     // Said once, by the pane's id and nothing of what it printed.
@@ -313,65 +338,7 @@ impl PaneShell {
     }
 }
 
-// Where a turn of the wheel over a pane goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WheelGoes {
-    // The main screen is in front: the view goes through the lines
-    // kept above it, whatever the program asked of the mouse.
-    ThroughTheLinesKept,
-    // The alternate screen keeps no lines. Its program asked to be
-    // told of the mouse.
-    ToTheProgramAsTheMouse,
-    // It asked for no mouse, and the wheel is the arrows that move
-    // it, which is so until a program says otherwise (mode 1007).
-    ToTheProgramAsArrows,
-    // It asked for no mouse and for no arrows.
-    Nowhere,
-}
-
-// What a program asked, as what is made of it here: what a key is
-// turned into bytes by, where the wheel goes, whether a paste goes
-// in its marks, and whether the program is told of the keyboard
-// gained and lost.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Asks {
-    keys: Asked,
-    wheel: WheelGoes,
-    marked_paste: bool,
-    focus_reports: bool,
-}
-
-// Every field of `Modes` is named, so one it gains stops the build
-// here.
-const fn read(modes: Modes) -> Asks {
-    let Modes {
-        app_cursor,
-        in_front,
-        mouse_reports,
-        alternate_scroll,
-        bracketed_paste,
-        focus_reports,
-    } = modes;
-    let keys = Asked {
-        app_cursor,
-        // The Kitty protocol's three stay off until the screen lets
-        // a program turn them on (step T6c): until then a program
-        // that asks whether Flux speaks it gets no answer, and sends
-        // none of this.
-        tell_apart: false,
-        all_keys: false,
-        with_text: false,
-    };
-    let wheel = match (in_front, mouse_reports, alternate_scroll) {
-        (Screen::Main, _, _) => WheelGoes::ThroughTheLinesKept,
-        (Screen::Alternate, true, _) => WheelGoes::ToTheProgramAsTheMouse,
-        (Screen::Alternate, false, true) => WheelGoes::ToTheProgramAsArrows,
-        (Screen::Alternate, false, false) => WheelGoes::Nowhere,
-    };
-    Asks {
-        keys,
-        wheel,
-        marked_paste: bracketed_paste,
-        focus_reports,
-    }
+fn from_the_root(folder: &HiddenBytes) -> Option<&Path> {
+    let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
+    folder.is_absolute().then_some(folder)
 }

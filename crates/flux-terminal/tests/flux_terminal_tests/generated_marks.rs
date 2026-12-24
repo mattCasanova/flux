@@ -236,9 +236,10 @@ impl Two {
         assert_eq!(facts.folder, folder, "{steps}");
         assert_eq!(facts.prompt.is_some(), self.prompted, "{steps}");
         // A job's notice may be newer, and is no command's either.
-        assert!(facts.prompt <= self.newest(false), "{steps}");
+        let prompt = facts.prompt.as_ref().map(|prompt| prompt.block);
+        assert!(prompt <= self.newest(false), "{steps}");
         if self.sent.at_a_prompt {
-            assert!(facts.prompt > command, "{steps}");
+            assert!(prompt > command, "{steps}");
         }
     }
 

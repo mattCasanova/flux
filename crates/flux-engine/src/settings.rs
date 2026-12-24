@@ -202,6 +202,7 @@ mod tests {
     use log::Level;
 
     use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
+    use crate::branches::{BranchAsked, EngineBranches};
     use crate::clipboard::EngineClipboard;
     use crate::handed::Handed;
     use crate::inbox::{Inbox, Messenger};
@@ -212,6 +213,14 @@ mod tests {
     use crate::wake::Wake;
 
     const PAPER: &str = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
+
+    // No pane here has a prompt.
+    #[derive(Debug)]
+    struct NobodyLooks;
+
+    impl EngineBranches for NobodyLooks {
+        fn ask(&mut self, _: BranchAsked) {}
+    }
 
     // No test reads the system's clipboard, and none here pastes.
     #[derive(Debug)]
@@ -585,6 +594,7 @@ mod tests {
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),
+                branches: Box::new(NobodyLooks),
             },
             Handed {
                 text: &HalfItsSize,

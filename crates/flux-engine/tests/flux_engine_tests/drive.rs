@@ -16,7 +16,7 @@ use flux_testscene::{
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
-use crate::fakes::{Board, Desk, DeskShells, NotingShells, ShellsRecord};
+use crate::fakes::{Board, Desk, DeskShells, Lookups, NotingShells, ShellsRecord};
 
 // A test program cannot add methods to `Router`, another
 // crate's type, so the ones the tests call on it are a trait of
@@ -136,6 +136,9 @@ pub(crate) fn start_with(
         // Nothing on it: the tests of a paste (`paste.rs`) put
         // their own there.
         clipboard: Board::empty().stand_in(),
+        // Nobody answers: the tests of the branches (`branches.rs`)
+        // put their own there.
+        branches: Rc::<Lookups>::default().stand_in(),
     }
 }
 

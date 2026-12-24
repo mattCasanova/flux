@@ -47,6 +47,42 @@ pub(crate) fn cut_path(path: &str, font: Font, room: f32, measure: &dyn Measure)
         .find(|cut| measure.width(cut, font) <= room)
 }
 
+// The least of a path that says its last name whole, as `cut_path` cuts
+// it.
+pub(crate) fn last_name(path: &str) -> String {
+    match path.rfind('/').and_then(|start| path.get(start..)) {
+        Some(end) if end.len() < path.len() => format!("{CUT_MARK}{end}"),
+        _ => path.to_owned(),
+    }
+}
+
+// `text` with what stands `before` and `after` it, whole where it fits
+// `room`; else its longest start that does, and the mark, between the
+// two; else none, as the mark alone says nothing. The text may be as long
+// as whoever made it liked, so it is halved to the place to cut it, and
+// not tried at each: a longer start is taken to be no narrower.
+pub(crate) fn cut_between(
+    text: &str,
+    [before, after]: [&str; 2],
+    font: Font,
+    room: f32,
+    measure: &dyn Measure,
+) -> Option<String> {
+    let fits = |said: &String| measure.width(said, font) <= room;
+    let whole = format!("{before}{text}{after}");
+    if fits(&whole) {
+        return Some(whole);
+    }
+    let ends: Vec<usize> = text.char_indices().skip(1).map(|(end, _)| end).collect();
+    let cut_at = |end: usize| {
+        let start = text.get(..end)?.trim_end();
+        Some(format!("{before}{start}{CUT_MARK}{after}"))
+    };
+    let count = ends.partition_point(|end| cut_at(*end).is_some_and(|cut| fits(&cut)));
+    let last = count.checked_sub(1).and_then(|last| ends.get(last))?;
+    cut_at(*last)
+}
+
 // Every start of `text`, the longest first: all of it down to none.
 fn starts(text: &str) -> impl Iterator<Item = &str> {
     let shorter = text
@@ -61,7 +97,7 @@ mod tests {
     use flux_font::{Font, Weight};
     use flux_testscene::HalfItsSize;
 
-    use super::{cut, cut_path, head, tail};
+    use super::{cut, cut_between, cut_path, head, last_name, tail};
     use crate::constants::TEXT_SIZE;
 
     // Each character is 6.5 wide.
@@ -86,6 +122,33 @@ mod tests {
         assert_eq!(cut("~/src/flux", 19.5).as_deref(), Some("…ux"));
         assert_eq!(cut("日本語", 13.0).as_deref(), Some("…語"));
         assert_eq!(cut("abcdef", 6.5), None, "the mark alone says nothing");
+    }
+
+    #[test]
+    fn the_least_of_a_path_is_its_last_name_after_the_mark_where_there_is_more() {
+        for (path, least) in [
+            ("~/src/flux", "\u{2026}/flux"),
+            ("~/a", "\u{2026}/a"),
+            ("/a", "/a"),
+            ("/", "/"),
+            ("~", "~"),
+        ] {
+            assert_eq!(last_name(path), least);
+        }
+    }
+
+    #[test]
+    fn a_text_cut_between_two_others_loses_its_end_and_neither_of_them() {
+        let cut = |text, room| cut_between(text, ["(", ")"], FONT, room, &HalfItsSize);
+        assert_eq!(cut("main", 39.0).as_deref(), Some("(main)"));
+        assert_eq!(cut("main", 38.0).as_deref(), Some("(ma\u{2026})"));
+        assert_eq!(cut("main", 26.0).as_deref(), Some("(m\u{2026})"));
+        assert_eq!(cut("main", 25.0), None);
+        assert_eq!(cut("日本語", 26.0).as_deref(), Some("(日\u{2026})"));
+        assert_eq!(cut("m", 19.0), None, "it has no shorter start");
+        let long = "x".repeat(100_000);
+        let kept = cut(&long, 65.0).expect("ten characters fit");
+        assert_eq!(kept.chars().count(), 10);
     }
 
     #[test]

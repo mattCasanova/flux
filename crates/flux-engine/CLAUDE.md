@@ -77,11 +77,12 @@ sleep, so that it never sleeps on news it has not looked at, it
 takes all that was told, hands each to `Router::hear` with the
 clock's moment, and asks for one frame if what is drawn changed.
 A wake does not end a resize, as an input does: it is not the
-person's doing. Two things are told today: a write to the
+person's doing. Three things are told today: a write to the
 settings file that was not made (`NotSaved`: the changes, and
 the `WriteError` as its cause), and a pane's shell with
 something new (`News::Shell`: the pane's id alone: what is new is
-taken from the shell on the thread that draws).
+taken from the shell on the thread that draws), and a branch that was
+read (`News::Branch`).
 It decides nothing. What does is split in two, the app's data and
 what routes each input to it, so that the compiler and not a test
 keeps what fills the panes in step (Matt, 2026-12-23). How that is
@@ -253,7 +254,7 @@ scrollback each shell keeps,
 and who makes a shell. It keeps no color: the theme has one
 home, `State`'s `theme`, and a keep is lent it each time. What a
 keep is handed with the tabs and their room is one value with a
-name for each thing (`KeepWith` in `contents.rs`: `text`, who
+name for each thing (`KeepWith` in `keep_with.rs`: `text`, who
 measures; `pixels`, who says the cell in pixels; `theme`;
 `has_keyboard`, the pane that has the keyboard, if one has; and
 `now`), made
@@ -344,7 +345,7 @@ fills. The router knows no key's bytes, not Enter's.
 `PaneShell::type_in` matches on the message with every kind
 named. A key asks `flux-keys`' `key_bytes` with the keyboard
 that came with it and what the program asked
-(`read`, which names every field of `Modes`, makes of them
+(`read` in `asks.rs`, which names every field of `Modes`, makes of them
 what a key is turned into bytes by, where the wheel goes,
 whether a paste goes in its marks and whether the program is
 told of the keyboard, and holds the
@@ -464,8 +465,8 @@ became of them, the engine's own `Sent`, `Taken` or `Refused`,
 made of the session's in `shell_sessions.rs`), told to move its
 pane's view some rows through what its program wrote
 (`scroll`, a `RowsUp`) and told to put the view back at rest
-(`rest`): the take after either gives the frame, where the
-view moved. What is read of a
+(`rest`), and told the branch of a prompt (`branch_is`): the take after
+any gives the frame, where that changed what is shown. What is read of a
 shell is a field of `Latest`; only what is written to one is a
 method. Who
 makes one
@@ -632,6 +633,20 @@ leaves its pane where it was. The disk is not asked whether the folder
 is there: a worker's answer would be old by the time a shell starts,
 so the start looks all the same, and falls back (`ShellSessions`,
 below).
+Branches (all of it is Claude's, not yet read by Matt). As a take shows
+a prompt for the first time, in a tab behind too, the end of `keep` in
+`router/panes.rs` asks for the branch of the folder it was drawn in,
+once a prompt and a folder. Who looks it up is met at a trait (`branches.rs`,
+`EngineBranches`): it is asked, never waits, and answers as news, which
+goes to that prompt's block and no other; for a pane or a block that has
+gone, or a block drawn again in another folder, it is nothing. Flux's is `BranchWorker`, one thread that calls
+`flux-git`, with at most one question waiting for each pane, the newest.
+A folder that never answers holds that thread up: then no branch is read
+again until Flux is started anew, and nothing else waits. It is not
+joined, so Flux still quits. A file that cannot be read is a warning
+once a fault, naming no folder. The branch is read a moment after the
+prompt is drawn, so a command that changes it within that moment has the
+new one; a change made from elsewhere shows at the next prompt.
 `Contents::keep` is called from one function, `keep_once` in
 `router/panes.rs`, which only that file's `keep` calls, and
 `keep` is called by the door alone: when the
@@ -652,7 +667,7 @@ makes a `State` (`State::new` is named nowhere else, and a
 field is private to its file, and that the router's one
 field is the door. Two more there hold where the cell's pixels
 go: `CellPixels` is named by `parts.rs`, `handed.rs` and
-`contents.rs` and no other file, and `cell_pixels` by
+`keep_with.rs` and no other file, and `cell_pixels` by
 `contents.rs` alone; and no file of the router names pixels at
 all but `router/panes.rs`, in the one line that hands
 `Handed`'s `pixels` to the keep, as a field of what it is
@@ -1050,7 +1065,7 @@ key builders are `flux-testscene`'s. `router.rs` and the
 files under `router/` have no tests at their feet: every
 test of `Router` is public. Those left at the foot of
 `settings.rs`, `menu_link.rs`, `inbox.rs`, `contents.rs`,
-`kept.rs`, `wheel_arrows.rs`, `scrolling.rs`,
+`kept.rs`, `wheel_arrows.rs`, `scrolling.rs`, `branch_worker.rs`,
 `reason.rs`, `shell_sessions.rs`, `marked_shells.rs`,
 `shell_choice.rs`, `keyboard.rs`, `run.rs` and
 `engine.rs` are
@@ -1074,33 +1089,9 @@ nonce; of a shell's marks: each failure and what is said of it,
 and the files put back; of the shell's choice: what it says in the log); three of
 `settings.rs`'s run the real thread that writes
 the settings file, and wait for it on a channel. What a shell
-is told of a cell's pixels is `pixels.rs`: a shell is started
-with and told the stand-in's pixels as they were said, at cells
-no arithmetic on points gives (one too large for a PTY among
-them, which is the session's to judge); a new scale that leaves
-the cells tells each shell on screen once, and a pane behind
-when its tab comes in front; the same size again tells nothing;
-through the `Engine` and its stand-in renderer the pixels of
-each scale arrive; and a terminal told new pixels and the same
-cells gives no frame, which is no error and changes nothing
-drawn, as with a pane that shows why it has no shell. A pane's
-cursor is `cursor.rs`, through a real terminal behind
-`EngineShell`: text typed and echoed moves the cursor drawn, a
-move alone is news that draws, a hidden cursor draws none, the
-shape a program asks for is drawn and the settings' again once
-it takes it back, the pane in focus is solid and another a
-border, the search field's keys and the window losing the
-keyboard make every cursor a border, and through the `Engine`
-the window is asked for a frame at each. What a program is
-told a color is is `colors.rs`, through a real terminal behind
-`EngineShell`, with a theme of four colors no theme has: a
-pane's shell answers with the colors of the theme the state was
-handed, as does each pane opened later; a question is answered
-by the terminal of the pane that asked and by no other, and
-nothing is typed to any shell for it; and a program that writes
-in the default color, one of the sixteen, one of the cube and a
-gray, and asks what each is, is told the color its cell is
-drawn in. What
+is told of a cell's pixels is `pixels.rs`; a pane's cursor is
+`cursor.rs`, and what a program is told a color is is `colors.rs`, each
+through a real terminal behind `EngineShell`. What
 becomes of a pane whose shell ends is `shell_ends.rs`: which
 pane closes, where the focus goes (a split whose shell ended at
 once among them, where it goes on and not back), a tab's only
@@ -1132,8 +1123,8 @@ as the session's are: a `Router` made with the real maker, whose
 program is a script that sets a made-up home and a fixed prompt
 and becomes `/bin/sh`, or a real zsh, where there is one, is handed
 each pane's news as it comes, up to a deadline.
-The wheel is `wheel.rs`, a header's time `headers.rs`, and the folder a
-pane is in `folders.rs`.
+The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
+`branches.rs`, and the folder a pane is in `folders.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the
 first only to tell "no PTY opens here" from any other failure.

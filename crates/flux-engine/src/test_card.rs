@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Row};
 use flux_math::{GridSize, RowsUp, TerminalSize};
-use flux_paneframe::{Facts, Latest, Modes, PaneFrame};
+use flux_paneframe::{BranchTold, Facts, Latest, Modes, PaneFrame};
 
 use crate::constants::{
     CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
@@ -59,6 +59,9 @@ impl EngineShell for TestCard {
             facts: Facts::NONE,
         }
     }
+
+    // It has no prompt.
+    fn branch_is(&mut self, _: BranchTold) {}
 
     // No program is there to read it, and none to refuse it.
     fn send(&mut self, _bytes: Vec<u8>) -> Sent {

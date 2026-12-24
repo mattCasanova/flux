@@ -19,12 +19,16 @@ use crate::fakes::{Desk, DeskShells};
 const ON_THE_PANE: Point = Point::new(600.0, 300.0);
 const SECOND: Duration = Duration::from_secs(1);
 
-fn nonce() -> Nonce {
+pub(crate) fn nonce() -> Nonce {
     Nonce::new([0x5e; 16])
 }
 
 fn mark(before: &str) -> String {
-    let so_far = format!("133;{before};flux={};", nonce().as_text());
+    mark_saying(before, "")
+}
+
+pub(crate) fn mark_saying(before: &str, after: &str) -> String {
+    let so_far = format!("133;{before};flux={};{after}", nonce().as_text());
     format!("\x1b]{so_far}{}\x1b\\", so_far.len())
 }
 

@@ -17,5 +17,6 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
         // closed here: the keep that follows every change asks each
         // pane, and closes that one.
         News::Shell(pane) => state.contents.take(pane),
+        News::Branch(read) => state.contents.branch_is(read),
     }
 }

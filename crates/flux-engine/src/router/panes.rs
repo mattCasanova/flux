@@ -3,8 +3,8 @@ use std::time::Instant;
 use flux_mux::PaneId;
 
 use super::{State, keys, refusal, scene, way_out};
-use crate::contents::KeepWith;
 use crate::handed::Handed;
+use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Round, Unfilled};
 
 // What fills the panes is brought back in step with the mux and the
@@ -31,6 +31,7 @@ use crate::kept::{Kept, Round, Unfilled};
 pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let shows_another = in_rounds(state, handed);
     let moved = folders_follow(state);
+    ask_for_branches(state);
     moved || shows_another
 }
 
@@ -56,6 +57,14 @@ fn folders_follow(state: &mut State) -> bool {
         moved |= state.mux.pane_is_in(pane, folder);
     }
     moved
+}
+
+// Of each prompt a take has shown for the first time, in the change or in
+// the keep. What is read comes back as news.
+fn ask_for_branches(state: &mut State) {
+    for asked in state.contents.branches_to_ask() {
+        state.branches.ask(asked);
+    }
 }
 
 // The panes whose shells ended go first. A pane with no shell stays

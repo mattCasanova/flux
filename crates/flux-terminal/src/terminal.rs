@@ -1,6 +1,6 @@
 use std::mem;
 
-use flux_blocks::Block;
+use flux_blocks::{Block, BranchTold};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Latest};
@@ -147,6 +147,15 @@ impl Terminal {
     #[must_use]
     pub fn prompt(&self) -> Prompt {
         self.output.prompt()
+    }
+
+    // The branch one of its prompts was drawn on: whoever took the prompt
+    // looks it up and tells it here, as nothing in a terminal asks the
+    // disk. The take after gives a frame where it is another than the
+    // prompt had, whether or not its header is in view. A prompt that has
+    // gone takes none, nor one drawn again in another folder.
+    pub fn branch_is(&mut self, told: BranchTold) {
+        self.changed |= self.output.branch_is(told);
     }
 
     // Whether the next take gives other facts than the last did. Whoever

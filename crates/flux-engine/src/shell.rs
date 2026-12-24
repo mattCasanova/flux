@@ -4,7 +4,7 @@ use std::path::Path;
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::Latest;
+use flux_paneframe::{BranchTold, Latest};
 use flux_terminal::TerminalSetup;
 
 // What the engine asks of one running shell, and no more: a trait,
@@ -29,6 +29,11 @@ pub trait EngineShell: fmt::Debug {
     // after a new size in cells. At any other there may be none,
     // which says the screen shows what the last frame given did.
     fn latest(&mut self) -> Latest;
+    // The branch one of its prompts was drawn on, once it has been
+    // read. The take after gives a frame where the prompt had another.
+    // One that has gone takes none, nor one drawn again in another
+    // folder.
+    fn branch_is(&mut self, told: BranchTold);
     // Bytes for its program: what was typed. They are queued, and
     // this never waits on the program reading them. What became of
     // them is said, for whoever has more to say of it than the log

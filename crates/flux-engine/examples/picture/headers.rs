@@ -104,45 +104,80 @@ fn prompt() -> String {
     [mark("A", ""), mark("B", "")].concat()
 }
 
-// What a shell in this folder wrote as these ran, and its prompt after
-// the last where that has ended.
-fn session(folder: &str, commands: &[&Ran]) -> Vec<u8> {
-    let mut written = mark("F", &format!("folder={folder};"));
-    for Ran {
-        line,
-        printed,
-        ended,
-    } in commands
-    {
-        written += &[&prompt(), *line, "\r\n", &mark("C", "")].concat();
-        for row in *printed {
-            written += &[row, "\r\n"].concat();
-        }
-        if let Some((code, ms)) = ended {
-            written += &mark(&format!("D;{code}"), &format!("ms={ms};"));
-        }
+// What a shell wrote from one prompt up to the next, and the branch the
+// prompt was drawn on.
+#[derive(Clone, Debug)]
+pub(crate) struct Piece {
+    pub(crate) written: String,
+    pub(crate) branch: &'static str,
+}
+
+const MAIN: &str = "main";
+const FIX: &str = "fix/quotes";
+const LONG: &str = "feature/orbits-that-cross-are-found-before-they-are-drawn-and-not-after";
+
+// What a shell in this folder wrote as these ran, each on its branch, and
+// its prompt after the last where that has ended.
+fn session(folder: &str, commands: &[(&Ran, &'static str)]) -> Vec<Piece> {
+    let mut pieces: Vec<Piece> = commands
+        .iter()
+        .map(|(ran, branch)| Piece {
+            written: written_by(ran),
+            branch,
+        })
+        .collect();
+    if let Some((_, branch)) = commands.last().filter(|(last, _)| last.ended.is_some()) {
+        pieces.push(Piece {
+            written: prompt(),
+            branch,
+        });
     }
-    if commands.last().is_none_or(|last| last.ended.is_some()) {
-        written += &prompt();
+    if let Some(first) = pieces.first_mut() {
+        first
+            .written
+            .insert_str(0, &mark("F", &format!("folder={folder};")));
     }
-    written.into_bytes()
+    pieces
+}
+
+fn written_by(ran: &Ran) -> String {
+    let mut written = [&prompt(), ran.line, "\r\n", &mark("C", "")].concat();
+    for row in ran.printed {
+        written += &[row, "\r\n"].concat();
+    }
+    if let Some((code, ms)) = ran.ended {
+        written += &mark(&format!("D;{code}"), &format!("ms={ms};"));
+    }
+    written
+}
+
+fn all_on<const N: usize>(
+    branch: &'static str,
+    ran: [&'static Ran; N],
+) -> Vec<(&'static Ran, &'static str)> {
+    ran.map(|ran| (ran, branch)).to_vec()
 }
 
 // What each pane's shell wrote, in the order the panes are opened.
-pub(crate) fn sessions(scene: &str) -> Vec<Vec<u8>> {
+pub(crate) fn sessions(scene: &str) -> Vec<Vec<Piece>> {
     match scene {
-        RUNNING => vec![session(PROJECT, &[&BUILD, &SERVES])],
+        RUNNING => vec![session(PROJECT, &[(&BUILD, FIX), (&SERVES, LONG)])],
         SCROLLED => vec![session(
             PROJECT,
             &[
-                &STATUS, &BUILD, &LOG, &TEST, &LIST, &STATUS, &BUILD, &TEST, &LOG, &LIST, &TEST,
-            ],
+                all_on(MAIN, [&STATUS, &BUILD, &LOG, &TEST, &LIST, &STATUS]),
+                all_on(FIX, [&BUILD, &TEST, &LOG, &LIST, &TEST]),
+            ]
+            .concat(),
         )],
         PANES => vec![
-            session(PROJECT, &[&LOG, &TEST]),
-            session(DEEP, &[&LIST, &STATUS]),
+            session(PROJECT, &[(&LOG, MAIN), (&TEST, FIX)]),
+            session(DEEP, &[(&LIST, MAIN), (&STATUS, LONG)]),
         ],
-        _ => vec![session(PROJECT, &[&STATUS, &BUILD, &TEST])],
+        _ => vec![session(
+            PROJECT,
+            &[(&STATUS, MAIN), (&BUILD, FIX), (&TEST, LONG)],
+        )],
     }
 }
 

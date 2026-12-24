@@ -97,6 +97,8 @@ pub(crate) const HEADER_TEXT_SIZE: f32 = 12.0;
 pub(crate) const HEADER_GAP: f32 = 8.0;
 pub(crate) const HEADER_DOT: f32 = 6.0;
 pub(crate) const HEADER_MENU_ROOM: f32 = 22.0;
+// What the old Flux put round a branch, as zsh's best known theme does.
+pub(crate) const HEADER_BRANCH: [&str; 2] = ["git:(", ")"];
 // The old Flux's, of its line over a command that did not fail.
 pub(crate) const HEADER_LINE_ALPHA: f32 = 0.5;
 // How a command's time is said.

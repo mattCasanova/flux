@@ -13,8 +13,8 @@ a row more than its screen has says that (`with_over`): no alternate
 screen is, nor what stands where there is no shell. Its `strips` are the
 rooms above prompts that are in view (`flux-blocks`' `Strip`): each says
 how far down the pane it is, which row it is above, and what it heads
-(the prompt's block, its folder, and the command with its line and how
-it runs or ended), as owned values. Where rows lie is said once, by
+(the prompt's block, folder and branch, and the command with its line and
+how it runs or ended), as owned values. Where rows lie is said once, by
 `runs`: rows with no strip between them and where the first has its top,
 for those with their tops in the pane. With no strip that is one run.
 (That a frame gives strips with their places and not one for each row,

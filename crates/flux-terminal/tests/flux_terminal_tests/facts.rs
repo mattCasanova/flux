@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use flux_blocks::{BlockId, End, Ended};
+use flux_blocks::{BlockId, BranchTold, DrawnPrompt, End, Ended, HiddenBytes};
 use flux_paneframe::Facts;
 use flux_terminal::Terminal;
 
@@ -65,12 +65,18 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
     assert_eq!(in_a, only_a_folder);
 
     let at_a_prompt = after(&mut terminal, &prompt());
-    let first = newest(&terminal, false);
-    assert!(first.is_some());
+    let first = newest(&terminal, false).expect("a prompt");
+    let drawn_in = |block, folder: &[u8]| {
+        Some(DrawnPrompt {
+            block,
+            folder: Some(folder.to_vec().into()),
+            branch: None,
+        })
+    };
     assert_eq!(
         at_a_prompt,
         Facts {
-            prompt: first,
+            prompt: drawn_in(first, b"/a"),
             ..in_a
         }
     );
@@ -96,12 +102,13 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
     );
 
     let in_b = after(&mut terminal, &[moved("/b"), prompt()].concat());
-    assert!(in_b.prompt > first, "another prompt");
+    let second = newest(&terminal, false).expect("a prompt");
+    assert!(second > first, "another prompt");
     assert_eq!(
         in_b,
         Facts {
             folder: Some(b"/b".to_vec().into()),
-            prompt: newest(&terminal, false),
+            prompt: drawn_in(second, b"/b"),
             ..ended
         }
     );
@@ -173,6 +180,33 @@ fn facts_are_new_from_a_change_until_they_are_taken_and_output_is_none() {
     assert!(!terminal.has_new_facts(), "the folder it was in");
     feed(&mut terminal, &[moved("/a"), moved("/b")].concat());
     assert!(!terminal.has_new_facts(), "there and back");
+}
+
+#[test]
+fn a_branch_told_of_a_prompt_is_a_frame_and_a_fact_once_and_of_one_that_has_gone_is_neither() {
+    let mut terminal = marked();
+    let at_a_prompt = after(&mut terminal, &[moved("/a"), prompt()].concat());
+    let first = at_a_prompt.prompt.expect("a prompt").block;
+    let main: HiddenBytes = b"main".to_vec().into();
+    let on_main = || BranchTold {
+        prompt: first,
+        folder: b"/a".to_vec().into(),
+        branch: Some(main.clone()),
+    };
+    terminal.branch_is(on_main());
+    assert!(terminal.has_new_facts());
+    let told = terminal.latest();
+    assert!(told.frame.is_some(), "its header says it");
+    let branch = |facts: Facts| facts.prompt.and_then(|prompt| prompt.branch);
+    assert_eq!(branch(told.facts), Some(main.clone()));
+    terminal.branch_is(on_main());
+    assert!(terminal.latest().frame.is_none(), "it had that one");
+
+    let next = after(&mut terminal, &[start(), failed(), prompt()].concat());
+    assert_eq!(branch(next), Some(main.clone()), "until it has its own");
+    let _wiped = after(&mut terminal, "\x1bc");
+    terminal.branch_is(on_main());
+    assert!(terminal.latest().frame.is_none(), "it has gone");
 }
 
 // `false` twice: only which command it was tells the second from the first.

@@ -120,27 +120,31 @@ fn how_the_last_command_ended_is_known_after_its_block_has_gone_and_while_anothe
     assert_eq!((said(&kept), kept.last_ended()), (vec![], w));
 }
 
+fn newest(kept: &Scrollback) -> Option<BlockId> {
+    kept.newest_prompt().map(|prompt| prompt.block)
+}
+
 #[test]
 fn the_newest_prompt_is_the_last_that_is_there_whatever_came_after_it() {
     let mut kept = Scrollback::new(100);
-    assert_eq!(kept.newest_prompt(), None);
+    assert_eq!(newest(&kept), None);
     kept.start_prompt(0, None);
-    let first = kept.newest_prompt();
+    let first = newest(&kept);
     assert_eq!(first, ids(&kept).last().copied());
     start(&mut kept, &["$ls"], "ls");
     kept.end(&rows(&["a"]), ENDED);
     kept.keep(&rows(&["a job's notice"]));
-    assert_eq!(kept.newest_prompt(), first);
+    assert_eq!(newest(&kept), first);
     kept.start_prompt(3, None);
-    assert!(kept.newest_prompt() > first);
+    assert!(newest(&kept) > first);
     kept.prompt_is_at(0);
-    assert!(kept.newest_prompt() > first, "drawn again further up");
+    assert!(newest(&kept) > first, "drawn again further up");
     kept.wipe();
-    let on_the_screen = kept.newest_prompt();
+    let on_the_screen = newest(&kept);
     assert!(on_the_screen > first);
     kept.keep(&rows(&["$ls", "b"]));
     kept.wipe();
-    assert_eq!(kept.newest_prompt(), None, "it went with its lines");
+    assert_eq!(newest(&kept), None, "it went with its lines");
 }
 
 #[test]

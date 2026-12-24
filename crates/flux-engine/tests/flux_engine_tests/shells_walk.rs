@@ -4,10 +4,11 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use flux_blocks::{BlockId, BranchTold, Scrollback};
 use flux_clipboard::Held;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::Item;
-use flux_engine::{Handed, News, NotSaved, Router, WindowShape};
+use flux_engine::{BranchRead, Handed, News, NotSaved, Router, WindowShape};
 use flux_font::CellSize;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
@@ -137,7 +138,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // right, whatever the call was.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 2;
+const NEWS_KINDS: usize = 3;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -179,6 +180,7 @@ const fn news_kind(news: &News) -> &'static str {
     match news {
         News::NotSaved(_) => "NotSaved",
         News::Shell(_) => "Shell",
+        News::Branch(_) => "Branch",
     }
 }
 
@@ -201,6 +203,13 @@ const fn kind(input: &Input) -> &'static str {
         Input::Scale(_) => "Scale",
         Input::QuitRequested => "QuitRequested",
     }
+}
+
+// Only a store of blocks makes the name of one.
+fn a_prompt() -> BlockId {
+    let mut kept = Scrollback::new(1);
+    kept.start_prompt(0, None);
+    kept.newest_prompt().expect("just started").block
 }
 
 // The same numbers at every run, so a failure can be run again.
@@ -490,7 +499,7 @@ impl Walk {
         };
         let asked = match news {
             News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
-            News::Shell(_) | News::NotSaved(_) => None,
+            News::Shell(_) | News::NotSaved(_) | News::Branch(_) => None,
         };
         let _changed = self.router.hear(news, handed);
         if asked.is_some_and(|pane| self.shells.said_ended(pane)) {
@@ -647,6 +656,15 @@ impl Walk {
         let folder = FOLDERS[self.folders_gone_to % FOLDERS.len()];
         self.folders_gone_to += 1;
         self.shells.go(pane, folder);
+        // Of a prompt its card never had: it changes nothing.
+        self.hear(News::Branch(BranchRead {
+            pane,
+            told: BranchTold {
+                prompt: a_prompt(),
+                folder: folder.as_bytes().to_vec().into(),
+                branch: None,
+            },
+        }));
         if self.folders_gone_to.is_multiple_of(2) {
             self.hear(News::Shell(pane));
             assert_eq!(self.shells.said_folder(pane), Some(folder));

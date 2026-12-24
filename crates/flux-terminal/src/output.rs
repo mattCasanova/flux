@@ -1,4 +1,4 @@
-use flux_blocks::{Block, Scrollback, ViewTop};
+use flux_blocks::{Block, BranchTold, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsTall, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Modes, PaneFrame};
@@ -111,6 +111,10 @@ impl Output {
             running: self.scrollback.running(),
             last_ended: self.scrollback.last_ended(),
         }
+    }
+
+    pub(crate) fn branch_is(&mut self, told: BranchTold) -> bool {
+        self.scrollback.branch_is(told)
     }
 
     pub(crate) fn shell_ended(&self) {

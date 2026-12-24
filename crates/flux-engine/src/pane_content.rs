@@ -6,6 +6,7 @@ use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
 
+use crate::branches::{BranchAsked, BranchRead};
 use crate::fills::Fills;
 use crate::pane_shell::PaneShell;
 use crate::reason::Reason;
@@ -142,6 +143,16 @@ impl PaneContent {
 
     pub(crate) fn folder(&self) -> Option<&Path> {
         self.fills.folder()
+    }
+
+    pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
+        self.fills.branch_to_ask()
+    }
+
+    // True when a header may say it.
+    pub(crate) fn branch_is(&mut self, read: BranchRead) -> bool {
+        let frame = self.fills.branch_is(read);
+        self.keep(frame)
     }
 
     // A command its shell was seen to run in this change began now.
