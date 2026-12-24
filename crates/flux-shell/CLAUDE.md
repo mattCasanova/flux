@@ -1,0 +1,95 @@
+# flux-shell
+
+What to start as a pane's shell, pure. `launch`
+turns what is known (`Known`: the shell's program, whether it is
+a login shell, the folder, and what the terminal says it is) into
+what to start (`Launch`: the program, the name it is started
+under, its arguments, what is set in its environment and taken
+out of it, and the folder), all plain values. A login shell is
+started under its own name with a dash before it (`-zsh`), which
+is how every shell is told, so no argument is passed. `TERM` and
+`COLORTERM` are set to what it is handed (the old Flux's
+`xterm-256color` and `truecolor` are the caller's to hand in:
+`flux-screenbuffer`'s `TERM` and `COLORTERM`).
+The old Flux also wrote `LANG` over the person's: that is not
+ported, and the locale is handed on as it is. Taken out is what
+the terminal or multiplexer Flux itself was started from says of
+itself, one list in `constants.rs` (`TAKEN_OUT`), grouped by why,
+a test a group. The list is Claude's choice, not the old Flux's,
+which took nothing out. Its size and how to draw on it:
+`COLUMNS` and `LINES` (believed over the PTY's own size: bash
+3.2 never works them out again, and xterm takes the two out
+itself), `TERMCAP`, `TERMINFO`, `TERMINFO_DIRS`. Which terminal
+it is: `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `TERM_SESSION_ID`
+(with them a Mac's zsh loads Terminal.app's own setup). Which
+window or session of it this is: `TMUX`, `TMUX_PANE`, `STY`,
+`ITERM_SESSION_ID`, `KITTY_WINDOW_ID`, `KITTY_PID`,
+`WEZTERM_PANE`, `WEZTERM_UNIX_SOCKET`, `ALACRITTY_WINDOW_ID`,
+`ALACRITTY_SOCKET`, `GHOSTTY_RESOURCES_DIR`, `WINDOWID`,
+`VTE_VERSION`. Left as they are, the person's own: `PWD`,
+`OLDPWD`, `CDPATH`, `SHLVL`, the locale, `SSH_AUTH_SOCK` and
+`GIT_*`. It reads no environment and no file,
+starts no thread and names none of Flux's crates, and a test
+keeps it so. `choose` (`choose.rs`) says which program the shell
+is, the old Flux's rule (its `shell_for`): the one `SHELL`
+names, if it is a file; a name with no folder is looked for
+along the search path, a folder with no name passed over; else
+`/bin/zsh` if it is there, else `/bin/sh`. It is handed
+`SHELL`'s value, the search path's folders and who says whether
+a file is there, so it reads nothing itself. The value is an
+`OsStr`, as it is a file's name and need not be text: nothing
+is put in the place of a byte that is none. A `Chosen` is the
+program and, where it is not the one named, why (`NotNamed`:
+`SHELL` not set, not there, or not on the search path, with the
+value as it was, shown as `{:?}` shows it), for the
+caller to warn of once. Not ported yet: what the settings'
+`[shell]` says.
+A shell's marks (`flux-marks`) are asked for by `Known`'s `marks`,
+a `Marks`: the nonce, the scripts, and the person's `ZDOTDIR`,
+which is zsh's alone (fish's step, which has a variable of its own
+to put back, changes that field). Which script a shell has is a
+row in `constants.rs`, by its program's file name: zsh's today. A
+shell with none is started as if no marks were asked for.
+`Scripts::under` a folder says which files are to be there (`files`,
+each a path and its contents), here or on another machine. This
+crate writes none: `Scripts::write` is handed who does, and gives a
+`WrittenScripts` once each file is written, which is the only way to
+one, and `Marks` needs one. A zsh started by files that are not
+there would read none of the person's own. The nonce goes in one
+variable for every shell (`FLUX_NONCE`), whose value `Debug` of a
+`Launch` hides. `sends_marks` says whether a program is a shell
+with a script, for whoever makes the nonce to ask first. The
+engine writes the files and makes the nonce (`marked_shells.rs`).
+zsh's two files are in `zsh/`. `zshenv` is what zsh reads first, as
+`ZDOTDIR` names its folder: it takes the nonce out of the
+environment, reads `marks.zsh`, puts `ZDOTDIR` back, and reads the
+person's `.zshenv` last. zsh reads the rest itself, and nothing is
+typed into it. `marks.zsh` holds the hooks; how they keep the
+person's own prompt, hooks, options, `$?`, `$_` and `$pipestatus`
+as they would be, and each limit (who can see the nonce among
+them: a program `/etc/zshenv` runs, and `/proc` on Linux), is said
+there.
+What whoever reads the marks must know:
+- Each prompt is, in order: the command's end (`D`), before any
+  `precmd` hook of the person's; the folder where it is new (`F`)
+  and the prompt's start (`A`), after all of them; the prompt, which
+  is still the person's; and where typing starts (`B`). A command's
+  start (`C`) comes after their `preexec` hooks.
+- Ctrl+C, Enter on an empty line and a line that does not parse send
+  `A` and `B` alone. `exit` and `exec` send a `C` and no `D`.
+- `A` comes after the prompt, straight before `B`, where a `precmd`
+  hook of theirs failed. With no line editor there is no `B`.
+- A prompt drawn again (a job's notice, Ctrl+L, a new width, their
+  `zle reset-prompt`) sends nothing new.
+- A program that dies on the alternate screen has its `D` there.
+- The line said is the one typed: for `r`, that is `r`.
+Its public tests are `tests/flux_shell_tests.rs`, and
+`tests/pty/`, which start a real `/bin/zsh` on a PTY with a made-up
+home, the test's own environment and no history, and are skipped
+where there is no zsh. `screens.rs` is the proof the design of
+blocks stands on (T2c): the screen at each mark's own byte.
+`startup.rs` and much of `hooks.rs` run one session with the script
+and without, and hold what the person would see to be the same.
+(Claude's, not yet read by Matt: how a script is loaded and named,
+that a `Marks` needs written files, where each mark is sent from,
+and that marks go to `/dev/tty`.)

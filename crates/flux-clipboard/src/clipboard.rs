@@ -38,8 +38,8 @@ impl Clipboard {
     // answers when it will. A Mac sets it no limit, and on X11 the
     // library gives a read 4 seconds (`board.rs`, `taken`). So
     // whoever calls this waits on something outside Flux, and where
-    // it is called from is the caller's to answer for (`CLAUDE.md`,
-    // the engine, "Paste").
+    // it is called from is the caller's to answer for
+    // (`crates/flux-engine/CLAUDE.md`, "Paste").
     pub fn read(&mut self) -> Result<Held, ClipboardError> {
         held(&mut System(self.open()?))
     }

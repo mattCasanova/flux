@@ -15,7 +15,7 @@ use crate::typing::{Outcome, Pasted};
 // The clipboard is read here, on the thread that draws, when the
 // action runs: an exception to the rule that work which waits on
 // something outside Flux is not done on that thread, with its
-// reason and its cost in `CLAUDE.md` (the engine, "Paste"), for
+// reason and its cost in this crate's `CLAUDE.md` ("Paste"), for
 // Matt to rule on.
 //
 // Nothing pasted is in the log, at any level, and no line says how
