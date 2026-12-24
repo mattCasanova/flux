@@ -352,9 +352,9 @@ fn what_is_sent_is_typed_to_the_shell_and_what_it_prints_is_taken() {
 // The shell has written it all when the file is there, and a PTY
 // holds little unread, so nearly all of it has been read: in many
 // reads, as one read takes 64 KiB at most. Nothing was taken since
-// the prompt, so all of them are one wake. (It may be the prompt's
-// own: a read that lands while a frame is being taken wakes again,
-// though that frame has it. The flood then adds none to it.)
+// the prompt, so all of them are one wake. The prompt's own may be
+// still on its way beside it: a wake is called after its bytes are
+// fed, so a take between the two has the prompt before its wake comes.
 #[test]
 fn a_flood_read_in_many_reads_is_one_wake_until_what_is_new_is_taken() {
     let Some(mut running) = shell() else { return };
@@ -362,7 +362,8 @@ fn a_flood_read_in_many_reads_is_one_wake_until_what_is_new_is_taken() {
     running.typed(FLOOD);
     running.until_file("flooded");
     running.until_woken("the flood");
-    assert_eq!(running.waiting_wakes(), 0, "one wake, and no more");
+    let besides = running.waiting_wakes();
+    assert!(besides <= 1, "the prompt's at most, and not {besides}");
 
     running.until_row(LAST_OF_THE_FLOOD);
     running.until_prompt();
