@@ -161,6 +161,17 @@ impl<'a> PaneView<'a> {
         view.caret_area(place, context)
     }
 
+    pub(crate) fn up_to_the_caret(
+        self,
+        bounds: Rect,
+        at: usize,
+        context: Context<'_>,
+    ) -> Option<Rect> {
+        let (_, input_box) = self.parted(bounds, context);
+        let (view, place) = input_box?;
+        view.up_to_the_caret(place, at, context)
+    }
+
     // In the room the frame leaves above each prompt in view, as tall as
     // it says.
     fn headers(self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {

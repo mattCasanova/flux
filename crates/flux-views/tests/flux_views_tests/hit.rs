@@ -2,7 +2,7 @@ use flux_keys::Action;
 use flux_math::{Point, Rect};
 use flux_mux::{Axis, Mux};
 use flux_testscene::CELL;
-use flux_views::{Hit, MainArea, SidebarHit};
+use flux_views::{Hit, MainArea, MenuHit, SidebarHit};
 
 #[test]
 fn a_button_and_a_row_show_the_pointer_and_nothing_else_of_the_sidebar_does() {
@@ -11,6 +11,8 @@ fn a_button_and_a_row_show_the_pointer_and_nothing_else_of_the_sidebar_does() {
     assert!(!Hit::Sidebar(SidebarHit::Search).shows_the_pointer());
     assert!(!Hit::Sidebar(SidebarHit::Edge).shows_the_pointer());
     assert!(!Hit::Sidebar(SidebarHit::Ground).shows_the_pointer());
+    assert!(Hit::Menu(MenuHit::Row(0)).shows_the_pointer());
+    assert!(!Hit::Menu(MenuHit::Ground).shows_the_pointer());
 }
 
 #[test]

@@ -13,7 +13,7 @@ use crate::typing::{Outcome, Pasted, Typed, Typing};
 pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
     match state.keymap.key_is(key, state.modifiers) {
         KeyIs::Action(action) => {
-            state.menu.key_may_run(action, handed.now) && {
+            state.menu_bar.key_may_run(action, handed.now) && {
                 actions::run(state, action, handed);
                 true
             }
@@ -56,7 +56,7 @@ pub(super) fn paste(state: &mut State, pasted: Pasted<'_>) -> Typed<bool> {
 // The menu's side of one press: the system may send a chord that is
 // also a menu line's key here, to `key`, or to both.
 pub(super) fn pick(state: &mut State, action: Action, handed: Handed<'_>) -> bool {
-    state.menu.menu_may_run(action, handed.now) && {
+    state.menu_bar.menu_may_run(action, handed.now) && {
         actions::run(state, action, handed);
         true
     }

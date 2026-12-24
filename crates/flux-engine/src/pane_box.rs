@@ -5,11 +5,11 @@ use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{Facts, Reply};
+use flux_paneframe::{Facts, HiddenBytes, Reply};
 use flux_terminal::cells_of;
-use flux_views::{BoxKey, BoxPaste, BoxShown, InputBox};
+use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, Menu, OpenMenu};
 
-use crate::completing::{BoxAtTab, Completing};
+use crate::completing::{BoxAtTab, Came, Completing};
 use crate::completion::CompletionFound;
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
@@ -26,6 +26,8 @@ pub(crate) struct PaneBox {
     keys: Keys,
     ask: Ask,
     completing: Completing,
+    // As the last take said: a menu is of the folder it was opened in.
+    folder: Option<HiddenBytes>,
 }
 
 // Whether the box has the keys, and since when it has not. Only the engine
@@ -65,6 +67,7 @@ impl PaneBox {
             keys: Keys::JustGone,
             ask: Ask::None,
             completing: Completing::default(),
+            folder: None,
         }
     }
 
@@ -81,12 +84,16 @@ impl PaneBox {
             self.hears(&reply);
         }
         self.is_open = facts.box_is_open;
+        if self.folder != facts.folder {
+            self.folder.clone_from(&facts.folder);
+            self.completing.stop();
+        }
         // Of a line typed ahead at a prompt nobody saw, the command has only
         // now begun, and an ask due at the last prompt is not due at this.
         if self.handover.is_at(facts.prompts_opened) {
             self.keys = Keys::JustGone;
             self.ask = Ask::None;
-            self.completing.drop_the_question();
+            self.completing.stop();
         }
         self.note_who_has_the_keys();
         if !self.is_open || !self.handover.is_to_ask() {
@@ -109,7 +116,9 @@ impl PaneBox {
         if came.is_taken {
             self.input_box.clear();
         }
-        let _changed = self.input_box.put_in_front(&came.in_front);
+        if self.input_box.put_in_front(&came.in_front) || came.is_taken {
+            self.completing.stop();
+        }
     }
 
     fn note_who_has_the_keys(&mut self) {
@@ -118,12 +127,14 @@ impl PaneBox {
             return;
         }
         self.stop_composing();
-        self.completing.drop_the_question();
+        self.completing.stop();
         if self.keys == Keys::Here {
             self.keys = Keys::JustGone;
         }
     }
 
+    // The menu that is open has the key first, and here alone: what is no key of
+    // a menu's is the box's as ever.
     pub(crate) fn key(
         &mut self,
         key: &KeyInput,
@@ -131,9 +142,18 @@ impl PaneBox {
         history: &History,
         columns: u16,
     ) -> BoxKey {
+        let came = self.completing.key(key, held);
+        if came != Came::Nothing {
+            let _is_shown = self.comes(came);
+            return BoxKey::Edited;
+        }
         let did = self.input_box.key(key, held, history, columns);
-        if !matches!(did, BoxKey::Nothing | BoxKey::Completes) {
-            self.completing.drop_the_question();
+        match did {
+            BoxKey::Nothing | BoxKey::Completes => {}
+            BoxKey::Edited => self.is_typed(),
+            BoxKey::WalkBegins { .. } | BoxKey::Submit | BoxKey::ToTheShell(_) => {
+                self.completing.stop();
+            }
         }
         did
     }
@@ -143,7 +163,7 @@ impl PaneBox {
     pub(crate) fn completes(&mut self, around: &Around) -> bool {
         let at = at_tab(&self.input_box, around);
         let edit = self.completing.press(at);
-        self.puts_in(edit)
+        edit.is_some_and(|edit| self.puts_in(edit))
     }
 
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
@@ -156,12 +176,52 @@ impl PaneBox {
         around: &Around,
     ) -> bool {
         let at = at_tab(&self.input_box, around);
-        let edit = self.completing.hears(asked.number, found.as_ref(), at);
-        self.puts_in(edit)
+        let came = self.completing.hears(asked.number, found.as_ref(), at);
+        self.comes(came)
     }
 
-    fn puts_in(&mut self, edit: Option<Edit>) -> bool {
-        edit.is_some_and(|edit| self.input_box.replace(edit.over, &edit.text))
+    // True when what is shown changed.
+    fn comes(&mut self, came: Came) -> bool {
+        match came {
+            Came::Nothing => false,
+            Came::Menu => true,
+            Came::Edit(edit) => self.puts_in(edit),
+        }
+    }
+
+    fn puts_in(&mut self, edit: Edit) -> bool {
+        self.input_box.replace(edit.over, &edit.text)
+    }
+
+    // By its number, as a press on it does. The menu closes.
+    pub(crate) fn pick(&mut self, index: usize) -> bool {
+        let came = self.completing.pick(index);
+        let is_picked = came != Came::Nothing;
+        let _is_another = self.comes(came);
+        is_picked
+    }
+
+    pub(crate) fn close_the_menu(&mut self) {
+        if self.completing.menu().is_some() {
+            self.completing.stop();
+        }
+    }
+
+    pub(crate) fn menu(&self) -> Option<BoxMenu<'_>> {
+        let (menu, rows, at) = self.completing.menu()?;
+        Some(BoxMenu {
+            open: OpenMenu { menu, rows },
+            at,
+        })
+    }
+
+    pub(crate) fn menu_mut(&mut self) -> Option<(&mut Menu, usize)> {
+        self.completing.menu_mut()
+    }
+
+    fn is_typed(&mut self) {
+        let caret = self.input_box.caret();
+        self.completing.is_typed(self.input_box.text(), caret);
     }
 
     // A pane's size with the height its foot is to have for what the box
@@ -176,31 +236,32 @@ impl PaneBox {
 
     pub(crate) fn compose(&mut self, composing: &Composing) -> bool {
         let is_shown = self.input_box.compose(composing);
-        self.drops_the_question_if(is_shown)
+        if is_shown {
+            self.completing.stop();
+        }
+        is_shown
     }
 
     pub(crate) fn composed(&mut self, text: &str) -> bool {
         let is_edited = self.input_box.composed(text);
-        self.drops_the_question_if(is_edited)
+        if is_edited {
+            self.is_typed();
+        }
+        is_edited
     }
 
     pub(crate) fn paste(&mut self, text: &str) -> BoxPaste {
         let did = self.input_box.paste(text);
-        self.drops_the_question_if(did == BoxPaste::Edited);
-        did
-    }
-
-    fn drops_the_question_if(&mut self, is_typed: bool) -> bool {
-        if is_typed {
-            self.completing.drop_the_question();
+        if did == BoxPaste::Edited {
+            self.completing.stop();
         }
-        is_typed
+        did
     }
 
     // To another pane, to the sidebar, or to another window.
     pub(crate) fn loses_the_keyboard(&mut self) {
         self.stop_composing();
-        self.completing.drop_the_question();
+        self.completing.stop();
     }
 
     fn stop_composing(&mut self) {

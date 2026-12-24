@@ -19,6 +19,27 @@ pub(crate) fn fold(name: &str) -> String {
     folded
 }
 
+// Those of a folded name with no accents.
+pub(crate) fn letters(folded: &str) -> String {
+    if folded.is_ascii() {
+        return folded.to_owned();
+    }
+    let is_an_accent = |character: char| ACCENTED.iter().any(|(accent, ..)| *accent == character);
+    folded.replace(is_an_accent, "")
+}
+
+// How many of a name's first characters fold to so many bytes. One that two are
+// typed for is one.
+pub(crate) fn folded_from(name: &str, length: usize) -> usize {
+    let mut left = length;
+    let typed = name.chars().take_while(|character| {
+        let is_typed = left > 0;
+        left = left.saturating_sub(fold(character.encode_utf8(&mut [0; 4])).len());
+        is_typed
+    });
+    typed.count()
+}
+
 fn apart(character: char) -> Option<(char, char)> {
     if character.is_ascii() {
         return None;

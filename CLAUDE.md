@@ -265,7 +265,7 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # wide, and header, header-running, header-scrolled,
                             # header-panes, each also with -tall,
                             # box, box-empty, box-running, box-lines, box-wrapped,
-                            # box-most, box-panes,
+                            # box-most, box-panes, menu, menu-branches, menu-panes,
                             # the same,
                             # and rows, rows-rail, rows-opening
 cargo run -p flux-views --example rail -- target/pictures

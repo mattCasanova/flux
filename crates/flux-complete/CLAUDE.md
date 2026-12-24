@@ -11,9 +11,11 @@ Flux's is Claude's, not yet read by Matt.)
   their `slash`. Or it says why nothing is offered (`Unoffered`): `NotSure`
   is wherever a name put in might run (`flux-words`, "must never run").
 - Whoever looks it up hands back what it `Found`, with the `Look` it is for.
-  `fits` is those that fit, in the order shown, and none where the `Look` is
+  `Found::new` puts them in the order shown, once and on the looker's thread:
+  folders, then the rest by their letters, whatever their capitals, accents and
+  kind. `fits` is those that fit, and none where the `Look` is
   another: so a list of another folder, as after `cd`, is never used. `row` is
-  how one is shown and `takes` the `Edit` that puts one in. `at_once` is the
+  how one is shown, with how much of it is typed, and `takes` the `Edit` that puts one in. `at_once` is the
   edit a Tab makes with no choice to make: the only one that fits, or the most
   that all begin with; and none where the list was cut.
 - It keeps nothing. After a key it is asked again.

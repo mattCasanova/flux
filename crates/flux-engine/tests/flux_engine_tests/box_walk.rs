@@ -26,6 +26,7 @@ const MOST_ROWS_TYPED: usize = 6;
 const LEAST_OF_EACH: usize = 20;
 // Only where a whole line was typed ahead. It is 12 times.
 const LEAST_LOOKING: usize = 5;
+const LEAST_PICKED: usize = 8;
 // Too small for a box.
 const SMALL: Size = Size::new(1000.0, 34.0 + 50.0);
 
@@ -67,6 +68,8 @@ struct Wrongs {
     lines_submitted_as_one: usize,
     tabs_answered: usize,
     tabs_answered_too_late: usize,
+    menus_opened: usize,
+    picked_in_a_menu: usize,
 }
 
 // A Tab after the start of a word, which is what the box has of it.
@@ -104,6 +107,9 @@ struct Walk {
     words: Vec<String>,
     given_up: Vec<String>,
     tab: Option<Tab>,
+    // The start of a word that a menu was opened for, and what may be in its
+    // place since.
+    offered: Option<(String, [String; 2])>,
     // A blank where the last word has none after it, for a Tab.
     before_a_word: &'static str,
     wrongs: Wrongs,
@@ -216,6 +222,7 @@ impl Walk {
             words: Vec::new(),
             given_up: Vec::new(),
             tab: None,
+            offered: None,
             before_a_word: "",
             wrongs: Wrongs::default(),
             story: Vec::new(),
@@ -235,6 +242,7 @@ impl Walk {
     // What left the box, and the keys that went past it, on their way to the
     // shell.
     fn sends(&mut self) {
+        self.notes_what_was_picked();
         for bytes in self.pane.sent() {
             let sent = String::from_utf8(bytes).expect("all that is typed here is text");
             self.story.push(format!("sent {sent:?}"));
@@ -472,7 +480,21 @@ impl Walk {
         let Some(tab) = self.tab.take() else {
             return;
         };
-        let whole = format!("{}done", tab.start);
+        let [whole, other] = ["done", "gone"].map(|end| format!("{}{end}", tab.start));
+        if self.dice.below(2) == 0 {
+            let two = answer(&tab.asked, &[&whole, &other]);
+            let _drawn = self.pane.router.hear(two, handed(self.pane.now));
+            self.sends();
+            if self.pane.menu_card().is_some() {
+                assert!(!tab.is_over && self.box_has_the_keys(), "{:#?}", self.story);
+                self.wrongs.menus_opened += 1;
+                self.offered = Some((tab.start, [whole, other]));
+                self.is_at_a_menu();
+            } else {
+                self.wrongs.tabs_answered_too_late += 1;
+            }
+            return;
+        }
         let before = self.pane.line().map(|_| self.pane.text());
         let news = answer(&tab.asked, &[&whole]);
         let _drawn = self.pane.router.hear(news, handed(self.pane.now));
@@ -489,6 +511,50 @@ impl Walk {
                 word.clone_from(&whole);
             }
         }
+    }
+
+    // Some keys of its own, which may leave it open for whatever comes next.
+    fn is_at_a_menu(&mut self) {
+        for _ in 0..self.dice.below(4) {
+            self.pane
+                .presses(named(NamedKey::ArrowDown), Modifiers::default());
+        }
+        match self.dice.below(4) {
+            0 | 1 => self.enters(),
+            2 => self.closes_the_menu(),
+            _ => {}
+        }
+    }
+
+    fn closes_the_menu(&mut self) {
+        if self.offered.is_some() && self.pane.menu_card().is_some() {
+            let before = self.pane.text();
+            self.pane
+                .presses(named(NamedKey::Escape), Modifiers::default());
+            assert_eq!(self.pane.menu_card(), None);
+            assert_eq!(self.pane.text(), before);
+        }
+    }
+
+    // An Enter at a menu puts one in, and sends nothing.
+    fn notes_what_was_picked(&mut self) {
+        let Some((start, wholes)) = &self.offered else {
+            return;
+        };
+        if self.pane.line().is_none() {
+            return;
+        }
+        let held = self.box_holds();
+        let Some(whole) = wholes.iter().find(|whole| held.contains(whole)) else {
+            return;
+        };
+        for word in &mut self.words {
+            if word == start {
+                word.clone_from(whole);
+            }
+        }
+        self.wrongs.picked_in_a_menu += 1;
+        self.offered = None;
     }
 
     fn enters(&mut self) {
@@ -526,6 +592,7 @@ impl Walk {
             return;
         }
         self.is_done_by_hand();
+        self.closes_the_menu();
         let before = (self.pane.text(), self.pane.caret());
         for _ in 0..=self.dice.below(4) {
             self.looks_back |= self
@@ -680,6 +747,7 @@ impl Walk {
             "it is the person's again: {:#?}",
             self.story
         );
+        self.closes_the_menu();
         self.enters();
         self.settles();
         for word in &self.words {
@@ -729,6 +797,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         all.lines_submitted_as_one += walk.wrongs.lines_submitted_as_one;
         all.tabs_answered += walk.wrongs.tabs_answered;
         all.tabs_answered_too_late += walk.wrongs.tabs_answered_too_late;
+        all.menus_opened += walk.wrongs.menus_opened;
+        all.picked_in_a_menu += walk.wrongs.picked_in_a_menu;
     }
     let Wrongs {
         cut,
@@ -743,6 +813,8 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         lines_submitted_as_one,
         tabs_answered,
         tabs_answered_too_late,
+        menus_opened,
+        picked_in_a_menu,
     } = all;
     for count in [
         cut,
@@ -756,8 +828,10 @@ fn whatever_goes_wrong_no_word_entered_is_lost_and_none_runs_twice() {
         lines_submitted_as_one,
         tabs_answered,
         tabs_answered_too_late,
+        menus_opened,
     ] {
         assert!(count >= LEAST_OF_EACH, "{all:?}");
     }
     assert!(looking_as_the_keys_went >= LEAST_LOOKING, "{all:?}");
+    assert!(picked_in_a_menu >= LEAST_PICKED, "{all:?}");
 }

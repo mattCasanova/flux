@@ -2,9 +2,10 @@ use flux_input::PointerShape;
 use flux_keys::Action;
 use flux_math::Point;
 use flux_mux::{Axis, Divider};
-use flux_views::{Hit, SidebarHit};
+use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, scene};
+use super::{State, actions, keys, scene};
+use crate::contents::menus;
 use crate::handed::Handed;
 
 // What is under the pointer is what the views mark there, so the
@@ -45,15 +46,20 @@ fn drag_gap(state: &mut State, to: Point, handed: Handed<'_>) -> bool {
 // new thing to press cannot leave them there.
 pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     let hit = under_the_pointer(state, handed);
+    // The menu that is open closes at a press on anything else.
+    let closed_a_menu = !matches!(hit, Some(Hit::Menu(_)))
+        && keys::has_keyboard(state).is_some_and(|pane| menus::close(&mut state.contents, pane));
     let left_search = !matches!(hit, Some(Hit::Sidebar(_))) && state.sidebar.leave_search();
     let changed = match hit {
         Some(Hit::Button(action)) => press_button(state, action, handed),
         Some(Hit::Sidebar(hit)) => state.sidebar.press(hit, &mut state.mux),
         Some(Hit::Pane(pane)) => state.mux.focus_pane(pane),
         Some(Hit::Gap(gap)) => press_gap(state, gap),
-        None => false,
+        Some(Hit::Menu(MenuHit::Row(index))) => keys::has_keyboard(state)
+            .is_some_and(|pane| menus::pick(&mut state.contents, pane, index)),
+        Some(Hit::Menu(MenuHit::Ground)) | None => false,
     };
-    changed || left_search
+    changed || left_search || closed_a_menu
 }
 
 fn press_button(state: &mut State, action: Action, handed: Handed<'_>) -> bool {
@@ -123,6 +129,7 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
             Some(
                 Hit::Button(_)
                 | Hit::Pane(_)
+                | Hit::Menu(_)
                 | Hit::Sidebar(SidebarHit::Row(_) | SidebarHit::Search | SidebarHit::Ground),
             )
             | None => PointerShape::Arrow,

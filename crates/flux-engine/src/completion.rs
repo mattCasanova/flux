@@ -104,10 +104,9 @@ fn look_up(look: &Look) -> Result<Option<Found>, Fault> {
         },
         Look::Branches(folder) => {
             let all = flux_git::branches(folder).map_err(Fault::Repository)?;
-            Ok(all.map(|all| Found {
-                look: look.clone(),
-                candidates: all.branches.iter().filter_map(branch).collect(),
-                is_cut: all.is_cut,
+            Ok(all.map(|all| {
+                let those = all.branches.iter().filter_map(branch).collect();
+                Found::new(look.clone(), those, all.is_cut)
             }))
         }
         // Whoever asks fills that in by itself.
@@ -190,8 +189,8 @@ mod tests {
                 };
                 assert_eq!(answer.asked, asked);
                 let candidates = answer.found.as_ref().map(|this| {
-                    assert_eq!(this.look, asked.look);
-                    this.candidates.iter().cloned().map(Some).collect()
+                    assert_eq!(*this.look(), asked.look);
+                    this.candidates().iter().cloned().map(Some).collect()
                 });
                 assert_eq!(candidates.as_ref(), found, "{number}");
             }

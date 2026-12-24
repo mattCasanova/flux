@@ -224,6 +224,16 @@ impl PaneShell {
         }
     }
 
+    pub(crate) const fn pane_box_mut(&mut self) -> &mut PaneBox {
+        &mut self.pane_box
+    }
+
+    // A press on a row of the menu that is open over its box.
+    pub(crate) fn pick_in_the_menu(&mut self, index: usize) -> NewInPane {
+        let picked = self.pane_box.pick(index);
+        typed::completed(self, picked)
+    }
+
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
         self.pane_box.completion_to_ask()
     }

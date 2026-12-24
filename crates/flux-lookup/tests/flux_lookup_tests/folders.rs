@@ -13,7 +13,7 @@ use flux_testdir::Scratch;
 fn names(listing: &Listing) -> Vec<(&str, Kind)> {
     let mut names: Vec<_> = listing
         .found
-        .candidates
+        .candidates()
         .iter()
         .map(|entry| (entry.name(), entry.kind()))
         .collect();
@@ -48,9 +48,9 @@ fn each_entry_is_there_with_its_kind_and_a_link_says_whether_it_leads_to_a_folde
         wanted.retain(|(name, _)| *name != "s");
     }
     assert_eq!(names(&listing), wanted);
-    assert_eq!((listing.left_out, listing.found.is_cut), (0, false));
+    assert_eq!((listing.left_out, listing.found.is_cut()), (0, false));
     let asked = Look::Folder(test.path().to_path_buf());
-    assert_eq!(listing.found.look, asked, "it serves no other");
+    assert_eq!(listing.found.look(), &asked, "it serves no other");
 }
 
 // Opened, the pipe might hold the thread up for ever.
@@ -113,7 +113,7 @@ fn of_a_folder_of_very_many_ten_thousand_are_listed_and_that_is_said() {
     for number in 0..10_000 {
         make(number).expect("a file");
     }
-    let count = |listing: Listing| (listing.found.candidates.len(), listing.found.is_cut);
+    let count = |listing: Listing| (listing.found.candidates().len(), listing.found.is_cut());
     assert_eq!(list(test.path()).map(count), Ok((10_000, false)));
     make(10_000).expect("a file");
     assert_eq!(list(test.path()).map(count), Ok((10_000, true)));
@@ -126,7 +126,7 @@ fn nothing_of_a_folder_or_its_names_is_printed() {
     let printed = format!("{listing:?}");
     assert!(!printed.contains("secret") && !printed.contains("flux-test"));
     assert_eq!(
-        listing.map(|listing| listing.found.candidates),
+        listing.map(|listing| listing.found.candidates().to_vec()),
         Ok(Vec::from_iter(Candidate::of(b"secret", Kind::File)))
     );
 }

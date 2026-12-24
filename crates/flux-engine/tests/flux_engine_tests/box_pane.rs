@@ -4,8 +4,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use flux_config::Config;
-use flux_drawlist::{CellGrid, CellRow, CellText, Fill, Item};
+use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_engine::{News, Router, StateStart};
+use flux_font::Face;
 use flux_input::{Input, KeyInput, Modifiers, NamedKey};
 use flux_keys::Keymap;
 use flux_math::{Rect, Size};
@@ -85,6 +86,13 @@ pub(crate) const fn ctrl() -> Modifiers {
         alt: false,
         super_key: false,
     }
+}
+
+// The one thing with an outline, but for a tooltip, which has no corners so
+// round.
+pub(crate) fn menu_card(list: &DrawList) -> Option<Rect> {
+    let mut shaped = list.shaped();
+    shaped.find_map(|(rect, radius, outline)| outline.filter(|_| radius > 9.0).map(|_| rect))
 }
 
 fn text_of_row(row: &CellRow) -> String {
@@ -243,6 +251,40 @@ impl Pane {
         fills
             .first()
             .map(|fill: &Fill| (fill.columns.start, fill.row))
+    }
+
+    // What each row of the menu that is open says, top first, the chosen one
+    // with a star; and the line under them. None where none is open.
+    pub(crate) fn menu(&self) -> Option<Vec<String>> {
+        let card = self.menu_card()?;
+        let list = self.router.draw_list(handed(self.now));
+        let chosen = self.router.theme().ui.popup_selected_bg;
+        let is_card = |item: &Item| matches!(item, Item::Rect { rect, .. } if *rect == card);
+        let mut rows: Vec<String> = Vec::new();
+        for item in list.items().iter().skip_while(|item| !is_card(item)) {
+            match item {
+                Item::Rect { color, .. } if *color == chosen => rows.push("*".to_owned()),
+                Item::Icon { .. } => match rows.last() {
+                    Some(star) if star == "*" => {}
+                    _ => rows.push(String::new()),
+                },
+                Item::Text(text) if text.content.contains(" of ") => {
+                    rows.push(text.content.clone());
+                }
+                // What it is goes unsaid here.
+                Item::Text(text) if text.font.face == Face::Mono => {
+                    if let Some(row) = rows.last_mut() {
+                        row.push_str(&text.content);
+                    }
+                }
+                Item::Rect { .. } | Item::Text(_) | Item::CellGrid(_) => {}
+            }
+        }
+        Some(rows)
+    }
+
+    pub(crate) fn menu_card(&self) -> Option<Rect> {
+        menu_card(&self.router.draw_list(handed(self.now)))
     }
 
     pub(crate) fn is_dim(&self) -> bool {

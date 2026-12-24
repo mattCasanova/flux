@@ -156,6 +156,28 @@ pub(crate) const RAIL_TRAVEL: Duration = Duration::from_millis(170);
 pub(crate) const RAIL_FRAME: Duration = Duration::from_millis(16);
 pub(crate) const WORDS_SHOW_FROM: f32 = 0.05;
 pub(crate) const TEXT_SIZE: f32 = 13.0;
+// The old Flux's menu, all of it: a row's height, the room inside the card's
+// edge and inside each end of a row, a row's icon, the room after it and
+// between a name and what it is, how near the card comes to its pane's edges
+// and to what it is for, the least it is wide, and its corners and a mark's.
+pub(crate) const MENU_ROW_HEIGHT: f32 = 25.0;
+pub(crate) const MENU_PADDING: f32 = 5.0;
+pub(crate) const MENU_ROW_PADDING: f32 = 8.0;
+pub(crate) const MENU_ICON: f32 = 14.0;
+pub(crate) const MENU_ICON_GAP: f32 = 8.0;
+pub(crate) const MENU_LABEL_GAP: f32 = 12.0;
+pub(crate) const MENU_MARGIN: f32 = 4.0;
+pub(crate) const MENU_LEAST_WIDTH: f32 = 160.0;
+pub(crate) const MENU_RADIUS: f32 = 10.0;
+pub(crate) const MENU_ROW_RADIUS: f32 = 7.0;
+// The most cells a name is given, and the fewest it keeps before what the row
+// says is dropped to make room.
+pub(crate) const MENU_MOST_NAME: usize = 48;
+pub(crate) const MENU_LEAST_NAME: usize = 8;
+// The most rows in view, and so many over what it is for keep it there,
+// whatever room there is below.
+pub(crate) const MENU_MOST_ROWS: usize = 12;
+pub(crate) const MENU_ROWS_ENOUGH: usize = 4;
 // The first eight of the sixteen have a bright one each, this many
 // after it.
 pub(crate) const BRIGHT_AFTER: u8 = 8;

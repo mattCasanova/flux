@@ -21,13 +21,13 @@ pub(crate) const TALL: &str = "-tall";
 // under way, a loop of four lines half typed, a command over three rows, and
 // more lines than it shows, with the caret among them; and two, one with the
 // keyboard.
-const BOX: &str = "box";
+pub(crate) const BOX: &str = "box";
 const BOX_EMPTY: &str = "box-empty";
 pub(crate) const BOX_RUNNING: &str = "box-running";
 const BOX_LINES: &str = "box-lines";
 const BOX_WRAPPED: &str = "box-wrapped";
 const BOX_MOST: &str = "box-most";
-const BOX_PANES: &str = "box-panes";
+pub(crate) const BOX_PANES: &str = "box-panes";
 const HALF_TYPED: &str = "git commit -m \"fix: a qu";
 const LONG_LINE: &str = "cargo run --release -- simulate --bodies 9 --from 2026-12-24 --to 2036-12-24 --step 60s --integrator fourth-order --output /tmp/orbits.csv --quiet --threads 8 --checkpoint /tmp/orbits.bin --checkpoint-every 30d --only mercury,venus,earth --label \"the inner three\"";
 const LOOP: &str = "for body in mercury venus earth; do\n  cargo run --release -- simulate --only $body\n  mv orbits.csv $body.csv\ndone | te";

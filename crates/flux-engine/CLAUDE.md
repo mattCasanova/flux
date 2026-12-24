@@ -679,8 +679,8 @@ prompt is drawn, so a command that changes it within that moment has the
 new one; a change made from elsewhere shows at the next prompt.
 Tab (all of it is Claude's, not yet read by Matt). Where one thing fits the
 word at the caret it is filled in, and where several do, as far as they agree;
-there is no menu yet. `Completing` (`completing.rs`), one for each `PaneBox`,
-holds the Tab that waits. A slash that needs no look is put in at once. Else,
+where they agree on no more, a menu of them opens. `Completing`
+(`completing.rs`), one for each `PaneBox`, is idle, waiting or offering. A slash that needs no look is put in at once. Else,
 at the end of the `keep` that follows, a folder or a repository's branches are
 asked of `EngineCompletions` (`completion.rs`; Flux's is a `flux-lookup`
 `LookupWorker`), and the answer is news, with the question.
@@ -698,6 +698,21 @@ asked of `EngineCompletions` (`completion.rs`; Flux's is a `flux-lookup`
 - With no folder said, only whole paths and `~` are looked for.
 - What cannot be read is a warning once a fault, naming no folder, apart from
   what a header's branch says of the same.
+The menu is `flux-views`' `Menu`, of rows `Completing` makes (`Offer`).
+- `PaneBox::key` hands it each key first, and nothing else does: what is no key
+  of a menu's is the box's as ever. Typing narrows what was found, with no look,
+  and the row chosen stays so while it fits. All that would drop a Tab that
+  waits closes it, as does another folder; and a press on anything but it.
+- A key that is held goes on only where that is safe: Up, Down and Tab go on
+  through an open menu. At the box a held Enter runs nothing, and a held Tab or
+  Escape does nothing, as each was pressed for something else. Once a program
+  has the keys it is told of each, as in any terminal.
+- The end of each `keep` fits it to its room (`fit_the_menu`): with room for no
+  row it closes, as it would take keys unseen. So only the pane that has the
+  keyboard has one, and `Hit::Menu` needs not say whose.
+- A key typed at a menu of 10,000 goes through them all (0.5 ms, timed once, in a
+  release build), in the order the lookup's thread put them; a draw asks for the rows in
+  view alone. A list that was cut does not say so.
 The history (`history.rs`; what of it is not the design's is Claude's, not
 yet read by Matt). There is one for all panes, `State`'s `SharedHistory`: the
 `flux-history` `History`, lent to a pane's box with each key
@@ -1156,7 +1171,7 @@ shell are `tests/pty.rs`, skipped where no PTY opens: a `Router` made with
 the real maker, whose program is a script that sets a made-up home and
 becomes `/bin/sh` or a real zsh.
 The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
-`branches.rs`, Tab `completion.rs`, the folder a pane is in `folders.rs`, and a tab's row
+`branches.rs`, Tab `completion.rs`, its menu `menu_of_names.rs`, the folder a pane is in `folders.rs`, and a tab's row
 `tab_rows.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the
@@ -1180,6 +1195,7 @@ and a half up over them. `mascot` and `boxes` are block elements and
 the borders programs draw, and `wide` words of two cells a
 character. `header`, `header-running`, `-scrolled` and `-panes`, and `box`,
 `box-empty`, `-running`, `-lines`, `-wrapped`, `-most` and `-panes`, are made-up
-sessions of a shell with marks (`headers.rs`). A name with `-tall`
+sessions of a shell with marks (`headers.rs`), and `menu`, `menu-branches` and
+`menu-panes` the menu a Tab opens there (`menus.rs`). A name with `-tall`
 after it is the same at a line height of 3. Three, `rows`, `rows-rail` and `rows-opening`, are six tabs with
 such sessions, some of which go on once their tab is behind.

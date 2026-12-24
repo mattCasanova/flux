@@ -28,11 +28,7 @@ pub(crate) fn answer(asked: &CompletionAsked, names: &[&str]) -> News {
         };
         Candidate::of(name.trim_end_matches('/').as_bytes(), kind).expect("a name to type")
     };
-    let found = Found {
-        look: asked.look.clone(),
-        candidates: names.iter().map(of).collect(),
-        is_cut: false,
-    };
+    let found = Found::new(asked.look.clone(), names.iter().map(of).collect(), false);
     News::Completion(CompletionFound {
         asked: asked.clone(),
         found: Some(found),
@@ -44,7 +40,7 @@ fn folder(path: &str) -> Look {
 }
 
 // At a prompt in `/work`, with nothing to ask of its branch.
-fn at_work() -> Pane {
+pub(crate) fn at_work() -> Pane {
     let mut pane = Pane::at_a_prompt();
     pane.writes(&in_folder("/work"));
     pane
@@ -59,19 +55,19 @@ fn hears(pane: &mut Pane, news: News) -> bool {
 }
 
 // A Tab that asks one thing and changes nothing yet.
-fn asks(pane: &mut Pane) -> CompletionAsked {
+pub(crate) fn asks(pane: &mut Pane) -> CompletionAsked {
     assert!(!tabs(pane), "nothing is drawn until it is answered");
     let mut asked = pane.wanted.asked();
     assert_eq!(asked.len(), 1, "one question");
     asked.remove(0)
 }
 
-fn is_told(pane: &mut Pane, asked: &CompletionAsked, names: &[&str]) -> bool {
+pub(crate) fn is_told(pane: &mut Pane, asked: &CompletionAsked, names: &[&str]) -> bool {
     hears(pane, answer(asked, names))
 }
 
 // The text with a bar where the caret is, in a box of one row.
-fn shown(pane: &Pane) -> String {
+pub(crate) fn shown(pane: &Pane) -> String {
     let mut text = pane.text();
     let caret = pane.caret().expect("a caret").into();
     while text.chars().count() < caret {
@@ -115,10 +111,16 @@ fn several_are_filled_in_as_far_as_they_agree_and_no_further() {
     let work = asks(&mut pane);
     assert!(is_told(&mut pane, &work, &["foo.txt", "foobar"]));
     assert_eq!(shown(&pane), "ls foo|");
+    assert_eq!(pane.menu(), None);
     let again = asks(&mut pane);
-    assert!(!is_told(&mut pane, &again, &["foo.txt", "foobar"]));
+    assert!(is_told(&mut pane, &again, &["foo.txt", "foobar"]));
     assert_eq!(shown(&pane), "ls foo|");
+    assert_eq!(
+        pane.menu(),
+        Some(vec!["*foo.txt".to_owned(), "foobar".to_owned()])
+    );
     pane.types("x");
+    assert_eq!(pane.menu(), None, "neither fits");
     let of_no_name = asks(&mut pane);
     assert!(!is_told(&mut pane, &of_no_name, &["foo.txt"]));
     assert_eq!(shown(&pane), "ls foox|");
@@ -435,17 +437,16 @@ fn each_tab_looks_anew_so_a_file_made_since_is_seen() {
 }
 
 #[test]
-fn a_list_that_was_cut_and_a_folder_that_is_none_fill_in_nothing() {
+fn of_a_list_that_was_cut_the_only_one_is_offered_and_of_no_folder_nothing_is() {
     let mut pane = at_work();
     pane.types("ls fo");
     let first = asks(&mut pane);
-    let cut = Found {
-        look: first.look.clone(),
-        candidates: Candidate::of(b"foo", Kind::File).into_iter().collect(),
-        is_cut: true,
-    };
+    let one = Candidate::of(b"foo", Kind::File).into_iter().collect();
+    let cut = Found::new(first.look.clone(), one, true);
     let told = |by: CompletionAsked, found| News::Completion(CompletionFound { asked: by, found });
-    assert!(!hears(&mut pane, told(first, Some(cut))));
+    assert!(hears(&mut pane, told(first, Some(cut))));
+    assert_eq!(pane.menu(), Some(vec!["*foo".to_owned()]));
+    pane.presses(named(NamedKey::Escape), Modifiers::default());
     let again = asks(&mut pane);
     assert!(!hears(&mut pane, told(again, None)));
     asks(&mut pane);

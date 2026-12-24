@@ -10,6 +10,8 @@ mod helpers;
 mod hit;
 mod input_box;
 mod main_area;
+mod menu;
+mod menu_keys;
 mod padding;
 mod pane;
 mod root;

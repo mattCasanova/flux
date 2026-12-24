@@ -49,11 +49,7 @@ pub(crate) fn ask(marked: &str) -> Result<Asked, Unoffered> {
 
 // All that was found for a question.
 pub(crate) fn answer(to: &Asked, candidates: &[Candidate]) -> Found {
-    Found {
-        look: to.look().clone(),
-        candidates: candidates.to_vec(),
-        is_cut: false,
-    }
+    Found::new(to.look().clone(), candidates.to_vec(), false)
 }
 
 // With a bar where the caret comes to be.

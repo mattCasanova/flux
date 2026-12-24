@@ -3,11 +3,14 @@ use std::fmt::{self, Debug, Formatter};
 use flux_words::is_writable;
 
 use crate::constants::{BRANCH, CURRENT_BRANCH, FILE, FOLDER, LINK, OTHER};
+use crate::fold::fold;
 
 // What a word may be completed to: an entry of a folder, or a branch.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Candidate {
     name: String,
+    // As it is compared with what is typed.
+    folded: String,
     kind: Kind,
 }
 
@@ -26,6 +29,8 @@ pub enum Kind {
 pub struct Row {
     // With the slash it will be given, where it will be.
     pub name: String,
+    // How many of its first characters are typed already.
+    pub typed: usize,
     pub says: &'static str,
 }
 
@@ -53,6 +58,7 @@ impl Candidate {
         let name = str::from_utf8(name).ok()?;
         is_writable(name).then(|| Self {
             name: name.to_owned(),
+            folded: fold(name),
             kind,
         })
     }
@@ -60,6 +66,10 @@ impl Candidate {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub(crate) fn folded(&self) -> &str {
+        &self.folded
     }
 
     #[must_use]
@@ -77,16 +87,6 @@ impl Kind {
                     is_to_a_folder: true
                 }
         )
-    }
-
-    // The old Flux's order: folders, files, links, the rest.
-    pub(crate) const fn rank(self) -> u8 {
-        match self {
-            Self::Folder => 0,
-            Self::File => 1,
-            Self::Link { .. } => 2,
-            Self::Other | Self::Branch { .. } => 3,
-        }
     }
 
     pub(crate) const fn says(self) -> &'static str {

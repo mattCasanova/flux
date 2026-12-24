@@ -4,7 +4,7 @@ use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 
 use crate::constants::TITLE_BAR_HEIGHT;
-use crate::hit::Hit;
+use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
 use crate::sidebar::{self, Sidebar};
@@ -71,6 +71,31 @@ impl Root<'_> {
             .or_else(|| self.main_area.caret_area(layout.main, context))
     }
 
+    // How many rows of the menu that is open are in view. None where there is
+    // no menu, or no room for a row of it: then it is not drawn, and is to
+    // close, as it would take keys unseen.
+    #[must_use]
+    pub fn menu_rows_in_view(self, bounds: Rect, context: Context<'_>) -> Option<usize> {
+        let main = self.main(bounds);
+        let menu = self.main_area.menu(main, context)?;
+        menu.rows_in_view(main).map(|(rows, _)| rows)
+    }
+
+    // The menu's, where it is at a point. A row that a notice covers there is
+    // not to be picked unseen.
+    fn on_the_menu(self, main: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
+        let menu = self.main_area.menu(main, context)?;
+        let hit = menu.hit(main, context, at)?;
+        let is_covered = context
+            .notice
+            .is_some_and(|notice| NoticePill { notice }.covers(main, context.text, at));
+        Some(if is_covered {
+            Hit::Menu(MenuHit::Ground)
+        } else {
+            hit
+        })
+    }
+
     fn layout(self, bounds: Rect, now: Instant) -> Layout {
         Layout {
             title_bar: title_bar_rect(bounds),
@@ -131,11 +156,25 @@ fn at_the_left(bounds: Rect, width: f32) -> Rect {
 impl View for Root<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let layout = self.layout(bounds, context.now);
-        self.title_bar().draw(layout.title_bar, context, list);
-        self.main_area.draw(layout.main, context, list);
+        // What marks the thing under the pointer marks what a press there is
+        // on, so nothing does under the menu.
+        let hit = context
+            .pointer
+            .and_then(|at| self.on_the_menu(layout.main, context, at));
+        let with_pointer = |is_its_own: bool| Context {
+            pointer: context.pointer.filter(|_| is_its_own),
+            ..context
+        };
+        let below = with_pointer(hit.is_none());
+        self.title_bar().draw(layout.title_bar, below, list);
+        self.main_area.draw(layout.main, below, list);
         // After the main area, which a rail that is open lies over.
         if let Some(sidebar) = layout.sidebar {
-            self.sidebar.draw(sidebar, context, list);
+            self.sidebar.draw(sidebar, below, list);
+        }
+        if let Some(menu) = self.main_area.menu(layout.main, context) {
+            let is_on_a_row = matches!(hit, Some(Hit::Menu(MenuHit::Row(_))));
+            menu.draw(layout.main, with_pointer(is_on_a_row), list);
         }
         if let Some(notice) = context.notice {
             NoticePill { notice }.draw(layout.main, context, list);
@@ -144,26 +183,27 @@ impl View for Root<'_> {
         // pointer is on one button at most, so there is one at most.
         let tooltip = self
             .title_bar()
-            .tooltip(layout.title_bar, context)
+            .tooltip(layout.title_bar, below)
             .or_else(|| {
                 layout
                     .sidebar
-                    .and_then(|sidebar| sidebar::tooltip(sidebar, context))
+                    .and_then(|sidebar| sidebar::tooltip(sidebar, below))
             });
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
         }
     }
 
-    // The sidebar before the main area: a rail that is open is over
-    // it, and the full panel's edge can be taken hold of from a
-    // little way into it. It is laid out as far as it reaches, and
+    // The menu before all: it is over the panes, and nothing under it is
+    // pressed through it. The sidebar before the main area: a rail that
+    // is open is over it, and the full panel's edge can be taken hold of
+    // from a little way into it. It is laid out as far as it reaches, and
     // not as far as it is drawn: a press ahead of an opening rail's
     // edge is the rail's, and lands on what is coming there.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
         let layout = self.layout(bounds, context.now);
-        self.title_bar()
-            .hit(layout.title_bar, context, at)
+        self.on_the_menu(layout.main, context, at)
+            .or_else(|| self.title_bar().hit(layout.title_bar, context, at))
             .or_else(|| {
                 self.reach(bounds, context.now)
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))

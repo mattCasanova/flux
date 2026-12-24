@@ -1540,6 +1540,20 @@ const ZSHRC_THAT_SAYS_WHAT_IT_GOT: &str = "\
     got() { [[ -f $1 ]] && print -r -- \"got:$1\" }\n\
     cmd() { print ran > $HOME/ran }\n";
 
+// The real worker, as the engine has it list a folder, and what it tells.
+fn lists_folders() -> (LookupWorker<CompletionAsked>, Receiver<CompletionFound>) {
+    let (tell, answers) = channel();
+    let worker = LookupWorker::start(move |asked: CompletionAsked| {
+        let Look::Folder(folder) = &asked.look else {
+            panic!("only folders are asked for: {asked:?}");
+        };
+        let found = list(folder).ok().map(|listing| listing.found);
+        // A test that has ended hears no more.
+        let _gone = tell.send(CompletionFound { asked, found });
+    });
+    (worker, answers)
+}
+
 // The real folder worker on its thread, over a folder of names that a shell
 // would act on, and a zsh that is given each as Flux wrote it.
 #[test]
@@ -1551,17 +1565,12 @@ fn a_word_completed_by_a_tab_is_the_file_a_real_zsh_gets() {
     for (_, _, name) in COMPLETED {
         fs::write(work.join(name), "").expect("a file");
     }
+    for name in ["m a", "m$(cmd)"] {
+        fs::write(work.join(name), "").expect("a file");
+    }
     // Its wake hands on what is logged, which must be caught by then.
     let (ran, lines) = logged_by(|| {
-        let (tell, answers) = channel();
-        let worker = LookupWorker::start(move |asked: CompletionAsked| {
-            let Look::Folder(folder) = &asked.look else {
-                panic!("only folders are asked for: {asked:?}");
-            };
-            let found = list(folder).ok().map(|listing| listing.found);
-            // A test that has ended hears no more.
-            let _gone = tell.send(CompletionFound { asked, found });
-        });
+        let (worker, answers) = lists_folders();
         let listing = |start| StateStart {
             completions: Box::new(worker),
             ..start
@@ -1585,6 +1594,15 @@ fn a_word_completed_by_a_tab_is_the_file_a_real_zsh_gets() {
             assert_eq!(road.in_the_box().as_deref(), Some(held));
             road.runs("", &format!("got:{got}"));
         }
+        // Two that share no more than is typed, so a menu of both: Tab, Down,
+        // Enter puts the second in, and another Enter runs it.
+        road.types("got 'm");
+        road.presses_tab(&answers);
+        for key in [NamedKey::ArrowDown, NamedKey::Enter] {
+            let _drawn = road.router.input(Input::Key(named(key)), handed());
+        }
+        assert_eq!(road.in_the_box().as_deref(), Some("got 'm$(cmd)'"));
+        road.runs("", "got:m$(cmd)");
         drop(road.router);
         until_the_shell_is_gone(&road.news);
         Some(())

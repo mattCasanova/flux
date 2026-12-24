@@ -210,11 +210,12 @@ the padding hits nothing, as in the old Flux.
 for whoever moves the focus by an arrow or sizes a shell. `Root`
 draws the title bar, the main area, the sidebar over it, as a rail
 that is open lies over the panes, and over both the
+menu that is open (below), and over that the
 `NoticePill` (`notice_pill.rs`) while the `Context` has a notice:
 the old Flux's pill, one line in the middle near the main area's
 top, in the theme's `notice_bg` for a warning, its words cut with
 a mark where the main area is too narrow for them. A press on it
-goes to what is under it. Whatever cuts a line of text to the room it has
+goes to what is under it, but for a menu. Whatever cuts a line of text to the room it has
 (the pill, the text field) asks `fit.rs`: the longest start or
 end that fits, or the start with a mark after it. No view
 searches for the cut itself. The `Sidebar` (`sidebar.rs`; it is drawn
@@ -299,6 +300,22 @@ measured, and with a mark for what would not show as itself. Any other
 point on the panel is `SidebarHit::Ground`: it takes the keys from
 the field and does nothing else, and no press, wheel or pointer's
 shape there is the pane's beneath an open rail.
+A `Menu` (`menu.rs`) is a list to pick one row of: it
+holds the row chosen and which are in view, and its owner has the rows
+(`MenuRows`, by number, asked for only those in view) and says what its keys'
+`MenuAnswer` does. The row chosen is always in view, for which `fit` is asked
+after each change. It is drawn by `MenuView` (`menu/draw.rs`), by one layout for
+a draw, a hit and how many rows are in view (`Root::menu_rows_in_view`): clear
+of what it is for (`anchor`), inside its pane from side to side, and above or
+below it in the pane, or over the panes beside where the pane has no room for
+two rows. The old Flux's look and rules, less its shadow and the card beside it
+that said more of a file. Nothing under it is marked or pressed, and a press on
+a notice over it is on no row (`Root::on_the_menu`). `Frames::menu` has the one
+there is, at a word in a box. It is made for names, and a second user of it will
+have to change what is so of those alone: the part that stands out is the
+beginning (`typed`), what a row says is fixed words (`says`), a name is in the
+terminal's font, and the anchor is a byte of a box's text (`BoxMenu`).
+(Claude's, not yet read by Matt.)
 A `TextField` is one
 line to type in (`text_field.rs`, and `text_field/draw.rs` for its
 drawing): it holds what was typed, where the caret is and whether

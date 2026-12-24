@@ -7,6 +7,7 @@ use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
 
 use crate::input_box::InputBox;
+use crate::menu::OpenMenu;
 use crate::row_says::RowSays;
 
 // What each pane's shell shows, by the pane's id, and what a tab's shells
@@ -18,6 +19,8 @@ pub trait Frames: fmt::Debug {
     fn frame(&self, pane: PaneId) -> Option<&PaneFrame>;
     // What is typed at a pane's foot, where its frame has room for it.
     fn input_box(&self, pane: PaneId) -> Option<BoxShown<'_>>;
+    // The menu that is open over it.
+    fn menu(&self, pane: PaneId) -> Option<BoxMenu<'_>>;
     // When the command that runs in a pane was first seen to. A shell
     // does not say, so it is no part of its frame.
     fn running_since(&self, pane: PaneId) -> Option<Instant>;
@@ -37,6 +40,14 @@ pub struct BoxShown<'a> {
     pub is_dim: bool,
 }
 
+// A menu open at a word in a pane's box.
+#[derive(Clone, Copy, Debug)]
+pub struct BoxMenu<'a> {
+    pub open: OpenMenu<'a>,
+    // The byte of the box's text it stands at.
+    pub at: usize,
+}
+
 // Frames made by hand, as a test's are.
 impl<S: BuildHasher> Frames for HashMap<PaneId, PaneFrame, S> {
     fn frame(&self, pane: PaneId) -> Option<&PaneFrame> {
@@ -45,6 +56,10 @@ impl<S: BuildHasher> Frames for HashMap<PaneId, PaneFrame, S> {
 
     // As its frame's room has it, and empty.
     fn input_box(&self, _: PaneId) -> Option<BoxShown<'_>> {
+        None
+    }
+
+    fn menu(&self, _: PaneId) -> Option<BoxMenu<'_>> {
         None
     }
 

@@ -23,6 +23,7 @@ use crate::typing::{Typed, Typing};
 
 pub(crate) mod completions;
 mod frames;
+pub(crate) mod menus;
 
 // What fills each pane, kept by the pane's id, outside the mux. How
 // the terminal's text is drawn is here too, the one value of it the

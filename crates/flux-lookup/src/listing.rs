@@ -9,7 +9,7 @@ use thiserror::Error;
 
 use crate::constants::MOST_ENTRIES;
 
-// What a folder holds, in no order.
+// What a folder holds, in the order it is shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listing {
     pub found: Found,
@@ -51,11 +51,7 @@ pub fn list(folder: &Path) -> Result<Listing, Unlisted> {
         }
     }
     Ok(Listing {
-        found: Found {
-            look: Look::Folder(folder.to_path_buf()),
-            candidates,
-            is_cut,
-        },
+        found: Found::new(Look::Folder(folder.to_path_buf()), candidates, is_cut),
         left_out,
     })
 }

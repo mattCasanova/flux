@@ -26,7 +26,7 @@ impl Debug for Edit {
 // typed, and up to what is left of the name past the caret.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Place {
-    starts: Spot,
+    pub(crate) starts: Spot,
     // It starts its word, so it could be read as an option.
     is_a_whole_path: bool,
     caret: Spot,

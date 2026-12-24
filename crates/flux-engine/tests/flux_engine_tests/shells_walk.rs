@@ -22,6 +22,7 @@ use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 use flux_views::Dot;
 
+use crate::box_pane::menu_card;
 use crate::completion::answer;
 use crate::dice::Dice;
 use crate::drive::{
@@ -183,12 +184,13 @@ const LEAST_TYPED_IN_BOXES: usize = 550;
 const LEAST_PASTES_TO_A_BOX: usize = 4;
 const LEAST_LINES_SUBMITTED: usize = 25;
 const LEAST_ASKS: usize = 10;
-// The three walks look back in a box 28, 23 and 28 times.
+// The three walks look back in a box 29, 23 and 29 times.
 const LEAST_LOOKS_BACK: usize = 18;
-// The three walks ask for a folder 33, 19 and 35 times, and are answered at
-// once 11, 6 and 11 times.
+// The three walks ask for a folder 37, 19 and 39 times, and are answered at
+// once 12, 6 and 13 times. A menu opens 10, 6 and 12 times.
 const LEAST_TABS_ASKED: usize = 15;
 const LEAST_TABS_ANSWERED_AT_ONCE: usize = 4;
+const LEAST_MENUS_OPENED: usize = 4;
 // More than there are in a box, or in the commands run before.
 const MOST_ROWS_WALKED: usize = 1_000;
 // The three walks have a box of more rows than one in view after 540, 297 and
@@ -301,6 +303,7 @@ struct Walk {
     looks_back: usize,
     tabs_asked: usize,
     tabs_answered_at_once: usize,
+    menus_opened: usize,
     // One that is answered late.
     unanswered: Option<CompletionAsked>,
     // After how many steps a box in view had more rows than one.
@@ -370,6 +373,7 @@ impl Walk {
             looks_back: 0,
             tabs_asked: 0,
             tabs_answered_at_once: 0,
+            menus_opened: 0,
             unanswered: None,
             tall_boxes: 0,
             only_new_pixels: 0,
@@ -417,7 +421,11 @@ impl Walk {
         }
         // Worked out from where the panes lie, before the input, and
         // never asked of the router.
-        let under_the_pointer = self.pane_under_the_pointer();
+        let under_the_pointer = if wheel {
+            self.pane_under_the_pointer()
+        } else {
+            None
+        };
         let _changed = self.router.input(input, handed);
         if let Some(before) = before {
             return self.check_the_paste(&before);
@@ -541,6 +549,10 @@ impl Walk {
     // The pane of the tab in front whose place the pointer is in.
     fn pane_under_the_pointer(&self) -> Option<PaneId> {
         let at = self.pointer?;
+        // A menu lies over them.
+        if menu_card(&self.drawn()).is_some_and(|card| card.contains(at)) {
+            return None;
+        }
         places(&self.router, self.window)
             .into_iter()
             .find(|(_, place)| place.contains(at))
@@ -577,7 +589,8 @@ impl Walk {
         }
     }
 
-    fn hear(&mut self, news: News) {
+    // True when a frame was asked for.
+    fn hear(&mut self, news: News) -> bool {
         self.heard.insert(news_kind(&news));
         self.called.insert("hear");
         let handed = Handed {
@@ -603,6 +616,7 @@ impl Walk {
         if asked.is_some_and(|pane| self.shells.said_ended(pane)) {
             self.ends_found_at_news += 1;
         }
+        changed
     }
 
     fn drawn(&self) -> DrawList {
@@ -820,6 +834,8 @@ impl Walk {
         if self.in_a_box().is_none() {
             return;
         }
+        // Up is a menu's while one is open.
+        self.input(Input::Key(named(NamedKey::Escape)));
         let told = Found::New(vec![entry("elsewhere"), entry("too")]);
         self.hear(News::History(told));
         let _as_the_window_gained_the_keyboard = self.keeper.reads();
@@ -882,14 +898,31 @@ impl Walk {
         self.tabs_asked += 1;
         match self.tabs_asked % 3 {
             0 => {
-                let before = self.drawn();
-                self.hear(answer(&asked, &[&format!("{start}file")]));
-                assert_ne!(self.drawn(), before, "the box has the name");
+                let is_drawn = self.hear(answer(&asked, &[&format!("{start}file")]));
+                assert!(is_drawn, "the box has the name");
                 self.tabs_answered_at_once += 1;
             }
             1 => self.unanswered = Some(asked),
-            _ => {}
+            _ => self.a_menu(&asked, &start),
         }
+    }
+
+    // Opened, and some of the times left open for whatever comes next.
+    fn a_menu(&mut self, asked: &CompletionAsked, start: &str) {
+        let names = ["one", "two", "six"].map(|end| format!("{start}{end}"));
+        self.hear(answer(asked, &names.each_ref().map(String::as_str)));
+        // A window may have no room for a row of it.
+        if menu_card(&self.drawn()).is_none() {
+            return;
+        }
+        self.menus_opened += 1;
+        self.input(Input::Key(named(NamedKey::ArrowUp)));
+        match self.menus_opened % 3 {
+            0 => self.input(Input::Key(named(NamedKey::Enter))),
+            1 => self.input(Input::Key(named(NamedKey::Escape))),
+            _ => return,
+        }
+        assert_eq!(menu_card(&self.drawn()), None);
     }
 
     // Not by the dice either. One that runs ends as often as another
@@ -1374,6 +1407,7 @@ impl Walk {
                 self.tabs_answered_at_once,
                 LEAST_TABS_ANSWERED_AT_ONCE,
             ),
+            ("opened a menu", self.menus_opened, LEAST_MENUS_OPENED),
             ("taller than a row", self.tall_boxes, LEAST_TALL_BOXES),
         ] {
             assert!(count >= least, "{what}: {count}");

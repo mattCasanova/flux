@@ -1,9 +1,10 @@
+use std::mem;
 use std::time::Instant;
 
 use flux_mux::PaneId;
 
 use super::{State, keys, refusal, scene, way_out};
-use crate::contents::completions;
+use crate::contents::{completions, menus};
 use crate::handed::Handed;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Round, Unfilled};
@@ -35,7 +36,21 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     ask_for_branches(state);
     ask_for_completions(state, handed.now);
     let rows_changed = state.contents.rows_changed();
-    moved || rows_changed || shows_another
+    let menu_changed = fit_the_menu(state, handed);
+    moved || rows_changed || shows_another || menu_changed
+}
+
+// Last, as any change may have opened the menu, closed it, given it other rows
+// or left it other room. True when it opened or closed: a take may have closed
+// it, which changes no frame.
+fn fit_the_menu(state: &mut State, handed: Handed<'_>) -> bool {
+    let open = keys::has_keyboard(state).filter(|pane| menus::is_open(&state.contents, *pane));
+    if let Some(pane) = open {
+        let in_view = scene::menu_rows_in_view(state, handed);
+        menus::fit(&mut state.contents, pane, in_view);
+    }
+    let is_open = open.is_some_and(|its| menus::is_open(&state.contents, its));
+    mem::replace(&mut state.menu_is_open, is_open) != is_open
 }
 
 fn in_rounds(state: &mut State, handed: Handed<'_>) -> bool {

@@ -15,6 +15,8 @@ pub enum Hit {
     // The gap between two panes, which a drag moves: which gap, and
     // where in it, as the mux says.
     Gap(Divider),
+    // The menu that is open, over whatever is under it.
+    Menu(MenuHit),
 }
 
 impl Hit {
@@ -24,10 +26,13 @@ impl Hit {
     #[must_use]
     pub const fn shows_the_pointer(self) -> bool {
         match self {
-            Self::Button(_) | Self::Sidebar(SidebarHit::Row(_)) => true,
+            Self::Button(_) | Self::Sidebar(SidebarHit::Row(_)) | Self::Menu(MenuHit::Row(_)) => {
+                true
+            }
             Self::Sidebar(SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground)
             | Self::Pane(_)
-            | Self::Gap(_) => false,
+            | Self::Gap(_)
+            | Self::Menu(MenuHit::Ground) => false,
         }
     }
 }
@@ -42,5 +47,13 @@ pub enum SidebarHit {
     Edge,
     // Anywhere else on it. The panel is over the panes where a rail
     // is open, so its blank parts are its own and no pane's.
+    Ground,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MenuHit {
+    // By its number among all of the menu's, in view or not.
+    Row(usize),
+    // Its edge, and the line that says how many there are.
     Ground,
 }

@@ -129,6 +129,10 @@ impl InputBox {
         self.kept(columns).laid(self.top, count)
     }
 
+    fn place_in_view(&self, at: usize, columns: u16, count: usize) -> (u16, u16) {
+        self.kept(columns).place_in_view(at, self.top, count)
+    }
+
     // The history is every pane's, and lent with the key.
     pub fn key(
         &mut self,
@@ -157,6 +161,8 @@ impl InputBox {
                     walk::forward(self, history)
                 }
             }
+            // Held since it did something else: closed a menu, or put a name in.
+            Key::Named(NamedKey::Escape | NamedKey::Tab) if key.repeat => BoxKey::Nothing,
             Key::Named(NamedKey::Escape) if is_alone => walk::leave(self),
             Key::Named(NamedKey::Tab) if is_alone => BoxKey::Completes,
             _ => self.key_in_the_text(key, held),
@@ -214,7 +220,9 @@ impl InputBox {
                 BoxKey::Edited
             }
             Answer::Moved => BoxKey::Edited,
-            Answer::Enter if held == Modifiers::default() => {
+            // Nor does an Enter that is held run a line: it was pressed for
+            // something else.
+            Answer::Enter if held == Modifiers::default() && !key.repeat => {
                 self.walk = None;
                 BoxKey::Submit
             }

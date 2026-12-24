@@ -23,6 +23,7 @@ mod history;
 mod input_box;
 mod keyboard;
 mod menu;
+mod menu_of_names;
 mod no_shell;
 mod notices;
 mod padding;

@@ -10,8 +10,8 @@ use flux_mux::{PaneId, Tab};
 use flux_paneframe::{BoxRoom, BoxStands, BranchTold, Headed, PaneFrame};
 use flux_testscene::{CELL, Given, STRIP_HEIGHT, TERMINAL_FONT, given, named, typed};
 use flux_views::{
-    BoxKey, BoxPaste, BoxShown, Context, Frames, Hit, InputBox, MainArea, RowSays, TerminalStyle,
-    View as _, input_box_height,
+    BoxKey, BoxMenu, BoxPaste, BoxShown, Context, Frames, Hit, InputBox, MainArea, RowSays,
+    TerminalStyle, View as _, input_box_height,
 };
 
 use crate::helpers::AsContext as _;
@@ -275,6 +275,7 @@ pub(crate) struct Kept<'a> {
     pub(crate) input_box: &'a InputBox,
     pub(crate) has_keys: bool,
     pub(crate) is_dim: bool,
+    pub(crate) menu: Option<BoxMenu<'a>>,
 }
 
 impl Frames for Kept<'_> {
@@ -288,6 +289,10 @@ impl Frames for Kept<'_> {
             has_keys: self.has_keys,
             is_dim: self.is_dim,
         })
+    }
+
+    fn menu(&self, _: PaneId) -> Option<BoxMenu<'_>> {
+        self.menu
     }
 
     fn running_since(&self, _: PaneId) -> Option<Instant> {
@@ -312,6 +317,7 @@ impl Seen {
             input_box,
             has_keys,
             is_dim,
+            menu: None,
         };
         let context = Context {
             frames: &kept,

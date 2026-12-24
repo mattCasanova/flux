@@ -23,7 +23,7 @@ writes a command while its file is being read may have it there twice, until
 the next start. A file made a pipe between the look at it and its opening
 holds the thread up.
 `list` says what a folder holds, as `flux-complete`'s `Found` for its `Look`:
-in no order, 10,000 at most, and whether it was cut; and how many names no line
+10,000 at most, and whether it was cut; and how many names no line
 can hold. Or it says why not, naming no folder.
 `LookupWorker` looks up the last thing asked and no other, by whatever its
 owner hands it, on threads of its own: so a dead disk under one holds up no

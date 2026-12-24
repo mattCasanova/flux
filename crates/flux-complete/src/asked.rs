@@ -5,7 +5,7 @@ use flux_words::{AtCaret, Part, Piece, Quote, Role, Token, TokenKind, Word, at_c
 use crate::candidate::{Candidate, Kind, Row};
 use crate::constants::{FOLDER_ABOVE, HIDES, SLASH, TAKE_BRANCHES, TAKE_FOLDERS};
 use crate::edit::{Edit, Place, Spot};
-use crate::fold::fold;
+use crate::fold::{fold, folded_from};
 use crate::look::{Around, Found, Look, Unoffered, folder, is_from_home};
 
 // The word at the caret, as something to complete. It is worked out from the
@@ -153,30 +153,31 @@ impl Asked {
         &self.look
     }
 
-    // Those of what was found that fit what is typed, in the order they are
-    // shown: branches as they came, and paths by kind and by name. A name
+    // The byte of the line its names start at: after the last slash that is
+    // typed, or else where the word does.
+    #[must_use]
+    pub const fn starts(&self) -> usize {
+        self.place.starts.at
+    }
+
+    // Those of what was found that fit what is typed, in its order. A name
     // that starts with a dot is there once a dot is typed. None where that
     // was found for another question.
     #[must_use]
     pub fn fits<'found>(&self, found: &'found Found) -> Option<Fits<'found>> {
-        if found.look != self.look {
+        if *found.look() != self.look {
             return None;
         }
         let is_hidden = |name: &str| name.starts_with(HIDES) && !self.typed.starts_with(HIDES);
         let is_a_path = matches!(self.look, Look::Folder(_));
-        let mut those: Vec<_> = found
-            .candidates
-            .iter()
-            .filter(|found| !self.folders_only || found.kind().is_a_folder())
-            .filter(|found| !(is_a_path && is_hidden(found.name())))
-            .filter(|found| fold(found.name()).starts_with(&self.typed))
-            .collect();
-        if is_a_path {
-            those.sort_unstable_by_key(|fits| (fits.kind().rank(), fits.name()));
-        }
+        let candidates = found.candidates().iter();
         Some(Fits {
-            those,
-            is_cut: found.is_cut,
+            those: candidates
+                .filter(|one| !self.folders_only || one.kind().is_a_folder())
+                .filter(|one| !(is_a_path && is_hidden(one.name())))
+                .filter(|one| one.folded().starts_with(&self.typed))
+                .collect(),
+            is_cut: found.is_cut(),
         })
     }
 
@@ -189,6 +190,7 @@ impl Asked {
         };
         Row {
             name: format!("{}{slash}", of.name()),
+            typed: folded_from(of.name(), self.typed.len()),
             says: of.kind().says(),
         }
     }

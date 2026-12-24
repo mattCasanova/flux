@@ -20,15 +20,14 @@ pub(crate) fn tail<'a>(text: &'a str, font: Font, room: f32, measure: &dyn Measu
 }
 
 // `text` whole where it fits `room`; else its longest start that
-// fits with the mark after it; else none. Each try is measured with
-// its mark: shaped text is not as wide as its parts added up.
+// fits with the mark after it, down to the mark alone; else none. Each
+// try is measured with its mark: shaped text is not as wide as its parts
+// added up.
 pub(crate) fn cut(text: &str, font: Font, room: f32, measure: &dyn Measure) -> Option<String> {
-    if measure.width(text, font) <= room {
-        return Some(text.to_owned());
-    }
-    starts(text)
-        .map(|start| format!("{}{CUT_MARK}", start.trim_end()))
-        .find(|cut| measure.width(cut, font) <= room)
+    cut_between(text, ["", ""], font, room, measure).or_else(|| {
+        let mark = CUT_MARK.to_string();
+        (measure.width(&mark, font) <= room).then_some(mark)
+    })
 }
 
 // A folder's path whole where it fits `room`; else as many of its last
@@ -99,7 +98,9 @@ fn starts(text: &str) -> impl Iterator<Item = &str> {
 
 #[cfg(test)]
 mod tests {
-    use flux_font::{Font, Weight};
+    use std::cell::Cell;
+
+    use flux_font::{CellSize, Font, Measure, Weight};
     use flux_testscene::HalfItsSize;
 
     use super::{cut, cut_between, cut_path, head, last_name, tail};
@@ -154,6 +155,28 @@ mod tests {
         let long = "x".repeat(100_000);
         let kept = cut(&long, 65.0).expect("ten characters fit");
         assert_eq!(kept.chars().count(), 10);
+    }
+
+    #[derive(Debug, Default)]
+    struct Counts(Cell<usize>);
+
+    impl Measure for Counts {
+        fn width(&self, content: &str, font: Font) -> f32 {
+            self.0.update(|count| count + 1);
+            HalfItsSize.width(content, font)
+        }
+
+        fn cell(&self, size: f32) -> CellSize {
+            HalfItsSize.cell(size)
+        }
+    }
+
+    #[test]
+    fn a_long_name_is_cut_in_a_few_tries_and_not_in_one_a_character() {
+        let counts = Counts::default();
+        let kept = cut(&"x".repeat(255), FONT, 65.0, &counts).expect("ten characters fit");
+        assert_eq!(kept.chars().count(), 10);
+        assert!(counts.0.get() <= 10, "{}", counts.0.get());
     }
 
     #[test]

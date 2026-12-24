@@ -115,6 +115,24 @@ impl BoxView<'_> {
         }
     }
 
+    // From a byte of its text to the caret, for a menu to stand clear of: the
+    // left edge is that byte's, and the rows are all from its own to the
+    // caret's.
+    pub(crate) fn up_to_the_caret(
+        self,
+        bounds: Rect,
+        at: usize,
+        context: Context<'_>,
+    ) -> Option<Rect> {
+        let layout = self.layout(bounds, context);
+        let caret = self.caret_area(bounds, context)?;
+        let input_box = self.shown?.input_box;
+        let (column, row) = input_box.place_in_view(at, self.columns, layout.count.into());
+        let byte = layout.under(row, &(column..column.saturating_add(1)), layout.cell.height);
+        let (left, top) = (byte.origin.x, byte.origin.y);
+        Some(Rect::new(left, top, byte.size.width, caret.bottom() - top))
+    }
+
     // Where the text being composed is, on every row it is on, or the caret,
     // for the system to keep an input method's list clear of. None without the
     // keys.

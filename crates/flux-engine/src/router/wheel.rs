@@ -1,7 +1,8 @@
 use flux_input::Wheel;
 use flux_views::Hit;
 
-use super::{State, pointer};
+use super::{State, keys, pointer};
+use crate::contents::menus;
 use crate::handed::Handed;
 use crate::scrolling::Scrolling;
 
@@ -21,6 +22,9 @@ pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> boo
             Scrolling::of(wheel, state.contents.cell(handed.text), state.keyboard)
                 .is_some_and(|scrolling| state.contents.scroll(pane, scrolling))
         }
+        // It is the menu's even where that has no more to scroll to.
+        Some(Hit::Menu(_)) => keys::has_keyboard(state)
+            .is_some_and(|pane| menus::scroll(&mut state.contents, pane, wheel)),
         Some(Hit::Button(_) | Hit::Sidebar(_) | Hit::Gap(_)) | None => false,
     }
 }

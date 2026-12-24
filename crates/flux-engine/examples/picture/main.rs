@@ -8,9 +8,10 @@
 //     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 
 mod headers;
+mod menus;
 mod rows;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -167,6 +168,8 @@ enum Step {
     Run(Action),
     Give(Input),
     Tell(News),
+    // To what the last Tab asked.
+    Answer,
     // Every pane's shell has something new.
     HearOfAll,
     // The window made the size whose one pane holds this.
@@ -325,8 +328,14 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
-impl EngineCompletions for NobodyLooks {
-    fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
+// What a Tab asked, for the scene to answer.
+#[derive(Clone, Debug, Default)]
+struct Wanted(Rc<RefCell<Vec<CompletionAsked>>>);
+
+impl EngineCompletions for Wanted {
+    fn look_up(&mut self, asked: CompletionAsked, _: Instant) {
+        self.0.borrow_mut().push(asked);
+    }
 }
 
 // Nothing run here is kept.
@@ -448,6 +457,9 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     if rows::SCENES.contains(&scene) {
         return Ok(Fills::Sessions(rows::sessions()));
     }
+    if let Some(scene) = one_of(&menus::SCENES, scene) {
+        return Ok(Fills::Sessions(menus::sessions(scene)));
+    }
     if let Some(scene) = header_scene(scene) {
         return Ok(Fills::Sessions(headers::sessions(scene)));
     }
@@ -477,10 +489,14 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     Ok(Fills::Fed(at_rest.to_vec(), VIM_SIZE))
 }
 
-// Which of the header scenes a name is, at whichever line height.
 fn header_scene(scene: &str) -> Option<&str> {
+    one_of(&headers::SCENES, scene)
+}
+
+// Which of some scenes a name is, at whichever line height.
+fn one_of<'a>(scenes: &[&str], scene: &'a str) -> Option<&'a str> {
     let plain = scene.strip_suffix(headers::TALL).unwrap_or(scene);
-    headers::SCENES.contains(&plain).then_some(plain)
+    scenes.contains(&plain).then_some(plain)
 }
 
 fn config_of(scene: &str) -> Config {
@@ -562,11 +578,15 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
             size
         }
     };
+    let tabs = Wanted::default();
     let shells = Shells {
         fills,
         made_at: Rc::clone(&made_at),
     };
-    let mut router = Router::new(start(&config, size, shells)?, handed(&renderer, now));
+    let mut router = Router::new(
+        start(&config, size, shells, tabs.clone())?,
+        handed(&renderer, now),
+    );
     if let Some(wanted) = written_for
         && made_at.get() != Some(wanted)
     {
@@ -576,23 +596,13 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         )
         .into());
     }
-    for step in steps {
-        match step {
-            Step::Run(action) => router.run(action, handed(&renderer, now)),
-            Step::Give(input) => {
-                let _changed = router.input(input, handed(&renderer, now));
-            }
-            Step::Tell(news) => {
-                let _changed = router.hear(news, handed(&renderer, now));
-            }
-            Step::HearOfAll => hear_of_all(&mut router, handed(&renderer, now)),
-            Step::Hold(wanted) => {
-                let holding = window_holding(wanted, &config, handed(&renderer, now))?;
-                renderer.resize(pixels_of(holding));
-                router.resize(holding, handed(&renderer, now));
-            }
-        }
-    }
+    take_steps(
+        steps,
+        &mut router,
+        (&mut renderer, now),
+        (&tabs, scene),
+        &config,
+    )?;
     let _changed = router.tick(drawn_at(scene, now));
     let handed = handed(&renderer, drawn_at(scene, now));
     let list = router.draw_list(handed);
@@ -601,6 +611,38 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         std::fs::create_dir_all(folder)?;
     }
     frame.write_png(path)?;
+    Ok(())
+}
+
+// All at the one moment.
+fn take_steps(
+    steps: Vec<Step>,
+    router: &mut Router,
+    (renderer, now): (&mut Renderer, Instant),
+    (tabs, scene): (&Wanted, &str),
+    config: &Config,
+) -> Result<(), Box<dyn Error>> {
+    for step in steps {
+        match step {
+            Step::Run(action) => router.run(action, handed(renderer, now)),
+            Step::Give(input) => {
+                let _changed = router.input(input, handed(renderer, now));
+            }
+            Step::Tell(news) => {
+                let _changed = router.hear(news, handed(renderer, now));
+            }
+            Step::Answer => {
+                let asked = tabs.0.take().pop().ok_or("no Tab asked anything")?;
+                let _changed = router.hear(menus::answer(scene, &asked), handed(renderer, now));
+            }
+            Step::HearOfAll => hear_of_all(router, handed(renderer, now)),
+            Step::Hold(wanted) => {
+                let holding = window_holding(wanted, config, handed(renderer, now))?;
+                renderer.resize(pixels_of(holding));
+                router.resize(holding, handed(renderer, now));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -619,7 +661,12 @@ const fn pixels_of(size: Size) -> PixelSize {
     }
 }
 
-fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<dyn Error>> {
+fn start(
+    config: &Config,
+    size: Size,
+    shells: Shells,
+    wanted: Wanted,
+) -> Result<StateStart, Box<dyn Error>> {
     Ok(StateStart {
         window: WindowShape {
             size,
@@ -642,7 +689,7 @@ fn start(config: &Config, size: Size, shells: Shells) -> Result<StateStart, Box<
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
-        completions: Box::new(NobodyLooks),
+        completions: Box::new(wanted),
         history: Box::new(NobodyKeeps),
     })
 }
@@ -660,7 +707,7 @@ fn window_holding(
         made_at: Rc::clone(&made_at),
     };
     let default = config.window.size;
-    let _default_window = Router::new(start(config, default, shells)?, handed);
+    let _default_window = Router::new(start(config, default, shells, Wanted::default())?, handed);
     let held: GridSize = made_at
         .get()
         .ok_or("no shell was made for the first pane")?;
@@ -677,11 +724,15 @@ fn steps_of(scene: &str, cell_height: f32) -> Result<Vec<Step>, Box<dyn Error>> 
     if let Some(scene) = header_scene(scene) {
         return Ok(headers::steps(scene, cell_height));
     }
+    if let Some(scene) = one_of(&menus::SCENES, scene) {
+        return Ok(menus::steps(scene));
+    }
     if rows::SCENES.contains(&scene) {
         return Ok(rows::steps(scene));
     }
     let mut scenes = scenes();
     scenes.extend(headers::SCENES.map(|name| (name, vec![])));
+    scenes.extend(menus::SCENES.map(|name| (name, vec![])));
     scenes.extend(rows::SCENES.map(|name| (name, vec![])));
     scenes.extend(SCENES_WITH_NO_STEP.map(|name| (name, vec![])));
     let known: Vec<&str> = scenes.iter().map(|&(name, _)| name).collect();

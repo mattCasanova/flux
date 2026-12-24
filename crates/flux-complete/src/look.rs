@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use flux_words::{Piece, literal};
 use thiserror::Error;
 
-use crate::candidate::Candidate;
+use crate::candidate::{Candidate, Kind};
 use crate::constants::{HOME, SLASH};
+use crate::fold::letters;
 
 // What is to be looked up before a word can be completed, by the whole path
 // of the folder it is in: so one asked in another pane, or after its shell
@@ -28,13 +29,49 @@ pub struct Around {
     pub panes: Option<PathBuf>,
 }
 
-// What was found for one `Look`, which serves that one and no other.
+// What was found for one `Look`, which serves that one and no other. It is in
+// the order it is shown in from the start: that is worked out once, by whoever
+// looks it up, and not at each key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
-    pub look: Look,
-    pub candidates: Vec<Candidate>,
-    // There are more, that were not read.
-    pub is_cut: bool,
+    look: Look,
+    candidates: Vec<Candidate>,
+    is_cut: bool,
+}
+
+impl Found {
+    // `is_cut` where there are more, that were not read. Branches stay as they
+    // came. Paths are folders first, and then by their letters, with no regard
+    // to capitals or accents.
+    #[must_use]
+    pub fn new(look: Look, mut candidates: Vec<Candidate>, is_cut: bool) -> Self {
+        if matches!(look, Look::Folder(_)) {
+            candidates.sort_by_cached_key(|one| {
+                let is_no_folder = one.kind() != Kind::Folder;
+                (is_no_folder, letters(one.folded()), one.name().to_owned())
+            });
+        }
+        Self {
+            look,
+            candidates,
+            is_cut,
+        }
+    }
+
+    #[must_use]
+    pub const fn look(&self) -> &Look {
+        &self.look
+    }
+
+    #[must_use]
+    pub fn candidates(&self) -> &[Candidate] {
+        &self.candidates
+    }
+
+    #[must_use]
+    pub const fn is_cut(&self) -> bool {
+        self.is_cut
+    }
 }
 
 // A folder is a person's, and part of what was typed.

@@ -9,11 +9,7 @@ use crate::handed::Handed;
 
 pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
     let mut list = DrawList::new();
-    let context = Context {
-        notice: state.notices.current(handed.now),
-        ..context(state, handed)
-    };
-    root(state).draw(bounds(state), context, &mut list);
+    root(state).draw(bounds(state), context(state, handed), &mut list);
     list
 }
 
@@ -29,6 +25,11 @@ pub(super) fn on_the_sidebar(state: &State, at: Point, now: Instant) -> bool {
 // Where the panes lie on screen, which is the views' to say.
 pub(super) fn panes_room(state: &State) -> Rect {
     root(state).panes_room(bounds(state))
+}
+
+// Of the menu that is open, if one is, with room for it.
+pub(super) fn menu_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usize> {
+    root(state).menu_rows_in_view(bounds(state), context(state, handed))
 }
 
 // Where the caret of whatever has the keys is drawn, if anything
@@ -58,8 +59,7 @@ fn context<'a>(state: &'a State, handed: Handed<'a>) -> Context<'a> {
         frames: &state.contents,
         terminal: state.contents.terminal(),
         has_keyboard: keys::has_keyboard(state),
-        // Only a draw shows it, and a draw knows the moment.
-        notice: None,
+        notice: state.notices.current(handed.now),
     }
 }
 

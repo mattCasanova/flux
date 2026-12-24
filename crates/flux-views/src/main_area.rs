@@ -4,7 +4,9 @@ use flux_math::{GridSize, Padding, PaneHeights, Point, Rect};
 use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId, Tab};
 
 use crate::constants::{LINE, PANE_EDGE_SLACK};
+use crate::frames::BoxMenu;
 use crate::hit::Hit;
+use crate::menu::MenuView;
 use crate::pane::{self, PaneView};
 use crate::view::{Context, View};
 
@@ -80,13 +82,26 @@ impl MainArea {
             .collect()
     }
 
+    fn typed_at(&self, bounds: Rect, context: Context<'_>) -> Option<(PaneId, Rect)> {
+        let typed_at = context.has_keyboard?;
+        let places = context.tabs.current_tab()?.places(self.panes_room(bounds));
+        places.into_iter().find(|(id, _)| *id == typed_at)
+    }
+
     // Where the caret of the pane that has the keyboard is, where that is in
     // its box: where a program has its own is not said.
     pub(crate) fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
-        let typed_at = context.has_keyboard?;
-        let places = context.tabs.current_tab()?.places(self.panes_room(bounds));
-        let (id, place) = places.into_iter().find(|(id, _)| *id == typed_at)?;
+        let (id, place) = self.typed_at(bounds, context)?;
         pane_view(id, context)?.caret_area(place, context)
+    }
+
+    // The menu open over the pane that has the keyboard, for whoever draws what
+    // lies over all the panes.
+    pub(crate) fn menu<'a>(&self, bounds: Rect, context: Context<'a>) -> Option<MenuView<'a>> {
+        let (id, pane) = self.typed_at(bounds, context)?;
+        let BoxMenu { open, at } = context.frames.menu(id)?;
+        let anchor = pane_view(id, context)?.up_to_the_caret(pane, at, context)?;
+        Some(MenuView { open, anchor, pane })
     }
 
     pub const fn take_hold(&mut self, gap: Divider) {

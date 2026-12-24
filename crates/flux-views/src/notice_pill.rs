@@ -26,6 +26,11 @@ struct Layout {
 }
 
 impl NoticePill<'_> {
+    pub(crate) fn covers(self, area: Rect, text: &dyn Measure, at: Point) -> bool {
+        let layout = self.layout(area, text);
+        layout.is_some_and(|layout| layout.frame.contains(at))
+    }
+
     // None where the main area has no room for a word of it.
     fn layout(self, area: Rect, text: &dyn Measure) -> Option<Layout> {
         // A notice too long for the main area is cut with a mark, not
@@ -67,7 +72,7 @@ impl View for NoticePill<'_> {
         });
     }
 
-    // A press on it goes to what is under it.
+    // A press on it goes to what is under it, but for a menu (`Root`).
     fn hit(&self, _bounds: Rect, _context: Context<'_>, _at: Point) -> Option<Hit> {
         None
     }

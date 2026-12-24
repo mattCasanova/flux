@@ -130,6 +130,16 @@ impl Kept {
         }
     }
 
+    // The column and the row of a byte of the text before the caret, of so many
+    // rows in view. Of one over those, the first there is.
+    pub(super) fn place_in_view(&self, at: usize, top_byte: usize, count: usize) -> (u16, u16) {
+        let top = self.top(top_byte, count);
+        let place = self.wrapped.place_of(at).filter(|place| place.row >= top);
+        place.map_or((0, 0), |place| {
+            (count_of(place.column), count_of(place.row - top))
+        })
+    }
+
     // Those that the characters of a range of what is shown take on a row.
     fn columns_on(&self, row: usize, range: &Range<usize>) -> Option<Range<u16>> {
         let mut on_it = self

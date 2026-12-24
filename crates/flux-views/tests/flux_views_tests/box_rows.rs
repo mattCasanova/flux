@@ -65,6 +65,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
         input_box,
         has_keys: true,
         is_dim: false,
+        menu: None,
     };
     let context = Context {
         frames: &kept,

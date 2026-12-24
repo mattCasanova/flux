@@ -6,7 +6,7 @@ use flux_complete::Look;
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
-use flux_views::{BoxShown, RowSays};
+use flux_views::{BoxMenu, BoxShown, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::completion::CompletionFound;
@@ -127,6 +127,22 @@ impl PaneContent {
         self.keep(frame) || in_the_box
     }
 
+    // Nor has a reason a menu.
+    pub(crate) fn pick_in_the_menu(&mut self, index: usize) -> bool {
+        let new = match &mut self.fills {
+            Fills::Shell(shell) => shell.pick_in_the_menu(index),
+            Fills::Reason(_) => NewInPane::default(),
+        };
+        self.keep_new(new)
+    }
+
+    pub(crate) const fn pane_box_mut(&mut self) -> Option<&mut PaneBox> {
+        match &mut self.fills {
+            Fills::Shell(shell) => Some(shell.pane_box_mut()),
+            Fills::Reason(_) => None,
+        }
+    }
+
     // A reason has no box, and nothing in it to complete.
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
         match &mut self.fills {
@@ -202,6 +218,11 @@ impl PaneContent {
     pub(crate) fn input_box(&self) -> Option<BoxShown<'_>> {
         let _room = self.frame.input_box()?;
         self.fills.pane_box().map(PaneBox::shown)
+    }
+
+    pub(crate) fn menu(&self) -> Option<BoxMenu<'_>> {
+        let _room = self.frame.input_box()?;
+        self.fills.pane_box()?.menu()
     }
 
     const fn shows_a_box(&self) -> bool {
