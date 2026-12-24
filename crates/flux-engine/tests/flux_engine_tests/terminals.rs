@@ -2,7 +2,7 @@ use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, 
 use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
-use flux_paneframe::{Latest, Modes, Screen};
+use flux_paneframe::{Facts, Latest, Modes, Screen};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -22,7 +22,7 @@ const NOTHING_NEW: Latest = Latest {
         bracketed_paste: false,
         focus_reports: false,
     },
-    running: None,
+    facts: Facts::NONE,
 };
 
 // A shell with no thread and no lock: the terminal itself behind

@@ -1,5 +1,5 @@
 use flux_marks::Nonce;
-use flux_paneframe::Latest;
+use flux_paneframe::{Facts, Latest};
 use flux_terminal::Terminal;
 use flux_testlog::{Line, logged_by};
 use log::Level;
@@ -122,7 +122,11 @@ fn marks_change_nothing_a_pane_shows() {
     let mut without = marked();
     let _answers = with.feed(session().as_bytes());
     let _none = without.feed(b"> ls\r\nout\r\n");
-    assert_eq!(with.latest(), without.latest());
+    let shown = Latest {
+        facts: Facts::NONE,
+        ..with.latest()
+    };
+    assert_eq!(shown, without.latest());
 }
 
 #[test]

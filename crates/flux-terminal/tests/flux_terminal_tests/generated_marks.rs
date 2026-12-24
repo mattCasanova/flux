@@ -1,5 +1,8 @@
+use std::time::Duration;
+
+use flux_blocks::{BlockId, End, Ended};
 use flux_math::{GridSize, RowsUp};
-use flux_paneframe::Latest;
+use flux_paneframe::{Facts, Latest};
 use flux_terminal::Terminal;
 
 use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
@@ -15,10 +18,59 @@ use crate::strips::heights;
 // size and every scroll the two takes are held equal, and so is each
 // frame in them: rows, cursor, and the part of a row off the top.
 //
+// What only marks tell, the facts of a take, is held to what was sent.
+//
 // The shell is one that ends its command's last line, as zsh does. The
 // cases where the two rightly differ are in `marks_view.rs`.
 
 const SPLITS: u64 = 0x5911_7000;
+const RAN_FOR: Duration = Duration::from_millis(5);
+
+// What the marks sent so far say of a command.
+#[derive(Clone, Copy, Default)]
+struct Sent {
+    runs: bool,
+    started: usize,
+    // Which of those started it was, and how it ended.
+    last_ended: Option<(usize, End)>,
+    at_a_prompt: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Mark {
+    Prompt,
+    Start,
+    // With its code.
+    End(i32),
+}
+
+impl Sent {
+    // One that runs when a prompt or a start comes had its end missed.
+    const fn and(self, mark: Mark) -> Self {
+        let how = match mark {
+            Mark::End(exit_code) => End::Known {
+                exit_code,
+                ran_for: Some(RAN_FOR),
+            },
+            Mark::Prompt | Mark::Start => End::NotKnown,
+        };
+        let is_a_start = matches!(mark, Mark::Start);
+        Self {
+            runs: is_a_start,
+            started: if is_a_start {
+                self.started + 1
+            } else {
+                self.started
+            },
+            last_ended: if self.runs {
+                Some((self.started, how))
+            } else {
+                self.last_ended
+            },
+            at_a_prompt: matches!(mark, Mark::Prompt),
+        }
+    }
+}
 
 struct Two {
     marked: Terminal,
@@ -28,10 +80,15 @@ struct Two {
     // last frame had it, or may.
     goes_on: bool,
     behind: bool,
-    // Whether a command runs, as its marks say it. Those sent with the
-    // main screen behind the other are followed once it is back.
-    runs: bool,
-    waits: Vec<bool>,
+    // The marks sent with the main screen behind the other are followed
+    // once it is back.
+    sent: Sent,
+    waits: Vec<Mark>,
+    // How often the shell sent its folder: each is another.
+    folders: usize,
+    // How many ends it sent: each has its number for a code.
+    ends: i32,
+    prompted: bool,
     splits: Dice,
     steps: Vec<String>,
 }
@@ -44,8 +101,11 @@ impl Two {
             size,
             goes_on: false,
             behind: false,
-            runs: false,
+            sent: Sent::default(),
             waits: Vec::new(),
+            folders: 0,
+            ends: 0,
+            prompted: false,
             splits: Dice::new(seed ^ SPLITS),
             steps: vec![format!("seed {seed}, {size:?}")],
         }
@@ -59,25 +119,37 @@ impl Two {
             assert_eq!(self.plain.feed(MAIN), b"");
             self.main_is_back();
         }
-        self.runs = false;
+        self.is_sent(Mark::Prompt);
+        self.prompted = true;
         self.write(bytes);
     }
 
+    fn goes_elsewhere(&mut self) {
+        self.folders += 1;
+        let folder = format!("folder={};", self.folder());
+        self.write(ours("F", &folder).as_bytes());
+    }
+
+    fn folder(&self) -> String {
+        format!("/{}", self.folders)
+    }
+
     fn start(&mut self, typed: &str) {
-        self.a_command_runs(true);
+        self.is_sent(Mark::Start);
         self.write([typed, &ours("C", "")].concat().as_bytes());
     }
 
     fn end(&mut self) {
-        self.a_command_runs(false);
-        self.write(ours("D;1", "ms=5;").as_bytes());
+        self.ends += 1_i32;
+        self.is_sent(Mark::End(self.ends));
+        self.write(ours(&format!("D;{}", self.ends), "ms=5;").as_bytes());
     }
 
-    fn a_command_runs(&mut self, runs: bool) {
+    fn is_sent(&mut self, mark: Mark) {
         if self.behind {
-            self.waits.push(runs);
+            self.waits.push(mark);
         } else {
-            self.runs = runs;
+            self.sent = self.sent.and(mark);
         }
     }
 
@@ -93,7 +165,7 @@ impl Two {
 
     fn main_is_back(&mut self) {
         self.behind = false;
-        self.runs = self.waits.drain(..).next_back().unwrap_or(self.runs);
+        self.sent = self.waits.drain(..).fold(self.sent, Sent::and);
     }
 
     fn write(&mut self, bytes: &[u8]) {
@@ -138,22 +210,45 @@ impl Two {
         self.are_alike();
     }
 
+    fn newest(&self, is_a_command: bool) -> Option<BlockId> {
+        self.marked
+            .blocks()
+            .filter(|block| block.command().is_some() == is_a_command)
+            .last()
+            .map(|block| block.id())
+    }
+
+    fn are_the_facts_sent(&self, facts: &Facts, steps: &str) {
+        let command = self.newest(true);
+        let runs = command.filter(|_| self.sent.runs);
+        assert_eq!(runs.is_some(), self.sent.runs, "{steps}");
+        assert_eq!(facts.running, runs, "{steps}");
+        let last_ended = self.sent.last_ended.map(|(count, how)| {
+            let mut commands = self
+                .marked
+                .blocks()
+                .filter(|block| block.command().is_some());
+            let block = commands.nth(count - 1).expect("none has gone").id();
+            Ended { block, how }
+        });
+        assert_eq!(facts.last_ended, last_ended, "{steps}");
+        let folder = (self.folders > 0).then(|| self.folder().into_bytes().into());
+        assert_eq!(facts.folder, folder, "{steps}");
+        assert_eq!(facts.prompt.is_some(), self.prompted, "{steps}");
+        // A job's notice may be newer, and is no command's either.
+        assert!(facts.prompt <= self.newest(false), "{steps}");
+        if self.sent.at_a_prompt {
+            assert!(facts.prompt > command, "{steps}");
+        }
+    }
+
     fn are_alike(&mut self) {
         let steps = self.steps.join(" ");
         let plain = self.plain.latest();
         let marked = self.marked.latest();
-        let newest = self
-            .marked
-            .blocks()
-            .filter(|block| block.command().is_some())
-            .last()
-            .map(|block| block.id());
-        let runs = newest.filter(|_| self.runs);
-        assert_eq!(runs.is_some(), self.runs, "{steps}");
-        assert_eq!(marked.running, runs, "{steps}");
-        // The one thing only marks tell.
+        self.are_the_facts_sent(&marked.facts, &steps);
         let marked = Latest {
-            running: None,
+            facts: Facts::NONE,
             ..marked
         };
         assert_eq!(marked, plain, "{steps}");
@@ -180,6 +275,9 @@ fn next_command(two: &mut Two, dice: &mut Dice) {
     two.end();
     if dice.roll(4) == 0 {
         two.write(b"[1]  + done\r\n");
+    }
+    if two.folders < dice.roll(8) {
+        two.goes_elsewhere();
     }
     let prompt = [&ours("A", ""), "\x1b[m> ", &ours("B", ""), "typed"].concat();
     two.prompt(prompt.as_bytes());

@@ -17,7 +17,7 @@ use flux_input::PointerShape;
 use flux_marks::Nonce;
 use flux_math::{PixelSize, Rect, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::Latest;
+use flux_paneframe::{Facts, Latest};
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 
@@ -235,6 +235,8 @@ pub(crate) struct ShellsRecord {
     ended: RefCell<HashSet<PaneId>>,
     said_ended: RefCell<HashSet<PaneId>>,
     ending_at_once: Cell<bool>,
+    folders: RefCell<HashMap<PaneId, &'static str>>,
+    said_folders: RefCell<HashMap<PaneId, &'static str>>,
 }
 
 // What stands in for the system's clipboard, which no test reads:
@@ -330,6 +332,17 @@ impl ShellsRecord {
     // from then on whoever took knows.
     pub(crate) fn said_ended(&self, pane: PaneId) -> bool {
         self.said_ended.borrow().contains(&pane)
+    }
+
+    // A pane's shell goes to a folder, as `cd` does: it says so at every
+    // take from now on, and tells nobody.
+    pub(crate) fn go(&self, pane: PaneId, folder: &'static str) {
+        self.folders.borrow_mut().insert(pane, folder);
+    }
+
+    // The folder a pane's shell said at the last take, if it said one.
+    pub(crate) fn said_folder(&self, pane: PaneId) -> Option<&'static str> {
+        self.said_folders.borrow().get(&pane).copied()
     }
 
     // How many shells have said so.
@@ -468,8 +481,17 @@ impl EngineShell for NotedShell {
         if ended {
             self.record.said_ended.borrow_mut().insert(self.pane);
         }
+        let folder = self.record.folders.borrow().get(&self.pane).copied();
+        if let Some(folder) = folder {
+            let mut said = self.record.said_folders.borrow_mut();
+            said.insert(self.pane, folder);
+        }
         Latest {
             ended,
+            facts: Facts {
+                folder: folder.map(|folder| folder.as_bytes().to_vec().into()),
+                ..Facts::NONE
+            },
             ..self.card.latest()
         }
     }

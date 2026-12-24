@@ -9,8 +9,8 @@ use crate::constants::{HOME_TITLE, NO_FOLDER_TITLE, ROOT_TITLE};
 pub struct PaneId(pub(crate) u64);
 
 // A place in a tab's room, and the one fact every pane has: the
-// folder it is in. What fills it is not the mux's to know. No shell
-// runs in a pane yet: its folder is where one will start.
+// folder it is in. What fills it is not the mux's to know: whoever does
+// says when that is in another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pane {
     id: PaneId,
@@ -30,6 +30,15 @@ impl Pane {
     #[must_use]
     pub fn folder(&self) -> Option<&Path> {
         self.folder.as_deref()
+    }
+
+    // True when it was in another.
+    pub(crate) fn is_in(&mut self, folder: &Path) -> bool {
+        let moved = self.folder.as_deref() != Some(folder);
+        if moved {
+            self.folder = Some(folder.to_path_buf());
+        }
+        moved
     }
 
     // The old Flux's name for a tab no one has named: its folder's.

@@ -1,0 +1,211 @@
+use std::time::Duration;
+
+use flux_blocks::{BlockId, End, Ended};
+use flux_paneframe::Facts;
+use flux_terminal::Terminal;
+
+use crate::helpers::{SIZE, setup};
+use crate::marks::{marked, nonce, ours};
+use crate::strips::{feed, prompt, start};
+
+const ALTERNATE: &str = "\x1b[?1049h\x1b[Hdrawn";
+const MAIN: &str = "\x1b[?1049l";
+const FAILED: End = End::Known {
+    exit_code: 1,
+    ran_for: Some(Duration::from_millis(12)),
+};
+
+fn moved(folder: &str) -> String {
+    ours("F", &format!("folder={folder};"))
+}
+
+fn failed() -> String {
+    ours("D;1", "ms=12;")
+}
+
+fn after(terminal: &mut Terminal, bytes: &str) -> Facts {
+    feed(terminal, bytes);
+    let facts = terminal.latest().facts;
+    let again = terminal.latest();
+    assert_eq!(again.frame, None);
+    assert_eq!(again.facts, facts, "said with no frame too");
+    facts
+}
+
+// No job's notice is written here, so what is no command's is a prompt's.
+fn newest(terminal: &Terminal, is_a_command: bool) -> Option<BlockId> {
+    terminal
+        .blocks()
+        .filter(|block| block.command().is_some() == is_a_command)
+        .last()
+        .map(|block| block.id())
+}
+
+fn has_failed(command: Option<BlockId>) -> Option<Ended> {
+    let block = command?;
+    let how = FAILED;
+    Some(Ended { block, how })
+}
+
+// How the last one ended, whichever that was.
+fn how(facts: &Facts) -> Option<End> {
+    facts.last_ended.map(|ended| ended.how)
+}
+
+#[test]
+fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
+    let mut terminal = marked();
+    assert_eq!(terminal.latest().facts, Facts::NONE);
+
+    let in_a = after(&mut terminal, &moved("/a"));
+    let only_a_folder = Facts {
+        folder: Some(b"/a".to_vec().into()),
+        ..Facts::NONE
+    };
+    assert_eq!(in_a, only_a_folder);
+
+    let at_a_prompt = after(&mut terminal, &prompt());
+    let first = newest(&terminal, false);
+    assert!(first.is_some());
+    assert_eq!(
+        at_a_prompt,
+        Facts {
+            prompt: first,
+            ..in_a
+        }
+    );
+
+    let runs = after(&mut terminal, &["cmd\r\n", &start(), "1\r\n"].concat());
+    let running = newest(&terminal, true);
+    assert!(running.is_some());
+    assert_eq!(
+        runs,
+        Facts {
+            running,
+            ..at_a_prompt.clone()
+        }
+    );
+
+    let ended = after(&mut terminal, &failed());
+    assert_eq!(
+        ended,
+        Facts {
+            last_ended: has_failed(running),
+            ..at_a_prompt
+        }
+    );
+
+    let in_b = after(&mut terminal, &[moved("/b"), prompt()].concat());
+    assert!(in_b.prompt > first, "another prompt");
+    assert_eq!(
+        in_b,
+        Facts {
+            folder: Some(b"/b".to_vec().into()),
+            prompt: newest(&terminal, false),
+            ..ended
+        }
+    );
+}
+
+#[test]
+fn a_mark_that_was_missed_or_broken_leaves_the_fact_not_known() {
+    let mut terminal = marked();
+    let first = after(&mut terminal, &[moved("/a"), start(), failed()].concat());
+    assert_eq!(how(&first), Some(FAILED));
+    let not_from_the_root = after(&mut terminal, &moved("a"));
+    assert_eq!(not_from_the_root.folder, None);
+
+    let missed = after(&mut terminal, &[start(), prompt()].concat());
+    assert_eq!((missed.running, how(&missed)), (None, Some(End::NotKnown)));
+    let known = after(&mut terminal, &[start(), failed()].concat());
+    assert_eq!(how(&known), Some(FAILED));
+    let by_a_start = after(&mut terminal, &[start(), start()].concat());
+    assert_eq!(how(&by_a_start), Some(End::NotKnown));
+    assert_eq!(by_a_start.running, newest(&terminal, true));
+    let broken = after(&mut terminal, &ours("D;x", ""));
+    assert_eq!((broken.running, how(&broken)), (None, Some(End::NotKnown)));
+    let with_none_running = after(&mut terminal, &failed());
+    assert_eq!(with_none_running, broken, "nothing ended");
+}
+
+#[test]
+fn a_command_that_ends_on_the_alternate_screen_runs_until_the_main_one_is_back() {
+    let mut terminal = marked();
+    let runs = after(&mut terminal, &[prompt(), start()].concat());
+    assert!(runs.running.is_some());
+    assert_eq!(after(&mut terminal, ALTERNATE), runs);
+    assert_eq!(after(&mut terminal, &failed()), runs);
+    let back = after(&mut terminal, MAIN);
+    assert_eq!(
+        back,
+        Facts {
+            running: None,
+            last_ended: has_failed(runs.running),
+            ..runs
+        }
+    );
+}
+
+#[test]
+fn a_pane_with_no_nonce_has_no_facts_whatever_is_written_in_it() {
+    let mut plain = Terminal::new(SIZE, setup());
+    let written = [moved("/a"), prompt(), start(), failed(), prompt()].concat();
+    assert_eq!(after(&mut plain, &written), Facts::NONE);
+    feed(&mut plain, &written);
+    assert!(!plain.has_new_facts());
+}
+
+#[test]
+fn facts_are_new_from_a_change_until_they_are_taken_and_output_is_none() {
+    let mut terminal = marked();
+    assert!(!terminal.has_new_facts());
+    for change in [moved("/a"), prompt(), start(), failed(), moved("/b")] {
+        feed(&mut terminal, &change);
+        assert!(terminal.has_new_facts(), "{change:?}");
+        feed(&mut terminal, "more\r\n");
+        assert!(terminal.has_new_facts(), "{change:?}, not taken yet");
+        let _taken = terminal.latest();
+        assert!(!terminal.has_new_facts(), "{change:?}, taken");
+        feed(&mut terminal, "more\r\n");
+        assert!(!terminal.has_new_facts(), "output, after {change:?}");
+    }
+    feed(&mut terminal, &moved("/b"));
+    assert!(!terminal.has_new_facts(), "the folder it was in");
+    feed(&mut terminal, &[moved("/a"), moved("/b")].concat());
+    assert!(!terminal.has_new_facts(), "there and back");
+}
+
+// `false` twice: only which command it was tells the second from the first.
+#[test]
+fn a_command_that_ends_as_the_one_before_did_is_another_fact_though_no_take_saw_it_run() {
+    let mut terminal = marked();
+    let first = after(&mut terminal, &[start(), failed()].concat());
+    feed(&mut terminal, &[start(), failed()].concat());
+    assert!(terminal.has_new_facts());
+    let second = terminal.latest().facts;
+    let expected = Facts {
+        last_ended: has_failed(newest(&terminal, true)),
+        ..first.clone()
+    };
+    assert_eq!(second, expected);
+    assert_ne!(second, first);
+}
+
+// The block of the one that ended goes past the budget meanwhile.
+#[test]
+fn a_flood_leaves_the_facts_as_they_were() {
+    let mut terminal = Terminal::new(SIZE, setup().with_scrollback_lines(0).with_nonce(nonce()));
+    let ran = [&prompt(), "\r\n", &start(), "1\r\n", &failed()].concat();
+    let runs = after(&mut terminal, &[&ran, &prompt(), "\r\n", &start()].concat());
+    assert_eq!(how(&runs), Some(FAILED));
+    for _ in 0..100_u8 {
+        feed(&mut terminal, "x\r\n");
+        assert!(!terminal.has_new_facts());
+    }
+    assert_eq!(
+        terminal.blocks().count(),
+        2,
+        "the prompt's and its command's"
+    );
+    assert_eq!(after(&mut terminal, "x"), runs);
+}

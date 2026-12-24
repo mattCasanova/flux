@@ -129,6 +129,19 @@ fn a_pane_behind_draws_no_time_and_one_shown_again_has_its_own() {
     assert_eq!(pane.times(later), ["5s"]);
 }
 
+// Its shell wakes the engine for it, though nobody sees the pane.
+#[test]
+fn a_command_begun_in_a_pane_behind_is_timed_from_its_news() {
+    let t0 = Instant::now();
+    let mut pane = OnePane::new();
+    pane.router.run(Action::NewTab, handed(t0));
+    pane.desk.feed(pane.id, started(2).as_bytes());
+    assert!(!pane.router.hear(News::Shell(pane.id), handed(t0)));
+    let later = t0 + SECOND * 5;
+    pane.router.run(Action::PrevTab, handed(later));
+    assert_eq!(pane.times(later), ["5s"]);
+}
+
 #[test]
 fn two_panes_commands_are_each_timed_from_their_own_start() {
     let t0 = Instant::now();

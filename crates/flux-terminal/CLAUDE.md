@@ -56,10 +56,10 @@ frame all the same. The rule is here, where frames are promised, so
 the session and every shell of a test that wraps a terminal live by
 the one. `end` notes that its shell has ended:
 every `latest` from then on says so (`Latest`'s `ended`), and
-the end alone is no new frame. Every `latest` also says what
-the program has asked for (`Latest`'s `modes`): the screen's
-`Modes` turned into `flux-paneframe`'s, every field by name, so
-one the screen gains stops the build there.
+the end alone is no new frame. Every `latest` also gives the facts
+(below), and says what the program has asked for (`Latest`'s `modes`):
+the screen's `Modes` turned into `flux-paneframe`'s, every field by
+name, so one the screen gains stops the build there.
 The lines kept. The terminal lifts the rows that have left its
 screen's top and keeps them as lines (`Scrollback::keep`), so
 its screen holds above it only the start of the line that goes
@@ -146,10 +146,9 @@ blank under it. A screen made taller has empty rows at its foot, and the
 frame shows that many more kept rows above: what was at the pane's foot
 stays there. A frame holds no fewer rows than cover its pane, the last
 empty where the column ends sooner. With the alternate screen in front
-the frame is that screen and no more. A lift costs no frame of its own:
-one happens only inside a feed or a new size, which are changes already.
-A frame wraps the kept lines it shows and no others, and at rest reads
-no more of the rows that wait than cover it.
+the frame is that screen and no more. A frame wraps the kept lines it
+shows and no others, and at rest reads no more of the rows that wait
+than cover it.
 What follows from the rule, and is let stand: a program on the
 main screen that moves its cursor to the top and erases
 downward has room under its cursor, and for as long as it
@@ -358,6 +357,15 @@ each pinned in `marks_view.rs`:
   would else be cut; one with a budget smaller than its rows, made
   taller, shows some lines more; and an erase of the scrollback in a
   pane made taller leaves the lines drawn above its screen.
+The facts (`Latest`'s `facts`; all of it is Claude's, not yet read by
+Matt): the folder the shell said last, the newest prompt's block, the
+command that runs, and the last that ended, by its block, and how.
+- Only signed marks tell them: a pane with no marks has none.
+- A folder is not known after a broken mark of one, nor how a command
+  ended whose end was missed. A Ctrl+C or an empty line ends nothing.
+- The last that ended outlives its block, so a flood changes no fact. The
+  one that can go is the newest prompt, with its block, where a job
+  floods between a command's end and the next prompt.
 The reader says in the log what it could not read: a forged mark
 at debug, once a pane, and a broken one of the shell's own as a
 warning, once a pane for each kind and fault, as a fault of the
@@ -368,21 +376,13 @@ dropped before that end, and nothing is said.
 A batch (mode 2026) is not held back yet.
 Of Flux's crates it names
 `flux-screenbuffer`, `flux-blocks`, `flux-cells`, `flux-marks`,
-`flux-paneframe`, `flux-palette`,
-`flux-color` and `flux-math` (and
+`flux-paneframe`, `flux-palette`, `flux-color` and `flux-math` (and
 `flux-testlog` for its tests), and a test keeps
-it from naming the window, the GPU, the views, the engine, a
-theme or the
-library. Its public tests are `tests/flux_terminal_tests/`, a file
-for each subject. Two are proofs, with dice of 300 fixed seeds.
-`generated.rs` holds the frame, at rest and scrolled, to the rows of
-a second screen never lifted from, through writes and new sizes. It
-leaves out five things, each the library's and each pinned in
-`library.rs` (above): a wide character in a color, a background set,
-a line ended on a blank, a cut character that ends its line, and a
-new size that would join the cursor's row above the screen's first.
-It writes no line of a thousand rows, so the seam is `library.rs`'
-alone. `generated_marks.rs` holds each take of a pane with marks to
-that of one fed the same bytes with no nonce, after every write, new
-size and scroll, with commands, job's notices, Ctrl+C, Ctrl+L and
-programs that die on the alternate screen among them.
+it from naming the window, the GPU, the views, the engine, a theme or
+the library. Its public tests are `tests/flux_terminal_tests/`. Two are
+proofs, with dice of 300 fixed seeds. `generated.rs` holds the frame, at
+rest and scrolled, to the rows of a second screen never lifted from,
+through writes and new sizes. It leaves out five things, each the
+library's and each pinned in `library.rs` (above). `generated_marks.rs`
+holds each take of a pane with marks to that of one fed the same bytes
+with no nonce, and its facts to the marks sent.

@@ -12,7 +12,8 @@ const MISSED: u8 = 1 << 2;
 //
 // Wakes are merged: once one is out, no other is until a frame is
 // taken. A pane that is not on screen is woken for no change to its
-// screen, only for something that happened (its shell ended).
+// screen, only for something that happened: its shell ended, or its
+// facts are others than the last take gave.
 //
 // Shown again, it is woken if its screen changed meanwhile, and
 // also if a wake was out when it was hidden and no frame was taken
@@ -52,9 +53,10 @@ impl Wakes {
         self.change(|state| state | WOKEN) & WOKEN == 0
     }
 
-    // Called before the frame is taken, not after: a change that
-    // lands while the frame is being taken must wake again, or it is
-    // shown only when something else wakes the loop.
+    // Called under the lock the frame is taken under, as `changed` is
+    // under the one it is fed under: a change that lands after the take
+    // must wake again, or it is shown only when something else wakes
+    // the loop.
     pub(crate) fn taken(&self) {
         self.change(|state| state & !(WOKEN | MISSED));
     }

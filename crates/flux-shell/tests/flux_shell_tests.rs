@@ -100,7 +100,7 @@ fn the_terminal_says_what_it_is_in_term_and_colorterm_as_handed_in() {
         for login in [true, false] {
             assert_eq!(
                 launched(program, login).set,
-                pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM)])
+                pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM), ("PWD", FOLDER)])
             );
         }
     }
@@ -121,7 +121,6 @@ fn what_is_the_persons_own_is_neither_set_nor_taken_out() {
             "LANG",
             "LC_ALL",
             "LC_CTYPE",
-            "PWD",
             "OLDPWD",
             "CDPATH",
             "SHLVL",
@@ -293,7 +292,7 @@ fn a_zdotdir_of_the_persons_is_handed_on_as_it_is_and_none_is_said_by_nothing() 
 
 #[test]
 fn a_zsh_no_marks_are_asked_of_is_started_with_nothing_of_fluxs() {
-    assert_eq!(launched("/bin/zsh", true).set.len(), 2);
+    assert_eq!(launched("/bin/zsh", true).set.len(), 3);
 }
 
 #[test]
@@ -325,7 +324,9 @@ fn the_shell_starts_in_the_folder_handed_in_or_in_none() {
         folder: None,
         ..known("/bin/bash", false)
     };
-    assert_eq!(launch(nowhere).expect("a launch").folder, None);
+    let launch = launch(nowhere).expect("a launch");
+    assert_eq!(launch.folder, None);
+    assert_eq!(value_of(&launch, "PWD"), None, "it is where Flux is");
 }
 
 #[test]
@@ -360,7 +361,7 @@ fn a_launch_holds_only_what_it_was_handed() {
             program: PathBuf::from("/made/up/zsh"),
             arg0: Some(OsString::from("-zsh")),
             arguments: Vec::new(),
-            set: pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM)]),
+            set: pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM), ("PWD", FOLDER)]),
             unset: EVERY_NAME_TAKEN_OUT.map(OsString::from).to_vec(),
             folder: Some(PathBuf::from(FOLDER)),
         }

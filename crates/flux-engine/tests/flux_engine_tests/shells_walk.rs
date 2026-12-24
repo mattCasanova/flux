@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::mem;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,7 @@ use flux_keys::Action;
 use flux_math::{
     PaneHeights, PixelSize, Point, Rect, RowPart, RowsTall, Scale, Size, TerminalSize,
 };
-use flux_mux::{PaneId, Tab};
+use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
 
 use crate::drive::{
@@ -23,6 +24,10 @@ use crate::drive::{
 use crate::fakes::{Board, ShellsRecord};
 
 const STEPS: usize = 2_500;
+// How often a shell goes to another folder, whatever the dice, and every
+// other time with news of it at once: else another take finds it.
+const TO_A_FOLDER_EVERY: usize = 25;
+const FOLDERS: [&str; 5] = ["/a", "/a/b", "/", "/c", "/d d"];
 // How long after the last each step of a walk comes, in turn: a rail
 // takes 170 milliseconds to open, so most steps find one on its way
 // where the pointer has just come onto it or left it. None is as
@@ -160,6 +165,9 @@ const LEAST_WHEELS_OVER_A_PANE: usize = 10;
 // And of the panes a wheel turned, some are typed to after, or
 // pasted to: the three walks put 8, 3 and 6 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
+// A shell goes to a folder 50 times with no news of it. In the three
+// walks another take finds 46, 38 and 45 of them within 25 steps.
+const LEAST_FOLDERS_FOUND_BY_ANOTHER_TAKE: usize = 30;
 // The three walks have a rail over the panes after 30, 39 and 42 of
 // their steps.
 const LEAST_RAILS_OVER_THE_PANES: usize = 20;
@@ -264,6 +272,9 @@ struct Walk {
     pasting: bool,
     pastes_to_a_pane: usize,
     pastes_to_the_field: usize,
+    folders_gone_to: usize,
+    // How many of those were first said at a take no news asked for.
+    folders_found_by_another_take: usize,
     steps: usize,
     // After how many steps a rail was open, or on its way: over the
     // panes, whose shells are told nothing of it.
@@ -296,6 +307,8 @@ impl Walk {
             pasting: false,
             pastes_to_a_pane: 0,
             pastes_to_the_field: 0,
+            folders_gone_to: 0,
+            folders_found_by_another_take: 0,
             steps: 0,
             rails_over_the_panes: 0,
         }
@@ -625,6 +638,23 @@ impl Walk {
         format!("the shell of {pane:?} ended, its news on its way")
     }
 
+    // Not by the dice, so the rest of a walk is as it was without it. A
+    // shell that has ended says no more. True where the news of it is
+    // still on its way.
+    fn a_shell_goes_to_a_folder(&mut self) -> Option<(PaneId, &'static str)> {
+        let running = self.running();
+        let pane = running[self.folders_gone_to % running.len()];
+        let folder = FOLDERS[self.folders_gone_to % FOLDERS.len()];
+        self.folders_gone_to += 1;
+        self.shells.go(pane, folder);
+        if self.folders_gone_to.is_multiple_of(2) {
+            self.hear(News::Shell(pane));
+            assert_eq!(self.shells.said_folder(pane), Some(folder));
+            return None;
+        }
+        Some((pane, folder))
+    }
+
     // An action, by one of the three ways there are to run one. The
     // last pane's closing quits, which is the walk's end and not a
     // step of it: and so does closing the last pane whose shell
@@ -886,6 +916,7 @@ impl Walk {
     // and each shell knows whether its pane is on screen.
     fn check_what_shells_know(&self, after: &str) {
         let open = every_pane(&self.router);
+        self.check_the_folders(after);
         for refused in self.shells.refused() {
             assert!(
                 !open.contains(&refused),
@@ -904,6 +935,26 @@ impl Walk {
                 self.shells.is_shown(pane),
                 on_screen.iter().any(|(shown, _)| *shown == pane),
                 "after {after}: {pane:?}'s shell knows whether it is on screen"
+            );
+        }
+    }
+
+    // Each pane is in the folder its shell said at its last take,
+    // whichever take that was, and else in the one it was started in.
+    fn check_the_folders(&self, after: &str) {
+        let made = self.shells.made();
+        let tabs = self.router.tabs().tabs();
+        for pane in every_pane(&self.router) {
+            let started_in = made
+                .iter()
+                .find(|made| made.pane == pane)
+                .and_then(|made| made.folder.as_deref());
+            let said = self.shells.said_folder(pane).map(Path::new);
+            let its_own = tabs.iter().find_map(|tab| tab.pane(pane));
+            assert_eq!(
+                its_own.and_then(Pane::folder),
+                said.or(started_in),
+                "after {after}: {pane:?} is where its shell says"
             );
         }
     }
@@ -1029,6 +1080,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
         let mut walk = Walk::new(WINDOW, seed);
         walk.check("the start");
         let mut most_panes = 0;
+        let mut not_told = None;
         for step in 0..STEPS {
             if step % TO_THE_TWIN_EVERY == 0 {
                 for screen in [PLAIN, TWIN] {
@@ -1036,7 +1088,19 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                     walk.check(&format!("before step {step} of seed {seed}, {did}"));
                 }
             }
+            if step % TO_A_FOLDER_EVERY == 0 {
+                not_told = walk.a_shell_goes_to_a_folder();
+                walk.check(&format!(
+                    "before step {step} of seed {seed}, a folder gone to"
+                ));
+            }
             let did = walk.step();
+            if let Some((pane, folder)) = not_told
+                && walk.shells.said_folder(pane) == Some(folder)
+            {
+                walk.folders_found_by_another_take += 1;
+                not_told = None;
+            }
             if walk.panel_drawn() > walk.router.sidebar().room() {
                 walk.rails_over_the_panes += 1;
             }
@@ -1044,6 +1108,11 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
             walk.check(&format!("step {step} of seed {seed}, {did}"));
             most_panes = most_panes.max(every_pane(&walk.router).len());
         }
+        assert!(
+            walk.folders_found_by_another_take > LEAST_FOLDERS_FOUND_BY_ANOTHER_TAKE,
+            "folders were found by a take no news asked for: {}",
+            walk.folders_found_by_another_take
+        );
         assert!(most_panes > 8, "the walk opened panes: {most_panes}");
         assert!(
             walk.shells.dropped().len() > 20,

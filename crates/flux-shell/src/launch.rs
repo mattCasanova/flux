@@ -2,7 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
-use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, TAKEN_OUT, TERM};
+use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, TAKEN_OUT, TERM};
 use crate::error::LaunchError;
 use crate::kind::Kind;
 use crate::scripts::WrittenScripts;
@@ -113,14 +113,18 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
     } else {
         None
     };
+    let mut set = vec![
+        (TERM.into(), known.term.into()),
+        (COLORTERM.into(), known.colorterm.into()),
+    ];
+    if let Some(folder) = known.folder {
+        set.push((PWD.into(), folder.into()));
+    }
     let plain = Launch {
         program: known.program.to_path_buf(),
         arg0,
         arguments: Vec::new(),
-        set: vec![
-            (TERM.into(), known.term.into()),
-            (COLORTERM.into(), known.colorterm.into()),
-        ],
+        set,
         unset: TAKEN_OUT.map(OsString::from).to_vec(),
         folder: known.folder.map(Path::to_path_buf),
     };

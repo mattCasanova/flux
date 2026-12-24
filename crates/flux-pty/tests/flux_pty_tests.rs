@@ -5,9 +5,11 @@
 use std::error::Error;
 use std::fs;
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, start};
+use flux_testdir::Scratch;
 
 const SIZE: PtySize = PtySize {
     columns: 80,
@@ -19,20 +21,40 @@ const SIZE: PtySize = PtySize {
 // Said before a PTY is opened, so it is said in a sandbox too.
 #[test]
 fn a_folder_that_is_gone_is_an_error_naming_it_and_nothing_is_started() {
-    let gone = Path::new("/no/such/flux/folder");
+    is_refused_for(Path::new("/no/such/flux/folder"));
+}
+
+#[test]
+fn a_folder_that_may_not_be_entered_is_refused_as_one_that_is_gone() {
+    let test = Scratch::for_this_test(&[]);
+    let shut = test.path().join("shut");
+    fs::create_dir_all(&shut).expect("a folder");
+    let let_in = |mode| {
+        fs::set_permissions(&shut, fs::Permissions::from_mode(mode)).expect("its owner's to say");
+    };
+    let_in(0o600);
+    let may_enter_all = shut.join(".").is_dir();
+    if !may_enter_all {
+        assert!(shut.is_dir(), "it is there to be seen");
+        is_refused_for(&shut);
+    }
+    let_in(0o700);
+}
+
+fn is_refused_for(folder: &Path) {
     let refused = start(&Start {
         program: Path::new("/bin/sh"),
         arg0: None,
         arguments: &[],
         unset: &[],
         set: &[],
-        folder: Some(gone),
+        folder: Some(folder),
         size: SIZE,
     });
     let Err(StartError::NoFolder(named)) = refused else {
         panic!("started, or refused for another reason: {refused:?}");
     };
-    assert_eq!(named, gone);
+    assert_eq!(named, folder);
 }
 
 #[test]

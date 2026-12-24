@@ -80,8 +80,8 @@ A wake does not end a resize, as an input does: it is not the
 person's doing. Two things are told today: a write to the
 settings file that was not made (`NotSaved`: the changes, and
 the `WriteError` as its cause), and a pane's shell with
-something new (`News::Shell`: the pane's id, and nothing of what
-is new, which is taken from the shell on the thread that draws).
+something new (`News::Shell`: the pane's id alone: what is new is
+taken from the shell on the thread that draws).
 It decides nothing. What does is split in two, the app's data and
 what routes each input to it, so that the compiler and not a test
 keeps what fills the panes in step (Matt, 2026-12-23). How that is
@@ -278,7 +278,8 @@ which (`tell`, `show`, `take`, `type_in`, `scroll`, `ended`), so
 `PaneContent` matches on neither and a new thing to ask is one
 method there. What only a pane with a shell has is one value,
 a `PaneShell` (`pane_shell.rs`): the shell, whether it has
-ended, what its program last asked for (`Latest`'s `modes`,
+ended, what its program last asked for and what its marks last told
+of it (`Latest`'s `modes` and `facts`,
 kept at each take), and two things of the wheel (below): the
 part of a row carried toward an arrow, and whether the wheel
 has turned its view. A `PaneContent`
@@ -317,7 +318,7 @@ of it is Claude's, not yet read by Matt). A take says which command
 runs, by its block, with a frame or with none. The keep that ends the
 change in which one was first seen stamps it, as only the engine reads
 the clock: so its time is short by the moment its shell's news took,
-and one begun in a pane behind is timed from when that is next shown.
+in a pane behind as in front.
 The clock draws it again at each whole second, and only while the pane
 is on screen and the command's header is in its frame.
 A shell
@@ -454,10 +455,10 @@ A shell is
 met at a trait (`shell.rs`), `EngineShell`: it is told its size
 (`resize`, a `TerminalSize`: its cells, one cell's pixels and its
 pane's heights, in one telling), told whether its pane is on screen (`show`:
-shown from its making, and one not shown need not wake the
-engine for each change), asked what it has (`latest`, one
-call that gives one value, `flux-paneframe`'s `Latest`, whose
-frame is none where nothing is new), sent bytes for its
+shown from its making, and one not shown wakes the engine for its end
+and its facts, and need not for its screen), asked what it has
+(`latest`, one call that gives one value, `flux-paneframe`'s `Latest`,
+whose frame is none where nothing is new), sent bytes for its
 program (`send`: queued, and it never waits; it says what
 became of them, the engine's own `Sent`, `Taken` or `Refused`,
 made of the session's in `shell_sessions.rs`), told to move its
@@ -620,6 +621,17 @@ keep after a closing found another end. Nothing learned
 outside a change closes a pane: the take at news of a shell
 only notes the end, inside the change, and the keep that ends
 every change acts on it.
+A pane is in the folder its shell last said (`folders_follow`, the
+last thing `keep` in `router/panes.rs` does, so whichever take found
+it; Claude's, not yet read by Matt). The mux's pane is told, and
+a tab's row, a new tab and a split read it there as before. It is only
+news to the mux: no shell is told anything, and no keep follows. One
+not named from the root is not taken, and is an error in the log, as
+`flux-marks` reads none; a shell that says none, or stops saying,
+leaves its pane where it was. The disk is not asked whether the folder
+is there: a worker's answer would be old by the time a shell starts,
+so the start looks all the same, and falls back (`ShellSessions`,
+below).
 `Contents::keep` is called from one function, `keep_once` in
 `router/panes.rs`, which only that file's `keep` calls, and
 `keep` is called by the door alone: when the
@@ -684,7 +696,8 @@ for a while, and a pane opened then must be closed again. And
 now and then a shell ends by itself, with news of it at once or
 with that news still on its way: after each call no pane is
 open whose shell has said it ended, and the walk counts the
-ends found each way, at news and by another take.
+ends found each way, at news and by another take. Shells go to other
+folders the same two ways, and each pane is where its shell last said.
 `Contents` is the views' `Frames`. As `keep` fills every pane
 before anything is drawn, a pane asked for that nothing fills is
 a way of changing the tabs that did not end in `keep`: it is an
@@ -731,13 +744,17 @@ plain shell's terminal is made with none. The disk and the random
 source are met at a private trait, `Supplies`, for the tests.
 What the launch says the terminal is (`TERM`, `COLORTERM`) is no
 choice handed in: the maker names the session's two constants.
-A shell whose folder is gone (the session's `NoFolder`) starts
-in the home folder, the old Flux's rule, with a warning in the
-log; the old Flux also said so in a notice, which is not ported.
-The pane is still called by the folder that is gone. Any other
-failure, or the home folder gone too, is a `NoShell`. The fall
-back is tested with a function in the session's place that
-opens no PTY.
+A shell whose folder is gone, or may not be entered (the session's
+`NoFolder`), starts in the home folder, the old Flux's rule for the
+first; and with no home folder to start in, where Flux itself is
+(Claude's, not yet read by Matt). So a folder never refuses a tab or a
+split. Each is a warning in the log that names no folder, as it is one
+a shell said; the old Flux also said so in a notice, which is not
+ported. The pane is called by its folder until its shell says where it
+is. Any other failure is a `NoShell`. The look at the folder is on the
+thread that draws, and so is the fork: a dead network folder can hold
+both up (an exception to the rule on what waits, Claude's, not yet read
+by Matt).
 `TestCards` (`test_card.rs`) is a maker Flux itself never uses:
 it is what the tests and the `picture` example fill a pane with,
 where no shell may be started, and it is public in the engine,
@@ -1109,42 +1126,14 @@ between two panes, with the window without the keyboard, the
 search field, a tab going behind, a pane closed, that a
 report rests no view, that a report goes by what the program
 asks at the moment, and that a shell found ended by the take
-before a report has its pane closed in that change. Ten
-tests start
-a real shell (`tests/pty.rs`, skipped where no PTY opens, as the
-session's are): a `Router` made with the real maker, whose
+before a report has its pane closed in that change. Those
+that start a real shell are `tests/pty.rs`, skipped where no PTY opens,
+as the session's are: a `Router` made with the real maker, whose
 program is a script that sets a made-up home and a fixed prompt
-and becomes `/bin/sh`, is handed each pane's news as it comes,
-up to a deadline, until the pane draws the prompt; and in the
-second a command is then typed as key inputs, and the pane
-draws the line the shell echoed, what the command printed on a
-row of its own, and the prompt again; and in the third the
-shell's program asks the system its screen's size
-(`flux-testpty`'s script, typed as key inputs), and reads the
-cells of the pane with the pixels the router was handed, and
-after a new scale with the same cells, the new pixels; and in
-the fourth, of two panes each with a real shell, `exit` typed
-as key inputs closes the pane in focus, and the other draws
-what is typed next; and in the fifth the state is handed a
-theme with a background no theme has, and the shell's program
-asks its background (`flux-testpty`'s script, typed as key
-inputs) and prints the one it read, once; and in the sixth the
-shell prints 200 numbered lines, typed for as key inputs, and
-the window is made ten rows taller: the pane draws the ten
-lines before those it showed, which had left the screen; and
-in the seventh the shell prints 200 numbered lines and the
-wheel is turned ten notches up over its pane, which draws the
-lines ten before those it showed, and then down past its
-rest, where it draws the newest again; and in the eighth the
-stand-in clipboard holds a command, which is pasted by its
-action and drawn on the shell's command line, and Enter then
-runs it and the pane draws what it printed. The last two start a
-real zsh, skipped where there is none, with a made-up home whose
-`.zshrc` sets the prompt: a command and `exit` are typed as key
-inputs, and the pane draws what it did with no marks, while its
-terminal logs each mark up to `exit`'s, in order; the second with the script
-files removed after they were written, which are there again.
-The wheel is `wheel.rs`, and a header's time `headers.rs`.
+and becomes `/bin/sh`, or a real zsh, where there is one, is handed
+each pane's news as it comes, up to a deadline.
+The wheel is `wheel.rs`, a header's time `headers.rs`, and the folder a
+pane is in `folders.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the
 first only to tell "no PTY opens here" from any other failure.

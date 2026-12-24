@@ -302,7 +302,7 @@ fn a_prompt_after_a_program_died_on_the_alternate_screen_has_its_strip_on_the_ma
     feed(&mut terminal, &ours("D;255", "ms=5;"));
     feed(&mut terminal, &prompt());
     let latest = terminal.latest();
-    assert_eq!(latest.running, None, "ssh has ended");
+    assert_eq!(latest.facts.running, None, "ssh has ended");
     let front = latest.frame.expect("another screen");
     assert_eq!(
         shown(&front),

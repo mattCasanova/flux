@@ -73,6 +73,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use flux_color::Color;
+    use flux_marks::Nonce;
     use flux_math::GridSize;
     use flux_palette::Palette;
     use flux_terminal::{Terminal, TerminalSetup};
@@ -102,6 +103,30 @@ mod tests {
             }),
         );
         (shared, wakes)
+    }
+
+    // A pane that nobody sees, whose shell signs its marks.
+    fn hidden() -> (Shared, Arc<AtomicUsize>) {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&wakes);
+        let setup = TerminalSetup::new(PALETTE).with_nonce(nonce());
+        let shared = Shared::new(
+            Terminal::new(SIZE, setup),
+            Box::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        shared.show(false);
+        (shared, wakes)
+    }
+
+    fn nonce() -> Nonce {
+        Nonce::new([0x5e; 16])
+    }
+
+    fn mark(before: &str, after: &str) -> Vec<u8> {
+        let so_far = format!("133;{before};flux={};{after}", nonce().as_text());
+        format!("\x1b]{so_far}{}\x07", so_far.len()).into_bytes()
     }
 
     fn rows(shared: &Shared) -> Vec<String> {
@@ -176,6 +201,31 @@ mod tests {
         let _taken = shared.take();
         read(OneAtATime(text), &shared, |_| {});
         assert_eq!(wakes.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_pane_not_shown_is_woken_once_for_new_facts_and_for_no_output_nor_an_empty_take() {
+        let (shared, wakes) = hidden();
+        let fed = |bytes: &[u8]| {
+            shared.feed(bytes).expect("the lock is whole");
+            wakes.load(Ordering::SeqCst)
+        };
+        assert_eq!(fed(b"output\r\n"), 0);
+        for (count, change) in [
+            (1, mark("F", "folder=/a;")),
+            (2, mark("A", "")),
+            (3, mark("C", "")),
+            (4, mark("D;0", "")),
+        ] {
+            assert_eq!(fed(&change), count);
+            assert_eq!(fed(b"output\r\n"), count, "merged until it is taken");
+            assert!(shared.take().frame.is_some());
+            assert_eq!(fed(b"output\r\n"), count);
+            let _frame = shared.take();
+            assert!(shared.take().frame.is_none(), "nothing is new");
+            assert_eq!(fed(b"output\r\n"), count);
+        }
+        assert_eq!(fed(&mark("F", "folder=/a;")), 4, "the folder it was in");
     }
 
     #[test]

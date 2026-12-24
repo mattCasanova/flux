@@ -51,6 +51,10 @@ impl Tab {
         self.panes.iter().find(|pane| pane.id() == id)
     }
 
+    pub(crate) fn pane_mut(&mut self, id: PaneId) -> Option<&mut Pane> {
+        self.panes.iter_mut().find(|pane| pane.id() == id)
+    }
+
     // The pane the keys go to.
     #[must_use]
     pub fn focus(&self) -> PaneId {

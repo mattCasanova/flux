@@ -8,9 +8,9 @@ use thiserror::Error;
 // in a log or on screen.
 #[derive(Debug, Error)]
 pub enum StartError {
-    // Said before anything is opened: left to the system, a start in
-    // a folder that is gone fails as a program that is not there
-    // does.
+    // Gone, or not to be entered. Said before anything is opened:
+    // left to the system, a start in a folder that is gone fails as a
+    // program that is not there does.
     #[error("{0:?} is not a folder to start in")]
     NoFolder(PathBuf),
     // A Mac allows about 511 at once (`kern.tty.ptmx_max`).

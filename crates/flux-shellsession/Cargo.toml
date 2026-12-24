@@ -19,6 +19,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 flux-cells = { workspace = true }
 flux-color = { workspace = true }
+flux-marks = { workspace = true }
 flux-palette = { workspace = true }
 flux-testdir = { workspace = true }
 flux-testlog = { workspace = true }

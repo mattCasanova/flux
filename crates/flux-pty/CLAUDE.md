@@ -21,8 +21,10 @@ again, up to 8 tries (`open.rs`): a Mac's kernel answers an open
 of a new PTY with its own "open again" (error -6) when another
 open took the same one first, 3 times in 8,000 with 16 threads
 opening at once, which the tests do. A `StartError` says what failed: a
-folder that is not there (`NoFolder`, checked first, the old
-Flux's rule: the caller falls back, not this crate), no PTY left
+folder that is not there or may not be entered (`NoFolder`, looked at
+first, and again if the start fails: the caller falls back, not this
+crate; the look is on the caller's thread, and a dead network folder
+can hold it up), no PTY left
 (`NoPty`; a Mac allows about 511), a PTY that did not take its
 size (`NoSize`), a program that is not there (`NoProgram`), or
 one that did not start (`NotStarted`, with its cause). `Pty::resize` tells the program a new size. The read
@@ -36,7 +38,5 @@ program to end, kills it if it has not within a second (20 tries
 200 ms), and reaps it. Nothing is joined. Whoever holds the read
 side reads on to its end after the drop: on a Mac a program
 cannot finish ending while its PTY holds what nobody reads. Its
-tests that need no PTY are `tests/flux_pty_tests.rs`, among them
-that only this crate names the two libraries; those that start
-`/bin/sh` on a real PTY are `tests/pty.rs`; those at the foot of
-`open.rs` and `size.rs` are of what is not public.
+tests that need no PTY are `tests/flux_pty_tests.rs`; those that start
+`/bin/sh` on a real PTY are `tests/pty.rs`.

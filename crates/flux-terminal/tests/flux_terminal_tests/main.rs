@@ -4,6 +4,7 @@
 
 mod blocks;
 mod colors;
+mod facts;
 mod generated;
 mod generated_marks;
 mod helpers;

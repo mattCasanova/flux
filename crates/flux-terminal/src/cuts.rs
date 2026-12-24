@@ -21,7 +21,7 @@ pub enum Prompt {
 // comes after begins at the screen's top.
 #[derive(Debug, Default)]
 pub(crate) struct Cuts {
-    // For the commands started after it was said.
+    // As it was said last, for what is started after.
     folder: Option<HiddenBytes>,
     prompt: Prompt,
     // With the alternate screen in front the main one's rows are out
@@ -39,6 +39,10 @@ enum Cut {
 impl Cuts {
     pub(crate) const fn prompt(&self) -> Prompt {
         self.prompt
+    }
+
+    pub(crate) const fn folder(&self) -> Option<&HiddenBytes> {
+        self.folder.as_ref()
     }
 
     pub(crate) fn whole(

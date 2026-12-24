@@ -1,6 +1,6 @@
 use flux_cells::Row;
 use flux_math::{GridSize, RowsUp};
-use flux_paneframe::Latest;
+use flux_paneframe::{Facts, Latest};
 use flux_terminal::Terminal;
 
 use crate::helpers::{rows, setup, shown, size};
@@ -40,9 +40,9 @@ impl Two {
     }
 
     fn latest(&mut self) -> [Latest; 2] {
-        // But for the one thing only marks tell.
+        // But for what only marks tell.
         let marked = Latest {
-            running: None,
+            facts: Facts::NONE,
             ..self.marked.latest()
         };
         [marked, self.plain.latest()]

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Row};
 use flux_math::{GridSize, RowsUp, TerminalSize};
-use flux_paneframe::{Latest, Modes, PaneFrame};
+use flux_paneframe::{Facts, Latest, Modes, PaneFrame};
 
 use crate::constants::{
     CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
@@ -56,7 +56,7 @@ impl EngineShell for TestCard {
             frame: Some(card(self.size, self.folder.as_deref())),
             ended: false,
             modes: Modes::default(),
-            running: None,
+            facts: Facts::NONE,
         }
     }
 

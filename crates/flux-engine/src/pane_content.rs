@@ -1,4 +1,5 @@
 use std::mem;
+use std::path::Path;
 use std::time::Instant;
 
 use flux_keys::KeyboardReport;
@@ -137,6 +138,10 @@ impl PaneContent {
             self.frame = frame;
         }
         new
+    }
+
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.fills.folder()
     }
 
     // A command its shell was seen to run in this change began now.

@@ -1,9 +1,10 @@
 use std::ops::Range;
 
-use flux_blocks::{BlockId, Run, Strip};
+use flux_blocks::{Run, Strip};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
+use crate::facts::Facts;
 use crate::modes::Modes;
 
 // What a pane shows of its shell at one moment, as plain values: a
@@ -175,9 +176,6 @@ pub struct Latest {
     // said at every take, with a frame or with none, as a program
     // can ask for a thing and draw nothing.
     pub modes: Modes,
-    // The command that runs, told by its block, if one does: said at
-    // every take, as it may have left the frame before a first one, and
-    // by its name, as one may have ended and another begun since. Who
-    // reads the clock stamps when it was first seen: no shell says when.
-    pub running: Option<BlockId>,
+    // What the shell's marks tell of it, at every take too.
+    pub facts: Facts,
 }

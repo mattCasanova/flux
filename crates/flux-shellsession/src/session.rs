@@ -153,7 +153,8 @@ impl ShellSession {
     }
 
     // Whether its pane is on screen. One that is not wakes the loop
-    // only for what happens (its shell's end), not for each read.
+    // only for what happens (its shell's end, new facts of it), not for
+    // each read.
     #[expect(
         clippy::needless_pass_by_ref_mut,
         reason = "one holder is meant: whether a pane is shown is one caller's to say"

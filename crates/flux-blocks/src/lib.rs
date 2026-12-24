@@ -11,7 +11,7 @@ mod strip;
 mod view_top;
 mod wrap;
 
-pub use block::{Block, BlockId};
+pub use block::{Block, BlockId, Ended};
 pub use column::{Column, InView};
 pub use command::{Command, CommandLine, End, HiddenBytes, Run};
 pub use join::join;

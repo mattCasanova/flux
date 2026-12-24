@@ -68,12 +68,14 @@ does one thing and lets go), and a lock whose holder panicked is
 handed to nobody again: such a session is taken as ended, and
 every `latest` of it says so with no frame.
 `wakes.rs` says when the wake is called: after a step, once,
-and not again until a frame is taken (the take clears it before
-it takes, so a read that lands meanwhile wakes again, sometimes
-for a frame that already has it); a session not shown is woken
-for no step, only for its shell's end. Shown again it is woken
-once if its screen changed meanwhile, or if a wake was out when
-it was hidden and no frame was taken since: whoever was woken
+and not again until a frame is taken. A step and a take each settle
+that under the lock, so a take owes no wake for what it took; one
+already due may still be called just after it. A session not shown is
+woken for its shell's end and for a step that leaves its facts others
+than the last take gave (`Terminal::has_new_facts`), and for no other:
+a flood in it wakes nobody. (Claude's, not yet read by Matt.) Shown
+again it is woken once if its screen changed meanwhile, or if a wake was out
+when it was hidden and no frame was taken since: whoever was woken
 may have taken none, and would never come. One wake too many is
 a take that finds nothing; one too few is a stale screen. The
 contract: a wake is answered by a take, whether or not the pane
@@ -165,19 +167,7 @@ dropped, not before. The engine holds one for each pane
 (`flux-engine`'s `shell_sessions.rs`).
 Its tests that need no PTY are `tests/flux_shellsession_tests.rs`
 (what it may name, no clock, no guard in its public face); those
-that start `/bin/sh` on a real PTY are `tests/pty.rs`, two of
-them of the pixels: the shell's program reads from the system
-the screen's pixels it was started with and each new size's,
-those of a size that differs in the cell alone and none where
-the cell is too large; and a size that differs in a cell's
-pixels alone signals the program. One is of the colors: the
-shell's program asks its background and reads the one the
-session was started with, ended by a bell as it asked, and
-asks a gray of the 256 and reads it ended by ST
-(`flux-testpty`'s script for the first). One is of the view:
-after a flood, a view scrolled ten rows up is taken as the
-lines ten before the screen's, a scroll of none gives no
-frame, and at rest it is the screen again. Those at
+that start `/bin/sh` on a real PTY are `tests/pty.rs`. Those at
 the foot of its files are of what is not public: the lock (two
 threads, counted in the holder's steps and not in time), the
 wakes, the reader's loop on made-up bytes, what waits, what a

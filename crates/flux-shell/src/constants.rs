@@ -28,6 +28,11 @@ pub(crate) const HIDDEN: &str = "hidden";
 pub(crate) const TERM: &str = "TERM";
 pub(crate) const COLORTERM: &str = "COLORTERM";
 
+// The folder a shell is in, by the way it came there: started with one
+// that is no name of where it is, it asks the system, which knows no
+// link.
+pub(crate) const PWD: &str = "PWD";
+
 // Every shell is told it is a login shell the same way: it is started
 // under its own name with this before it (`-zsh`).
 pub(crate) const LOGIN_MARK: &str = "-";
@@ -36,8 +41,8 @@ pub(crate) const LOGIN_MARK: &str = "-";
 // terminal or multiplexer Flux itself was started from says of
 // itself. A shell in a pane is in Flux, not in that other one. The
 // list is Claude's choice, not the old Flux's, which took nothing
-// out. Left in, as the person's own: the folders (`PWD`, `OLDPWD`,
-// `CDPATH`), `SHLVL`, the locale, `SSH_AUTH_SOCK` and `GIT_*`.
+// out. Left in, as the person's own: the folders (`OLDPWD`, `CDPATH`),
+// `SHLVL`, the locale, `SSH_AUTH_SOCK` and `GIT_*`.
 pub(crate) const TAKEN_OUT: [&str; 21] = [
     // That other terminal's size, and how to draw on it. A size
     // handed on is believed over the PTY's own: bash 3.2, a Mac's

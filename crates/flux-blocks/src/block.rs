@@ -11,6 +11,13 @@ use crate::strip::Headed;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlockId(u64);
 
+// Which command ended, and how: two in a row may end the same way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ended {
+    pub block: BlockId,
+    pub how: End,
+}
+
 // One command and the lines it printed, or lines that are no
 // command's: a shell's prompt, a job's notice, all that is written in
 // a pane whose shell sends no marks.
@@ -117,6 +124,8 @@ impl Prompted<'_> {
 pub(crate) struct Blocks {
     kept: VecDeque<Kept>,
     made: u64,
+    // The command that ended last. Its block may have gone.
+    last_ended: Option<Ended>,
 }
 
 impl Blocks {
@@ -220,7 +229,20 @@ impl Blocks {
             && let What::Command(command) = &mut last.what
         {
             command.end(end);
+            self.last_ended = Some(Ended {
+                block: last.id,
+                how: end,
+            });
         }
+    }
+
+    pub(crate) const fn last_ended(&self) -> Option<Ended> {
+        self.last_ended
+    }
+
+    pub(crate) fn newest_prompt(&self) -> Option<BlockId> {
+        let newest = self.kept.iter().rev().find(|block| block.is_prompt());
+        newest.map(|prompt| prompt.id)
     }
 
     pub(crate) fn running(&self) -> Option<BlockId> {

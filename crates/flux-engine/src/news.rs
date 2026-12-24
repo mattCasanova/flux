@@ -10,9 +10,10 @@ use flux_mux::PaneId;
 pub enum News {
     NotSaved(NotSaved),
     // A pane's shell has something new to take: its screen changed,
-    // or it ended. Which pane, and nothing of what is new: that is
-    // taken from the shell itself, on the thread that draws. A shell
-    // sends no second one until the first is answered by a take.
+    // or its facts, or it ended. Which pane, and nothing of what is
+    // new: that is taken from the shell itself, on the thread that
+    // draws. A shell sends no second one until the first is answered
+    // by a take.
     Shell(PaneId),
 }
 

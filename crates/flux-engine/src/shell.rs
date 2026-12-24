@@ -20,7 +20,8 @@ pub trait EngineShell: fmt::Debug {
     // Whether its pane is on screen. A shell is shown from its
     // making until it is told otherwise. One that is not need not
     // wake the engine for each change to its screen: the engine
-    // takes what is new when the pane is shown again.
+    // takes what is new when the pane is shown again. It wakes it
+    // for its end, and for new facts, which a tab's row may say.
     fn show(&mut self, shown: bool);
     // What is new of it since the last take. It is taken, not
     // read: what happened since then is to come with the frame,

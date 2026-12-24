@@ -10,7 +10,8 @@ started under its own name with a dash before it (`-zsh`), which
 is how every shell is told, so no argument is passed. `TERM` and
 `COLORTERM` are set to what it is handed (the old Flux's
 `xterm-256color` and `truecolor` are the caller's to hand in:
-`flux-screenbuffer`'s `TERM` and `COLORTERM`).
+`flux-screenbuffer`'s `TERM` and `COLORTERM`). `PWD` is the folder, where
+there is one, so a shell says a link by its name (Claude's, not yet read by Matt).
 The old Flux also wrote `LANG` over the person's: that is not
 ported, and the locale is handed on as it is. Taken out is what
 the terminal or multiplexer Flux itself was started from says of
@@ -26,9 +27,8 @@ window or session of it this is: `TMUX`, `TMUX_PANE`, `STY`,
 `ITERM_SESSION_ID`, `KITTY_WINDOW_ID`, `KITTY_PID`,
 `WEZTERM_PANE`, `WEZTERM_UNIX_SOCKET`, `ALACRITTY_WINDOW_ID`,
 `ALACRITTY_SOCKET`, `GHOSTTY_RESOURCES_DIR`, `WINDOWID`,
-`VTE_VERSION`. Left as they are, the person's own: `PWD`,
-`OLDPWD`, `CDPATH`, `SHLVL`, the locale, `SSH_AUTH_SOCK` and
-`GIT_*`. It reads no environment and no file,
+`VTE_VERSION`. Left as they are, the person's own: `OLDPWD`,
+`CDPATH`, `SHLVL`, the locale, `SSH_AUTH_SOCK` and `GIT_*`. It reads no environment and no file,
 starts no thread and names none of Flux's crates, and a test
 keeps it so. `choose` (`choose.rs`) says which program the shell
 is, the old Flux's rule (its `shell_for`): the one `SHELL`

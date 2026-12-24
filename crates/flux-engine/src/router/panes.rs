@@ -9,8 +9,9 @@ use crate::kept::{Kept, Round, Unfilled};
 
 // What fills the panes is brought back in step with the mux and the
 // layout, and where a pane's shell has ended, or could not be
-// started, the mux is brought back in step with that. True when what
-// a pane shows changed.
+// started, the mux is brought back in step with that. Then each pane is
+// put in the folder its shell says it is in. True when what is drawn
+// changed.
 //
 // The panes are kept, and most often that is all. Where the keep
 // hands panes back, each is acted on and the panes are kept again,
@@ -28,6 +29,12 @@ use crate::kept::{Kept, Round, Unfilled};
 // the mux, what fills the panes, the notices and the way out, and
 // no one of them knows the others.
 pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
+    let shows_another = in_rounds(state, handed);
+    let moved = folders_follow(state);
+    moved || shows_another
+}
+
+fn in_rounds(state: &mut State, handed: Handed<'_>) -> bool {
     let first = keep_once(state, handed);
     if first.unfilled.is_empty() && first.ended.is_empty() {
         return first.changed;
@@ -37,6 +44,18 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
         round = closed_and_kept(state, handed, &ended);
     }
     true
+}
+
+// Last, as any take before may have learned of another folder, in the
+// change or in the keep. It moves no pane and tells no shell, so no keep
+// follows it. True when a pane is in another, which its tab's row may
+// say.
+fn folders_follow(state: &mut State) -> bool {
+    let mut moved = false;
+    for (pane, folder) in state.contents.folders() {
+        moved |= state.mux.pane_is_in(pane, folder);
+    }
+    moved
 }
 
 // The panes whose shells ended go first. A pane with no shell stays

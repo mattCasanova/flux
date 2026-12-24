@@ -1,11 +1,14 @@
+use std::ffi::OsStr;
 use std::mem;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::Path;
 
 use flux_keys::{
     Asked, KeyboardReport, key_bytes, keyboard_report_bytes, paste_bytes, paths_as_typed,
 };
 use flux_math::TerminalSize;
 use flux_mux::PaneId;
-use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
+use flux_paneframe::{Facts, HiddenBytes, Latest, Modes, PaneFrame, Screen};
 
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
@@ -14,10 +17,10 @@ use crate::typing::{Outcome, Pasted, Typed, Typing};
 use crate::wheel_arrows::WheelArrows;
 
 // What only a pane with a shell has, as one value: the shell,
-// whether it has ended, and what its program last asked for. What
-// such a pane comes to have besides (a title, a place scrolled to)
-// is a field here. Its input box will not be: that is a type of its
-// own, with its own state, which this one owns.
+// whether it has ended, what its program last asked for and what its
+// marks last told of it. What such a pane comes to have besides (a
+// title) is a field here. Its input box will not be: that is a type
+// of its own, with its own state, which this one owns.
 #[derive(Debug)]
 pub(crate) struct PaneShell {
     pane: PaneId,
@@ -26,6 +29,8 @@ pub(crate) struct PaneShell {
     // As the last take gave it: a key is turned into bytes by this,
     // with nothing asked of the shell, which may be busy.
     modes: Modes,
+    // As the last take gave them.
+    facts: Facts,
     // The wheel as arrows, for a program on the alternate screen.
     arrows: WheelArrows,
     // Whether the wheel has turned the view since it was last put
@@ -50,6 +55,7 @@ impl PaneShell {
             shell,
             ended: false,
             modes: Modes::default(),
+            facts: Facts::NONE,
             arrows: WheelArrows::default(),
             wheel_turned: false,
             run_time: RunTime::default(),
@@ -96,14 +102,37 @@ impl PaneShell {
             frame,
             ended,
             modes,
-            running,
+            facts,
         } = self.shell.latest();
         if ended && !mem::replace(&mut self.ended, true) {
             self.shell_ended();
         }
         self.modes = modes;
-        self.run_time.seen(running);
+        self.learn(facts);
         frame
+    }
+
+    fn learn(&mut self, facts: Facts) {
+        self.run_time.seen(facts.running);
+        let was = mem::replace(&mut self.facts, facts);
+        // `flux-marks` reads no such folder. None is not one: the shell
+        // has said none, or its mark was broken, which the log has.
+        if self.facts.folder != was.folder && self.facts.folder.is_some() && self.folder().is_none()
+        {
+            log::error!(
+                "the shell of {:?} says it is in a folder that is not named from the root: the pane keeps the one it had",
+                self.pane
+            );
+        }
+    }
+
+    // Where the shell last said it is. The disk is asked nothing, and the
+    // folder may have gone since: a shell started in it then starts in
+    // the home folder (`shell_sessions.rs`).
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        let said = self.facts.folder.as_ref().map(HiddenBytes::as_bytes);
+        said.map(|bytes| Path::new(OsStr::from_bytes(bytes)))
+            .filter(|folder| folder.is_absolute())
     }
 
     // Said once, by the pane's id and nothing of what it printed.

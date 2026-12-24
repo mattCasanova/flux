@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flux_math::{GridSize, PaneHeights, RowsUp};
-use flux_paneframe::{Latest, Modes};
+use flux_paneframe::{Facts, Latest, Modes};
 use flux_terminal::Terminal;
 
 use crate::fair_lock::{FairLock, Poisoned};
@@ -36,10 +36,30 @@ impl Shared {
     // One step of the reader: the lock is held for these bytes and
     // no longer, and the wake is called with it let go. What the
     // screen answers the program is given back.
+    //
+    // New facts are of more than the screen, so a pane nobody sees is
+    // woken for them too. They are new until a take gives them, and
+    // wakes are merged until one does: so a change is one wake, and what
+    // is fed once it is taken is none.
     pub(crate) fn feed(&self, bytes: &[u8]) -> Result<Vec<u8>, Poisoned> {
-        let answers = self.terminal.lock()?.feed(bytes);
-        self.wake_if(self.wakes.changed());
+        let (answers, due) = self.fed(bytes)?;
+        self.wake_if(due);
         Ok(answers)
+    }
+
+    // Whether a wake is due is settled under the lock, as `take` settles
+    // that none is: a take between the two would have the facts, and be
+    // followed by a wake for them.
+    fn fed(&self, bytes: &[u8]) -> Result<(Vec<u8>, bool), Poisoned> {
+        let mut terminal = self.terminal.lock()?;
+        let answers = terminal.feed(bytes);
+        let due = if terminal.has_new_facts() {
+            self.wakes.happened()
+        } else {
+            self.wakes.changed()
+        };
+        drop(terminal);
+        Ok((answers, due))
     }
 
     // Said under the lock, so that it comes with a frame: whoever
@@ -67,10 +87,13 @@ impl Shared {
     // said to have ended from here on. It is an error in the log
     // once.
     pub(crate) fn take(&self) -> Latest {
-        self.wakes.taken();
         match self.terminal.lock() {
-            Ok(mut terminal) => terminal.latest(),
+            Ok(mut terminal) => {
+                self.wakes.taken();
+                terminal.latest()
+            }
             Err(poisoned) => {
+                self.wakes.taken();
                 if !self.poisoned.swap(true, Ordering::SeqCst) {
                     log::error!("a shell is taken as ended: {poisoned}");
                 }
@@ -80,7 +103,7 @@ impl Shared {
                     frame: None,
                     ended: true,
                     modes: Modes::default(),
-                    running: None,
+                    facts: Facts::NONE,
                 }
             }
         }

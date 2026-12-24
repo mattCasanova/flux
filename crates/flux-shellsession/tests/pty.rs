@@ -19,8 +19,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
+use flux_marks::Nonce;
 use flux_math::{GridSize, PaneHeights, PixelSize, RowPart, RowsTall, RowsUp, TerminalSize};
 use flux_palette::Palette;
+use flux_paneframe::{End, Facts};
 use flux_shell::{Known, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
@@ -87,6 +89,7 @@ struct Running {
     wakes: Receiver<()>,
     rows: Vec<String>,
     ended: bool,
+    facts: Facts,
     // Held for its drop, which removes the made-up home.
     home: Scratch,
 }
@@ -118,6 +121,7 @@ impl Running {
     fn take(&mut self) -> bool {
         let latest = self.session.latest();
         self.ended = latest.ended;
+        self.facts = latest.facts;
         let new = latest.frame.is_some();
         if let Some(frame) = latest.frame {
             self.rows = frame
@@ -263,6 +267,14 @@ const fn of(columns: u16, rows: u16) -> TerminalSize {
 }
 
 fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
+    started_with(TerminalSetup::new(palette()), size, files)
+}
+
+fn started_with(
+    setup: TerminalSetup,
+    size: TerminalSize,
+    files: &[(&str, &str)],
+) -> Option<Running> {
     let home = Scratch::for_this_test(files);
     let mut launch = launch(Known {
         program: Path::new(SH),
@@ -285,7 +297,7 @@ fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
         .extend(["ENV", "BASH_ENV", "PROMPT_COMMAND"].map(OsString::from));
     let (wake, wakes) = channel();
     let session = or_skip(
-        ShellSession::start(&launch, size, TerminalSetup::new(palette()), move || {
+        ShellSession::start(&launch, size, setup, move || {
             // A test that has ended hears no more wakes.
             let _gone = wake.send(());
         }),
@@ -297,6 +309,7 @@ fn started(size: TerminalSize, files: &[(&str, &str)]) -> Option<Running> {
         wakes,
         rows: Vec::new(),
         ended: false,
+        facts: Facts::NONE,
         home,
     })
 }
@@ -311,6 +324,15 @@ fn palette() -> Palette {
     )
     .with_cursor(Color::from_rgb(0xfe, 0xdc, 0xba))
     .with_sixteen([Color::from_rgb(0x01, 0x23, 0x45); 16])
+}
+
+fn nonce() -> Nonce {
+    Nonce::new([0x5e; 16])
+}
+
+fn mark(before: &str, after: &str) -> String {
+    let so_far = format!("133;{before};flux={};{after}", nonce().as_text());
+    format!("\x1b]{so_far}{}\x07", so_far.len())
 }
 
 fn shell() -> Option<Running> {
@@ -417,6 +439,50 @@ fn a_shell_that_is_not_shown_wakes_for_no_flood_and_once_when_it_is_shown_again(
     running.until_woken("shown again with a screen that changed");
     assert_eq!(running.waiting_wakes(), 0, "once");
     running.until_row(LAST_OF_THE_FLOOD);
+}
+
+// The marks are files the shell prints, as this one signs none itself.
+#[test]
+fn a_shell_that_is_not_shown_wakes_for_new_facts_and_for_no_flood_after_them() {
+    let moves = mark("F", "folder=/somewhere;");
+    let (starts, ends) = (mark("C", ""), mark("D;3", ""));
+    let Some(mut running) = started_with(
+        TerminalSetup::new(palette()).with_nonce(nonce()),
+        SIZE,
+        &[("moves", &moves), ("starts", &starts), ("ends", &ends)],
+    ) else {
+        return;
+    };
+    running.until_prompt();
+    running.hide();
+
+    running.typed("cat moves");
+    running.until_woken("another folder");
+    assert!(running.take());
+    assert_eq!(running.facts.folder, Some(b"/somewhere".to_vec().into()));
+
+    running.typed("cat starts");
+    running.until_woken("a command's start");
+    running.take();
+    assert!(running.facts.running.is_some());
+
+    running.typed("cat ends");
+    running.until_woken("a command's end");
+    running.typed(FLOOD);
+    running.until_file("flooded");
+    assert_eq!(running.waiting_wakes(), 0, "merged until a take");
+    running.take();
+    running.take();
+    let ended = End::Known {
+        exit_code: 3_i32,
+        ran_for: None,
+    };
+    assert_eq!(running.facts.last_ended.map(|last| last.how), Some(ended));
+    assert_eq!(running.facts.running, None);
+
+    running.typed(&format!("{FLOOD}-again"));
+    running.until_file("flooded-again");
+    assert_eq!(running.waiting_wakes(), 0, "no fact is new");
 }
 
 #[test]

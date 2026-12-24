@@ -9,6 +9,7 @@ mod drive;
 mod engine;
 mod fakes;
 mod focus_reports;
+mod folders;
 mod gaps;
 mod headers;
 mod keyboard;

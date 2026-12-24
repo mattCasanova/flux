@@ -1,6 +1,6 @@
 use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
 use flux_math::GridSize;
-use flux_paneframe::{Latest, Modes, PaneFrame, Screen};
+use flux_paneframe::{Facts, Latest, Modes, PaneFrame, Screen};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
@@ -27,7 +27,7 @@ fn frame(rows: [&str; 3], (column, row): (u16, u16)) -> Latest {
         frame: Some(of(SIZE, &rows, Cursor::at(column, row))),
         ended: false,
         modes: NOTHING_ASKED,
-        running: None,
+        facts: Facts::NONE,
     }
 }
 
@@ -39,7 +39,7 @@ const NOTHING_NEW: Latest = Latest {
     frame: None,
     ended: false,
     modes: NOTHING_ASKED,
-    running: None,
+    facts: Facts::NONE,
 };
 
 #[test]
@@ -207,7 +207,7 @@ fn the_end_alone_gives_no_frame_and_a_new_size_after_it_still_does() {
             frame: Some(of(WIDER, &[""; 3], Cursor::at(0, 0))),
             ended: true,
             modes: NOTHING_ASKED,
-            running: None,
+            facts: Facts::NONE,
         }
     );
 }

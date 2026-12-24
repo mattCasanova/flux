@@ -27,8 +27,9 @@ ended (`ended`, true at every take after its end), so that what happened
 since the last asking comes with
 the frame it belongs to. Its frame is an `Option`: none says the
 screen shows what the last frame given did, so a shell with nothing
-new copies no rows. It also says which command runs, by its block
-(`running`), at every take, as it may never be in a frame. And it says
+new copies no rows. At every take it also says what the shell's marks
+tell of it (`facts`, a `Facts`; `flux-terminal`, "The facts"), as that
+may never be in a frame, and
 what the shell's program has asked for (`modes`, a `Modes`:
 `app_cursor`, the arrows in their application form; `in_front`,
 which `Screen` is in front, the crate's own enum; `mouse_reports`,
@@ -39,11 +40,10 @@ whether the wheel is arrows on the alternate screen;
 gained and lost), at
 every take, with a frame or with none: whoever holds the pane
 keeps the last and turns a key into bytes by it, and says where
-a turn of the wheel goes, on the thread
-that draws, with nothing asked of the shell. `Modes::default()`
-is what a new screen has, the wheel as arrows on. `Modes` is this
-crate's own type and not the encoder's `Asked`, so this crate
-names no `flux-keys`, and not the screen's, so the views name
+a turn of the wheel goes, with nothing asked of the shell.
+`Modes::default()` is what a new screen has, the wheel as arrows on.
+`Modes` is this crate's own type and not the encoder's `Asked`, so this
+crate names no `flux-keys`, and not the screen's, so the views name
 no screen. Of Flux's crates
 it names only `flux-blocks`, `flux-cells` and `flux-math`, and a test keeps it
 from naming the window, the GPU, the views or the engine

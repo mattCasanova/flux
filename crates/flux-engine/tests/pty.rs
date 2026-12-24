@@ -22,8 +22,8 @@
 use std::cell::Cell;
 use std::error::Error as _;
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
@@ -815,12 +815,15 @@ fn with_a_real_zsh(
     Some((router, news, said))
 }
 
-// By the folder each says, the home of the test.
-fn headers(router: &Router) -> usize {
+// The folder each says, from the home of the test. A tab's row, left of
+// them, says one too.
+fn headers(router: &Router) -> Vec<String> {
     let list = router.draw_list(handed());
     list.texts()
-        .filter(|text| text.content.ends_with("/home"))
-        .count()
+        .filter(|text| text.origin.x >= router.sidebar().room())
+        .map(|text| text.content.clone())
+        .filter(|text| text.starts_with(['~', '/']))
+        .collect()
 }
 
 // A command and then `exit`, typed as keys to a real zsh: what
@@ -832,11 +835,11 @@ fn logged_of_a_command_and_an_exit(
     let (lines, on_this_thread) = logged_by(|| {
         let (mut router, news, said) = with_a_real_zsh(test, after_the_scripts_are_written)?;
         let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
-            headers(router) == 1
+            headers(router) == ["~"]
         });
         type_a_line(&mut router, COMMAND);
         let _at_the_next = until(&mut router, &news, handed(), "the next header", |router| {
-            headers(router) == 2
+            headers(router) == ["~", "~"]
         });
         // Keys that come before zsh's line editor reads them are echoed
         // once by the system too, as in any terminal.
@@ -911,6 +914,46 @@ fn a_panes_terminal_reads_the_marks_of_the_real_zsh_the_engine_started_for_it() 
     if let Some(lines) = logged_of_a_command_and_an_exit(test.path(), |_| {}) {
         assert_each_mark_was_read(&lines);
     }
+}
+
+// The whole way, with nothing made up but the home: `cd` in the one
+// pane, the mark zsh sends of it, the pane's folder, and the shell of a
+// split started there, whose own first mark says where it is. By the
+// link both came by, and not by where that leads.
+#[test]
+fn a_split_after_cd_through_a_link_in_a_real_zsh_starts_a_shell_that_says_the_link() {
+    let test = Scratch::for_this_test(&[]);
+    let home = test.path().join("home");
+    fs::create_dir_all(home.join("led-to")).expect("a folder to go to");
+    symlink("led-to", home.join("link")).expect("a link to it");
+    // Its wake hands on what is logged, which must be caught by then.
+    let (_ran, _lines) = logged_by(|| {
+        let (mut router, news, _said) = with_a_real_zsh(test.path(), |_| {})?;
+        let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
+            headers(router) == ["~"]
+        });
+        type_a_line(&mut router, "cd link");
+        let _moved = until(&mut router, &news, handed(), "the folder", |router| {
+            headers(router) == ["~", "~/link"]
+        });
+        router.run(Action::SplitRight, handed());
+        let _another = until(&mut router, &news, handed(), "the split's own", |router| {
+            headers(router).len() == 3
+        });
+        assert_eq!(headers(&router), ["~", "~/link", "~/link"]);
+        let folders: Vec<Option<PathBuf>> = router
+            .tabs()
+            .current_tab()
+            .into_iter()
+            .flat_map(|tab| tab.pane_ids().into_iter().filter_map(|id| tab.pane(id)))
+            .map(|pane| pane.folder().map(Path::to_path_buf))
+            .collect();
+        let link = Some(home.join("link"));
+        assert_eq!(folders, [link.clone(), link]);
+        drop(router);
+        until_the_shell_is_gone(&news);
+        Some(())
+    });
 }
 
 // A zsh started by files that are gone would read none of the

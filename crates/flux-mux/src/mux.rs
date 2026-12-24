@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use flux_math::{Point, Rect, Size};
 
@@ -180,6 +180,16 @@ impl Mux {
             .map_or(DividerMove::Gone, |tab| {
                 tab.move_divider(held, to, room, floor)
             })
+    }
+
+    // A pane of any tab is in this folder now: it is called by it, and
+    // a pane opened from it starts there. An id no tab holds changes
+    // nothing. True when it was in another.
+    pub fn pane_is_in(&mut self, id: PaneId, folder: &Path) -> bool {
+        self.tabs
+            .iter_mut()
+            .find_map(|tab| tab.pane_mut(id))
+            .is_some_and(|pane| pane.is_in(folder))
     }
 
     fn folder_in_focus(&self) -> Option<PathBuf> {

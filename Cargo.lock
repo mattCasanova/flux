@@ -909,6 +909,7 @@ version = "0.7.0"
 dependencies = [
  "flux-cells",
  "flux-color",
+ "flux-marks",
  "flux-math",
  "flux-palette",
  "flux-paneframe",

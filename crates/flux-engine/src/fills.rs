@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
@@ -46,6 +48,14 @@ impl Fills {
     pub(crate) fn take(&mut self) -> Option<PaneFrame> {
         match self {
             Self::Shell(shell) => shell.take(),
+            Self::Reason(_) => None,
+        }
+    }
+
+    // Where the pane's shell says it is, if it says so.
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        match self {
+            Self::Shell(shell) => shell.folder(),
             Self::Reason(_) => None,
         }
     }

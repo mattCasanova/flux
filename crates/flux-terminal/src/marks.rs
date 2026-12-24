@@ -1,4 +1,4 @@
-use flux_blocks::Scrollback;
+use flux_blocks::{HiddenBytes, Scrollback};
 use flux_marks::{Fault, MarkError, MarkKind, Nonce, ShellMark, read};
 use flux_screenbuffer::{Feed, ScreenBuffer};
 
@@ -47,6 +47,10 @@ impl Marks {
 
     pub(crate) const fn prompt(&self) -> Prompt {
         self.cuts.prompt()
+    }
+
+    pub(crate) const fn folder(&self) -> Option<&HiddenBytes> {
+        self.cuts.folder()
     }
 
     pub(crate) fn shell_ended(&self) {

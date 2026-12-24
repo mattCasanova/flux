@@ -3,7 +3,7 @@ use std::fmt;
 
 use flux_cells::Row;
 
-use crate::block::{Block, BlockId, Blocks, Prompted};
+use crate::block::{Block, BlockId, Blocks, Ended, Prompted};
 use crate::column::Column;
 use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
@@ -123,6 +123,18 @@ impl Scrollback {
     #[must_use]
     pub fn running(&self) -> Option<BlockId> {
         self.blocks.running()
+    }
+
+    // The last command that ended, also once its block has gone.
+    #[must_use]
+    pub const fn last_ended(&self) -> Option<Ended> {
+        self.blocks.last_ended()
+    }
+
+    // The prompt started last, of those not gone or erased since.
+    #[must_use]
+    pub fn newest_prompt(&self) -> Option<BlockId> {
+        self.blocks.newest_prompt()
     }
 
     pub(crate) fn prompts_at(&self, line: usize) -> impl Iterator<Item = Prompted<'_>> {

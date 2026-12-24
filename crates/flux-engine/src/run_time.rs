@@ -5,8 +5,7 @@ use flux_paneframe::BlockId;
 // The command that runs in a pane, and since when. A shell says that
 // one runs and not when it began, and only the engine reads the clock:
 // so it is stamped at the end of the change in which it was first seen,
-// a moment after it began, or where its pane was behind then, when that
-// is next shown.
+// a moment after it began.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RunTime {
     block: Option<BlockId>,

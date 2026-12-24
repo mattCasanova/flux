@@ -1,7 +1,7 @@
-use flux_blocks::{Block, BlockId, Scrollback, ViewTop};
+use flux_blocks::{Block, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsTall, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Modes, PaneFrame};
+use flux_paneframe::{Facts, Modes, PaneFrame};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
 use crate::cuts::{Prompt, follow_the_prompt};
@@ -104,9 +104,13 @@ impl Output {
         self.screen.in_front() == Screen::Main && (strips_differ || heights.over != self.told.over)
     }
 
-    // The command that runs, if one does.
-    pub(crate) fn running(&self) -> Option<BlockId> {
-        self.scrollback.running()
+    pub(crate) fn facts(&self) -> Facts {
+        Facts {
+            folder: self.marks.as_ref().and_then(Marks::folder).cloned(),
+            prompt: self.scrollback.newest_prompt(),
+            running: self.scrollback.running(),
+            last_ended: self.scrollback.last_ended(),
+        }
     }
 
     pub(crate) fn shell_ended(&self) {

@@ -3,7 +3,7 @@ use std::mem;
 use flux_blocks::Block;
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::Latest;
+use flux_paneframe::{Facts, Latest};
 
 use crate::cuts::Prompt;
 use crate::marks::Marks;
@@ -33,6 +33,8 @@ pub struct Terminal {
     told: GridSize,
     // Whether the screen may show what the last frame taken did not.
     changed: bool,
+    // As the last take gave them.
+    facts_taken: Facts,
     ended: bool,
 }
 
@@ -55,6 +57,7 @@ impl Terminal {
             palette,
             told: size,
             changed: true,
+            facts_taken: Facts::NONE,
             ended: false,
         }
     }
@@ -146,6 +149,13 @@ impl Terminal {
         self.output.prompt()
     }
 
+    // Whether the next take gives other facts than the last did. Whoever
+    // feeds a pane that nobody sees asks this, to say so.
+    #[must_use]
+    pub fn has_new_facts(&self) -> bool {
+        self.output.facts() != self.facts_taken
+    }
+
     // The shell's program has gone, and nothing more will be fed.
     // It is said here, and not beside the terminal, so that whoever
     // takes a frame learns of the end with the frame it belongs to.
@@ -159,18 +169,20 @@ impl Terminal {
     // change, and a take with nothing fed and no new size since the
     // last gives none. That the shell has ended is said at the take
     // after its end and at every take after that one, and what its
-    // program has asked for at every take.
+    // program has asked for and the facts of it at every take.
     //
     // A frame is made only here, and only where something changed:
     // a row is kept only inside a feed or a new size, so that is
     // never a change by itself, and no frame is made for one.
     pub fn latest(&mut self) -> Latest {
         let frame = mem::take(&mut self.changed).then(|| self.output.frame());
+        let facts = self.output.facts();
+        self.facts_taken.clone_from(&facts);
         Latest {
             frame,
             ended: self.ended,
             modes: self.output.modes(),
-            running: self.output.running(),
+            facts,
         }
     }
 }

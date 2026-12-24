@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use flux_blocks::{BlockId, CommandLine, End, HiddenBytes, Line, Run, Scrollback};
+use flux_blocks::{BlockId, CommandLine, End, Ended, HiddenBytes, Line, Run, Scrollback};
 use flux_cells::Row;
 use flux_math::RowsTall;
 
@@ -93,6 +93,54 @@ fn a_block_says_what_ran_where_and_how_it_ended() {
     assert_eq!(command.folder(), Some(&hidden("/a")));
     assert_eq!(command.run(), Run::Ended(ENDED));
     assert_eq!(blocks[1].command(), None);
+}
+
+#[test]
+fn how_the_last_command_ended_is_known_after_its_block_has_gone_and_while_another_runs() {
+    let mut kept = Scrollback::new(100);
+    assert_eq!(kept.last_ended(), None);
+    kept.end(&[], ENDED);
+    assert_eq!(kept.last_ended(), None, "none ran");
+    start(&mut kept, &[], "ls");
+    let ls = kept.running().map(|block| Ended { block, how: ENDED });
+    kept.end(&rows(&["a"]), ENDED);
+    start(&mut kept, &["$vi"], "vi");
+    kept.set_budget(0);
+    assert_eq!(said(&kept), ["vi*:"]);
+    assert_eq!(kept.last_ended(), ls);
+    let vi = kept.running().map(|block| Ended {
+        block,
+        how: End::NotKnown,
+    });
+    start(&mut kept, &[], "w");
+    assert_eq!(kept.last_ended(), vi, "its end was missed");
+    let w = kept.running().map(|block| Ended { block, how: ENDED });
+    kept.end(&[], ENDED);
+    kept.wipe();
+    assert_eq!((said(&kept), kept.last_ended()), (vec![], w));
+}
+
+#[test]
+fn the_newest_prompt_is_the_last_that_is_there_whatever_came_after_it() {
+    let mut kept = Scrollback::new(100);
+    assert_eq!(kept.newest_prompt(), None);
+    kept.start_prompt(0, None);
+    let first = kept.newest_prompt();
+    assert_eq!(first, ids(&kept).last().copied());
+    start(&mut kept, &["$ls"], "ls");
+    kept.end(&rows(&["a"]), ENDED);
+    kept.keep(&rows(&["a job's notice"]));
+    assert_eq!(kept.newest_prompt(), first);
+    kept.start_prompt(3, None);
+    assert!(kept.newest_prompt() > first);
+    kept.prompt_is_at(0);
+    assert!(kept.newest_prompt() > first, "drawn again further up");
+    kept.wipe();
+    let on_the_screen = kept.newest_prompt();
+    assert!(on_the_screen > first);
+    kept.keep(&rows(&["$ls", "b"]));
+    kept.wipe();
+    assert_eq!(kept.newest_prompt(), None, "it went with its lines");
 }
 
 #[test]

@@ -11,8 +11,11 @@ previous go round the list; 64 tabs is the most (`TabsFull`). A
 how its room is shared among them, and which has the focus; it is
 called by the pane in focus. A `Pane` is a place and no more: a
 `PaneId`, its own for as long as it is open and never used again,
-and the one fact every pane has, its folder, where its shell will
-start and what it is called by (`~`, the folder's name). What
+and the one fact every pane has, the folder it is in: where a pane
+opened from it starts and what it is called by (`~`, the folder's
+name). Whoever fills it says when that is another (`Mux::pane_is_in`,
+which asks the disk nothing; the name is Claude's, not yet read by
+Matt). What
 fills a pane (a shell, later a diff or a file) is not the mux's:
 that is kept outside it, by the id (Matt, 2026-12-20), in the
 engine's `Contents`. The old
@@ -41,10 +44,9 @@ else the one before; a tab's only pane takes the tab with it.
 `Mux::close_pane_by_id` closes any pane, of the tab in front or
 of one behind, by the same rule (`Tab::close`, which
 `close_pane` goes through too): the focus moves only if it was
-that pane's, a tab's only pane takes its tab with it, and an id
-no tab holds changes nothing. It is for a pane whose shell could
-not be started, as two more are. `Mux::holds_one_pane` says
-whether one pane is all there is, the only pane of the only tab.
+that pane's, and an id no tab holds changes nothing. It is for a pane
+whose shell could not be started, as two more are. `Mux::holds_one_pane`
+says whether one pane is all there is, the only pane of the only tab.
 `Mux::put_back` puts the tab in front and the pane in focus back
 as they were: the tab named comes in front and the pane named is
 given its focus; a tab that has gone changes nothing, and a pane
@@ -69,9 +71,5 @@ before. The least a pane may be is its `floor` in every name (the
 old Flux's `PaneFloor`); `least` is what a side of a split works
 out to from it. Of Flux's crates it names only `flux-math`, and a
 test keeps it from naming the window, the GPU or the views.
-Its public tests are `tests/flux_mux_tests/`, a file for each
-subject, that test among them (`seam.rs`). Most of its tests stay
-at the foot of their files, as what they test is not public: the
-tree, a gap's drag, the nearest pane, a `Tab`'s own changes, and
-the number in a `PaneId` or a `TabId`, which most of `mux.rs`'s
-name.
+Its public tests are `tests/flux_mux_tests/`. Most of its tests stay
+at the foot of their files, as what they test is not public.

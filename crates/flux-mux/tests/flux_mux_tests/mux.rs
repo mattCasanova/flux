@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use flux_math::{Point, Rect, Size};
-use flux_mux::{Axis, DividerMove, Mux, NoSplit, PaneId, Tab, TabsFull};
+use flux_mux::{Axis, DividerMove, Mux, NoSplit, Pane, PaneId, Tab, TabsFull};
 
 const HOME: &str = "/Users/someone";
 
@@ -40,6 +40,35 @@ fn a_new_pane_starts_where_the_pane_in_focus_is() {
         mux.current_tab().and_then(folder),
         Some(Path::new("/Users/someone/src/flux"))
     );
+}
+
+#[test]
+fn a_new_pane_starts_where_the_pane_in_focus_has_gone_and_not_where_another_has() {
+    let mut mux = mux();
+    split(&mut mux, 1);
+    let panes = panes_of(&mux, 0);
+    assert!(mux.pane_is_in(panes[0], Path::new("/beside")));
+    assert!(mux.pane_is_in(panes[1], Path::new("/in/focus")));
+    assert!(!mux.pane_is_in(panes[1], Path::new("/in/focus")), "again");
+    split(&mut mux, 1);
+    assert_eq!(folder(&mux.tabs()[0]), Some(Path::new("/in/focus")));
+    mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(folder(&mux.tabs()[1]), Some(Path::new("/in/focus")));
+    let beside = mux.tabs()[0].pane(panes[0]).and_then(Pane::folder);
+    assert_eq!(beside, Some(Path::new("/beside")));
+}
+
+#[test]
+fn a_pane_behind_goes_to_another_folder_and_an_id_no_tab_holds_changes_nothing() {
+    let mut mux = with_tabs(2);
+    let [behind, gone] = [0, 1].map(|tab| panes_of(&mux, tab)[0]);
+    assert!(mux.pane_is_in(behind, Path::new("/behind")));
+    assert_eq!(folder(&mux.tabs()[0]), Some(Path::new("/behind")));
+    assert_eq!(folder(&mux.tabs()[1]), Some(Path::new(HOME)));
+    assert!(!mux.close_pane_by_id(gone));
+    let before = mux.clone();
+    assert!(!mux.pane_is_in(gone, Path::new("/gone")));
+    assert_eq!(mux, before);
 }
 
 #[test]

@@ -22,6 +22,7 @@ it printed, or neither (a job's notice, all of a pane without marks):
   runs ends that one, how not known (`End::NotKnown`).
 - A command's line and folder are bytes (`HiddenBytes`), and `Debug`
   shows their count alone.
+- `last_ended` outlives the block it names; `newest_prompt` does not.
 - The budget is of lines, over all blocks. A block goes with its last
   line, and one that lost its first says so (`lost_lines`). One that
   runs never goes, though its lines do, nor does what begins on the
@@ -166,7 +167,6 @@ What is lost on the way: a cell holds one character, so an
 accent that combines with a letter and a link are not in a
 lifted row, and do not reach the lines kept until a cell holds
 them (the design's, restated).
-Its public tests are `tests/flux_blocks_tests/`, a file for each
-subject. Those at the foot of `column.rs` count
-the lines wrapped of a hundred thousand kept, and the one at the
-foot of `wrap.rs` holds its two counts to `wrap`.
+Its public tests are `tests/flux_blocks_tests/`. Those at the foot of
+`column.rs` count the lines wrapped of a hundred thousand kept, and the
+one at the foot of `wrap.rs` holds its two counts to `wrap`.

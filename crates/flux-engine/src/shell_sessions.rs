@@ -77,12 +77,16 @@ impl ShellSessions {
         .map_err(NoShell::new)
     }
 
-    // The old Flux's rule: a shell whose folder is gone starts in
-    // the home folder, sooner than not at all, and the log says so.
-    // The home folder gone too is a shell that does not start.
+    // The old Flux's rule: a shell whose folder is gone starts in the
+    // home folder, sooner than not at all, and the log says so. So does
+    // one whose folder may not be entered; and one with no home folder
+    // to start in starts where Flux itself is, so a folder is never why
+    // a pane has no shell. Which folder it was is a person's, and is in
+    // no line of the log.
+    //
     // `starter` is what starts a session from a launch: a test
-    // hands in one that opens no PTY. The nonce is made once: the
-    // first try started no shell that could have seen it.
+    // hands in one that opens no PTY. The nonce is made once: a try
+    // that was refused started no shell that could have seen it.
     fn start<T, S>(
         &self,
         folder: Option<&Path>,
@@ -93,20 +97,20 @@ impl ShellSessions {
         S: FnMut(&Launch, TerminalSetup) -> Result<T, StartError>,
     {
         let marks = self.marks.as_ref().and_then(MarkedShells::for_one_shell);
-        let (launch, its_setup) = self.ready(folder, marks.as_ref(), setup)?;
-        let first = starter(&launch, its_setup);
-        let Err(StartError::NoFolder(gone)) = &first else {
-            return first.map_err(NoShell::new);
-        };
-        let Some(home) = self.home.as_deref().filter(|home| *home != gone.as_path()) else {
-            return first.map_err(NoShell::new);
-        };
-        log::warn!(
-            "{} is not a folder to start a shell in: it starts in the home folder",
-            gone.display()
-        );
-        let (at_home, setup_there) = self.ready(Some(home), marks.as_ref(), setup)?;
-        starter(&at_home, setup_there).map_err(NoShell::new)
+        let home = self.home.as_deref();
+        let mut at = folder;
+        loop {
+            let (launch, its_setup) = self.ready(at, marks.as_ref(), setup)?;
+            let session = starter(&launch, its_setup);
+            if at.is_none() || !matches!(session, Err(StartError::NoFolder(_))) {
+                return session.map_err(NoShell::new);
+            }
+            at = home.filter(|home| at != Some(*home));
+            let instead = at.map_or("where Flux itself is", |_| "in the home folder");
+            log::warn!(
+                "a pane's folder is gone, or may not be entered: its shell starts {instead}"
+            );
+        }
     }
 }
 
@@ -228,6 +232,8 @@ mod tests {
     ) -> (Result<Option<PathBuf>, NoShell>, Vec<Option<PathBuf>>) {
         let asked = RefCell::new(Vec::new());
         let result = sessions.start(folder.map(Path::new), &setup(), |launch: &Launch, _| {
+            let said = launch.folder.as_ref().map(OsString::from);
+            assert_eq!(value_of(launch, "PWD"), said, "at each try");
             asked.borrow_mut().push(launch.folder.clone());
             match &launch.folder {
                 Some(asked_for) if gone.iter().any(|gone| asked_for == Path::new(gone)) => {
@@ -250,8 +256,12 @@ mod tests {
         assert_eq!(launch.folder, Some(PathBuf::from(FOLDER)));
         assert_eq!(
             launch.set,
-            pairs(&[("TERM", "xterm-256color"), ("COLORTERM", "truecolor")]),
-            "what the session's screen says it is"
+            pairs(&[
+                ("TERM", "xterm-256color"),
+                ("COLORTERM", "truecolor"),
+                ("PWD", FOLDER)
+            ]),
+            "what the session's screen says it is, and where the shell is"
         );
         let (plain, _) = sessions(false, Some(HOME))
             .ready(None, None, &setup())
@@ -282,39 +292,32 @@ mod tests {
             lines,
             [(
                 Level::Warn,
-                "/made/up/home/src is not a folder to start a shell in: it starts in the home folder"
+                "a pane's folder is gone, or may not be entered: its shell starts in the home folder"
                     .to_owned()
             )]
         );
     }
 
     #[test]
-    fn with_the_home_folder_gone_too_no_shell_starts_and_the_error_names_it() {
-        let (result, asked) = started(&sessions(true, Some(HOME)), Some(FOLDER), &[FOLDER, HOME]);
-        let error = result.expect_err("no folder is left");
-        assert_eq!(asked.len(), 2);
-        assert_eq!(
-            flux_log::chain(&error),
-            "no shell could be started: \"/made/up/home\" is not a folder to start in"
-        );
+    fn with_no_folder_left_a_shell_starts_where_flux_is_and_no_line_names_one() {
+        for (home, folder, gone, tries) in [
+            (Some(HOME), FOLDER, &[FOLDER, HOME][..], 3),
+            (Some(HOME), HOME, &[HOME], 2),
+            (None, FOLDER, &[FOLDER], 2),
+        ] {
+            let ((result, asked), lines) =
+                logged(|| started(&sessions(true, home), Some(folder), gone));
+            assert_eq!(result.ok(), Some(None));
+            assert_eq!(asked.len(), tries, "{asked:?}: none is tried twice");
+            assert_eq!(asked.last(), Some(&None));
+            assert_eq!(lines.len(), tries - 1);
+            let last = "a pane's folder is gone, or may not be entered: its shell starts where Flux itself is";
+            assert_eq!(lines.last(), Some(&(Level::Warn, last.to_owned())));
+            assert!(!format!("{lines:?}").contains("made"), "{lines:?}");
+        }
     }
 
-    // Tried once: the folder to fall back to is the one that is gone.
-    #[test]
-    fn a_shell_in_the_home_folder_itself_does_not_fall_back_to_it() {
-        let (result, asked) = started(&sessions(true, Some(HOME)), Some(HOME), &[HOME]);
-        let _no_shell = result.expect_err("its one folder is gone");
-        assert_eq!(asked, [Some(PathBuf::from(HOME))]);
-    }
-
-    #[test]
-    fn with_no_home_folder_known_a_folder_that_is_gone_is_a_shell_that_does_not_start() {
-        let (result, asked) = started(&sessions(true, None), Some(FOLDER), &[FOLDER]);
-        let _no_shell = result.expect_err("no folder to start in instead");
-        assert_eq!(asked.len(), 1);
-    }
-
-    // Only a folder that is gone is tried again: no PTY left would
+    // Only a folder's own fault is tried again: no PTY left would
     // be none left in the home folder too.
     #[test]
     fn a_start_that_fails_for_any_other_reason_is_not_tried_again() {

@@ -49,24 +49,32 @@ pub struct Started {
 // fork and the exec. The PTY has its size before the program
 // starts, so the program never sees another.
 pub fn start(start: &Start<'_>) -> Result<Started, StartError> {
-    if let Some(folder) = start.folder
-        && !folder.is_dir()
-    {
-        return Err(StartError::NoFolder(folder.to_path_buf()));
+    if let Some(refused) = folder_at_fault(start) {
+        return Err(refused);
     }
     let (master, programs_side) = open()?;
     master
         .resize(start.size.told())
         .map_err(|error| StartError::NoSize(io_error(error)))?;
-    let child = command(start)
-        .spawn(programs_side)
-        .map_err(|error| not_started(start.program, io_error(error)))?;
+    let child = command(start).spawn(programs_side).map_err(|error| {
+        // It may have gone since, and a start in it then fails as one
+        // of a program that is not there does.
+        folder_at_fault(start).unwrap_or_else(|| not_started(start.program, io_error(error)))
+    })?;
     let master = Arc::new(master);
     Ok(Started {
         pty: Pty::new(Arc::clone(&master), child),
         reader: PtyReader::new(Arc::clone(&master)),
         writer: PtyWriter::new(master),
     })
+}
+
+// Whoever may not enter a folder may not look up its `.` either, though
+// they may see that it is a folder.
+fn folder_at_fault(start: &Start<'_>) -> Option<StartError> {
+    let folder = start.folder?;
+    let can_be_entered = folder.join(".").is_dir();
+    (!can_be_entered).then(|| StartError::NoFolder(folder.to_path_buf()))
 }
 
 fn command(start: &Start<'_>) -> Command {

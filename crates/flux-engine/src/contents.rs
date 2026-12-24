@@ -55,13 +55,10 @@ pub(crate) struct Contents {
 // state then holds, so one thing more for a keep is a field here.
 //
 // The theme is the state's own, lent: these contents keep no color
-// of it, so there is nothing to bring back in step when a theme is
-// changed. What a shell's terminal is made with is one value, made
-// where a shell is started and not at each keep: the palette of
-// the theme lent, and the count of lines these contents hold. A
-// shell that runs is not told a new theme: nothing changes one
-// yet, and the step that does adds that telling, as `tell` tells a
-// size.
+// of it, so there is nothing to bring back in step when one is
+// changed. A shell that runs is not told a new theme: nothing changes
+// one yet, and the step that does adds that telling, as `tell` tells
+// a size.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KeepWith<'a> {
     pub(crate) text: &'a dyn Measure,
@@ -350,6 +347,12 @@ impl Contents {
             return false;
         };
         content.scroll(scrolling) && content.shown()
+    }
+
+    // Where each pane's shell says it is, of those that say so.
+    pub(crate) fn folders(&self) -> impl Iterator<Item = (PaneId, &Path)> {
+        let panes = self.panes.iter();
+        panes.filter_map(|(pane, content)| Some((*pane, content.folder()?)))
     }
 
     // The next moment the time of a command in view reads another.
