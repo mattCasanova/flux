@@ -35,14 +35,11 @@ pub(super) fn block(index: u32, cell: PixelSize) -> Option<Parts> {
     let block = BLOCKS.get(usize_from_u32(index))?;
     let part = |rect: &Eighths| {
         let [left, right, top, bottom] = *rect;
-        let [left, right] = piece(left, right, BLOCK_PIECES, cell.width);
-        let [top, bottom] = piece(top, bottom, BLOCK_PIECES, cell.height);
+        let across = piece(left, right, BLOCK_PIECES, cell.width);
+        let down = piece(top, bottom, BLOCK_PIECES, cell.height);
         Part {
-            left,
-            top,
-            right,
-            bottom,
             share: block.share,
+            ..Part::solid(across, down)
         }
     };
     Some(std::array::from_fn(|at| block.rects.get(at).map(part)))

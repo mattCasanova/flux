@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use flux_color::Color;
-use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Text};
+use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Fill, Text};
 use flux_font::{CellSize, Face, Font, Measure as _, Slant, TerminalFace, Weight};
 use flux_math::num::whole_pixels;
 use flux_math::{PixelSize, Point, Scale};
@@ -139,4 +139,92 @@ pub(crate) fn full_row(row: u16, character: char, columns: u16) -> CellRow {
             .map(|column| Cell::new(column, character, BLACK))
             .collect(),
     }
+}
+
+// The default settings' lines, and those of the settings the block
+// elements were first seen wrong in: a cell three times as tall as
+// its text, where a font's own block is a thin band.
+pub(crate) const LINE_HEIGHTS: [f32; 2] = [1.2, 3.0];
+
+// Half a pixel past the 55th, at each of `SCALES`: the grid's corner
+// goes to pixel 56.
+pub(crate) const BETWEEN_PIXELS: f32 = 55.5;
+pub(crate) const NEAREST: u32 = 56;
+
+// For what turns on neither the scale nor the line height: the cell
+// a font's own block is furthest from filling.
+pub(crate) const TALL: (TerminalFace<'static>, Scale) = (
+    TerminalFace {
+        line_spacing: 3.0,
+        ..MENLO
+    },
+    Scale(2.0),
+);
+
+pub(crate) fn faces() -> impl Iterator<Item = (TerminalFace<'static>, Scale)> {
+    LINE_HEIGHTS.into_iter().flat_map(|line_spacing| {
+        SCALES.into_iter().map(move |scale| {
+            let terminal = TerminalFace {
+                line_spacing,
+                ..MENLO
+            };
+            (terminal, scale)
+        })
+    })
+}
+
+// The terminal's cell in pixels, and the frame of `rows` over
+// `fills` in a grid whose corner is on pixel `NEAREST`, with a cell
+// of white round the `columns` by `rows` cells it is given room for.
+pub(crate) fn drawn(
+    (terminal, scale): (TerminalFace<'_>, Scale),
+    (columns, room): (u16, u16),
+    rows: Vec<CellRow>,
+    fills: Vec<Fill>,
+) -> Option<(Frame, PixelSize)> {
+    let (cell, pixels) = cell_in(terminal, scale)?;
+    let pixels = pixels.unwrap_or_else(|| panic!("{cell:?} is part pixels at {scale:?}"));
+    let mut list = DrawList::new();
+    list.cell_grid(CellGrid {
+        origin: Point::new(scale.points(BETWEEN_PIXELS), scale.points(BETWEEN_PIXELS)),
+        size: MENLO_SIZE,
+        rows,
+        fills,
+    });
+    let size = PixelSize {
+        width: NEAREST + (u32::from(columns) + 1) * pixels.width,
+        height: NEAREST + (u32::from(room) + 1) * pixels.height,
+    };
+    let frame = capture_in(terminal, scale, size, &list)?;
+    Some((frame, pixels))
+}
+
+pub(crate) fn row_of(row: u16, characters: &str, ink: Color) -> CellRow {
+    CellRow {
+        row,
+        cells: (0_u16..)
+            .zip(characters.chars())
+            .filter(|&(_, character)| character != ' ')
+            .map(|(column, character)| Cell::new(column, character, ink))
+            .collect(),
+    }
+}
+
+// Which cell of the grid a pixel is in, and where in that cell.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InCell {
+    pub(crate) column: u32,
+    pub(crate) row: u32,
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+}
+
+pub(crate) fn in_cell(x: u32, y: u32, cell: PixelSize) -> Option<InCell> {
+    let (across, down) = (x.checked_sub(NEAREST)?, y.checked_sub(NEAREST)?);
+    Some(InCell {
+        column: across / cell.width,
+        row: down / cell.height,
+        x: across % cell.width,
+        y: down % cell.height,
+    })
 }

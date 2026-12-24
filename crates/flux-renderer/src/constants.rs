@@ -1,6 +1,8 @@
 mod blocks;
+mod lines;
 
 pub(crate) use self::blocks::{BLOCK_PIECES, BLOCKS, FIRST_BLOCK};
+pub(crate) use self::lines::{FIRST_LINE, LIGHT_LINES_TO_A_CELL, LINES};
 
 pub(crate) const POWER_PREFERENCE: wgpu::PowerPreference = wgpu::PowerPreference::HighPerformance;
 pub(crate) const PRESENT_MODE: wgpu::PresentMode = wgpu::PresentMode::Fifo;
@@ -42,6 +44,6 @@ pub(crate) const MEASURED_LETTER: &str = "M";
 // The old Flux's: a cell's width as a share of the text's size where
 // no font gives an advance, about what monospace fonts have.
 pub(crate) const FALLBACK_ADVANCE: f32 = 0.6;
-// The most rects one character drawn by rule is made of: a block of
-// three quadrants is a half and a quadrant.
-pub(crate) const MOST_RULED_PARTS: usize = 2;
+// The most parts one character drawn by rule is made of: `╬`, two
+// strokes on each of its four arms.
+pub(crate) const MOST_RULED_PARTS: usize = 8;

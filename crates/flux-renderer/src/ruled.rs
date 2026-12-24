@@ -1,28 +1,77 @@
+mod arcs;
 mod blocks;
+mod lines;
 
 use flux_color::Color;
 use flux_math::PixelSize;
 use flux_math::num::f32_from_u32;
 
+pub(crate) use self::arcs::Bend;
 pub(crate) use self::blocks::{Block, Eighths};
-use crate::constants::{FIRST_BLOCK, MOST_RULED_PARTS};
-use crate::quad::PixelRect;
+pub(crate) use self::lines::{End, Line, Stroke, Way};
+use crate::constants::{FIRST_BLOCK, FIRST_LINE, MOST_RULED_PARTS};
+use crate::quad::{PixelRect, Shape};
 
 // A rect of whole pixels inside a cell, counted from the cell's top
 // left pixel (`right` and `bottom` are not in it), and how much of
-// the text's color it is drawn in: all of it, or a shade's share.
+// the text's color it is drawn in: all of it, or a shade's share. No
+// two parts of a character share a pixel, so a color that is part
+// clear is as clear where two strokes meet as along them. The one
+// exception is a block of three quadrants in a cell one pixel wide or
+// tall, where its two parts are on the same pixels. A part with a
+// bend is not the whole of its rect but a round corner inside it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Part {
-    pub(crate) left: u32,
-    pub(crate) top: u32,
-    pub(crate) right: u32,
-    pub(crate) bottom: u32,
-    pub(crate) share: f32,
+    left: u32,
+    top: u32,
+    right: u32,
+    bottom: u32,
+    share: f32,
+    bend: Option<Bend>,
+}
+
+// A part as a quad draws it, but for the atlas's white pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Drawn {
+    pub(crate) area: PixelRect,
+    pub(crate) color: Color,
+    pub(crate) shape: Shape,
+    pub(crate) clip: PixelRect,
 }
 
 impl Part {
+    const fn solid([left, right]: Run, [top, bottom]: Run) -> Self {
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+            share: 1.0,
+            bend: None,
+        }
+    }
+
+    const fn has_pixels(&self) -> bool {
+        self.left < self.right && self.top < self.bottom
+    }
+
+    // In the cell whose top left is `corner`, in the text's color.
+    pub(crate) fn drawn(self, corner: (f32, f32), text: Color) -> Drawn {
+        let area = self.area(corner);
+        let color = self.color(text);
+        match self.bend {
+            Some(bend) => bend.drawn(area, color),
+            None => Drawn {
+                area,
+                color,
+                shape: Shape::SQUARE,
+                clip: PixelRect::EVERYWHERE,
+            },
+        }
+    }
+
     // The cell's corner is on a whole pixel, so every edge is.
-    pub(crate) fn area(self, (left, top): (f32, f32)) -> PixelRect {
+    fn area(self, (left, top): (f32, f32)) -> PixelRect {
         PixelRect {
             left: left + f32_from_u32(self.left),
             top: top + f32_from_u32(self.top),
@@ -36,7 +85,7 @@ impl Part {
     // that color. The frame blends on the numbers a color is written
     // in, so the sum is the one the old Flux made of the two colors
     // itself.
-    pub(crate) const fn color(self, text: Color) -> Color {
+    const fn color(self, text: Color) -> Color {
         text.with_alpha(text.a * self.share)
     }
 }
@@ -47,14 +96,19 @@ pub(crate) type Parts = [Option<Part>; MOST_RULED_PARTS];
 // to and not including the second.
 type Run = [u32; 2];
 
-// The rects of a character whose whole meaning is "fill this part of
-// the cell", or none for a character the font draws. The font's own
-// pictures of them are the size of its ink and not of the cell: they
-// leave a gap between two rows and a soft column between two cells,
-// and in a cell three times a letter's height each is a thin band.
+// The parts of a character whose whole meaning is "fill this part of
+// the cell" or "a line to the cell's edge", or none for a character
+// the font draws. The font's own pictures of them are the size of its
+// ink and not of the cell: they leave a gap between two rows and a
+// soft column between two cells, and in a cell three times a letter's
+// height a block is a thin band.
 pub(crate) fn parts(character: char, cell: PixelSize) -> Option<Parts> {
-    let block = u32::from(character).checked_sub(FIRST_BLOCK)?;
-    blocks::block(block, cell)
+    let code = u32::from(character);
+    let line = code.checked_sub(FIRST_LINE)?;
+    match code.checked_sub(FIRST_BLOCK) {
+        Some(block) => blocks::block(block, cell),
+        None => lines::line(line, cell),
+    }
 }
 
 // Where piece `i` of `parts` equal pieces of `span` pixels begins,
@@ -76,12 +130,23 @@ const fn piece(from: u32, to: u32, parts: u32, span: u32) -> Run {
     [start, if end > start { end } else { start + 1 }]
 }
 
+// The `thick` pixels in the middle of a span, the odd one left after
+// them, and no more than the span has. Every line across a cell is
+// put there by this one rule, so it is on the pixels its neighbor's
+// is.
+const fn band(span: u32, thick: u32) -> Run {
+    let start = span.saturating_sub(thick) / 2;
+    let end = start + thick;
+    [start, if end < span { end } else { span }]
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use flux_color::Color;
     use flux_math::PixelSize;
 
-    use super::{Part, cut, parts};
+    use super::{Part, Run, band, cut, parts};
+    use crate::constants::FIRST_BLOCK;
     use crate::quad::PixelRect;
 
     pub(crate) const fn cell(width: u32, height: u32) -> PixelSize {
@@ -116,6 +181,40 @@ pub(crate) mod tests {
             .collect()
     }
 
+    // The runs of rows that `parts` cover in column `x`, those that
+    // touch made one.
+    pub(crate) fn rows_at(parts: &[Part], x: u32) -> Vec<Run> {
+        let crossing = parts
+            .iter()
+            .filter(|part| (part.left..part.right).contains(&x));
+        joined(crossing.map(|part| [part.top, part.bottom]))
+    }
+
+    pub(crate) fn columns_at(parts: &[Part], y: u32) -> Vec<Run> {
+        let crossing = parts
+            .iter()
+            .filter(|part| (part.top..part.bottom).contains(&y));
+        joined(crossing.map(|part| [part.left, part.right]))
+    }
+
+    fn joined(runs: impl Iterator<Item = Run>) -> Vec<Run> {
+        let mut runs: Vec<Run> = runs.collect();
+        runs.sort_unstable();
+        let mut joined: Vec<Run> = Vec::new();
+        for [start, end] in runs {
+            match joined.last_mut() {
+                Some(last) if start <= last[1] => last[1] = last[1].max(end),
+                _ => joined.push([start, end]),
+            }
+        }
+        joined
+    }
+
+    // Every character drawn by rule.
+    pub(crate) fn ruled() -> impl Iterator<Item = char> {
+        ('\u{2500}'..='\u{259f}').filter(|character| !"╱╲╳".contains(*character))
+    }
+
     #[test]
     fn the_cut_is_i_spans_over_parts_with_the_fraction_dropped() {
         for span in 0..=200 {
@@ -130,11 +229,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_band_is_in_the_middle_of_its_span_and_no_thicker_than_it() {
+        assert_eq!(band(9, 1), [4, 5]);
+        assert_eq!(band(9, 2), [3, 5]);
+        assert_eq!(band(8, 1), [3, 4]);
+        assert_eq!(band(2, 6), [0, 2]);
+    }
+
+    // The gap of a double line one pixel across is all it has.
+    #[test]
     fn every_part_covers_a_pixel_inside_its_cell_at_a_share_of_its_color() {
         for cell in cells() {
-            for character in '\u{2580}'..='\u{259f}' {
+            for character in ruled() {
                 let parts = drawn(character, cell);
-                assert!(!parts.is_empty(), "{character} in {cell:?}");
+                let no_room = cell.width == 1 || cell.height == 1;
+                let is_double = ('═'..='╬').contains(&character);
+                assert!(
+                    !parts.is_empty() || (is_double && no_room),
+                    "{character} in {cell:?}"
+                );
                 for part in parts {
                     let inked = part.left < part.right && part.top < part.bottom;
                     let inside = part.right <= cell.width && part.bottom <= cell.height;
@@ -145,22 +258,39 @@ pub(crate) mod tests {
         }
     }
 
-    // A letter, a box drawing line, the three diagonals among them, a
-    // geometric shape, braille and a Powerline arrow are the font's.
+    // An arc is one part, and one quad, which draws a pixel once. A
+    // block of three quadrants needs two pixels each way to be two
+    // parts.
     #[test]
-    fn the_block_elements_are_drawn_by_rule_and_no_other_character() {
+    fn no_character_covers_a_pixel_twice() {
+        for cell in cells() {
+            for character in ruled() {
+                let is_a_block = u32::from(character) >= FIRST_BLOCK;
+                if is_a_block && (cell.width == 1 || cell.height == 1) {
+                    continue;
+                }
+                let cover = coverage(&drawn(character, cell), cell);
+                let once = cover.iter().flatten().all(|&count| count <= 1);
+                assert!(once, "{character} in {cell:?}: {cover:?}");
+            }
+        }
+    }
+
+    // A letter, the three diagonals, a geometric shape, braille and a
+    // Powerline arrow are the font's.
+    #[test]
+    fn the_lines_but_the_diagonals_and_the_blocks_are_drawn_by_rule_and_no_other_character() {
         let sizes = [cell(16, 33), cell(8, 17), cell(1, 1)];
         for size in sizes {
             for character in (0..=0x0010_ffff).filter_map(char::from_u32) {
-                let is_a_block = ('\u{2580}'..='\u{259f}').contains(&character);
-                assert_eq!(
-                    parts(character, size).is_some(),
-                    is_a_block,
-                    "{character:?}"
-                );
+                let by_rule = ('\u{2500}'..='\u{2570}').contains(&character)
+                    || ('\u{2574}'..='\u{259f}').contains(&character);
+                assert_eq!(parts(character, size).is_some(), by_rule, "{character:?}");
             }
         }
-        for character in ['a', ' ', '─', '╳', '\u{257f}', '■', '\u{2800}', '\u{e0b0}'] {
+        for character in [
+            'a', ' ', '\u{24ff}', '╱', '╲', '╳', '■', '\u{2800}', '\u{e0b0}',
+        ] {
             assert_eq!(parts(character, cell(16, 33)), None, "{character:?}");
         }
     }
@@ -173,6 +303,7 @@ pub(crate) mod tests {
             right: 8,
             bottom: 17,
             share: 1.0,
+            bend: None,
         };
         assert_eq!(
             part.area((56.0, 106.0)),
@@ -194,6 +325,7 @@ pub(crate) mod tests {
             right: 1,
             bottom: 1,
             share,
+            bend: None,
         };
         assert_eq!(part(1.0).color(text), text);
         assert_eq!(part(0.25).color(text), Color::new(1.0, 0.5, 0.0, 0.2));

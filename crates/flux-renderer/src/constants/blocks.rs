@@ -1,8 +1,7 @@
 use crate::ruled::{Block, Eighths};
 
 // The first block element, `▀`. The 32 from it (U+2580 to U+259F)
-// are drawn by rule, and no character before it is: a letter is
-// told from them by this one number.
+// are drawn by rule, as the box drawing lines just before it are.
 pub(crate) const FIRST_BLOCK: u32 = 0x2580;
 // How many equal pieces a cell is cut into, across and down: every
 // block element is a rect of them.

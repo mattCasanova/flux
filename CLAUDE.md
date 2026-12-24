@@ -2454,19 +2454,53 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   in it and each cell's glyphs, and `Glyphs::clear` empties both;
   nothing calls it yet, as nothing changes the font.
   A block element (U+2580 to U+259F: halves, eighths, quadrants,
-  shades, the full block) is drawn by rule and not by the font, the
-  old Flux's way: the font's own is the size of its ink, so in a
-  cell three times a letter's height it is a thin band. `ruled.rs`
+  shades, the full block) and a box drawing line (U+2500 to U+257F,
+  but for the three diagonals) are drawn by rule and not by the
+  font, the old Flux's way: the font's own is the size of its ink,
+  so in a cell three times a letter's height a block is a thin band
+  and a box is in pieces. `ruled.rs`
   is the pure part, with no GPU: `parts` is handed a character and
   the cell's size in pixels, and gives the rects of whole pixels it
   covers, each a `Part` with its share of the text's color, or none
-  for a character the font draws. A letter costs it one compare.
+  for a character the font draws. A letter costs it one compare. No
+  two parts of a character share a pixel, so a color that is part
+  clear is the same at a join as along a line. The one exception is
+  a block of three quadrants in a cell one pixel wide or tall, whose
+  two parts are then on the same pixels.
   `ruled/blocks.rs` reads the table of the 32 (`BLOCKS` in
   `constants/blocks.rs`), each one rect or two in eighths of the cell.
   Every split is made by one rule that drops the fraction (`cut`),
   so `▀` meets `▄` and `▌` meets `▐` at every size, and a piece the
   cut leaves no pixel keeps one. The old Flux's nudging of a
   shape's edges is not ported: a cell here is whole pixels.
+  `ruled/lines.rs` reads the table of the 128 lines (`LINES` in
+  `constants/lines.rs`, the old Flux's): four arms from the middle
+  of the cell to its edges, each none, light, heavy or double; or a
+  line in dashes, cut by the same `cut` and counted from the cell's
+  near edge, where the old Flux counted from the far one (Claude's,
+  not yet read by Matt); or a round corner. A light
+  line is an eighth of the cell's width, to the nearest pixel and
+  one at least, down the cell as across it; a heavy one is twice
+  that, and a double one two light strokes with a light gap. Every
+  line is on the middle of the cell by one rule (`band`) and runs to
+  its edge, so it meets its neighbor's. The joins are the old
+  Flux's to the pixel wherever a double line fits its cell, but not
+  how they are made: the old one drew each arm whole, so nearly
+  every line covered its middle twice. Here the lines cut a cell
+  into five zones each way, the arms say which of the 25 are inked,
+  and each run of those is one part: `─` is one, `┼` three, and `╬`
+  eight, the most. (The zones are Claude's, not yet read by Matt.)
+  A rounded corner (`╭╮╯╰`, `ruled/arcs.rs`) is a true arc, where
+  the old Flux drew it square: a part with a `Bend`, drawn as one
+  quad, the border of a clear round box larger than its cell, by the
+  shader's round corners as they were, and seen only through the
+  part's rect. For that a quad may have a clip of its own, which
+  `clip.rs` cuts by its item's. The arc's outer edges are the square
+  corner's, and its radius is a pixel short of the cell's nearer
+  edge, so where it leaves the cell it is a straight line on its
+  neighbor's own pixels; in a tall cell the rest of the leg is
+  straight. (That it is an arc so made, and its radius, are
+  Claude's, not yet read by Matt.)
   `cell_grid.rs` puts the parts where the cell's glyphs would go,
   between the same fills: nothing is shaped and nothing goes in the atlas,
   and weight and slant change nothing. A block in a cluster (a
@@ -2488,13 +2522,18 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   color of these characters, as the old Flux did (`ruled_ink`). In a
   cell under 8 pixels wide `▏` is as wide as `▎`, and in one under 8
   tall (14 points at a line height of 0.5 and a scale of 1) `▇` is
-  the whole cell, over the row `▔` keeps. The box drawing lines (U+2500 to U+257F) are still the
-  font's, and join the blocks in `ruled/` in a later step.
+  the whole cell, over the row `▔` keeps. A heavy and a light line
+  are half a pixel off each other's middle at some sizes; the dashes
+  of one cell are not all as long as each other, and run together in
+  one of fewer than two pixels a dash; and in a cell of a few pixels
+  a stroke of a double line may find no room and is left out. The
+  diagonals (`╱╲╳`), Powerline and braille are the font's.
   The snapshot example (`examples/snapshot/`, a file for each
   scene) draws a scene to a PNG at a scale: `shapes` at 1 when
   neither is named, and `card`, a terminal's test card of 80
   columns by 24 rows, with a ruler along the top, the four looks, a
-  row of full blocks over a row of every block element in turn,
+  row of full blocks over a row of every block element in turn, two
+  rows of every box drawing character,
   fills (the paper, a fill a row; one
   behind a run of characters; a column and squares of one cell
   each), and a clip that cuts its last column and its last row in
@@ -2541,7 +2580,12 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   with no seam, that Claude Code's mascot is ink where a quadrant is
   on and the background where it is off, to the pixel, and each
   shade's color, and in one tall cell that a block is cut by its
-  clip and that bold italic changes no pixel of one, and, in
+  clip and that bold italic changes no pixel of one, in `lines.rs`,
+  at those scales and line heights, that a box in each stroke is one
+  unbroken ring, that a table with tees and a cross has no gap, that
+  a part-clear color is one color on every pixel of every line, and
+  that an arc is its square corner at the edges it runs to and shows
+  nothing past its cell, and, in
   `cell_pixels.rs`,
   that the cell in pixels is the cell in points times the scale,
   whole, at scales 1, 1.5 and 2, follows a new scale, and is the
@@ -2549,9 +2593,11 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   tests are four, of `RenderError`
   (`tests/flux_renderer_tests.rs`). The rest stay at the foot of
   their files, of what is not public: among them the parts each
-  kind of fill is made of (`cell_fill.rs`), those a block element
-  is made of (`ruled.rs` and `ruled/blocks.rs`, at every width to 40
-  pixels and every height to 100), and those that open a
+  kind of fill is made of (`cell_fill.rs`), those a character
+  drawn by rule is made of (`ruled.rs` and `ruled/`, at every width
+  to 40 pixels and every height to 100; and at the foot of
+  `constants/lines.rs`, each line of the table against its
+  character's Unicode name), and those that open a
   GPU, and are skipped where none opens, as a pixel test is: at
   the foot of `to_quads.rs`, that a list's quads, with clips and
   with none, are one run in the list's order, a fill one quad
@@ -4013,7 +4059,8 @@ Matt for (Claude's reading of his answer, not yet read by Matt).
   with a terminal fed Claude Code's mascot on a background of its
   own and a run of shades: the first at the default line height,
   the second at 3, the one setting of a scene that is not the
-  default.
+  default. Two more, `boxes` and `boxes-tall`, are a framed table, a
+  rounded box and the other strokes at the same two line heights.
 - `flux-log`: Flux's logging. The only crate that names flexi_logger,
   and no flexi_logger type is in its public API.
   It knows nothing of Flux: `main` hands `flux_log::start` a
@@ -4181,7 +4228,7 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
                             # draws the app itself to a PNG, no window:
                             # start (when none is named), tabs, panes, notice,
                             # composing, vim, no-shell, scrollback,
-                            # scrolled, mascot, mascot-tall
+                            # scrolled, mascot, mascot-tall, boxes, boxes-tall
 cargo run -p flux-shellsession --example prompt
                             # starts /bin/sh on a PTY, types a command and
                             # prints its screen as text (outside the sandbox)

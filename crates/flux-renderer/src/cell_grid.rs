@@ -11,7 +11,7 @@ use crate::cell_fill::areas;
 use crate::cell_glyphs::Look;
 use crate::clip::Clipped;
 use crate::quad::{PixelRect, Quad, Shape};
-use crate::ruled::{self, Parts};
+use crate::ruled::{self, Drawn, Parts};
 use crate::to_quads::{ToQuads, glyph_quad, whole_pixel};
 
 // Where a grid's cells are, in pixels. The grid's corner goes on a
@@ -110,7 +110,7 @@ fn add_cell(cell: &Cell, at: At, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) {
     if let Some(parts) = by_rule(&cell.text, at.cell) {
         let white = to.atlas.white();
         let parts = parts.into_iter().flatten();
-        out.extend(parts.map(|part| solid(part.area(at.corner), part.color(cell.color), white)));
+        out.extend(parts.map(|part| ruled_quad(part.drawn(at.corner, cell.color), white)));
     } else {
         let look = Look {
             font: Font {
@@ -133,6 +133,14 @@ fn by_rule(text: &CellText, cell: PixelSize) -> Option<Parts> {
     match text {
         CellText::Char(character) => ruled::parts(*character, cell),
         CellText::Cluster(_) => None,
+    }
+}
+
+const fn ruled_quad(part: Drawn, white: Uv) -> Quad {
+    Quad {
+        shape: part.shape,
+        clip: part.clip,
+        ..solid(part.area, part.color, white)
     }
 }
 

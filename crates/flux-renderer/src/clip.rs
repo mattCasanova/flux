@@ -2,9 +2,10 @@ use flux_math::{Rect, Scale};
 
 use crate::quad::{PixelRect, Quad};
 
-// Where one item's quads go: each is given the item's clip, and one
-// wholly outside it is left out, so what cannot show costs the GPU
-// nothing. An item with no clip is handed on as it is.
+// Where one item's quads go: each is given the item's clip, cut by
+// its own if it has one, and one wholly outside it is left out, so
+// what cannot show costs the GPU nothing. An item with no clip is
+// handed on as it is.
 pub(crate) struct Clipped<'a> {
     quads: &'a mut Vec<Quad>,
     clip: Option<PixelRect>,
@@ -21,10 +22,13 @@ impl<'a> Clipped<'a> {
     }
 
     pub(crate) fn push(&mut self, quad: Quad) {
-        match self.clip {
-            None => self.quads.push(quad),
-            Some(clip) if clip.overlaps(quad.area) => self.quads.push(Quad { clip, ..quad }),
-            Some(_) => {}
+        let Some(clip) = self.clip else {
+            self.quads.push(quad);
+            return;
+        };
+        let clip = clip.intersection(quad.clip);
+        if clip.overlaps(quad.area) {
+            self.quads.push(Quad { clip, ..quad });
         }
     }
 }
@@ -110,6 +114,33 @@ mod tests {
         let shown = kept(Some(clip), Scale(1.0), &all);
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].area, inside.area);
+    }
+
+    #[test]
+    fn a_quad_with_a_clip_of_its_own_shows_only_where_the_two_overlap() {
+        let whole = PixelRect::from_points(Rect::new(0.0, 0.0, 100.0, 100.0), Scale(1.0));
+        let own = |clip| Quad {
+            clip: PixelRect::from_points(clip, Scale(1.0)),
+            area: whole,
+            ..quad(0.0, 0.0, 0.0, 0.0)
+        };
+        let clip = Rect::new(10.0, 10.0, 20.0, 20.0);
+        let across_the_edge = own(Rect::new(25.0, 0.0, 50.0, 15.0));
+        let beside = own(Rect::new(30.0, 10.0, 50.0, 20.0));
+        let added = [across_the_edge, beside];
+        assert_eq!(
+            kept(Some(clip), Scale(1.0), &added),
+            [Quad {
+                clip: PixelRect {
+                    left: 25.0,
+                    top: 10.0,
+                    right: 30.0,
+                    bottom: 15.0,
+                },
+                ..across_the_edge
+            }]
+        );
+        assert_eq!(kept(None, Scale(1.0), &added), added);
     }
 
     #[test]

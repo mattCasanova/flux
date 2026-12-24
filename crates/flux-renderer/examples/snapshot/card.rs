@@ -41,6 +41,10 @@ const BLOCK_ROW: u16 = 12;
 const EVERY_BLOCK_ROW: u16 = 13;
 const BLOCK_ELEMENTS: RangeInclusive<char> = '\u{2580}'..='\u{259f}';
 const FILLED_COLUMN: u16 = 45;
+// Two rows of every box drawing character in turn, from the first
+// again after the last. The three diagonals are the font's.
+const EVERY_LINE_ROWS: Range<u16> = 21..23;
+const BOX_DRAWING: RangeInclusive<char> = '\u{2500}'..='\u{257f}';
 // Behind a run of characters, as a selection is: one fill.
 const SELECTED: Color = Color::new(1.0, 0.85, 0.3, 1.0);
 const SELECTED_ROW: u16 = 6;
@@ -169,6 +173,11 @@ fn cell_at(row: u16, column: u16) -> Option<Cell> {
     if row == EVERY_BLOCK_ROW {
         let block = BLOCK_ELEMENTS.cycle().nth(usize::from(column))?;
         return Some(Cell::new(column, block, INK));
+    }
+    if EVERY_LINE_ROWS.contains(&row) {
+        let at = (row - EVERY_LINE_ROWS.start) * COLUMNS + column;
+        let line = BOX_DRAWING.cycle().nth(usize::from(at))?;
+        return Some(Cell::new(column, line, INK));
     }
     if row == 0 {
         return Some(ruler(column));

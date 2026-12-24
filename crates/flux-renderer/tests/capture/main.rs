@@ -9,6 +9,7 @@ mod cell_pixels;
 mod clip;
 mod helpers;
 mod icons;
+mod lines;
 mod rects;
 mod terminal_cell;
 mod text;

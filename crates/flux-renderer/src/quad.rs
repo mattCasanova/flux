@@ -36,11 +36,24 @@ impl PixelRect {
         }
     }
 
+    pub(crate) const fn has_pixels(self) -> bool {
+        self.left < self.right && self.top < self.bottom
+    }
+
     // Whether any pixel is in both: one with no width or no height
     // shares none, wherever it is.
     pub(crate) const fn overlaps(self, other: Self) -> bool {
-        self.left.max(other.left) < self.right.min(other.right)
-            && self.top.max(other.top) < self.bottom.min(other.bottom)
+        self.intersection(other).has_pixels()
+    }
+
+    // The pixels in both; where there are none, it has none.
+    pub(crate) const fn intersection(self, other: Self) -> Self {
+        Self {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        }
     }
 }
 

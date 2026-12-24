@@ -45,7 +45,7 @@ pub(crate) fn areas(
             border(span, whole_pixels_thick(thickness, scale)).map(Some)
         }
     };
-    parts.into_iter().flatten().filter(|part| has_pixels(*part))
+    parts.into_iter().flatten().filter(|part| part.has_pixels())
 }
 
 // The top and the foot from side to side, and the left and the
@@ -73,10 +73,6 @@ fn border(span: PixelRect, thick: f32) -> [PixelRect; 4] {
         ..between
     };
     [top, foot, left, right]
-}
-
-fn has_pixels(area: PixelRect) -> bool {
-    area.left < area.right && area.top < area.bottom
 }
 
 #[cfg(test)]

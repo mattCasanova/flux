@@ -73,7 +73,7 @@ const SCROLLBACK_LONG_LINE: u16 = 8;
 // thin band across the middle of its cell.
 const MASCOT_SCENE: &str = "mascot";
 const MASCOT_TALL_SCENE: &str = "mascot-tall";
-const MASCOT_TALL_LINE_HEIGHT: f32 = 3.0;
+const TALL_LINE_HEIGHT: f32 = 3.0;
 const MASCOT_SIZE: GridSize = GridSize {
     columns: 40,
     rows: 7,
@@ -85,6 +85,27 @@ const MASCOT: &str = concat!(
     "▝▜█████▛▘\r\n",
     "  ▘▘ ▝▝  \x1b[m\r\n",
     "shades \x1b[38;2;215;119;87;48;2;60;64;90m░░▒▒▓▓██\x1b[m\r\n",
+    "$ ",
+);
+// The borders programs draw: a framed table and a rounded box, then
+// one of each other stroke. At the same two line heights.
+const BOXES_SCENE: &str = "boxes";
+const BOXES_TALL_SCENE: &str = "boxes-tall";
+const BOXES_SIZE: GridSize = GridSize {
+    columns: 48,
+    rows: 12,
+};
+const BOXES: &str = concat!(
+    "$ ./boxes\r\n",
+    "┌───────┬───────┐  \x1b[36m╭───────────────╮\x1b[m\r\n",
+    "│ name  │ size  │  \x1b[36m│\x1b[m a rounded box \x1b[36m│\x1b[m\r\n",
+    "├───────┼───────┤  \x1b[36m│\x1b[m of two lines  \x1b[36m│\x1b[m\r\n",
+    "│ a.txt │    12 │  \x1b[36m╰───────────────╯\x1b[m\r\n",
+    "│ b.txt │   340 │  ┄┄┄┄┄┅┅┅┅┅╌╌╌╌╌╍╍╍╍╍\r\n",
+    "└───────┴───────┘\r\n",
+    "┏━━━┳━━━┓ ╔═══╦═══╗ ╒═══╤═══╕ ┎───┰───┒ ┆ ┇\r\n",
+    "┣━━━╋━━━┫ ╠═══╬═══╣ ╞═══╪═══╡ ┠───╂───┨ ┆ ┇\r\n",
+    "┗━━━┻━━━┛ ╚═══╩═══╝ ╘═══╧═══╛ ┖───┸───┚ ┆ ┇\r\n",
     "$ ",
 );
 // What a Mac says once it has no PTY left to open.
@@ -273,6 +294,8 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         ),
         (MASCOT_SCENE, vec![]),
         (MASCOT_TALL_SCENE, vec![]),
+        (BOXES_SCENE, vec![]),
+        (BOXES_TALL_SCENE, vec![]),
     ]
 }
 
@@ -306,6 +329,9 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
     if scene == MASCOT_SCENE || scene == MASCOT_TALL_SCENE {
         return Ok(Fills::Fed(MASCOT.as_bytes().to_vec(), MASCOT_SIZE));
     }
+    if scene == BOXES_SCENE || scene == BOXES_TALL_SCENE {
+        return Ok(Fills::Fed(BOXES.as_bytes().to_vec(), BOXES_SIZE));
+    }
     if scene != VIM_SCENE {
         return Ok(Fills::TestCards);
     }
@@ -319,8 +345,8 @@ fn fills_of(scene: &str) -> Result<Fills, Box<dyn Error>> {
 
 fn config_of(scene: &str) -> Config {
     let mut config = Config::default();
-    if scene == MASCOT_TALL_SCENE {
-        config.font.line_height = MASCOT_TALL_LINE_HEIGHT;
+    if scene == MASCOT_TALL_SCENE || scene == BOXES_TALL_SCENE {
+        config.font.line_height = TALL_LINE_HEIGHT;
     }
     config
 }
