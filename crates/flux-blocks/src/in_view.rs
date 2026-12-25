@@ -4,6 +4,8 @@ use flux_cells::Row;
 use flux_math::RowPart;
 
 use crate::blank::Blank;
+use crate::place::Place;
+use crate::selection::columns_taken;
 use crate::strip::Strip;
 
 // What a view of a column shows, from its top down.
@@ -17,6 +19,8 @@ pub struct InView {
     pub(crate) under: Option<(usize, usize)>,
     pub(crate) blank: Option<Blank>,
     pub(crate) typed: Vec<Range<usize>>,
+    // Where each row starts.
+    pub(crate) starts: Vec<Place>,
 }
 
 impl InView {
@@ -29,6 +33,19 @@ impl InView {
     #[must_use]
     pub fn typed(&self) -> &[Range<usize>] {
         &self.typed
+    }
+
+    #[must_use]
+    pub fn starts(&self) -> &[Place] {
+        &self.starts
+    }
+
+    // Which columns of which rows are among what is taken, a view being so
+    // wide, top first. A line taken past its end is to the view's edge.
+    #[must_use]
+    pub fn taken(&self, range: &Range<Place>, width: u16) -> Vec<(usize, Range<u16>)> {
+        let rows = self.starts.iter().copied().zip(&self.rows);
+        columns_taken(rows, range, width)
     }
 
     pub(crate) fn rows_are_typed(&mut self, rows: Range<usize>) {

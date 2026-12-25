@@ -8,8 +8,9 @@ use flux_math::{Point, Rect};
 use flux_testscene::{HalfItsSize, typed};
 
 use crate::drive::{
-    Drive as _, ON_THE_PLUS, ON_THE_SEARCH, WASH, WINDOW, any_moment, cells, chord_of, click,
-    every_pane, flux, handed, ids, noting, press, said, sidebar_drawn, washes, with_sidebar,
+    Drive as _, LEFT_RELEASE, ON_THE_PLUS, ON_THE_SEARCH, WASH, WINDOW, any_moment, cells,
+    chord_of, click, every_pane, flux, handed, ids, noting, press, said, sidebar_drawn, washes,
+    with_sidebar,
 };
 
 const RAIL: Rect = Rect::new(0.0, 34.0, 48.0, 566.0);
@@ -115,6 +116,7 @@ fn a_press_on_an_icon_brings_its_tab_in_front_and_one_on_the_plus_opens_one() {
 fn a_rail_has_no_edge_to_take_hold_of() {
     let mut router = rail_from_the_settings();
     let _pressed = click(&mut router, BY_THE_RAIL_S_SIDE);
+    let _released = router.given(LEFT_RELEASE);
     assert_eq!(router.shape(), PointerShape::Arrow);
     assert!(!router.given(Input::PointerMoved(Point::new(300.0, 300.0))));
     assert_eq!(sidebar_drawn(&router), Some(RAIL));

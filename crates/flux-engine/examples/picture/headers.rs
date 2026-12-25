@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use flux_input::{Input, Modifiers, NamedKey, Wheel};
+use flux_input::{Button, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
 use flux_marks::Nonce;
 use flux_math::Point;
@@ -35,7 +35,9 @@ const LOOP: &str = "for body in mercury venus earth; do\n  cargo run --release -
 const MOST_LINES: usize = 24;
 const UP_FROM_THE_LAST: usize = 15;
 const DOWN_AGAIN: usize = 4;
-pub(crate) const SCENES: [&str; 11] = [
+// A selection dragged over two lines of the output.
+const SELECTED: &str = "selected";
+pub(crate) const SCENES: [&str; 12] = [
     HEADER,
     RUNNING,
     SCROLLED,
@@ -47,6 +49,7 @@ pub(crate) const SCENES: [&str; 11] = [
     BOX_WRAPPED,
     BOX_MOST,
     BOX_PANES,
+    SELECTED,
 ];
 
 // How long the command of the running scene has, by the time it is drawn.
@@ -233,7 +236,7 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
                 behind: Vec::new(),
             }]
         }
-        BOX | BOX_LINES | BOX_WRAPPED | BOX_MOST => vec![session(
+        BOX | SELECTED | BOX_LINES | BOX_WRAPPED | BOX_MOST => vec![session(
             PROJECT,
             &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
         )],
@@ -269,6 +272,14 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
         ],
         PANES | BOX_PANES => vec![Step::Run(Action::SplitRight)],
         BOX => keys_of(HALF_TYPED),
+        SELECTED => vec![
+            Step::Give(Input::PointerMoved(Point::new(400.0, 560.0))),
+            Step::Give(Input::Button {
+                button: Button::Left,
+                press: Press::Pressed,
+            }),
+            Step::Give(Input::PointerMoved(Point::new(500.0, 700.0))),
+        ],
         BOX_LINES => keys_of(LOOP),
         BOX_WRAPPED => keys_of(LONG_LINE),
         BOX_MOST => {

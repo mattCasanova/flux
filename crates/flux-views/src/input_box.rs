@@ -5,6 +5,7 @@ use flux_cells::Cell;
 use flux_history::History;
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::{GridSize, PaneHeights, RowsTall};
+use flux_paneframe::By;
 
 use crate::constants::{CTRL_C, CTRL_D, CTRL_L, MOST_BOX_ROWS, PROMPT_COLUMNS};
 use crate::line_edit::{Answer, Holds, LineEdit, control_letter};
@@ -99,13 +100,13 @@ impl InputBox {
 
     #[must_use]
     pub fn text(&self) -> &str {
-        self.line.text()
+        self.line.typed().text()
     }
 
     // In bytes of the text, at the start of a character.
     #[must_use]
     pub fn caret(&self) -> usize {
-        self.line.before_caret().len()
+        self.line.typed().before_caret().len()
     }
 
     // Wrapped for a pane of this size, and its view of itself moved where the
@@ -141,6 +142,10 @@ impl InputBox {
         self.kept(columns).laid(self.top, count)
     }
 
+    fn byte_at(&self, at: (u16, u16), columns: u16, count: usize) -> usize {
+        self.kept(columns).byte_at(at, self.top, count)
+    }
+
     fn place_in_view(&self, at: usize, columns: u16, count: usize) -> (u16, u16) {
         self.kept(columns).place_in_view(at, self.top, count)
     }
@@ -157,27 +162,49 @@ impl InputBox {
             return BoxKey::Nothing;
         }
         let column = self.column.take();
-        let is_alone = self.line.composing().is_none() && held == Modifiers::default();
+        let none = Modifiers::default();
+        let is_alone = self.line.composing().is_none() && held == none;
+        let selects = self.line.composing().is_none()
+            && held
+                == Modifiers {
+                    shift: true,
+                    ..none
+                };
         match key.logical {
-            Key::Named(NamedKey::ArrowUp) if is_alone => {
-                if self.goes_to_a_row(|row| row.checked_sub(1), column, columns) {
+            Key::Named(NamedKey::ArrowUp) if is_alone || selects => {
+                if self.goes_to_a_row(|row| row.checked_sub(1), column, columns, selects) {
                     BoxKey::Edited
+                } else if selects {
+                    self.selects_to(0)
                 } else {
                     walk::back(self, history)
                 }
             }
-            Key::Named(NamedKey::ArrowDown) if is_alone => {
-                if self.goes_to_a_row(|row| row.checked_add(1), column, columns) {
+            Key::Named(NamedKey::ArrowDown) if is_alone || selects => {
+                if self.goes_to_a_row(|row| row.checked_add(1), column, columns, selects) {
                     BoxKey::Edited
+                } else if selects {
+                    self.selects_to(self.text().len())
                 } else {
                     walk::forward(self, history)
                 }
             }
             // Held since it did something else: closed a menu, or put a name in.
             Key::Named(NamedKey::Escape | NamedKey::Tab) if key.repeat => BoxKey::Nothing,
-            Key::Named(NamedKey::Escape) if is_alone => walk::leave(self),
+            Key::Named(NamedKey::Escape) if is_alone => match walk::leave(self) {
+                BoxKey::Nothing if self.line.typed_mut().deselect() => BoxKey::Edited,
+                did => did,
+            },
             Key::Named(NamedKey::Tab) if is_alone => BoxKey::Completes,
             _ => self.key_in_the_text(key, held),
+        }
+    }
+
+    fn selects_to(&mut self, end: usize) -> BoxKey {
+        if self.line.typed_mut().goes(end, true) {
+            BoxKey::Edited
+        } else {
+            BoxKey::Nothing
         }
     }
 
@@ -188,8 +215,9 @@ impl InputBox {
         to: impl FnOnce(usize) -> Option<usize>,
         column: Option<usize>,
         columns: u16,
+        selects: bool,
     ) -> bool {
-        let caret = self.line.before_caret().len();
+        let caret = self.line.typed().before_caret().len();
         let kept = self.kept(columns);
         let wrapped = &kept.wrapped;
         let Some(from) = wrapped.place_of(caret) else {
@@ -202,7 +230,7 @@ impl InputBox {
             return false;
         };
         self.column = Some(column);
-        self.line.move_to(place.at)
+        self.line.typed_mut().goes(place.at, selects)
     }
 
     // Enter alone submits, and with Shift, whatever else is held, it is a
@@ -216,7 +244,7 @@ impl InputBox {
                 return BoxKey::ToTheShell(CTRL_C);
             }
             Some('d') if self.text().is_empty() => return BoxKey::ToTheShell(CTRL_D),
-            Some('d') if self.line.delete_forward() => Answer::Edited,
+            Some('d') if self.line.typed_mut().delete_forward() => Answer::Edited,
             Some('d') => Answer::Nothing,
             Some('l') => return BoxKey::ToTheShell(CTRL_L),
             _ => self.line.key(key, held),
@@ -301,8 +329,57 @@ impl InputBox {
         }
     }
 
+    // What was in it can be had again (`undo`).
     pub fn clear(&mut self) {
-        self.line.clear();
+        self.line.typed_mut().clear();
         self.walk = None;
+    }
+
+    // Its text is the shell's now: nothing of it is left to go back to.
+    pub fn is_taken(&mut self) {
+        self.line = LineEdit::new(Holds::Lines);
+        self.walk = None;
+    }
+
+    // Each is true when what is shown changed.
+    pub fn undo(&mut self) -> bool {
+        self.walk = None;
+        self.line.undo()
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.walk = None;
+        self.line.redo()
+    }
+
+    #[must_use]
+    pub fn selected_text(&self) -> Option<&str> {
+        self.line.typed().selected_text()
+    }
+
+    // The byte a press with Shift selects from.
+    #[must_use]
+    pub fn began(&self) -> usize {
+        self.line.typed().began()
+    }
+
+    pub fn cut(&mut self) -> Option<String> {
+        let cut = self.line.typed_mut().cut();
+        if cut.is_some() {
+            self.walk = None;
+        }
+        cut
+    }
+
+    pub fn deselect(&mut self) -> bool {
+        self.line.typed_mut().deselect()
+    }
+
+    // From one byte of its text to another, by a pointer. What is being
+    // composed is dropped, as its place is not the text's.
+    pub fn select(&mut self, from: usize, to: usize, by: By) -> bool {
+        self.column = None;
+        let ended = self.line.stop_composing();
+        self.line.typed_mut().select(from, to, by) || ended
     }
 }

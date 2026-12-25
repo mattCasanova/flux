@@ -8,8 +8,8 @@
 // Places are in the order of what they are places in: an earlier
 // line first, and in one line the fewer cells in.
 //
-// It is made only by asking for one (`ViewTop::place`), and read by
-// handing it back.
+// It is made only by asking for one (`ViewTop::place`, `InView::starts`), or
+// one further on in its line, and read by handing it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Place {
     pub(crate) line: usize,
@@ -27,7 +27,8 @@ impl Place {
     }
 
     // As many cells further into its line.
-    pub(crate) const fn further(self, cells: usize) -> Self {
+    #[must_use]
+    pub const fn further(self, cells: usize) -> Self {
         Self::new(self.line, self.cells + cells)
     }
 }

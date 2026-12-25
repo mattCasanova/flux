@@ -34,6 +34,7 @@ mod quitting;
 mod saved;
 mod seam;
 mod search;
+mod selecting;
 mod shell_ends;
 mod shell_news;
 mod shells;

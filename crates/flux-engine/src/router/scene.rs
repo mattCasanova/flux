@@ -2,7 +2,8 @@ use std::time::Instant;
 
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
-use flux_views::{Context, Hit, Root, View as _};
+use flux_mux::PaneId;
+use flux_views::{Context, Hit, OutputSpot, PaneSpot, Root, View as _};
 
 use super::{State, keys, pointer};
 use crate::handed::Handed;
@@ -25,6 +26,23 @@ pub(super) fn on_the_sidebar(state: &State, at: Point, now: Instant) -> bool {
 // Where the panes lie on screen, which is the views' to say.
 pub(super) fn panes_room(state: &State) -> Rect {
     root(state).panes_room(bounds(state))
+}
+
+// Where in a pane of the tab in front a point is.
+pub(super) fn spot(state: &State, handed: Handed<'_>, on: (PaneId, Point)) -> Option<PaneSpot> {
+    root(state).spot(bounds(state), on, context(state, handed))
+}
+
+pub(super) fn output_spot(
+    state: &State,
+    handed: Handed<'_>,
+    on: (PaneId, Point),
+) -> Option<OutputSpot> {
+    root(state).output_spot(bounds(state), on, context(state, handed))
+}
+
+pub(super) fn box_byte(state: &State, handed: Handed<'_>, on: (PaneId, Point)) -> Option<usize> {
+    root(state).box_byte(bounds(state), on, context(state, handed))
 }
 
 // Of the menu that is open, if one is, with room for it.

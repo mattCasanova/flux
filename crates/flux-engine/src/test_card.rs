@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Row};
 use flux_math::{GridSize, RowsUp, TerminalSize};
-use flux_paneframe::{BranchTold, Facts, Latest, Modes, PaneFrame};
+use flux_paneframe::{BranchTold, Facts, Latest, Modes, PaneFrame, Selecting};
 
 use crate::constants::{
     CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
@@ -74,6 +74,12 @@ impl EngineShell for TestCard {
     fn scroll(&mut self, _by: RowsUp) {}
 
     fn rest(&mut self) {}
+
+    fn select(&mut self, _: Selecting) {}
+
+    fn selected_text(&self) -> Option<String> {
+        None
+    }
 }
 
 fn card(size: GridSize, folder: Option<&Path>) -> PaneFrame {

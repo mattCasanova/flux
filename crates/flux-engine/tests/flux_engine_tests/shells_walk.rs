@@ -139,6 +139,9 @@ const ACTIONS: [Action; 18] = [
     Action::NewTab,
     Action::Paste,
 ];
+// Those of a line being typed, all of them now and then.
+const EDITS: [Action; 4] = [Action::Copy, Action::Cut, Action::Undo, Action::Redo];
+const EDITS_EVERY: usize = 23;
 // What a walk's clipboard holds. Every shell of a walk is a test
 // card, whose program asks for no marks round a paste: a pane is
 // sent this with a return for its line break, and the search field
@@ -878,8 +881,15 @@ impl Walk {
         let start = format!("f{}-", self.tabs_asked);
         let is_whole = self.tabs_asked.is_multiple_of(2);
         let root = if is_whole { "/" } else { "" };
+        // An undo may have left the caret before some of the text.
+        self.input(Input::Key(named(NamedKey::End)));
         for character in format!("ls {root}{start}").chars() {
             self.input(Input::Key(typed(&character.to_string())));
+        }
+        // Typing lets go of what is selected of the output, with a take that may
+        // learn that a command runs.
+        if self.in_a_box() != Some(pane) {
+            return;
         }
         self.input(Input::Key(named(NamedKey::Tab)));
         self.input(Input::Key(named(NamedKey::Tab)));
@@ -975,6 +985,12 @@ impl Walk {
         if step.is_multiple_of(A_LOOK_BACK_EVERY) {
             self.a_look_back();
             self.check(&format!("{when}, a look back"));
+        }
+        if step.is_multiple_of(EDITS_EVERY) {
+            for action in EDITS {
+                self.run(action);
+                self.check(&format!("{when}, {action:?}"));
+            }
         }
     }
 
@@ -1518,7 +1534,7 @@ impl Walk {
 fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() {
     for action in Action::ALL {
         assert!(
-            *action == Action::Quit || ACTIONS.contains(action),
+            *action == Action::Quit || ACTIONS.contains(action) || EDITS.contains(action),
             "{action:?} is not in the walk"
         );
     }

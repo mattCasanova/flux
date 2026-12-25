@@ -1,15 +1,17 @@
-use flux_blocks::{Block, BranchTold, HiddenBytes, Scrollback, ViewTop};
+use flux_blocks::{Block, BranchTold, Column, HiddenBytes, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Modes, PaneFrame, Reply};
+use flux_paneframe::{Facts, Modes, PaneFrame, Reply, Selecting};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
 use crate::cuts::{Prompt, follow_the_prompt};
 use crate::feed::{Fed, Marked, feed};
-use crate::frame::Under;
+use crate::frame::{Under, alternate_frame};
 use crate::input_box::Laid;
 use crate::lost::Lost;
 use crate::marks::Marks;
+use crate::selected::Selected;
+use crate::shown::Shown;
 
 // All that is kept of what a program wrote: its screen, and the
 // lines kept of what has left the screen's top. A row is in one of
@@ -39,6 +41,7 @@ pub(crate) struct Output {
     // kept behind the alternate screen, which has nothing to
     // scroll through.
     scrolled: Option<ViewTop>,
+    selected: Option<Selected>,
     // None where the pane's shell sends no marks.
     marks: Option<Marks>,
     // As they were told: `heights` is what a view is laid out by.
@@ -59,6 +62,7 @@ impl Output {
             scrollback: Scrollback::new(scrollback_lines),
             lost: Lost::default(),
             scrolled: None,
+            selected: None,
             marks,
             told,
             scrollback_lines,
@@ -257,16 +261,79 @@ impl Output {
     // strips. On the main one it is the view, at rest or scrolled
     // (`frame.rs`).
     pub(crate) fn frame(&self) -> PaneFrame {
-        match (self.screen.in_front(), self.scrolled) {
+        self.shown().frame
+    }
+
+    fn shown(&self) -> Shown {
+        let in_front = self.screen.in_front();
+        let selected = self.selected.as_ref();
+        let selected = selected.filter(|selected| selected.screen() == in_front);
+        let taken = selected.and_then(Selected::range);
+        match (in_front, self.scrolled) {
             (Screen::Main, Some(top)) => {
                 let under = Under::of(&self.screen, self.laid());
-                under.frame(&under.column(&self.scrollback), top)
+                under.frame(&under.column(&self.scrollback), top, taken)
             }
             (Screen::Main, None) => {
-                Under::frame_at_rest(&self.screen, self.laid(), &self.scrollback)
+                Under::frame_at_rest(&self.screen, self.laid(), &self.scrollback, taken)
             }
-            (Screen::Alternate, _) => PaneFrame::new(self.screen.size(), self.screen.rows())
-                .with_cursor(self.screen.cursor()),
+            (Screen::Alternate, _) => alternate_frame(&self.screen, taken),
+        }
+    }
+
+    // True where the pane shows another selection.
+    pub(crate) fn select(&mut self, what: Selecting) -> bool {
+        let shown = self.shown();
+        let place = |spot| shown.place_at(spot);
+        let was = self.selected.take();
+        let range = |of: Option<&Selected>| of.and_then(Selected::range).cloned();
+        let before = range(was.as_ref());
+        let in_front = self.screen.in_front();
+        self.selected =
+            self.in_the_column(|column| Selected::by(was, what, place, in_front, column));
+        range(self.selected.as_ref()) != before
+    }
+
+    // None where nothing is.
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        let selected = self.selected.as_ref()?;
+        if selected.screen() != self.screen.in_front() {
+            return None;
+        }
+        let range = selected.range()?;
+        let text = self.in_the_column(|column| column.text(range));
+        Some(text).filter(|text| !text.is_empty())
+    }
+
+    // All there is to select in: of the alternate screen its rows, which are
+    // lines from the first of them on.
+    fn in_the_column<R>(&self, ask: impl FnOnce(&Column<'_>) -> R) -> R {
+        match self.screen.in_front() {
+            Screen::Main => {
+                let under = Under::of(&self.screen, self.laid());
+                ask(&under.column(&self.scrollback))
+            }
+            Screen::Alternate => {
+                let rows = self.screen.rows();
+                ask(&Scrollback::new(0).column(&rows, self.screen.size().columns))
+            }
+        }
+    }
+
+    // One on the main screen is as it was behind the other. One on that goes
+    // with it.
+    fn hold_the_selection(&mut self) {
+        let in_front = self.screen.in_front();
+        let Some(mut selected) = self.selected.take() else {
+            return;
+        };
+        let stays = if selected.screen() == in_front {
+            self.in_the_column(|column| selected.stays(column))
+        } else {
+            in_front == Screen::Alternate
+        };
+        if stays {
+            self.selected = Some(selected);
         }
     }
 
@@ -285,6 +352,7 @@ impl Output {
             marks.screen_is(&self.screen, heights, runs);
         }
         self.hold_the_view();
+        self.hold_the_selection();
     }
 
     // A view scrolled stays where it is while its place is above

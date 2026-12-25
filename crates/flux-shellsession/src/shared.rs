@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flux_math::{GridSize, PaneHeights, RowsUp};
-use flux_paneframe::{BranchTold, Facts, Latest, Modes};
+use flux_paneframe::{BranchTold, Facts, Latest, Modes, Selecting};
 use flux_terminal::Terminal;
 
 use crate::fair_lock::{FairLock, Poisoned};
@@ -137,6 +137,16 @@ impl Shared {
         if let Ok(mut terminal) = self.terminal.lock() {
             terminal.rest();
         }
+    }
+
+    pub(crate) fn select(&self, what: Selecting) {
+        if let Ok(mut terminal) = self.terminal.lock() {
+            terminal.select(what);
+        }
+    }
+
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        self.terminal.lock().ok()?.selected_text()
     }
 
     pub(crate) fn branch_is(&self, told: BranchTold) {

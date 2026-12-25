@@ -121,6 +121,8 @@ pub(crate) const PROMPT_COLUMNS: u16 = 2;
 // The most rows a box shows of what is typed in it, where half the pane is
 // no less (Matt, 2026-12-22).
 pub(crate) const MOST_BOX_ROWS: usize = 10;
+// The most edits of a line that can be undone, each of which keeps all it was.
+pub(crate) const MOST_UNDONE: usize = 200;
 // How far apart zsh has a line's tab stops.
 pub(crate) const TAB_STOP: usize = 8;
 // How many characters are asked the cells of at a time: each ask is a screen

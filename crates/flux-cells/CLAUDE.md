@@ -106,7 +106,8 @@ down (`flux-terminal`). Whether a shape
 blinks is not said: blinking is not built. It is here, and not
 a type of each crate it passes through as `Modes` is, as a
 `Row` is: the screen makes it, the frame carries it and the
-views read it, each the same four facts. It depends on nothing,
+views read it, each the same four facts. `is_of_a_word` says what a double
+press takes, for the output and the box alike. It depends on nothing,
 and a test
 keeps it from naming the window, the GPU, the views or the engine
 (`tests/flux_cells_tests.rs`, with its other public tests).

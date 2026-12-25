@@ -99,6 +99,23 @@ impl<'a> Chunks<'a> {
             .flat_map(|line| self.kept.prompts_at(line))
     }
 
+    pub(crate) fn foot_of_kept(&self) -> Place {
+        self.kept.foot_of_kept()
+    }
+
+    pub(crate) fn kept_line(&self, line: usize) -> Option<&'a Line> {
+        self.kept.lines.get(line.checked_sub(self.kept.gone)?)
+    }
+
+    // Those that have not left the screen yet of the line so numbered.
+    pub(crate) fn rows_of(&self, line: usize) -> Vec<Row> {
+        let rows = self.under.iter().zip(&self.starts);
+        rows.skip_while(|(_, start)| start.line < line)
+            .take_while(|(_, start)| start.line == line)
+            .map(|(row, _)| row.clone())
+            .collect()
+    }
+
     // Whether it is a prompt's, with the line typed there.
     pub(crate) fn is_typed(&self, index: usize) -> bool {
         self.kept.is_typed(self.place(index, 0).line)

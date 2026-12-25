@@ -65,6 +65,10 @@ impl<'a> Column<'a> {
         }
     }
 
+    pub(crate) const fn chunks(&self) -> &Chunks<'a> {
+        &self.chunks
+    }
+
     // With no height, as until this is asked, there are none.
     #[must_use]
     pub fn with_strips(self, tall: RowsTall) -> Self {
@@ -183,6 +187,9 @@ impl<'a> Column<'a> {
                 }
                 Chunk::End => {}
             }
+            let shown = view.rows.len() - from;
+            let starts = (off..off + shown).map(|row| self.chunks.place(index, row));
+            view.starts.extend(starts);
             if self.chunks.is_typed(index) {
                 view.rows_are_typed(from..view.rows.len());
             }

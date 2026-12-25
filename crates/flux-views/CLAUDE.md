@@ -322,7 +322,10 @@ drawing): it holds what was typed, where the caret is and whether
 the keys go to it (`focus`, `blur`). The editing is a `LineEdit`'s
 (`line_edit.rs`), the box's too, made to hold one line or several (`Holds`):
 the old Flux's, with Ctrl+A, E, K, U and W. All but W go by the line, and K
-at its end joins the next. `Debug` prints none of it.
+at its end joins the next. Its text, caret, selection and undo are a `Typed`
+(`line_edit/typed.rs`): Shift with a move selects, Alt goes by a word and Cmd
+to the line's end, and an edit takes the place of what is selected.
+`Root::spot` says which part of a pane a point is in, for the pointer. `Debug` prints none of it.
 `key` takes a key and says what it did (`Answer`); without the keys a field
 takes none. It holds one line: control
 characters and line breaks are left out. `paste` puts pasted

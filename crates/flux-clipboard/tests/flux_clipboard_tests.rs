@@ -65,6 +65,10 @@ fn an_error_says_what_failed_in_its_own_words_and_keeps_its_cause() {
             },
             "the clipboard's picture could not be read",
         ),
+        (
+            ClipboardError::Refused(cause()),
+            "nothing could be put on the clipboard",
+        ),
     ];
     for (error, words) in cases {
         assert_eq!(error.to_string(), words);

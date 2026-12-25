@@ -18,6 +18,8 @@ pub(super) struct Laid {
     pub(super) composing: Vec<Composed>,
     // Whether its first row is the text's.
     pub(super) has_the_start: bool,
+    // The columns selected on each of its rows that has any, top first.
+    pub(super) selected: Vec<(usize, Range<u16>)>,
 }
 
 // The columns of text an input method is putting together, on one of the
@@ -36,6 +38,7 @@ impl Laid {
             caret: Some((0, 0)),
             composing: Vec::new(),
             has_the_start: true,
+            selected: Vec::new(),
         }
     }
 }
@@ -53,6 +56,7 @@ pub(super) struct Kept {
     composing: Range<usize>,
     marked: Range<usize>,
     has_caret: bool,
+    selected: Range<usize>,
 }
 
 // It is what a person typed.
@@ -64,19 +68,21 @@ impl Debug for Kept {
 
 impl Kept {
     pub(super) fn of(line: &LineEdit, columns: u16, cells_of: CellsOf) -> Self {
-        let (before, after) = (line.before_caret(), line.after_caret());
+        let (before, after) = (line.typed().before_caret(), line.typed().after_caret());
         let start = before.len();
         let made = |text: &str, marked: Range<usize>, end: usize, has_caret| Self {
-            of: line.clone(),
+            of: line.as_shown(),
             columns,
             wrapped: Wrapped::of(text, marked.end, columns, cells_of),
             caret: marked.end,
             composing: start..end,
             marked,
             has_caret,
+            // Nothing is, while a text is being composed.
+            selected: line.typed().selection().unwrap_or(end..end),
         };
         let Some(parts) = line.composing() else {
-            return made(line.text(), start..start, start, true);
+            return made(line.typed().text(), start..start, start, true);
         };
         let marked = start + parts.before.len();
         let caret = marked + parts.marked.len();
@@ -85,7 +91,7 @@ impl Kept {
     }
 
     pub(super) fn is_of(&self, line: &LineEdit, columns: u16) -> bool {
-        self.columns == columns && self.of == *line
+        self.columns == columns && self.of.is_shown_as(line)
     }
 
     // The first of so many rows in view: the one with this byte in it, but
@@ -107,6 +113,10 @@ impl Kept {
     pub(super) fn laid(&self, top_byte: usize, count: usize) -> Laid {
         let top = self.top(top_byte, count);
         let in_view = top..self.wrapped.rows.len().min(top + count);
+        let selected = in_view.clone().filter_map(|row| {
+            let columns = self.columns_on(row, &self.selected)?;
+            (!columns.is_empty()).then_some((row - top, columns))
+        });
         let composing = in_view.clone().filter_map(|row| {
             let all = self.columns_on(row, &self.composing)?;
             Some(Composed {
@@ -126,6 +136,7 @@ impl Kept {
             composing: composing.collect(),
             caret,
             has_the_start: top == 0,
+            selected: selected.collect(),
             rows: self
                 .wrapped
                 .rows
@@ -142,6 +153,20 @@ impl Kept {
         place.map_or((0, 0), |place| {
             (count_of(place.column), count_of(place.row - top))
         })
+    }
+
+    // The byte of the text at a column of a row in view, of so many: the last
+    // before it where that is in a character or past its line's end.
+    pub(super) fn byte_at(
+        &self,
+        (column, row): (u16, u16),
+        top_byte: usize,
+        count: usize,
+    ) -> usize {
+        let last = self.wrapped.rows.len().saturating_sub(1);
+        let row = (self.top(top_byte, count) + usize::from(row)).min(last);
+        let place = self.wrapped.nearest(row, column.into());
+        place.map_or(0, |place| place.at)
     }
 
     // Those that the characters of a range of what is shown take on a row.

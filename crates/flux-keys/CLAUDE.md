@@ -25,7 +25,7 @@ action is something worth a key, a menu line or a palette line: a
 setting's control, or a press on one tab's row, is not one.
 `menu.rs` says which action is in which menu (`MENUS` in
 `constants/menus.rs`, the old Flux's plan less the lines whose actions
-Flux has not yet; Edit is back with Paste, its one line, third
+Flux has not yet; Edit has what is done to a line and to a selection, third
 as the old Flux had it, and Help comes back with its first
 action): plain data, the same on every system, with the lines the
 system provides itself (`SystemItem`: About, Hide, Minimize).

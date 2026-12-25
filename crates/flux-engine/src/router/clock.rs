@@ -1,10 +1,11 @@
 use std::time::Instant;
 
-use super::State;
+use super::{State, selecting};
 
 // What the clock alone changes: a notice whose time is up comes down, a
 // rail that is opening or closing moves on, and the time of a command
-// that runs, where its header is in view, reads another. The two functions
+// that runs, where its header is in view, reads another, and a pane whose
+// selection is dragged past its edge scrolls. The two functions
 // have a line for each, and one that is in the first and not in the
 // second is never woken for. None of them changes a tab or the
 // panes' room (`Door::tick` says why that matters).
@@ -15,6 +16,7 @@ pub(super) fn tick(state: &mut State, now: Instant) -> bool {
         state.notices.expire(now),
         state.sidebar.tick(now),
         state.contents.tick(now),
+        selecting::tick(state, now),
     ];
     changed.contains(&true)
 }
@@ -25,6 +27,7 @@ pub(super) fn next_wake(state: &State, now: Instant) -> Option<Instant> {
         state.notices.deadline(now),
         state.sidebar.next_frame(),
         state.contents.next_tick(),
+        state.selects.next_scroll(),
     ];
     wakes.into_iter().flatten().min()
 }

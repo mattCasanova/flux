@@ -234,6 +234,24 @@ impl Sidebar {
         self.search.paste(text)
     }
 
+    // What is done to a line being typed, whichever has the keys.
+    pub fn undo(&mut self) -> bool {
+        self.search.undo()
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.search.redo()
+    }
+
+    #[must_use]
+    pub fn selected_text(&self) -> Option<&str> {
+        self.search.selected_text()
+    }
+
+    pub fn cut(&mut self) -> Option<String> {
+        self.search.cut()
+    }
+
     // Where its search field's caret is, in the bounds the sidebar
     // is drawn in. None while the field has not the keys.
     #[must_use]

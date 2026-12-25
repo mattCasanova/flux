@@ -24,6 +24,7 @@ use flux_math::{PixelSize, Rect, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{
     BoxRoom, BoxStands, BranchTold, Facts, Headed, HiddenBytes, Latest, PaneFrame, Replied, Reply,
+    Selecting,
 };
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
@@ -414,6 +415,14 @@ impl Board {
         *self.held.borrow_mut() = Err(why);
     }
 
+    // The text on it, where it is text.
+    pub(crate) fn text(&self) -> Option<String> {
+        match &*self.held.borrow() {
+            Ok(Held::Text(text)) => Some(text.clone()),
+            Ok(Held::Files(_) | Held::Picture | Held::Nothing) | Err(_) => None,
+        }
+    }
+
     pub(crate) fn reads(&self) -> usize {
         self.reads.get()
     }
@@ -443,6 +452,16 @@ impl EngineClipboard for OnTheBoard {
             Ok(held) => Ok(held.clone()),
             Err(why) => Err(ClipboardError::NotOpened(Box::new(io::Error::other(*why)))),
         }
+    }
+
+    fn write(&mut self, text: String) -> Result<(), ClipboardError> {
+        let mut held = self.0.held.borrow_mut();
+        if let Err(why) = &*held {
+            return Err(ClipboardError::Refused(Box::new(io::Error::other(*why))));
+        }
+        *held = Ok(Held::Text(text));
+        drop(held);
+        Ok(())
     }
 }
 
@@ -892,6 +911,13 @@ impl EngineShell for NotedShell {
     fn rest(&mut self) {
         self.record.rested.borrow_mut().push(self.pane);
     }
+
+    // A card has nothing to select.
+    fn select(&mut self, _: Selecting) {}
+
+    fn selected_text(&self) -> Option<String> {
+        None
+    }
 }
 
 impl Drop for NotedShell {
@@ -1005,6 +1031,14 @@ impl EngineShell for OnTheDesk {
     fn rest(&mut self) {
         self.desk.rested.borrow_mut().push(self.pane);
         self.terminal.borrow_mut().rest();
+    }
+
+    fn select(&mut self, what: Selecting) {
+        self.terminal.borrow_mut().select(what);
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        self.terminal.borrow().selected_text()
     }
 }
 

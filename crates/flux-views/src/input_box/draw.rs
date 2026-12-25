@@ -4,6 +4,7 @@ use flux_cells::{Cell, CellColor, Cursor, Row};
 use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_font::CellSize;
+use flux_math::num::floor_u16;
 use flux_math::{GridSize, Point, Rect, RowsTall};
 use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 
@@ -128,7 +129,7 @@ impl BoxView<'_> {
         };
         let color = self.ink(context.theme.ui.input_text, context);
         let rows = laid.rows.iter().map(|row| colored(row, color));
-        let screen = PaneFrame::new(size, rows.collect());
+        let screen = PaneFrame::new(size, rows.collect()).with_selected(laid.selected.clone());
         match laid.caret.filter(|_| self.has_keys() && self.typed_at) {
             Some((column, row)) => screen.with_cursor(Cursor::at(column, row)),
             None => screen,
@@ -152,6 +153,16 @@ impl BoxView<'_> {
         } else {
             color
         }
+    }
+
+    // The byte of its text nearest to a point.
+    pub(crate) fn byte_at(self, bounds: Rect, at: Point, context: Context<'_>) -> Option<usize> {
+        let layout = self.layout(bounds, context);
+        let across = ((at.x - layout.rows.origin.x) / layout.cell.width).round();
+        let down = ((at.y - layout.rows.origin.y) / layout.cell.height).floor();
+        let row = floor_u16(down).min(layout.count.saturating_sub(1));
+        let input_box = self.shown?.input_box;
+        Some(input_box.byte_at((floor_u16(across), row), self.columns, layout.count.into()))
     }
 
     // From a byte of its text to the caret, for a menu to stand clear of: the

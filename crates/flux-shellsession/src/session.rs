@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::{BranchTold, Latest};
+use flux_paneframe::{BranchTold, Latest, Selecting};
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::{Terminal, TerminalSetup};
@@ -184,6 +184,21 @@ impl ShellSession {
     )]
     pub fn rest(&mut self) {
         self.shared.rest();
+    }
+
+    // What a person selects of what its pane shows, and its text. The take
+    // after gives the frame, where that changed.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: what is selected is one caller's to say"
+    )]
+    pub fn select(&mut self, what: Selecting) {
+        self.shared.select(what);
+    }
+
+    #[must_use]
+    pub fn selected_text(&self) -> Option<String> {
+        self.shared.selected_text()
     }
 
     // The branch one of its prompts was drawn on, for the prompt's header.

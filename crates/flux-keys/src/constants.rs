@@ -25,6 +25,10 @@ actions! {
         FocusPaneDown => "focus_pane_down", "Focus pane below";
     }
     Edit: "Edit" {
+        Undo => "undo", "Undo";
+        Redo => "redo", "Redo";
+        Cut => "cut", "Cut";
+        Copy => "copy", "Copy";
         Paste => "paste", "Paste";
     }
     View: "View" {
@@ -37,7 +41,7 @@ actions! {
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 39] = [
+pub(crate) const LATER_ACTIONS: [&str; 36] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -60,9 +64,6 @@ pub(crate) const LATER_ACTIONS: [&str; 39] = [
     "copy_block_output",
     "clear_pane",
     "rerun_block",
-    "copy",
-    "undo",
-    "redo",
     "find",
     "scroll_line_up",
     "scroll_line_down",
@@ -113,18 +114,8 @@ const CONTROL: Modifiers = Modifiers {
     super_key: false,
 };
 
-// The old Flux's defaults for the actions there are so far. W closes
-// the thing in front of you: the pane, and the tab or Flux with it
-// when it is the last; with the second tier it closes the whole tab.
-// Next and previous tab are a Mac's brackets, and on Linux what
-// every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 15] {
-    let (leader, sibling) = if mac {
-        (MAC_LEADER, MAC_SIBLING)
-    } else {
-        (LINUX_LEADER, LINUX_SIBLING)
-    };
-    let (next, previous) = if mac {
+const fn next_and_previous(mac: bool) -> (Chord, Chord) {
+    if mac {
         (
             Chord::new(MAC_LEADER, KeySpec::Char(']')),
             Chord::new(MAC_LEADER, KeySpec::Char('[')),
@@ -134,6 +125,26 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 15] {
             Chord::new(CONTROL, KeySpec::Named(NamedKey::PageDown)),
             Chord::new(CONTROL, KeySpec::Named(NamedKey::PageUp)),
         )
+    }
+}
+
+// The old Flux's defaults for the actions there are so far. W closes
+// the thing in front of you: the pane, and the tab or Flux with it
+// when it is the last; with the second tier it closes the whole tab.
+// Next and previous tab are a Mac's brackets, and on Linux what
+// every terminal and browser there uses.
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 19] {
+    let (leader, sibling) = if mac {
+        (MAC_LEADER, MAC_SIBLING)
+    } else {
+        (LINUX_LEADER, LINUX_SIBLING)
+    };
+    let (next, previous) = next_and_previous(mac);
+    // Of a line being typed alone: a program that has the keys has these.
+    let (undo, redo) = if mac {
+        (MAC_LEADER, MAC_SIBLING)
+    } else {
+        (CONTROL, LINUX_LEADER)
     };
     [
         (Action::NewTab, Chord::new(leader, KeySpec::Char('t'))),
@@ -165,6 +176,10 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 15] {
             Action::FocusPaneDown,
             Chord::new(leader, KeySpec::Named(NamedKey::ArrowDown)),
         ),
+        (Action::Undo, Chord::new(undo, KeySpec::Char('z'))),
+        (Action::Redo, Chord::new(redo, KeySpec::Char('z'))),
+        (Action::Cut, Chord::new(leader, KeySpec::Char('x'))),
+        (Action::Copy, Chord::new(leader, KeySpec::Char('c'))),
         (Action::Paste, Chord::new(leader, KeySpec::Char('v'))),
         (
             Action::ToggleSidebar,

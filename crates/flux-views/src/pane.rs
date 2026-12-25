@@ -3,6 +3,7 @@ use std::time::Instant;
 use flux_cells::Cell as Written;
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill};
 use flux_font::CellSize;
+use flux_math::num::floor_u16;
 use flux_math::{GridSize, PaneHeights, Point, Rect, RowPart, RowsTall, Size};
 use flux_paneframe::{PaneFrame, RowRun};
 
@@ -16,6 +17,7 @@ use crate::frames::BoxShown;
 use crate::hit::Hit;
 use crate::input_box::{BoxView, input_box_height, points_tall};
 use crate::look::{Look, Looks};
+use crate::pane_spot::{OutputSpot, PaneSpot};
 use crate::view::{Context, View};
 use crate::wide::{in_view, shows_within};
 
@@ -123,6 +125,11 @@ impl<'a> PaneView<'a> {
                     grid.rows.push(CellRow { row, cells });
                 }
                 grid.fills.extend(fills(row, &shown));
+                let selected = self.frame.selected_on(index);
+                let selected = selected.map(|taken| taken.start..taken.end.min(columns));
+                let mark = context.theme.ui.selection;
+                grid.fills
+                    .extend(selected.map(|taken| Fill::new(row, taken, mark)));
             }
             let color = context.theme.ui.cursor;
             grid.fills
@@ -155,6 +162,42 @@ impl<'a> PaneView<'a> {
                 Rect::new(origin.x, origin.y + above, size.width, tall),
             )),
         )
+    }
+
+    pub(crate) fn spot(self, bounds: Rect, at: Point, context: Context<'_>) -> PaneSpot {
+        let (_, input_box) = self.parted(bounds, context);
+        let in_the_box = input_box.filter(|(_, place)| at.y >= place.origin.y);
+        in_the_box
+            .and_then(|(view, place)| view.byte_at(place, at, context))
+            .map_or_else(
+                || PaneSpot::Output(self.output_spot(bounds, at, context)),
+                PaneSpot::Box,
+            )
+    }
+
+    pub(crate) fn box_byte(self, bounds: Rect, at: Point, context: Context<'_>) -> Option<usize> {
+        let (view, place) = self.parted(bounds, context).1?;
+        view.byte_at(place, at, context)
+    }
+
+    // Held to the pane's rows, wherever the point is.
+    pub(crate) fn output_spot(self, bounds: Rect, at: Point, context: Context<'_>) -> OutputSpot {
+        let (rows, _) = self.parted(bounds, context);
+        let cell = context.text.cell(context.terminal.font().size);
+        let down = at.y.min(rows.bottom() - 1.0) - rows.origin.y;
+        let across = (at.x - rows.origin.x) / cell.width;
+        let column = |its: f32| floor_u16(its).min(self.frame.size().columns);
+        let over = if at.y < rows.origin.y {
+            rows.origin.y - at.y
+        } else {
+            (rows.bottom() - at.y).min(0.0)
+        };
+        OutputSpot {
+            down: RowsTall::new(down / cell.height).into(),
+            on: column(across),
+            between: column(across.round()),
+            over: over / cell.height,
+        }
     }
 
     pub(crate) fn caret_area(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {

@@ -214,6 +214,12 @@ is that screen. The main screen's place is kept behind it,
 neither looked at nor moved, and is where the view is once the
 main screen is back; `rest` behind it puts it at rest all the
 same, and is no change to what is shown.
+What is selected (`selected.rs`; Claude's, not yet read by Matt) is held by
+place, so it stays on its text through output, scrolls and widths. It goes
+with its first line, past the budget or wiped, and where the part of it that
+is on the screen comes to be another text: looked at after each feed while any
+of it is on the screen, and never after. One on the alternate screen goes with
+that, and one on the main screen waits behind it.
 Where the lines kept are not, row for row, what the library
 would have kept had nobody lifted, each case with a test of
 its own (`library.rs`). A spacer at the edge of a colored row

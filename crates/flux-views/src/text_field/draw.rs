@@ -52,16 +52,21 @@ fn line(field: &TextField, words: Rect, context: Context<'_>) -> Line {
     let parts = field.line.composing();
     let (lead, rest, rest_color) = match parts {
         Some(parts) => (
-            [field.line.before_caret(), &parts.before, &parts.marked].concat(),
-            [&parts.after, field.line.after_caret()].concat(),
+            [
+                field.line.typed().before_caret(),
+                &parts.before,
+                &parts.marked,
+            ]
+            .concat(),
+            [&parts.after, field.line.typed().after_caret()].concat(),
             ui.input_text,
         ),
         None if field.text().is_empty() => {
             (String::new(), field.placeholder.to_owned(), ui.input_dim)
         }
         None => (
-            field.line.before_caret().to_owned(),
-            field.line.after_caret().to_owned(),
+            field.line.typed().before_caret().to_owned(),
+            field.line.typed().after_caret().to_owned(),
             ui.input_text,
         ),
     };
@@ -89,6 +94,9 @@ fn line(field: &TextField, words: Rect, context: Context<'_>) -> Line {
 
 fn draw_typing(field: &TextField, words: Rect, context: Context<'_>, list: &mut DrawList) {
     let line = line(field, words, context);
+    if let Some(selected) = selected(field, words, line.caret, context) {
+        list.rect(selected, context.theme.ui.selection);
+    }
     write(list, &line.lead, words.origin, context.theme.ui.input_text);
     let after = Point::new(line.caret, words.origin.y);
     write(list, &line.rest, after, line.rest_color);
@@ -103,6 +111,24 @@ fn draw_typing(field: &TextField, words: Rect, context: Context<'_>, list: &mut 
     if line.composing.is_none_or(|span| span.caret) {
         list.rect(caret_rect(words, line.caret), context.theme.cursor);
     }
+}
+
+// Behind the words selected, as far as they are in view. The caret is at one
+// end of them.
+fn selected(field: &TextField, words: Rect, caret: f32, context: Context<'_>) -> Option<Rect> {
+    let range = field.line.typed().selection()?;
+    let text = field.line.typed().selected_text()?;
+    let wide = context.text.width(text, FONT);
+    let is_before = range.end == field.line.typed().before_caret().len();
+    let (left, right) = if is_before {
+        (caret - wide, caret)
+    } else {
+        (caret, caret + wide)
+    };
+    let left = left.max(words.origin.x);
+    let right = right.min(words.right());
+    let height = words.size.height;
+    Some(Rect::new(left, words.origin.y, right - left, height))
 }
 
 fn caret_rect(words: Rect, at: f32) -> Rect {

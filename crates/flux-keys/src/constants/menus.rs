@@ -38,7 +38,14 @@ pub const MENUS: [Menu; 6] = [
     Menu {
         title: "Edit",
         role: Role::Plain,
-        entries: &[Entry::Action(Action::Paste)],
+        entries: &[
+            Entry::Action(Action::Undo),
+            Entry::Action(Action::Redo),
+            Entry::Separator,
+            Entry::Action(Action::Cut),
+            Entry::Action(Action::Copy),
+            Entry::Action(Action::Paste),
+        ],
     },
     Menu {
         title: "View",

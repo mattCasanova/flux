@@ -37,6 +37,13 @@ pub(crate) enum Typing<'a> {
     Paste(Pasted<'a>),
 }
 
+// Which way through the edits of a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Undoing {
+    Undo,
+    Redo,
+}
+
 // What was pasted, as it came off the clipboard: text, or files.
 // Files travel as files, and are written as text only by whoever
 // takes them: how a path is typed turns on the taker, and some take

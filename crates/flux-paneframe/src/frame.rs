@@ -49,6 +49,7 @@ pub struct PaneFrame {
     strip_height: RowsTall,
     blank: Option<Blank>,
     typed: Vec<Range<usize>>,
+    selected: Vec<(usize, Range<u16>)>,
     input_box: Option<BoxRoom>,
 }
 
@@ -76,6 +77,7 @@ impl PaneFrame {
             strip_height: RowsTall::NONE,
             blank: None,
             typed: Vec::new(),
+            selected: Vec::new(),
             input_box: None,
         }
     }
@@ -128,6 +130,12 @@ impl PaneFrame {
         Self { typed, ..self }
     }
 
+    // Which columns of which of its rows are selected.
+    #[must_use]
+    pub fn with_selected(self, selected: Vec<(usize, Range<u16>)>) -> Self {
+        Self { selected, ..self }
+    }
+
     #[must_use]
     pub fn with_input_box(self, room: BoxRoom) -> Self {
         Self {
@@ -164,6 +172,12 @@ impl PaneFrame {
     #[must_use]
     pub fn is_typed(&self, row: usize) -> bool {
         self.typed.iter().any(|rows| rows.contains(&row))
+    }
+
+    #[must_use]
+    pub fn selected_on(&self, row: usize) -> Option<Range<u16>> {
+        let its = self.selected.iter().find(|(on, _)| *on == row)?;
+        Some(its.1.clone())
     }
 
     #[must_use]

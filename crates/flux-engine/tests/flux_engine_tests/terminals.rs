@@ -2,7 +2,7 @@ use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, 
 use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
-use flux_paneframe::{BranchTold, Facts, Latest, Modes, Replied, Reply, Screen};
+use flux_paneframe::{BranchTold, Facts, Latest, Modes, Replied, Reply, Screen, Selecting};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -58,6 +58,14 @@ impl EngineShell for Threadless {
 
     fn rest(&mut self) {
         self.0.rest();
+    }
+
+    fn select(&mut self, what: Selecting) {
+        self.0.select(what);
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        self.0.selected_text()
     }
 }
 
@@ -321,6 +329,12 @@ impl EngineShell for NeverAFrame {
     fn scroll(&mut self, _: RowsUp) {}
 
     fn rest(&mut self) {}
+
+    fn select(&mut self, _: Selecting) {}
+
+    fn selected_text(&self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Debug)]
@@ -374,6 +388,12 @@ impl EngineShell for OneFrame {
     fn scroll(&mut self, _: RowsUp) {}
 
     fn rest(&mut self) {}
+
+    fn select(&mut self, _: Selecting) {}
+
+    fn selected_text(&self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Debug)]

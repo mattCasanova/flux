@@ -3,7 +3,7 @@ use flux_keys::{Action, KeyIs};
 use flux_mux::PaneId;
 use flux_views::Sidebar;
 
-use super::{State, actions};
+use super::{State, actions, editing};
 use crate::contents::Contents;
 use crate::handed::Handed;
 use crate::typing::{Outcome, Pasted, Typed, Typing};
@@ -11,7 +11,11 @@ use crate::typing::{Outcome, Pasted, Typed, Typing};
 // A chord's action comes first, whatever has the keys: only a key
 // that is no chord's is typing.
 pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
-    match state.keymap.key_is(key, state.modifiers) {
+    let key_is = match state.keymap.key_is(key, state.modifiers) {
+        KeyIs::Action(action) if editing::declines(state, action) => KeyIs::Typing,
+        other => other,
+    };
+    match key_is {
         KeyIs::Action(action) => {
             state.menu_bar.key_may_run(action, handed.now) && {
                 actions::run(state, action, handed);
@@ -79,6 +83,15 @@ fn typist(state: &State) -> Option<Typist> {
         return Some(Typist::Sidebar);
     }
     state.mux.current_tab().map(|tab| Typist::Pane(tab.focus()))
+}
+
+// None where the sidebar has them. Whether the window has the keyboard is no
+// matter: a line of the menu bar acts here too.
+pub(super) fn pane_with_the_keys(state: &State) -> Option<PaneId> {
+    match typist(state)? {
+        Typist::Sidebar => None,
+        Typist::Pane(pane) => Some(pane),
+    }
 }
 
 // The pane that has the keyboard: the one a key typed now would go

@@ -8,6 +8,7 @@ use crate::frames::BoxMenu;
 use crate::hit::Hit;
 use crate::menu::MenuView;
 use crate::pane::{self, PaneView};
+use crate::pane_spot::{OutputSpot, PaneSpot};
 use crate::view::{Context, View};
 
 // Beside the sidebar: the panes of the tab in front, as the old Flux
@@ -93,6 +94,48 @@ impl MainArea {
     pub(crate) fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
         let (id, place) = self.typed_at(bounds, context)?;
         pane_view(id, context)?.caret_area(place, context)
+    }
+
+    // A pane of the tab in front as it is drawn, and where.
+    fn drawn<'a>(
+        &self,
+        bounds: Rect,
+        pane: PaneId,
+        context: Context<'a>,
+    ) -> Option<(PaneView<'a>, Rect)> {
+        let places = context.tabs.current_tab()?.places(self.panes_room(bounds));
+        let (_, place) = places.into_iter().find(|(id, _)| *id == pane)?;
+        Some((pane_view(pane, context)?, place))
+    }
+
+    pub(crate) fn spot(
+        &self,
+        bounds: Rect,
+        (pane, at): (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<PaneSpot> {
+        let (view, place) = self.drawn(bounds, pane, context)?;
+        Some(view.spot(place, at, context))
+    }
+
+    pub(crate) fn output_spot(
+        &self,
+        bounds: Rect,
+        (pane, at): (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<OutputSpot> {
+        let (view, place) = self.drawn(bounds, pane, context)?;
+        Some(view.output_spot(place, at, context))
+    }
+
+    pub(crate) fn box_byte(
+        &self,
+        bounds: Rect,
+        (pane, at): (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<usize> {
+        let (view, place) = self.drawn(bounds, pane, context)?;
+        view.box_byte(place, at, context)
     }
 
     // The menu open over the pane that has the keyboard, for whoever draws what

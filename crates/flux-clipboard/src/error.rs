@@ -17,6 +17,8 @@ pub enum ClipboardError {
         #[source]
         cause: Cause,
     },
+    #[error("nothing could be put on the clipboard")]
+    Refused(#[source] Cause),
 }
 
 // The three things a clipboard is asked for, one read each.

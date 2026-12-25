@@ -4,7 +4,7 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, keys, scene};
+use super::{State, actions, keys, scene, selecting};
 use crate::contents::menus;
 use crate::handed::Handed;
 
@@ -27,6 +27,7 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
         // The sidebar's left is the window's.
         Held::SidebarEdge => state.sidebar.drag(at.x),
         Held::Gap(_) => drag_gap(state, at, handed),
+        Held::Selection => selecting::drag(state, at, handed),
     }
 }
 
@@ -45,6 +46,8 @@ fn drag_gap(state: &mut State, to: Point, handed: Handed<'_>) -> bool {
 // the sidebar takes the keys from its search field: said once, so a
 // new thing to press cannot leave them there.
 pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
+    // The release of the last may never have come.
+    state.selects.let_go();
     let hit = under_the_pointer(state, handed);
     // The menu that is open closes at a press on anything else.
     let closed_a_menu = !matches!(hit, Some(Hit::Menu(_)))
@@ -53,7 +56,10 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     let changed = match hit {
         Some(Hit::Button(action)) => press_button(state, action, handed),
         Some(Hit::Sidebar(hit)) => state.sidebar.press(hit, &mut state.mux),
-        Some(Hit::Pane(pane)) => state.mux.focus_pane(pane),
+        Some(Hit::Pane(pane)) => {
+            let focused = state.mux.focus_pane(pane);
+            selecting::press(state, pane, handed) || focused
+        }
         Some(Hit::Gap(gap)) => press_gap(state, gap),
         Some(Hit::Menu(MenuHit::Row(index))) => keys::has_keyboard(state)
             .is_some_and(|pane| menus::pick(&mut state.contents, pane, index)),
@@ -78,6 +84,10 @@ pub(super) const fn let_go(state: &mut State) -> bool {
     match held(state) {
         Some(Held::SidebarEdge) => state.sidebar.let_go(),
         Some(Held::Gap(_)) => state.main_area.let_go(),
+        Some(Held::Selection) => {
+            state.selects.let_go();
+            false
+        }
         None => false,
     }
 }
@@ -110,6 +120,9 @@ const fn held(state: &State) -> Option<Held> {
     if state.sidebar.holds_pointer() {
         return Some(Held::SidebarEdge);
     }
+    if state.selects.drags() {
+        return Some(Held::Selection);
+    }
     match state.main_area.held_axis() {
         Some(axis) => Some(Held::Gap(axis)),
         None => None,
@@ -123,6 +136,7 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
     match held(state) {
         Some(Held::SidebarEdge) => PointerShape::SplitAcross,
         Some(Held::Gap(axis)) => arrows_along(axis),
+        Some(Held::Selection) => PointerShape::Arrow,
         None => match under_the_pointer(state, handed) {
             Some(Hit::Sidebar(SidebarHit::Edge)) => PointerShape::SplitAcross,
             Some(Hit::Gap(gap)) => arrows_along(gap.axis()),
@@ -142,6 +156,8 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
 enum Held {
     SidebarEdge,
     Gap(Axis),
+    // In a pane, of its output or of the line in its box.
+    Selection,
 }
 
 // The gap of a split across moves left and right, and of one down, up

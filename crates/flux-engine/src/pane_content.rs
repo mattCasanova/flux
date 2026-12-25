@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use flux_complete::Look;
 use flux_keys::KeyboardReport;
-use flux_math::TerminalSize;
-use flux_paneframe::PaneFrame;
+use flux_math::{RowsUp, TerminalSize};
+use flux_paneframe::{PaneFrame, Selecting, Spot};
 use flux_views::{BoxMenu, BoxShown, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
@@ -139,6 +139,50 @@ impl PaneContent {
     pub(crate) const fn pane_box_mut(&mut self) -> Option<&mut PaneBox> {
         match &mut self.fills {
             Fills::Shell(shell) => Some(shell.pane_box_mut()),
+            Fills::Reason(_) => None,
+        }
+    }
+
+    pub(crate) const fn pane_box(&self) -> Option<&PaneBox> {
+        self.fills.pane_box()
+    }
+
+    // Its rows are another number, it may be, and its pane laid out anew.
+    pub(crate) fn edit_the_box(&mut self, edit: impl FnOnce(&mut PaneBox) -> bool) -> bool {
+        let new = match &mut self.fills {
+            Fills::Shell(shell) => shell.edit_the_box(edit),
+            Fills::Reason(_) => NewInPane::default(),
+        };
+        self.keep_new(new)
+    }
+
+    // A reason is Flux's own words, and nothing in it is selected.
+    pub(crate) fn select(&mut self, what: Selecting) -> bool {
+        let frame = match &mut self.fills {
+            Fills::Shell(shell) => shell.select(what),
+            Fills::Reason(_) => None,
+        };
+        self.keep(frame)
+    }
+
+    pub(crate) fn scroll_the_selection(&mut self, by: RowsUp, to: Spot) -> bool {
+        let frame = match &mut self.fills {
+            Fills::Shell(shell) => shell.scroll_the_selection(by, to),
+            Fills::Reason(_) => None,
+        };
+        self.keep(frame)
+    }
+
+    pub(crate) const fn selects(&self) -> bool {
+        match &self.fills {
+            Fills::Shell(shell) => shell.selects(),
+            Fills::Reason(_) => false,
+        }
+    }
+
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        match &self.fills {
+            Fills::Shell(shell) => shell.selected_text(),
             Fills::Reason(_) => None,
         }
     }

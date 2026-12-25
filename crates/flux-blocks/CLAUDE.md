@@ -127,8 +127,10 @@ before a lift and after, but only while the rows not yet lifted
 leave the screen by its top as they are: a program that inserts or
 deletes lines, scrolls a region or erases changes which line
 each of them is. For scrolling that is harmless, a view a few
-rows off; it will matter for a selection, which must stay on
-its text.
+rows off; whoever holds a selection looks at its text again.
+A `Selection` (`selection.rs`) is from one place to another, by characters,
+words or lines. `Column::selected` gives the text it takes as places, `text`
+that text, a line for each line, and `InView::taken` the columns to mark.
 A `Strip` (`strip.rs`) is room above each prompt, so many rows
 and a part of one tall (`Column::with_strips`; none until it is
 asked). A prompt starts a line, so a strip stands above a line's

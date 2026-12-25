@@ -247,6 +247,10 @@ mod tests {
         fn read(&mut self) -> Result<Held, ClipboardError> {
             Ok(Held::Nothing)
         }
+
+        fn write(&mut self, _: String) -> Result<(), ClipboardError> {
+            Ok(())
+        }
     }
 
     fn built_in(name: &str) -> Theme {

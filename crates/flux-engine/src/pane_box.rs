@@ -5,7 +5,7 @@ use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{Facts, HiddenBytes, Reply};
+use flux_paneframe::{By, Facts, HiddenBytes, Reply};
 use flux_terminal::cells_of;
 use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, Menu, OpenMenu};
 
@@ -13,6 +13,7 @@ use crate::completing::{BoxAtTab, Came, Completing};
 use crate::completion::CompletionFound;
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
+use crate::typing::Undoing;
 
 // A pane's box as its shell has it: what is typed in it (`InputBox`), what
 // passed between the two (`Handover`), and who has the keys.
@@ -114,7 +115,7 @@ impl PaneBox {
             return;
         };
         if came.is_taken {
-            self.input_box.clear();
+            self.input_box.is_taken();
         }
         if self.input_box.put_in_front(&came.in_front) || came.is_taken {
             self.completing.stop();
@@ -156,6 +157,41 @@ impl PaneBox {
             }
         }
         did
+    }
+
+    pub(crate) fn text(&self) -> &str {
+        self.input_box.text()
+    }
+
+    pub(crate) fn selected_text(&self) -> Option<&str> {
+        self.input_box.selected_text()
+    }
+
+    pub(crate) fn began(&self) -> usize {
+        self.input_box.began()
+    }
+
+    // Each closes the menu, as a caret put elsewhere does.
+    pub(crate) fn select(&mut self, from: usize, to: usize, by: By) -> bool {
+        self.completing.stop();
+        self.input_box.select(from, to, by)
+    }
+
+    pub(crate) fn deselect(&mut self) -> bool {
+        self.input_box.deselect()
+    }
+
+    pub(crate) fn cut(&mut self) -> bool {
+        self.completing.stop();
+        self.input_box.cut().is_some()
+    }
+
+    pub(crate) fn undo(&mut self, undoing: Undoing) -> bool {
+        self.completing.stop();
+        match undoing {
+            Undoing::Undo => self.input_box.undo(),
+            Undoing::Redo => self.input_box.redo(),
+        }
     }
 
     // A Tab. True where the word is completed by now: else it may be once

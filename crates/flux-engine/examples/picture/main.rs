@@ -33,7 +33,7 @@ use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::{PaneId, Tab};
-use flux_paneframe::{BranchTold, Latest};
+use flux_paneframe::{BranchTold, Latest, Selecting};
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
 use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, typed};
@@ -270,6 +270,14 @@ impl EngineShell for Threadless {
     fn rest(&mut self) {
         self.terminal.rest();
     }
+
+    fn select(&mut self, what: Selecting) {
+        self.terminal.select(what);
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        self.terminal.selected_text()
+    }
 }
 
 // Makes each pane's shell, and notes the size the last was made at.
@@ -317,6 +325,10 @@ struct NothingCopied;
 impl EngineClipboard for NothingCopied {
     fn read(&mut self) -> Result<Held, ClipboardError> {
         Ok(Held::Nothing)
+    }
+
+    fn write(&mut self, _: String) -> Result<(), ClipboardError> {
+        Ok(())
     }
 }
 

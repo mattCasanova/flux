@@ -9,6 +9,7 @@ use flux_notices::Notices;
 use flux_theme::Theme;
 use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
+use super::selecting::Selects;
 use crate::branches::EngineBranches;
 use crate::clipboard::EngineClipboard;
 use crate::completion::EngineCompletions;
@@ -80,6 +81,7 @@ pub(super) struct State {
     pub(super) contents: Contents,
     // Whether a menu was open over a pane at the last keep.
     pub(super) menu_is_open: bool,
+    pub(super) selects: Selects,
     pub(super) clipboard: Box<dyn EngineClipboard>,
     pub(super) branches: Box<dyn EngineBranches>,
     pub(super) completions: Box<dyn EngineCompletions>,
@@ -113,6 +115,7 @@ impl State {
             menu_bar: MenuLink::new(),
             quitting: false,
             menu_is_open: false,
+            selects: Selects::default(),
             contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
             clipboard: start.clipboard,
             branches: start.branches,

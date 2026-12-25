@@ -7,8 +7,8 @@ use crate::board::{Board, held};
 use crate::error::ClipboardError;
 use crate::held::Held;
 
-// The system's clipboard, to read. It is not asked for from the
-// system until it is first read, so a clipboard that cannot be
+// The system's clipboard. It is not asked for from the
+// system until it is first read or written, so a clipboard that cannot be
 // opened is that read's error and not the start's, and it is asked
 // for again at the next read.
 #[derive(Default)]
@@ -42,6 +42,12 @@ impl Clipboard {
     // (`crates/flux-engine/CLAUDE.md`, "Paste").
     pub fn read(&mut self) -> Result<Held, ClipboardError> {
         held(&mut System(self.open()?))
+    }
+
+    // In place of all it holds. What is copied is in no line of the log.
+    pub fn write(&mut self, text: String) -> Result<(), ClipboardError> {
+        let written = self.open()?.set_text(text);
+        written.map_err(|cause| ClipboardError::Refused(Box::new(cause)))
     }
 
     fn open(&mut self) -> Result<&mut arboard::Clipboard, ClipboardError> {

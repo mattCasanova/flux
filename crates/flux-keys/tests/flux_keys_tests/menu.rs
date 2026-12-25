@@ -41,10 +41,21 @@ fn no_menu_is_empty_or_starts_ends_or_doubles_a_line_between() {
 
 // The old Flux's place for it: after Shell, before View.
 #[test]
-fn paste_is_in_the_edit_menu_which_is_third() {
+fn what_edits_a_line_is_in_the_edit_menu_which_is_third() {
     let titles: Vec<&str> = MENUS.iter().map(|menu| menu.title).collect();
     assert_eq!(titles, ["Flux", "Shell", "Edit", "View", "Go", "Window"]);
-    assert_eq!(MENUS[2].entries, [Entry::Action(Action::Paste)]);
+    let edits = [
+        Action::Undo,
+        Action::Redo,
+        Action::Cut,
+        Action::Copy,
+        Action::Paste,
+    ];
+    let its = MENUS[2].entries.iter().filter_map(|entry| match entry {
+        Entry::Action(action) => Some(*action),
+        Entry::System(_) | Entry::Separator => None,
+    });
+    assert_eq!(its.collect::<Vec<Action>>(), edits);
     assert_eq!(MENUS[2].role, Role::Plain);
 }
 

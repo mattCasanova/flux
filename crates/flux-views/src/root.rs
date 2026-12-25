@@ -2,11 +2,13 @@ use std::time::Instant;
 
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
+use flux_mux::PaneId;
 
 use crate::constants::TITLE_BAR_HEIGHT;
 use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
+use crate::pane_spot::{OutputSpot, PaneSpot};
 use crate::sidebar::{self, Sidebar};
 use crate::title_bar::TitleBar;
 use crate::view::{Context, View};
@@ -69,6 +71,34 @@ impl Root<'_> {
             .sidebar
             .and_then(|sidebar| self.sidebar.caret_area(sidebar, context))
             .or_else(|| self.main_area.caret_area(layout.main, context))
+    }
+
+    // Where in a pane of the tab in front a point is, for a press on it; and,
+    // for a drag that began in its output or in its box, the nearest place
+    // there, wherever the point is. None where there is no such pane, or box.
+    #[must_use]
+    pub fn spot(self, bounds: Rect, on: (PaneId, Point), context: Context<'_>) -> Option<PaneSpot> {
+        self.main_area.spot(self.main(bounds), on, context)
+    }
+
+    #[must_use]
+    pub fn output_spot(
+        self,
+        bounds: Rect,
+        on: (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<OutputSpot> {
+        self.main_area.output_spot(self.main(bounds), on, context)
+    }
+
+    #[must_use]
+    pub fn box_byte(
+        self,
+        bounds: Rect,
+        on: (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<usize> {
+        self.main_area.box_byte(self.main(bounds), on, context)
     }
 
     // How many rows of the menu that is open are in view. None where there is

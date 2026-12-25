@@ -3,7 +3,7 @@ use std::mem;
 use flux_blocks::{Block, BranchTold};
 use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Latest};
+use flux_paneframe::{Facts, Latest, Selecting};
 
 use crate::cuts::Prompt;
 use crate::marks::Marks;
@@ -133,6 +133,19 @@ impl Terminal {
     // The view is put back at rest: what is typed is to be seen.
     pub fn rest(&mut self) {
         self.changed |= self.output.rest();
+    }
+
+    // What a person selects of what it shows. The take after gives a frame
+    // where that is another.
+    pub fn select(&mut self, what: Selecting) {
+        self.changed |= self.output.select(what);
+    }
+
+    // The text selected, a line for each line however it is wrapped. None
+    // where nothing is.
+    #[must_use]
+    pub fn selected_text(&self) -> Option<String> {
+        self.output.selected_text()
     }
 
     // What has left the screen, a block for each prompt and each command

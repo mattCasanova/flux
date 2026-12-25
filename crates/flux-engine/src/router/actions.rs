@@ -4,8 +4,9 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, paste, refusal, scene, way_out};
+use super::{State, editing, paste, refusal, scene, way_out};
 use crate::handed::Handed;
+use crate::typing::Undoing;
 
 // No arm makes or drops a shell: the door the state was handed
 // through brings what fills the panes back in step with the mux
@@ -27,6 +28,10 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::FocusPaneRight => focus_toward(state, Toward::Right),
         Action::FocusPaneUp => focus_toward(state, Toward::Up),
         Action::FocusPaneDown => focus_toward(state, Toward::Down),
+        Action::Undo => editing::undo(state, Undoing::Undo),
+        Action::Redo => editing::undo(state, Undoing::Redo),
+        Action::Cut => editing::cut(state, handed.now),
+        Action::Copy => editing::copy(state, handed.now),
         Action::Paste => paste::paste(state, handed.now),
     }
 }

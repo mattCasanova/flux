@@ -4,9 +4,9 @@ use std::time::Instant;
 
 use flux_complete::{Around, Look};
 use flux_keys::{KeyboardReport, keyboard_report_bytes};
-use flux_math::TerminalSize;
+use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{HiddenBytes, Latest, Modes, PaneFrame};
+use flux_paneframe::{By, Latest, Modes, PaneFrame, Selecting, Spot};
 
 use crate::asks::{Asks, WheelGoes, read};
 use crate::branches::BranchRead;
@@ -48,10 +48,12 @@ pub(crate) struct PaneShell {
     // down, or its lines wiped), and is then told to rest once
     // more, which moves nothing.
     wheel_turned: bool,
+    // Whether anything was selected of its output and not ended since: only
+    // the shell knows whether its text is there still.
+    selects: bool,
     pane_box: PaneBox,
-    // For the history, until it is asked for.
-    started: Vec<HiddenBytes>,
-    walk_began: bool,
+    // Until it is asked for.
+    for_history: ForHistory,
 }
 
 // A shell owes a frame at its first take and at the take after a
@@ -74,9 +76,9 @@ impl PaneShell {
             told: Told::nothing(pane),
             arrows: WheelArrows::default(),
             wheel_turned: false,
+            selects: false,
             pane_box: PaneBox::new(pane),
-            started: Vec::new(),
-            walk_began: false,
+            for_history: ForHistory::default(),
         };
         let first = started.take();
         if first.is_none() {
@@ -158,7 +160,7 @@ impl PaneShell {
         self.modes = modes;
         self.pane_box.learn(&facts, replies);
         self.told.learn(facts);
-        self.started.extend(started);
+        self.for_history.started.extend(started);
         frame
     }
 
@@ -168,8 +170,9 @@ impl PaneShell {
     }
 
     pub(crate) fn for_history(&mut self, asked: &mut ForHistory) {
-        asked.started.append(&mut self.started);
-        asked.walk_began |= mem::take(&mut self.walk_began);
+        let mut its = mem::take(&mut self.for_history);
+        asked.started.append(&mut its.started);
+        asked.walk_began |= its.walk_began;
     }
 
     // Said once, by the pane's id and nothing of what it printed.
@@ -226,6 +229,49 @@ impl PaneShell {
 
     pub(crate) const fn pane_box_mut(&mut self) -> &mut PaneBox {
         &mut self.pane_box
+    }
+
+    pub(crate) fn edit_the_box(&mut self, edit: impl FnOnce(&mut PaneBox) -> bool) -> NewInPane {
+        let edited = edit(&mut self.pane_box);
+        typed::completed(self, edited)
+    }
+
+    pub(crate) fn select(&mut self, what: Selecting) -> Option<PaneFrame> {
+        let ends = what == Selecting::Ends;
+        if ends && !self.selects {
+            return None;
+        }
+        let by_character = matches!(
+            what,
+            Selecting::Begins {
+                by: By::Character,
+                ..
+            }
+        );
+        // Nothing is marked by a press alone.
+        let shows_none = by_character && !self.selects;
+        self.selects = !ends;
+        self.shell.select(what);
+        if shows_none { None } else { self.take() }
+    }
+
+    pub(crate) const fn selects(&self) -> bool {
+        self.selects
+    }
+
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        if self.selects {
+            self.shell.selected_text()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn scroll_the_selection(&mut self, by: RowsUp, to: Spot) -> Option<PaneFrame> {
+        self.wheel_turned = true;
+        self.shell.scroll(by);
+        self.shell.select(Selecting::GoesTo(to));
+        self.take()
     }
 
     // A press on a row of the menu that is open over its box.

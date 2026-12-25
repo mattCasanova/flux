@@ -51,6 +51,7 @@ fn a_hidden_sidebar_has_no_edge_to_take_hold_of() {
     let mut router = hidden();
     assert!(!click(&mut router, ON_THE_EDGE));
     assert_eq!(router.shape(), PointerShape::Arrow);
+    assert!(!router.given(LEFT_RELEASE));
     assert!(!router.given(Input::PointerMoved(Point::new(400.0, 300.0))));
     router.act(Action::ToggleSidebar);
     assert_eq!(sidebar_width(&router), Some(230.0));

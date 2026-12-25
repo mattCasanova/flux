@@ -3,15 +3,17 @@ mod frame;
 mod input_box;
 mod modes;
 mod reply;
+mod selecting;
 
 // What a strip says is these, so whoever draws one names only this
 // crate.
 pub use facts::Facts;
 pub use flux_blocks::{
-    Blank, BlockId, BranchTold, Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes,
-    Run, Runs, Strip,
+    Blank, BlockId, BranchTold, By, Command, CommandLine, DrawnPrompt, End, Ended, Headed,
+    HiddenBytes, Run, Runs, Strip,
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use input_box::{BoxRoom, BoxStands};
 pub use modes::{Modes, Screen};
 pub use reply::{Replied, Reply};
+pub use selecting::{Selecting, Spot};

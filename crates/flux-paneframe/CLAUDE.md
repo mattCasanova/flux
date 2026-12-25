@@ -14,7 +14,8 @@ rooms above prompts that are in view (`flux-blocks`' `Strip`): each says
 how far down the pane it is, which row it is above, and what it heads
 (the prompt's block, folder and branch, and the command with its line and
 how it runs or ended), as owned values. It may have a `blank`, room over what
-stands on a box, and says which rows were typed at a prompt (`is_typed`).
+stands on a box, and says which rows were typed at a prompt (`is_typed`) and
+which columns are selected (`selected_on`; `Selecting` is what a person does).
 Where rows lie is said once, by `runs`: rows with neither between them, and
 where the first has its top, for those with their tops in the pane.
 The room of the box a line is typed in (`input_box`, a `BoxRoom`) is at the

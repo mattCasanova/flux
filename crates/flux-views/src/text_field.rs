@@ -40,7 +40,7 @@ impl TextField {
 
     #[must_use]
     pub fn text(&self) -> &str {
-        self.line.text()
+        self.line.typed().text()
     }
 
     #[must_use]
@@ -97,6 +97,28 @@ impl TextField {
         }
     }
 
+    // Each is true when what is shown changed.
+    pub fn undo(&mut self) -> bool {
+        self.focused && self.line.undo()
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.focused && self.line.redo()
+    }
+
+    #[must_use]
+    pub fn selected_text(&self) -> Option<&str> {
+        self.line.typed().selected_text().filter(|_| self.focused)
+    }
+
+    pub fn cut(&mut self) -> Option<String> {
+        if self.focused {
+            self.line.typed_mut().cut()
+        } else {
+            None
+        }
+    }
+
     // At the caret, less what one line cannot hold. True when any of
     // it went in.
     pub fn insert(&mut self, typed: &str) -> bool {
@@ -104,30 +126,30 @@ impl TextField {
     }
 
     pub fn backspace(&mut self) {
-        self.line.backspace();
+        self.line.typed_mut().backspace();
     }
 
     pub fn delete_forward(&mut self) {
-        self.line.delete_forward();
+        self.line.typed_mut().delete_forward();
     }
 
     pub fn move_left(&mut self) {
-        self.line.move_left();
+        self.line.typed_mut().move_left();
     }
 
     pub fn move_right(&mut self) {
-        self.line.move_right();
+        self.line.typed_mut().move_right();
     }
 
     pub fn home(&mut self) {
-        self.line.home();
+        self.line.typed_mut().home();
     }
 
     pub fn end(&mut self) {
-        self.line.end();
+        self.line.typed_mut().end();
     }
 
     pub fn clear(&mut self) {
-        self.line.clear();
+        self.line.typed_mut().clear();
     }
 }

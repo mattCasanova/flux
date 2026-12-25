@@ -311,6 +311,10 @@ impl EngineClipboard for Holding {
     fn read(&mut self) -> Result<Held, ClipboardError> {
         Ok(self.0.clone())
     }
+
+    fn write(&mut self, _: String) -> Result<(), ClipboardError> {
+        Ok(())
+    }
 }
 
 // The same, with what stands in for the clipboard.
@@ -1352,6 +1356,11 @@ struct OnTheBoard(Rc<RefCell<String>>);
 impl EngineClipboard for OnTheBoard {
     fn read(&mut self) -> Result<Held, ClipboardError> {
         Ok(Held::Text(self.0.borrow().clone()))
+    }
+
+    fn write(&mut self, text: String) -> Result<(), ClipboardError> {
+        *self.0.borrow_mut() = text;
+        Ok(())
     }
 }
 

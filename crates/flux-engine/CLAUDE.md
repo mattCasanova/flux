@@ -406,6 +406,17 @@ input method, the caret drawn and its place for the system all go by it.
   no use for does nothing: Ctrl+R and Shift+Tab too, until later steps.
 - Tab completes the word at the caret ("Tab", below).
 - Typing in the box leaves a scrolled view where it is; what is sent rests it.
+Selecting (`router/selecting.rs`; the old Flux's rules, and what follows is
+Claude's, not yet read by Matt). A press in a pane begins a selection in its
+output or its box, one of the two at a time; two within half a second take a
+word, three a line, and one with Shift goes on from where it was. A drag past
+the output's edge scrolls by the clock. What is selected is the terminal's or
+the box's to keep. An edit of the line, an Enter, or an Escape the box has no
+use for lets go of the output's; while a program has the keys Escape is its.
+Copy and cut (`router/editing.rs`) write the clipboard on the thread that
+draws, as a paste reads it. A move to another pane with one pane alone, and an
+undo while a program has the keys, are no actions: their keys are typed. A
+program that asks for the mouse is not told of a press yet.
 A turn of the wheel (`Input::Wheel`) goes to what is under the
 pointer, by what the views say is there (`router/wheel.rs`,
 `turned`, a match on the `Hit` with every kind named): a pane

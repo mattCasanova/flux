@@ -1,6 +1,8 @@
 use std::mem;
 
+use flux_input::{Key, Modifiers, NamedKey, Press};
 use flux_keys::{key_bytes, paste_bytes, paths_as_typed};
+use flux_paneframe::Selecting;
 use flux_views::{BoxKey, BoxPaste};
 
 use super::PaneShell;
@@ -16,8 +18,17 @@ pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPa
     match typing {
         Typing::Paste(pasted) => paste(pane, pasted),
         _ if pane.pane_box.has_keys() => {
+            let before = pane.selects.then(|| pane.pane_box.text().to_owned());
+            let escapes = is_an_escape(typing);
             let typed = type_in_the_box(pane, typing);
-            with_the_box_fitted(pane, typed)
+            let typed = with_the_box_fitted(pane, typed);
+            let is_left = escapes && !typed.new.in_the_box;
+            let is_another = before.is_some_and(|before| before != pane.pane_box.text());
+            if is_left || is_another {
+                deselected(pane, typed)
+            } else {
+                typed
+            }
         }
         // What a key sends is the encoder's to say, by what the
         // program asked: nothing above this knows what Enter
@@ -40,6 +51,27 @@ pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPa
     }
 }
 
+// What was selected of the output is let go by an edit of the line, or by an
+// Escape the box has no use for: the old Flux's rules.
+fn deselected(pane: &mut PaneShell, typed: Typed<NewInPane>) -> Typed<NewInPane> {
+    let without = pane.select(Selecting::Ends);
+    typed.map(|new| NewInPane {
+        frame: without.or(new.frame),
+        ..new
+    })
+}
+
+fn is_an_escape(typing: Typing<'_>) -> bool {
+    match typing {
+        Typing::Key { key, held, .. } => {
+            key.press == Press::Pressed
+                && key.logical == Key::Named(NamedKey::Escape)
+                && held == Modifiers::default()
+        }
+        Typing::Composed(_) | Typing::Composing(_) | Typing::Paste(_) => false,
+    }
+}
+
 // An Enter hands the shell the line, and the keys are the program's from
 // then on. What the box has no use for is no key of the program's: it
 // reads none now.
@@ -58,7 +90,7 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
             BoxKey::Edited => true,
             BoxKey::Nothing => false,
             BoxKey::WalkBegins { is_edited } => {
-                pane.walk_began = true;
+                pane.for_history.walk_began = true;
                 is_edited
             }
             BoxKey::Submit => return submit(pane),
@@ -98,7 +130,8 @@ fn with_the_box_fitted(pane: &mut PaneShell, typed: Typed<NewInPane>) -> Typed<N
 fn submit(pane: &mut PaneShell) -> Typed<NewInPane> {
     let line = pane.pane_box.submit();
     // Its caret goes.
-    with_the_box(typed_by(pane, |pane| pane.hand_over(line)))
+    let typed = with_the_box(typed_by(pane, |pane| pane.hand_over(line)));
+    deselected(pane, typed)
 }
 
 // What a paste sends is the encoder's to say, as a key's is:
@@ -125,7 +158,7 @@ fn paste(pane: &mut PaneShell, pasted: Pasted<'_>) -> Typed<NewInPane> {
     };
     let typed = if pane.pane_box.has_keys() {
         let typed = match pane.pane_box.paste(&text) {
-            BoxPaste::Edited => in_the_box(true),
+            BoxPaste::Edited => deselected(pane, in_the_box(true)),
             BoxPaste::Nothing => in_the_box(false),
             BoxPaste::TooLong => Typed {
                 outcome: Outcome::TooLong,

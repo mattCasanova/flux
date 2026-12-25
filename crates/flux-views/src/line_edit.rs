@@ -1,29 +1,34 @@
 use std::fmt::{self, Debug, Formatter};
-use std::mem;
 use std::ops::Range;
 
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 
 mod composing;
+mod control;
 mod holds;
+mod selecting;
+mod typed;
+mod undo;
 
 use composing::Composition;
 pub(crate) use composing::Parts;
+pub(crate) use control::control_letter;
 pub(crate) use holds::Holds;
+use selecting::{word_after, word_before};
+pub(crate) use typed::Typed;
+use undo::Kind;
 
 // A text being typed and its caret, for whatever on screen is typed in:
 // the search field, of one line, and a pane's box, of several, edit alike.
-// The editing is the old Flux's, less its history, undo and completion, and
-// some of a shell's own keys. A line is what lies between two line ends: how
+// The editing is the old Flux's, with some of a shell's own keys, and what the
+// old one had none of: a selection (`typed.rs`). A line is what lies between two line ends: how
 // it is wrapped is whoever draws it to say. A character is a `char`, as it was there. What an
 // input method is putting together is shown at the caret and is no part of
 // the text (`composing.rs`): the old Flux had no input methods.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct LineEdit {
     holds: Holds,
-    text: String,
-    // In bytes, and always at the start of a character.
-    caret: usize,
+    typed: Typed,
     composing: Composition,
 }
 
@@ -49,19 +54,11 @@ pub enum Answer {
     Nothing,
 }
 
-// What a key does to a line, each true where it did anything.
-#[derive(Clone, Copy)]
-enum Does {
-    Edit(fn(&mut LineEdit) -> bool),
-    Move(fn(&mut LineEdit) -> bool),
-}
-
 impl LineEdit {
     pub(crate) const fn new(holds: Holds) -> Self {
         Self {
             holds,
-            text: String::new(),
-            caret: 0,
+            typed: Typed::nothing(),
             composing: Composition::none(),
         }
     }
@@ -69,22 +66,30 @@ impl LineEdit {
     // With the caret at its end. None for a text it cannot hold as it is.
     pub(crate) fn holding(holds: Holds, text: &str) -> Option<Self> {
         holds.takes(text).then(|| Self {
-            text: text.to_owned(),
-            caret: text.len(),
+            typed: Typed::of(text),
             ..Self::new(holds)
         })
     }
 
-    pub(crate) fn text(&self) -> &str {
-        &self.text
+    pub(crate) fn as_shown(&self) -> Self {
+        Self {
+            holds: self.holds,
+            typed: self.typed.as_shown(),
+            composing: self.composing.clone(),
+        }
     }
 
-    pub(crate) fn before_caret(&self) -> &str {
-        self.at_caret().0
+    pub(crate) fn is_shown_as(&self, other: &Self) -> bool {
+        self.composing == other.composing && self.typed.is_shown_as(&other.typed)
     }
 
-    pub(crate) fn after_caret(&self) -> &str {
-        self.at_caret().1
+    pub(crate) const fn typed(&self) -> &Typed {
+        &self.typed
+    }
+
+    // For what puts nothing in that it could not hold.
+    pub(crate) const fn typed_mut(&mut self) -> &mut Typed {
+        &mut self.typed
     }
 
     pub(crate) const fn composing(&self) -> Option<&Parts> {
@@ -94,7 +99,8 @@ impl LineEdit {
     // Shown at the caret in place of any before it, and none of it typed.
     // With no text it ends. True when what is shown changed.
     pub(crate) fn compose(&mut self, composing: &Composing) -> bool {
-        self.composing.set(composing)
+        let deleted = !composing.text.is_empty() && self.typed.delete_the_selection();
+        self.composing.set(composing) || deleted
     }
 
     // Text an input method made goes in as typed text does, and
@@ -123,26 +129,27 @@ impl LineEdit {
             return self.key_while_composing(key);
         }
         let chord = modifiers.super_key || modifiers.control;
-        let does = match &key.logical {
+        if let Some(to) = self.moved_to(key, modifiers) {
+            return if self.typed.goes(to, modifiers.shift) {
+                Answer::Moved
+            } else {
+                Answer::Nothing
+            };
+        }
+        let edit: fn(&mut Typed) -> bool = match &key.logical {
             Key::Named(NamedKey::Enter) => return Answer::Enter,
             Key::Named(NamedKey::Escape) => return Answer::Escape,
-            Key::Named(NamedKey::Backspace) if chord => Does::Edit(Self::clear),
+            Key::Named(NamedKey::Backspace) if chord => Typed::clear,
             Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified if chord => {
                 match control_letter(key, modifiers) {
-                    Some('a') => Does::Move(Self::home),
-                    Some('e') => Does::Move(Self::end),
-                    Some('k') => Does::Edit(Self::delete_to_end),
-                    Some('u') => Does::Edit(Self::delete_to_start),
-                    Some('w') => Does::Edit(Self::delete_word),
+                    Some('k') => Typed::delete_to_end,
+                    Some('u') => Typed::delete_to_start,
+                    Some('w') => Typed::delete_word,
                     _ => return Answer::Nothing,
                 }
             }
-            Key::Named(NamedKey::Backspace) => Does::Edit(Self::backspace),
-            Key::Named(NamedKey::Delete) => Does::Edit(Self::delete_forward),
-            Key::Named(NamedKey::ArrowLeft) => Does::Move(Self::move_left),
-            Key::Named(NamedKey::ArrowRight) => Does::Move(Self::move_right),
-            Key::Named(NamedKey::Home) => Does::Move(Self::home),
-            Key::Named(NamedKey::End) => Does::Move(Self::end),
+            Key::Named(NamedKey::Backspace) => Typed::backspace,
+            Key::Named(NamedKey::Delete) => Typed::delete_forward,
             Key::Character(_) | Key::Named(_) | Key::Dead(_) | Key::Unidentified => {
                 // A key types no tab and no line end, though Tab comes
                 // with one: they are pasted, or its owner puts them in.
@@ -155,11 +162,41 @@ impl LineEdit {
                 };
             }
         };
-        match does {
-            Does::Edit(edit) if edit(self) => Answer::Edited,
-            Does::Move(go) if go(self) => Answer::Moved,
-            Does::Edit(_) | Does::Move(_) => Answer::Nothing,
+        if edit(&mut self.typed) {
+            Answer::Edited
+        } else {
+            Answer::Nothing
         }
+    }
+
+    // Where a key that moves the caret puts it: by a character, with Alt by a
+    // word and with Cmd to the line's end. Left and Right of a selection go to
+    // its ends. None of any other key.
+    fn moved_to(&self, key: &KeyInput, held: Modifiers) -> Option<usize> {
+        let typed = &self.typed;
+        let caret = typed.before_caret().len();
+        let Key::Named(named) = key.logical else {
+            return match control_letter(key, held)? {
+                'a' => Some(typed.line_start()),
+                'e' => Some(typed.line_end()),
+                _ => None,
+            };
+        };
+        if held.control {
+            return None;
+        }
+        let selection = typed.selection().filter(|_| !held.shift);
+        Some(match named {
+            NamedKey::ArrowLeft if held.super_key => typed.line_start(),
+            NamedKey::ArrowRight if held.super_key => typed.line_end(),
+            NamedKey::ArrowLeft if held.alt => word_before(typed.before_caret()),
+            NamedKey::ArrowRight if held.alt => caret + word_after(typed.after_caret()),
+            NamedKey::ArrowLeft => selection.map_or_else(|| typed.one_back(), |range| range.start),
+            NamedKey::ArrowRight => selection.map_or_else(|| typed.one_on(), |range| range.end),
+            NamedKey::Home if !held.super_key => typed.line_start(),
+            NamedKey::End if !held.super_key => typed.line_end(),
+            _ => return None,
+        })
     }
 
     // While an input method composes, the keys are its own, and
@@ -177,200 +214,69 @@ impl LineEdit {
         }
     }
 
-    // Whether there is no room for all of a text beside what there is.
+    // Whether there is no room for all of a text beside what there is, less
+    // what is selected.
     pub(crate) fn is_too_full_for(&self, text: &str) -> bool {
-        let both = self.text.len().saturating_add(self.holds.of(text).len());
-        both > self.holds.most()
+        let gone = self.typed.selection().map_or(0, |range| range.len());
+        let left = self.typed.text().len() - gone;
+        left.saturating_add(self.holds.of(text).len()) > self.holds.most()
     }
 
-    // At the caret, less what it cannot hold, and all of that or nothing.
-    // True when any of it went in.
-    pub(crate) fn insert(&mut self, typed: &str) -> bool {
-        let kept = self.holds.of(typed);
-        if kept.is_empty() || self.is_too_full_for(&kept) {
-            return false;
-        }
-        self.settle();
-        self.text.insert_str(self.caret, &kept);
-        self.caret += kept.len();
-        true
+    // At the caret, or in the place of what is selected, less what it cannot
+    // hold, and all of that or nothing. True when any of it went in.
+    pub(crate) fn insert(&mut self, text: &str) -> bool {
+        let kept = self.holds.of(text);
+        !kept.is_empty() && !self.is_too_full_for(&kept) && self.typed.insert(&kept)
     }
 
     // Other text in the place of a part of it, and the caret after that, as
     // one edit: all of it, or none where it is not the line's to hold.
     pub(crate) fn replace(&mut self, over: Range<usize>, by: &str) -> Answer {
-        let Some(gone) = self.text.get(over.clone()) else {
+        let length = self.typed.text().len();
+        let Some(gone) = self.typed.text().get(over.clone()) else {
             log::error!(
-                "bytes {over:?} of a {}-byte line were to be replaced, which are no part of it",
-                self.text.len()
+                "bytes {over:?} of a {length}-byte line were to be replaced, which are no part of it"
             );
             return Answer::Nothing;
         };
-        let length = self.text.len() - gone.len() + by.len();
-        if !self.holds.takes(by) || (by.len() > gone.len() && length > self.holds.most()) {
+        let after = length - gone.len() + by.len();
+        if !self.holds.takes(by) || (by.len() > gone.len() && after > self.holds.most()) {
             return Answer::Nothing;
         }
-        let is_edited = gone != by;
-        let caret = over.start + by.len();
-        self.text.replace_range(over, by);
-        if self.move_to(caret) && !is_edited {
-            Answer::Moved
-        } else if is_edited {
+        if gone != by {
+            self.typed.change(Kind::Whole, over, by);
             Answer::Edited
+        } else if self.typed.goes(over.start + by.len(), false) {
+            Answer::Moved
         } else {
             Answer::Nothing
         }
     }
 
+    // Each is true when what is shown changed.
+    pub(crate) fn undo(&mut self) -> bool {
+        let ended = self.composing.end();
+        self.typed.undo() || ended
+    }
+
+    pub(crate) fn redo(&mut self) -> bool {
+        let ended = self.composing.end();
+        self.typed.redo() || ended
+    }
+
     // Before all there is, the caret staying on its character. It was typed
     // already, so it goes in however much there is. True when any of it did.
-    pub(crate) fn put_in_front(&mut self, typed: &str) -> bool {
-        let kept = self.holds.of(typed);
-        self.settle();
-        self.text.insert_str(0, &kept);
-        self.caret += kept.len();
+    pub(crate) fn put_in_front(&mut self, text: &str) -> bool {
+        let kept = self.holds.of(text);
+        self.typed.put_in_front(&kept);
         !kept.is_empty()
     }
-
-    // Each edit is true where the text is another, and each move of the
-    // caret where that is.
-    pub(crate) fn backspace(&mut self) -> bool {
-        self.settle();
-        let last = self.before_caret().chars().next_back();
-        last.is_some_and(|last| self.delete_from(self.caret - last.len_utf8()))
-    }
-
-    pub(crate) fn delete_forward(&mut self) -> bool {
-        self.settle();
-        let next = self.at_caret().1.chars().next();
-        next.is_some_and(|next| self.delete(self.caret..self.caret + next.len_utf8()))
-    }
-
-    // At its line's end it is the end that goes, and the next line joins it.
-    fn delete_to_end(&mut self) -> bool {
-        self.settle();
-        let end = self.line_end();
-        if end == self.caret {
-            self.delete_forward()
-        } else {
-            self.delete(self.caret..end)
-        }
-    }
-
-    fn delete_to_start(&mut self) -> bool {
-        self.settle();
-        self.delete_from(self.line_start())
-    }
-
-    // Back over the blanks before the caret and the word before those, a
-    // word being all between two blanks.
-    fn delete_word(&mut self) -> bool {
-        self.settle();
-        let word = self.before_caret().trim_end();
-        let start = word
-            .char_indices()
-            .rfind(|(_, character)| character.is_whitespace())
-            .map_or(0, |(at, blank)| at + blank.len_utf8());
-        self.delete_from(start)
-    }
-
-    fn delete_from(&mut self, start: usize) -> bool {
-        let end = mem::replace(&mut self.caret, start);
-        self.delete(start..end)
-    }
-
-    fn delete(&mut self, range: Range<usize>) -> bool {
-        let holds_any = !range.is_empty();
-        self.text.replace_range(range, "");
-        holds_any
-    }
-
-    pub(crate) fn move_left(&mut self) -> bool {
-        self.settle();
-        let last = self.before_caret().chars().next_back();
-        last.is_some_and(|last| self.move_to(self.caret - last.len_utf8()))
-    }
-
-    pub(crate) fn move_right(&mut self) -> bool {
-        self.settle();
-        let next = self.at_caret().1.chars().next();
-        next.is_some_and(|next| self.move_to(self.caret + next.len_utf8()))
-    }
-
-    pub(crate) fn home(&mut self) -> bool {
-        self.settle();
-        self.move_to(self.line_start())
-    }
-
-    pub(crate) fn end(&mut self) -> bool {
-        self.settle();
-        self.move_to(self.line_end())
-    }
-
-    fn line_start(&self) -> usize {
-        self.before_caret().rfind('\n').map_or(0, |end| end + 1)
-    }
-
-    fn line_end(&self) -> usize {
-        let to_the_end = self.after_caret().find('\n');
-        to_the_end.map_or(self.text.len(), |ahead| self.caret + ahead)
-    }
-
-    // To the start of a character, in bytes.
-    pub(crate) const fn move_to(&mut self, caret: usize) -> bool {
-        mem::replace(&mut self.caret, caret) != caret
-    }
-
-    pub(crate) fn clear(&mut self) -> bool {
-        self.caret = 0;
-        self.delete(0..self.text.len())
-    }
-
-    // The caret is always at the start of a character. Were it not (a
-    // bug in this file), the end of the line is used, so no edit can
-    // cut a character in two.
-    fn at_caret(&self) -> (&str, &str) {
-        self.text.split_at_checked(self.caret).unwrap_or_else(|| {
-            log::error!(
-                "the caret is at byte {} of a {}-byte line, which is not the start of a character; the end of the line is used",
-                self.caret,
-                self.text.len()
-            );
-            (self.text.as_str(), "")
-        })
-    }
-
-    fn settle(&mut self) {
-        self.caret = self.before_caret().len();
-    }
-}
-
-// The letter of a key pressed with Ctrl alone, by what it types, which is
-// that letter's control character on a layout with other letters too.
-pub(crate) fn control_letter(key: &KeyInput, held: Modifiers) -> Option<char> {
-    let ctrl_alone = held.control && !held.super_key && !held.alt && !held.shift;
-    if !ctrl_alone {
-        return None;
-    }
-    let typed = key.text.as_deref().and_then(only_character);
-    let letter = typed.and_then(|typed| match typed {
-        '\u{1}'..='\u{1a}' => char::from_u32(u32::from(typed) + u32::from('a') - 1),
-        _ => None,
-    });
-    letter.or_else(|| match &key.unmodified {
-        Key::Character(character) => only_character(character),
-        Key::Named(_) | Key::Dead(_) | Key::Unidentified => None,
-    })
-}
-
-fn only_character(text: &str) -> Option<char> {
-    let mut characters = text.chars();
-    characters.next().filter(|_| characters.next().is_none())
 }
 
 #[cfg(test)]
 mod tests {
     use flux_input::{KeyInput, Modifiers, NamedKey};
+    use flux_paneframe::By;
     use flux_testlog::logged;
     use flux_testscene::{named, typed};
 
@@ -403,13 +309,17 @@ mod tests {
 
     // The text with a bar where the caret is.
     fn shown(edit: &LineEdit) -> String {
-        format!("{}|{}", edit.before_caret(), edit.after_caret())
+        format!(
+            "{}|{}",
+            edit.typed().before_caret(),
+            edit.typed().after_caret()
+        )
     }
 
     #[test]
     fn typing_goes_in_at_the_caret_which_moves_past_it() {
         let mut edit = holding("flx");
-        edit.move_left();
+        edit.typed_mut().move_left();
         assert_eq!(edit.key(&typed("u"), NONE), Answer::Edited);
         assert_eq!(shown(&edit), "flu|x");
     }
@@ -429,7 +339,7 @@ mod tests {
     fn what_one_line_cannot_hold_is_left_out() {
         let mut edit = LineEdit::new(Holds::OneLine);
         assert!(edit.insert("a\nb\tc\u{2028}d\u{85}e\u{1b}"));
-        assert_eq!(edit.text(), "abcde");
+        assert_eq!(edit.typed().text(), "abcde");
         assert!(!edit.insert("\r\n"));
         assert_eq!(edit.key(&typed("\u{3}"), NONE), Answer::Nothing);
         assert_eq!(shown(&edit), "abcde|");
@@ -452,7 +362,7 @@ mod tests {
     #[test]
     fn backspace_takes_the_character_before_the_caret() {
         let mut edit = holding("abc");
-        edit.move_left();
+        edit.typed_mut().move_left();
         assert_eq!(edit.key(&named(NamedKey::Backspace), NONE), Answer::Edited);
         assert_eq!(shown(&edit), "a|c");
     }
@@ -460,7 +370,7 @@ mod tests {
     #[test]
     fn delete_takes_the_character_at_the_caret() {
         let mut edit = holding("abc");
-        edit.home();
+        edit.typed_mut().home();
         assert_eq!(edit.key(&named(NamedKey::Delete), NONE), Answer::Edited);
         assert_eq!(shown(&edit), "|bc");
     }
@@ -471,7 +381,7 @@ mod tests {
         for key in [NamedKey::Delete, NamedKey::ArrowRight, NamedKey::End] {
             assert_eq!(edit.key(&named(key), NONE), Answer::Nothing, "{key:?}");
         }
-        edit.home();
+        edit.typed_mut().home();
         for key in [NamedKey::Backspace, NamedKey::ArrowLeft, NamedKey::Home] {
             assert_eq!(edit.key(&named(key), NONE), Answer::Nothing, "{key:?}");
         }
@@ -494,11 +404,11 @@ mod tests {
     #[test]
     fn a_character_of_several_bytes_is_moved_over_and_deleted_whole() {
         let mut edit = holding("aé日");
-        edit.move_left();
+        edit.typed_mut().move_left();
         assert_eq!(shown(&edit), "aé|日");
-        edit.backspace();
+        edit.typed_mut().backspace();
         assert_eq!(shown(&edit), "a|日");
-        edit.delete_forward();
+        edit.typed_mut().delete_forward();
         assert_eq!(shown(&edit), "a|");
     }
 
@@ -516,14 +426,11 @@ mod tests {
     }
 
     #[test]
-    fn with_cmd_or_ctrl_backspace_empties_the_line_and_no_other_key_is_its() {
+    fn with_cmd_or_ctrl_backspace_empties_the_line_and_a_letter_is_not_its() {
         for chord in [CMD, CTRL] {
             let mut edit = holding("abc");
             assert_eq!(edit.key(&typed("b"), chord), Answer::Nothing);
-            assert_eq!(
-                edit.key(&named(NamedKey::ArrowLeft), chord),
-                Answer::Nothing
-            );
+            assert_eq!(edit.key(&named(NamedKey::Home), chord), Answer::Nothing);
             assert_eq!(shown(&edit), "abc|");
             assert_eq!(edit.key(&named(NamedKey::Backspace), chord), Answer::Edited);
             assert_eq!(shown(&edit), "|");
@@ -537,11 +444,11 @@ mod tests {
     #[test]
     fn a_caret_inside_a_character_is_logged_and_taken_to_the_end_of_the_line() {
         let mut edit = holding("é");
-        edit.caret = 1;
-        let (before, lines) = logged(|| edit.before_caret().to_owned());
+        edit.typed_mut().goes(1, false);
+        let (before, lines) = logged(|| edit.typed().before_caret().to_owned());
         assert_eq!(before, "é");
         assert_eq!(lines.len(), 1, "{lines:?}");
-        let (edited, _) = logged(|| edit.backspace());
+        let (edited, _) = logged(|| edit.typed_mut().backspace());
         assert!(edited);
         assert_eq!(shown(&edit), "|", "the whole character went");
     }
@@ -572,7 +479,7 @@ mod tests {
             for key in ctrl(letter) {
                 let mut edit = holding("one two three");
                 for _ in 0..6_u8 {
-                    edit.move_left();
+                    edit.typed_mut().move_left();
                 }
                 let did = match letter {
                     'a' | 'e' => Answer::Moved,
@@ -600,7 +507,7 @@ mod tests {
     #[test]
     fn what_is_put_in_front_leaves_the_caret_on_its_character() {
         let mut edit = holding("def");
-        edit.move_left();
+        edit.typed_mut().move_left();
         assert!(edit.put_in_front("a\nbc"));
         assert_eq!(shown(&edit), "abcde|f");
         assert!(!edit.put_in_front("\n"));
@@ -621,5 +528,126 @@ mod tests {
             format!("{edit:?} {:?}", edit.composing()),
             "hidden Some(hidden)"
         );
+    }
+
+    const ALT: Modifiers = Modifiers { alt: true, ..NONE };
+
+    fn with_shift(held: Modifiers) -> Modifiers {
+        Modifiers {
+            shift: true,
+            ..held
+        }
+    }
+
+    #[test]
+    fn alt_goes_by_words_and_cmd_to_the_lines_ends_and_shift_selects_on_the_way() {
+        let (left, right) = (NamedKey::ArrowLeft, NamedKey::ArrowRight);
+        for (key, held, after, taken) in [
+            (left, NONE, "one two-|three", "e"),
+            (left, ALT, "one two-|three", "three"),
+            (left, CMD, "|one two-three", "one two-three"),
+        ] {
+            let mut edit = holding("one two-three");
+            assert_eq!(edit.key(&named(key), with_shift(held)), Answer::Moved);
+            assert_eq!(edit.typed().selected_text(), Some(taken), "{key:?}");
+            if held != NONE {
+                assert_eq!(shown(&edit), after);
+            }
+            assert_eq!(edit.key(&named(right), NONE), Answer::Moved);
+            assert_eq!(
+                (edit.typed().selected_text(), shown(&edit)),
+                (None, "one two-three|".to_owned())
+            );
+        }
+        let mut edit = holding("one two-three");
+        edit.typed_mut().home();
+        for after in ["one| two-three", "one two|-three", "one two-three|"] {
+            assert_eq!(edit.key(&named(right), ALT), Answer::Moved);
+            assert_eq!(shown(&edit), after);
+        }
+    }
+
+    #[test]
+    fn an_edit_takes_the_place_of_what_is_selected() {
+        type Does = fn(&mut LineEdit);
+        let edits: [(Does, &str); 5] = [
+            (|edit| assert!(edit.insert("xy")), "axy|d"),
+            (|edit| assert!(edit.typed_mut().backspace()), "a|d"),
+            (|edit| assert!(edit.typed_mut().delete_forward()), "a|d"),
+            (
+                |edit| assert_eq!(edit.typed_mut().cut().as_deref(), Some("bc")),
+                "a|d",
+            ),
+            (|edit| assert!(edit.typed_mut().goes(3, false)), "abc|d"),
+        ];
+        for (does, after) in edits {
+            let mut edit = holding("abcd");
+            assert!(edit.typed_mut().select(3, 1, By::Character));
+            does(&mut edit);
+            assert_eq!(
+                (shown(&edit).as_str(), edit.typed().selected_text()),
+                (after, None)
+            );
+        }
+    }
+
+    #[test]
+    fn words_and_lines_are_selected_whole_whichever_way() {
+        let mut edit = LineEdit::new(Holds::Lines);
+        assert!(edit.insert("cp \"a-b/c\" d\nnext"));
+        for (from, to, by, taken) in [
+            (5, 5, By::Word, "a-b/c"),
+            (3, 3, By::Word, "\""),
+            (2, 2, By::Word, " "),
+            (11, 5, By::Word, "a-b/c\" d"),
+            (5, 5, By::Line, "cp \"a-b/c\" d"),
+            (14, 5, By::Line, "cp \"a-b/c\" d\nnext"),
+        ] {
+            edit.typed_mut().select(from, to, by);
+            assert_eq!(edit.typed().selected_text(), Some(taken), "{from} to {to}");
+        }
+    }
+
+    // The old Flux's grouping.
+    #[test]
+    fn undo_goes_back_by_a_word_or_a_run_of_deletes_and_redo_forward() {
+        let mut edit = LineEdit::new(Holds::OneLine);
+        for character in "ab cd".chars() {
+            assert!(edit.insert(&character.to_string()));
+        }
+        assert!(edit.typed_mut().backspace() && edit.typed_mut().backspace());
+        assert!(edit.insert("pasted"));
+        let back = ["ab |", "ab cd|", "ab |", "|"];
+        for after in back {
+            assert!(edit.undo());
+            assert_eq!(shown(&edit), after);
+        }
+        assert!(!edit.undo());
+        for after in ["ab |", "ab cd|", "ab |", "ab pasted|"] {
+            assert!(edit.redo());
+            assert_eq!(shown(&edit), after);
+        }
+        assert!(!edit.redo());
+    }
+
+    #[test]
+    fn an_edit_leaves_nothing_to_redo_and_no_undo_loses_what_was_put_in_front() {
+        let mut edit = holding("ab");
+        edit.undo();
+        assert!(edit.insert("x"));
+        assert!(!edit.redo());
+        assert!(edit.put_in_front("> "));
+        while edit.undo() {}
+        assert_eq!(shown(&edit), "> |");
+    }
+
+    #[test]
+    fn a_move_of_the_caret_ends_the_edit_under_way() {
+        let mut edit = holding("a");
+        assert!(edit.insert("b"));
+        edit.typed_mut().move_left();
+        assert!(edit.insert("c"));
+        edit.undo();
+        assert_eq!(shown(&edit), "a|b");
     }
 }

@@ -1,10 +1,13 @@
-use flux_blocks::{BlockId, Column, Scrollback, ViewTop};
+use std::ops::Range;
+
+use flux_blocks::{BlockId, Column, Place, Scrollback, ViewTop};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowsTall};
 use flux_paneframe::PaneFrame;
 use flux_screenbuffer::ScreenBuffer;
 
 use crate::input_box::Laid;
+use crate::shown::Shown;
 
 // What a pane shows of its main screen, at rest and scrolled.
 //
@@ -61,11 +64,16 @@ impl Under {
     // the screen has one: so the view begins under the first of them,
     // and what is above that, which would be out of its place, is not in
     // it.
-    pub(crate) fn frame_at_rest(screen: &ScreenBuffer, laid: Laid, kept: &Scrollback) -> PaneFrame {
+    pub(crate) fn frame_at_rest(
+        screen: &ScreenBuffer,
+        laid: Laid,
+        kept: &Scrollback,
+        taken: Option<&Range<Place>>,
+    ) -> Shown {
         let most = usize::from(screen.size().rows) + 1;
         let under = Self::with_waiting(screen, laid, most);
         let column = under.column(kept);
-        under.frame(&column, under.rest(&column))
+        under.frame(&column, under.rest(&column), taken)
     }
 
     fn with_waiting(screen: &ScreenBuffer, laid: Laid, most: usize) -> Self {
@@ -122,8 +130,13 @@ impl Under {
     // What a pane shows with its top there. It is never fewer rows than
     // cover the pane, but with a blank in it: where the column ends sooner,
     // those under it are empty. The cursor is in the frame only where its row is in view,
-    // on its row of the frame.
-    pub(crate) fn frame(&self, column: &Column<'_>, top: ViewTop) -> PaneFrame {
+    // on its row of the frame. `taken` is what is selected.
+    pub(crate) fn frame(
+        &self,
+        column: &Column<'_>,
+        top: ViewTop,
+        taken: Option<&Range<Place>>,
+    ) -> Shown {
         let least = self.room.covered_by();
         let view = column.in_view(top, self.room);
         let cursor = self.cursor.and_then(|cursor| {
@@ -132,6 +145,8 @@ impl Under {
             Some(cursor.on_row(row))
         });
         let (blank, typed) = (view.blank(), view.typed().to_vec());
+        let starts = view.starts().to_vec();
+        let selected = taken.map_or_default(|taken| view.taken(taken, self.size.columns));
         let (mut rows, scrolled_off, strips) = view.into_parts();
         if rows.len() < least && blank.is_none() {
             rows.resize_with(least, Row::default);
@@ -141,16 +156,33 @@ impl Under {
             .with_scrolled_off(scrolled_off)
             .with_strips(strips, self.laid.heights.strip)
             .with_blank(blank)
-            .with_typed(typed);
+            .with_typed(typed)
+            .with_selected(selected);
         let frame = match cursor {
             Some(cursor) => frame.with_cursor(cursor),
             None => frame,
         };
-        match &self.laid.input_box {
+        let frame = match &self.laid.input_box {
             Some(room) => frame.with_input_box(room.clone()),
             None => frame,
-        }
+        };
+        Shown { frame, starts }
     }
+}
+
+// The rows of the alternate screen, and no more, as a column of their own.
+pub(crate) fn alternate_frame(screen: &ScreenBuffer, taken: Option<&Range<Place>>) -> Shown {
+    let (size, rows) = (screen.size(), screen.rows());
+    let none_kept = Scrollback::new(0);
+    let column = none_kept.column(&rows, size.columns);
+    let room = RowsTall::of_rows(size.rows.into());
+    let view = column.in_view(column.top_of_last(room), room);
+    let selected = taken.map_or_default(|taken| view.taken(taken, size.columns));
+    let starts = view.starts().to_vec();
+    let frame = PaneFrame::new(size, rows)
+        .with_selected(selected)
+        .with_cursor(screen.cursor());
+    Shown { frame, starts }
 }
 
 // How many of the screen's rows a program has come to: down to the

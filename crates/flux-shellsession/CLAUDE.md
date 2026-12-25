@@ -37,7 +37,7 @@ asked takes the frame after; `send` queues bytes typed to the shell, and says wh
 became of them (`Sent`: `Taken`, or `Refused`), at once and
 without waiting. One holder is
 meant, and the type says so: `resize`, `latest`, `show`,
-`scroll` and `rest` take
+`scroll`, `rest` and `select` take
 `&mut self`, as two sizes told at once could reach the PTY out
 of order (`send` takes `&self`: its queue keeps the order).
 The screen is told cells and never pixels: a size that differs

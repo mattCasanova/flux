@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, Latest};
+use flux_paneframe::{BranchTold, Latest, Selecting};
 use flux_shell::{Known, Launch, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
@@ -173,6 +173,14 @@ impl EngineShell for ShellSession {
 
     fn rest(&mut self) {
         Self::rest(self);
+    }
+
+    fn select(&mut self, what: Selecting) {
+        Self::select(self, what);
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        Self::selected_text(self)
     }
 }
 

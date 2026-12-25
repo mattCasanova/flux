@@ -1,6 +1,6 @@
 # flux-clipboard
 
-The system's clipboard, to read (Matt's yes to
+The system's clipboard, to read and to put text on (Matt's yes to
 the crate and its library, 2026-12-22). The only crate that
 names `arboard` (version 3, with its default features, as the
 old Flux had it: the one feature is what reads a picture), and
@@ -31,7 +31,8 @@ trait of the three reads (`board.rs`), so it is tested with a
 made-up board: no test and no example reads the real
 clipboard. `Held` prints its kind and never what it holds
 (`Files(hidden)`), as what was copied is no line of the log's.
-It only reads: nothing here sets the clipboard yet. A read
+`write` puts text on it in place of all there is, and says nothing
+of it in the log. A read
 waits on the program that owns what was copied, and where it
 is made from is its caller's to answer for (`flux-engine`,
 below, "Paste"). Its public tests are

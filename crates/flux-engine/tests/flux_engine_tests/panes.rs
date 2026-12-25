@@ -9,7 +9,7 @@ use log::Level;
 
 use crate::drive::{
     Drive as _, IN_THE_RIGHT_PANE, any_moment, chord_of, click, flux, handed, hidden, ids,
-    outline_sides, press, with_tabs,
+    on_a_desk, outline_sides, press, with_tabs,
 };
 
 // The main area is from 230 to 1000 across and 34 to 600 down.
@@ -190,7 +190,7 @@ fn a_split_cuts_the_pane_the_focus_was_moved_to() {
 
 #[test]
 fn a_click_on_a_pane_gives_it_the_focus() {
-    let mut router = flux();
+    let (mut router, _desk) = on_a_desk();
     router.act(Action::SplitRight);
     assert!(click(&mut router, IN_THE_LEFT_PANE));
     assert_eq!(outline_sides(&router), LEFT_HALF_OUTLINED);

@@ -110,3 +110,11 @@ pub(crate) const BOX_DIMS_AFTER: Duration = Duration::from_millis(150);
 // How long a prompt has been open before its shell is asked what lies on its
 // line. A command typed ahead has long begun by then.
 pub(crate) const ASK_AFTER: Duration = Duration::from_millis(50);
+
+// The old Flux's: how soon after one press another is one of a run, and how
+// far from it, in points; and, of a selection dragged past a pane's edge, how
+// often it scrolls and the most rows it goes each time.
+pub(crate) const A_RUN_OF_PRESSES: Duration = Duration::from_millis(500);
+pub(crate) const SPREAD_OF_A_RUN: f32 = 5.0;
+pub(crate) const SCROLL_WHILE_DRAGGED: Duration = Duration::from_millis(30);
+pub(crate) const FASTEST_DRAG_SCROLL: f32 = 5.0;

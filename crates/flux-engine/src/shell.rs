@@ -4,7 +4,7 @@ use std::path::Path;
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, Latest};
+use flux_paneframe::{BranchTold, Latest, Selecting};
 use flux_terminal::TerminalSetup;
 
 // What the engine asks of one running shell, and no more: a trait,
@@ -52,6 +52,11 @@ pub trait EngineShell: fmt::Debug {
     // program writes. The take after gives a frame where it was
     // elsewhere.
     fn rest(&mut self);
+    // What a person selects of what its pane shows. The take after gives
+    // a frame where that is another.
+    fn select(&mut self, what: Selecting);
+    // The text selected, wherever its view is. None where nothing is.
+    fn selected_text(&self) -> Option<String>;
 }
 
 // What became of bytes sent a shell's program. Taken is queued,
