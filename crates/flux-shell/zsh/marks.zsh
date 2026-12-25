@@ -249,8 +249,11 @@ __flux_start_prompt() {
 # an alias stands for. zsh keeps its list of programs from when it last looked,
 # and one installed since is not on it: it looks again where a folder on PATH
 # has changed. One of a completion's own functions (`_git`) is typed by nobody,
-# and a name with a blank or a quote in it by nobody as it is.
+# and a name with a blank or a quote in it by nobody as it is. Where a person
+# has turned `hash_list_all` off zsh lists no program at all, so it is on in
+# here, and as it was once this returns.
 __flux_say_names() {
+  setopt local_options hash_list_all
   local REPLY
   local -a times names
   builtin zstat -A times +mtime -- ${^path}(N-/) 2>/dev/null

@@ -103,6 +103,30 @@ fn enter_puts_the_command_in_the_box_and_an_undo_has_the_draft_again() {
 }
 
 #[test]
+fn a_redo_in_a_walk_leaves_it_open_with_the_draft_to_go_back_to() {
+    let mut pane = knowing(&COMMANDS);
+    pane.types("draft");
+    key(&mut pane, NamedKey::ArrowUp);
+    pane.router.run(Action::Redo, handed(pane.now));
+    assert_eq!(pane.text(), "ls");
+    assert_eq!(list(&pane)[3], "*ls");
+    key(&mut pane, NamedKey::Escape);
+    assert_eq!((pane.text().as_str(), pane.menu()), ("draft", None));
+}
+
+#[test]
+fn a_redo_in_a_search_leaves_it_open_with_what_was_typed_to_go_back_to() {
+    let mut pane = knowing(&COMMANDS);
+    pane.types("push");
+    searches(&mut pane);
+    pane.router.run(Action::Redo, handed(pane.now));
+    assert_eq!(pane.text(), "git push origin");
+    assert_eq!(list(&pane), ["*git push origin"]);
+    key(&mut pane, NamedKey::Escape);
+    assert_eq!((pane.text().as_str(), pane.menu()), ("push", None));
+}
+
+#[test]
 fn an_edit_of_the_command_closes_it_and_escape_gives_the_draft_back() {
     let mut pane = knowing(&COMMANDS);
     pane.types("draft");
@@ -250,6 +274,20 @@ fn with_no_room_for_it_a_walk_goes_on_and_enter_runs_the_command() {
     );
     pane.enters();
     assert!(ran(&pane));
+}
+
+#[test]
+fn a_list_hidden_for_want_of_room_is_shown_again_once_there_is_room() {
+    let mut pane = knowing(&COMMANDS);
+    key(&mut pane, NamedKey::ArrowUp);
+    key(&mut pane, NamedKey::ArrowUp);
+    pane.resizes(Size::new(1000.0, 110.0));
+    assert_eq!(pane.menu(), None);
+    pane.resizes(Size::new(1000.0, 600.0));
+    assert_eq!(list(&pane)[2], "*git push origin");
+    assert!(pane.enters());
+    assert_eq!(pane.text(), "git push origin");
+    assert!(!ran(&pane), "it is there to edit, as the list was seen");
 }
 
 #[test]

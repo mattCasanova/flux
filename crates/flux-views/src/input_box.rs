@@ -423,15 +423,15 @@ impl InputBox {
         self.walk = None;
     }
 
-    // Each is true when what is shown changed.
+    // Each is true when what is shown changed. A walk is undone to what was
+    // being typed, and a command walked to has nothing to go forward to: the
+    // walk goes on, as ending it there would lose what was being typed.
     pub fn undo(&mut self) -> bool {
-        self.walk = None;
-        self.line.undo()
+        self.leave_the_walk() || self.line.undo()
     }
 
     pub fn redo(&mut self) -> bool {
-        self.walk = None;
-        self.line.redo()
+        self.walk.is_none() && self.line.redo()
     }
 
     #[must_use]

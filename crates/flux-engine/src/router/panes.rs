@@ -45,7 +45,12 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
 // or left it other room. True when it opened or closed: a take may have closed
 // it, which changes no frame.
 fn fit_the_menu(state: &mut State, handed: Handed<'_>) -> bool {
-    let open = keys::has_keyboard(state).filter(|pane| menus::is_open(&state.contents, *pane));
+    let has_keys = keys::has_keyboard(state);
+    // A list hidden for want of room is asked for again: there may be room now.
+    if let Some(pane) = has_keys {
+        menus::show_what_is_hidden(&mut state.contents, pane);
+    }
+    let open = has_keys.filter(|pane| menus::is_open(&state.contents, *pane));
     if let Some(pane) = open {
         let in_view = scene::menu_rows_in_view(state, handed);
         menus::fit(&mut state.contents, pane, in_view);

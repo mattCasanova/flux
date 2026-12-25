@@ -173,6 +173,26 @@ fn enter_ends_the_walk_and_escape_goes_back_to_the_draft() {
 }
 
 #[test]
+fn a_redo_in_a_walk_changes_nothing_and_an_undo_has_the_draft_again() {
+    let mut typist = Typist::with(&["one", "two"]);
+    typist.input_box.paste("draft");
+    typist.up();
+    assert!(!typist.input_box.redo());
+    assert_eq!(
+        (typist.text(), typist.input_box.is_walking()),
+        ("two", true)
+    );
+    assert_eq!(typist.down(), BoxKey::Edited);
+    assert_eq!(typist.shown(), "draft|");
+    typist.up();
+    assert!(typist.input_box.undo());
+    assert_eq!(typist.shown(), "draft|");
+    assert!(!typist.input_box.is_walking());
+    assert!(typist.input_box.undo(), "and then what was typed is undone");
+    assert_eq!(typist.text(), "");
+}
+
+#[test]
 fn what_the_shell_hands_back_in_a_walk_goes_before_the_draft_and_is_not_seen_yet() {
     let mut typist = Typist::with(&["one"]);
     typist.input_box.paste("draft");

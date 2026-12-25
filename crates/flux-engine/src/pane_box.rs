@@ -237,10 +237,6 @@ impl PaneBox {
 
     pub(crate) fn undo(&mut self, undoing: Undoing) -> bool {
         self.completing.stop();
-        // What was being typed is what a walk is undone to.
-        if undoing == Undoing::Undo && self.input_box.leave_the_walk() {
-            return true;
-        }
         match undoing {
             Undoing::Undo => self.input_box.undo(),
             Undoing::Redo => self.input_box.redo(),
@@ -317,6 +313,12 @@ impl PaneBox {
             (Some(in_view), None) => self.recalling.fit(in_view),
             (None, None) => self.recalling.hide(),
         }
+    }
+
+    // Before it is fitted: a list hidden for want of room is hidden again
+    // where there is still none.
+    pub(crate) const fn show_the_list(&mut self) {
+        self.recalling.show();
     }
 
     // True when what is drawn changed.

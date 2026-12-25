@@ -39,3 +39,26 @@ fn a_shell_says_every_name_it_can_run_before_its_first_prompt_and_as_they_change
     zsh.run("touch -t 203001010000 ~/bin; print -r '#!/bin/sh' > ~/bin/made; chmod +x ~/bin/made; touch -t 203101010000 ~/bin");
     assert!(has(&said(&zsh, 2), "made"));
 }
+
+// With `hash_list_all` off zsh's own list of programs is empty until each is
+// run, and every program typed would be colored as one that is not there.
+#[test]
+fn a_shell_whose_own_list_of_programs_is_off_still_says_them_and_keeps_it_off() {
+    let zshrc = format!("{PLAIN}unsetopt hash_list_all\n");
+    let how = How {
+        files: &[(".zshrc", &zshrc)],
+        ..HOW
+    };
+    let Some(mut zsh) = Zsh::start(&how) else {
+        return;
+    };
+    zsh.until_prompts(1);
+    let first = said(&zsh, 0);
+    for name in ["ls", "cat", "cd"] {
+        assert!(has(&first, name), "{name}");
+    }
+    zsh.run("[[ -o hash_list_all ]] && alias ison=ls; alias marker=ls");
+    let second = said(&zsh, 1);
+    assert!(has(&second, "marker"));
+    assert!(!has(&second, "ison"), "the person's setting is as it was");
+}

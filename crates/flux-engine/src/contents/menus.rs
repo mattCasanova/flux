@@ -12,6 +12,13 @@ pub(crate) fn is_open(contents: &Contents, pane: PaneId) -> bool {
     content.is_some_and(|content| content.menu().is_some())
 }
 
+pub(crate) fn show_what_is_hidden(contents: &mut Contents, pane: PaneId) {
+    let content = contents.panes.get_mut(&pane);
+    if let Some(pane_box) = content.and_then(|content| content.pane_box_mut()) {
+        pane_box.show_the_list();
+    }
+}
+
 pub(crate) fn fit(contents: &mut Contents, pane: PaneId, in_view: Option<usize>) {
     let content = contents.panes.get_mut(&pane);
     if let Some(pane_box) = content.and_then(|content| content.pane_box_mut()) {

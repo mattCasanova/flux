@@ -187,6 +187,12 @@ impl Recalling {
         }
     }
 
+    pub(crate) const fn show(&mut self) {
+        if let Some(list) = &mut self.list {
+            list.is_hidden = false;
+        }
+    }
+
     fn shown(&self, input_box: &InputBox) -> Option<&List> {
         let list = self.list.as_ref()?;
         (input_box.is_walking() && !list.is_hidden).then_some(list)
