@@ -72,6 +72,25 @@ impl History {
         self.first + self.entries.len()
     }
 
+    // Of the oldest there is: with `end`, whether there are others than there
+    // were.
+    #[must_use]
+    pub const fn first(&self) -> usize {
+        self.first
+    }
+
+    // Each that whoever asks can take, with its place, oldest first.
+    pub fn all<F>(&self, takes: F) -> Vec<(usize, Entry)>
+    where
+        F: Fn(&str) -> bool,
+    {
+        let numbered = (self.first..).zip(&self.entries);
+        numbered
+            .filter(|(_, entry)| takes(entry.command()))
+            .map(|(place, entry)| (place, entry.clone()))
+            .collect()
+    }
+
     // The newest before a place that whoever asks can take, with its own.
     pub fn before<F>(&self, place: usize, takes: F) -> Option<(usize, &str)>
     where

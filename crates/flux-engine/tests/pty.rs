@@ -1453,6 +1453,8 @@ fn several_lines_typed_or_pasted_in_a_box_run_once_in_a_real_zsh_and_come_back_w
         now.is_open() && now.in_the_box().as_deref() == Some("")
     });
     road.up();
+    // The first Enter puts it in the box, and the next runs it.
+    road.enters("");
     road.runs("", "a>b");
     let is_signalled = |now: &Road| now.above().iter().any(|row| row.contains("signalled"));
     assert!(!is_signalled(&road));
@@ -1501,6 +1503,7 @@ fn up_over_a_real_zsh_gives_the_commands_of_its_file_and_what_ran_since_once() {
         road.until("an open box", Road::is_open);
 
         assert_eq!(road.up(), "echo before");
+        road.enters("");
         road.runs("", "before");
         road.runs(" echo hushed", "hushed");
         assert_eq!(road.up(), "echo before", "it is there once");

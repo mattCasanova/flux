@@ -29,3 +29,11 @@ pub(crate) const TIMED: &[u8] = b": ";
 pub(crate) const META: u8 = 0x83;
 pub(crate) const HIDDEN_LAST: u8 = 0xa2;
 pub(crate) const TURNED: u8 = 0x20;
+
+// In seconds. The old Flux's month and year.
+pub(crate) const MINUTE: u64 = 60;
+pub(crate) const HOUR: u64 = 60 * MINUTE;
+pub(crate) const DAY: u64 = 24 * HOUR;
+pub(crate) const WEEK: u64 = 7 * DAY;
+pub(crate) const MONTH: u64 = 30 * DAY;
+pub(crate) const YEAR: u64 = 365 * DAY;

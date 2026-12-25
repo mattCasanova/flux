@@ -91,7 +91,9 @@ the wrap, moves the rows in view no more than the caret needs, and says how
 much taller than one row it is to be: ten rows, or half the pane with its
 header, at most (Matt, 2026-12-22). A caret past a full row has a row. Up and
 Down keep a column, and from the first and the last row walk the `History` lent
-(`walk.rs`); Escape, an edit, Enter or Ctrl+C ends that. Tab is its owner's to
+(`walk.rs`); Escape, an edit, Enter or Ctrl+C ends that. Whoever shows the
+history as a list moves the walk too (`stand_on`), and ends it with the command
+in the draft's place as one edit, so that an undo has the draft again. Tab is its owner's to
 answer (`BoxKey::Completes`), by `replace`: other text for a part of its own,
 as one edit. What is drawn beside its text is handed on with it (`BoxShown`):
 what its parts are (`Painted`, whose `Ink` has the old Flux's colors, a line
@@ -314,10 +316,11 @@ below it in the pane, or over the panes beside where the pane has no room for
 two rows. The old Flux's look and rules, less its shadow and the card beside it
 that said more of a file. Nothing under it is marked or pressed, and a press on
 a notice over it is on no row (`Root::on_the_menu`). `Frames::menu` has the one
-there is, at a word in a box. It is made for names, and a second user of it will
-have to change what is so of those alone: the part that stands out is the
-beginning (`typed`), what a row says is fixed words (`says`), a name is in the
-terminal's font, and the anchor is a byte of a box's text (`BoxMenu`).
+there is. It has two kinds (`MenuKind`): `Names`, at a word in a box and as wide
+as they are, and `Titled`, the commands run before, over the whole box
+(`MenuStands`) and as wide as its pane, with a title, the keys, and when each
+ran at the right; that one is there with no row too. What stands out of a name
+is only ever its beginning (`typed`).
 (Claude's, not yet read by Matt.)
 A `TextField` is one
 line to type in (`text_field.rs`, and `text_field/draw.rs` for its

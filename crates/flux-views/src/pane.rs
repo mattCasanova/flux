@@ -175,6 +175,10 @@ impl<'a> PaneView<'a> {
             )
     }
 
+    pub(crate) fn box_place(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        self.parted(bounds, context).1.map(|(_, place)| place)
+    }
+
     pub(crate) fn box_byte(self, bounds: Rect, at: Point, context: Context<'_>) -> Option<usize> {
         let (view, place) = self.parted(bounds, context).1?;
         view.byte_at(place, at, context)

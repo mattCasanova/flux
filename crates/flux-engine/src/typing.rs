@@ -1,5 +1,6 @@
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use flux_history::History;
 use flux_input::{Composed, Composing, KeyInput, Modifiers};
@@ -30,6 +31,8 @@ pub(crate) enum Typing<'a> {
         held: Modifiers,
         keyboard: Keyboard,
         history: &'a History,
+        // By the calendar, for when each of them ran.
+        date: SystemTime,
         home: Option<&'a Path>,
     },
     Composed(&'a Composed),

@@ -79,7 +79,7 @@ impl SharedHistory {
     }
 }
 
-fn seconds(date: SystemTime) -> Option<u64> {
+pub(crate) fn seconds(date: SystemTime) -> Option<u64> {
     match date.duration_since(UNIX_EPOCH) {
         Ok(since) => Some(since.as_secs()),
         Err(error) => {

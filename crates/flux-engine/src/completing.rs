@@ -261,7 +261,7 @@ impl MenuRows for Offer {
             icon,
             name,
             typed,
-            says,
+            says: says.into(),
             tone,
         })
     }

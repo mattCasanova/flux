@@ -8,4 +8,5 @@ mod new_in;
 mod own_file;
 mod places;
 mod seam;
+mod search;
 mod zsh_file;

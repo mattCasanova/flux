@@ -190,6 +190,12 @@ pub(crate) const MENU_LEAST_NAME: usize = 8;
 // whatever room there is below.
 pub(crate) const MENU_MOST_ROWS: usize = 12;
 pub(crate) const MENU_ROWS_ENOUGH: usize = 4;
+// The old Flux's, of a menu with a title: the most rows in view, and the fewest
+// cells of a name that leave room for what is at the right.
+pub(crate) const TITLED_MOST_ROWS: usize = 9;
+pub(crate) const TITLED_LEAST_NAME: usize = 16;
+// Those over its rows and under them.
+pub(crate) const TITLED_LINES: usize = 2;
 // The first eight of the sixteen have a bright one each, this many
 // after it.
 pub(crate) const BRIGHT_AFTER: u8 = 8;

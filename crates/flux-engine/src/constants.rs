@@ -125,3 +125,15 @@ pub(crate) const MOST_COLORED_BYTES: usize = 20_000;
 pub(crate) const MOST_PATHS_LOOKED_AT: usize = 48;
 // What the disk said is kept for a line, up to so many paths.
 pub(crate) const MOST_PATHS_KNOWN: usize = 1_000;
+
+// What the list of the commands run before says: the old Flux's words, but that
+// Enter puts a command in the box.
+pub(crate) const HISTORY_TITLE: &str = "HISTORY";
+pub(crate) const TYPE_TO_SEARCH: &str = "type to search";
+pub(crate) const NOTHING_MATCHES: &str = "nothing matches";
+pub(crate) const HISTORY_KEYS: &str =
+    "\u{2191} \u{2193} to navigate    enter to use    esc to dismiss    ctrl R to search";
+pub(crate) const SEARCH_KEYS: &str =
+    "\u{2191} \u{2193} to navigate    enter to use    esc to dismiss";
+// In a command of several lines, which has one row there.
+pub(crate) const A_LINE_END: &str = "\u{21b5}";

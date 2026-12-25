@@ -512,6 +512,7 @@ mod tests {
                     held,
                     keyboard: KEYBOARD,
                     history: &flux_history::History::new(),
+                    date: std::time::SystemTime::UNIX_EPOCH,
                     home: None,
                 },
             );

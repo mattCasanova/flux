@@ -29,7 +29,7 @@ fn hears(pane: &mut Pane, found: Found) {
     assert!(!changes, "nobody is moved by it, and nothing is drawn");
 }
 
-fn knowing(commands: &[&str]) -> Pane {
+pub(crate) fn knowing(commands: &[&str]) -> Pane {
     let mut pane = Pane::at_a_prompt();
     hears(&mut pane, Found::Before(entries(commands)));
     pane
@@ -91,6 +91,12 @@ fn enter_runs_the_command_walked_to_which_is_then_the_newest_and_there_once() {
     up(&mut pane);
     up(&mut pane);
     pane.enters();
+    assert_eq!(
+        pane.sent(),
+        [b""; 0],
+        "it is in the box, and runs at the next"
+    );
+    pane.enters();
     let sent = pane.sent();
     let line = sent.last().expect("a submit");
     assert!(line.windows(5).any(|part| part == b";one;"), "{sent:?}");
@@ -106,6 +112,7 @@ fn enter_runs_the_command_walked_to_which_is_then_the_newest_and_there_once() {
 fn a_command_walked_to_whose_line_was_cut_stays_with_no_walk_under_way() {
     let mut pane = knowing(&["one"]);
     up(&mut pane);
+    pane.enters();
     pane.enters();
     pane.writes(&replies(2, None, "cut"));
     assert_eq!(pane.text(), "one");
@@ -310,10 +317,14 @@ fn no_line_of_the_log_and_no_router_printed_holds_a_command_run_before() {
         up(&mut pane);
         let walking = format!("{:?}", pane.router);
         pane.enters();
+        pane.presses(typed("r"), ctrl());
+        let searching = format!("{:?}", pane.router);
+        pane.enters();
+        pane.enters();
         pane.writes(&[&*takes(2), &runs_line("hushed")].concat());
         pane.presses(typed("c"), ctrl());
         pane.gives(Input::FocusLost);
-        [walking, format!("{:?}", pane.router)]
+        [walking, searching, format!("{:?}", pane.router)]
     });
     for text in printed.iter().chain(lines.iter().map(|(_, line)| line)) {
         for unsaid in ["secret", "covert", "hushed"] {

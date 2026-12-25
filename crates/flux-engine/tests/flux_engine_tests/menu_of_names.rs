@@ -11,7 +11,7 @@ use flux_testscene::{named, typed};
 
 use crate::box_pane::{Pane, ctrl, ends, opens, replies, runs, runs_line, takes};
 use crate::branches::in_folder;
-use crate::completion::{asks, at_work, is_told, shown};
+use crate::completion::{asks, asks_in_a_walk, at_work, is_told, shown};
 use crate::drive::{every_pane, handed};
 use crate::fakes::is_a_submit;
 
@@ -124,7 +124,6 @@ fn an_enter_held_runs_nothing_whether_it_picked_a_name_or_not() {
     assert!(is_run, "one that is pressed does");
 }
 
-// Up brought the line back, and an Escape pressed by itself would take it away.
 #[test]
 fn an_escape_held_closes_the_menu_and_leaves_the_line() {
     let mut pane = at_work();
@@ -133,14 +132,12 @@ fn an_escape_held_closes_the_menu_and_leaves_the_line() {
     pane.writes(&[takes(2), runs_line("ls f"), ends()].concat());
     key(&mut pane, NamedKey::ArrowUp);
     assert_eq!(shown(&pane), "ls f|");
-    let asked = asks(&mut pane);
+    let asked = asks_in_a_walk(&mut pane);
     is_told(&mut pane, &asked, &NAMES);
     key(&mut pane, NamedKey::Escape);
     assert_eq!(pane.menu(), None);
     assert!(!holds(&mut pane, NamedKey::Escape));
     assert_eq!(shown(&pane), "ls f|");
-    key(&mut pane, NamedKey::Escape);
-    assert_eq!(shown(&pane), "|");
 }
 
 #[test]

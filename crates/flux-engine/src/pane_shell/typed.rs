@@ -7,6 +7,7 @@ use flux_views::{BoxKey, BoxPaste};
 
 use super::PaneShell;
 use crate::asks::read;
+use crate::recalling::Lent;
 use crate::shell::Sent;
 use crate::typing::{NewInPane, Outcome, Pasted, Typed, Typing, in_the_box, with_the_box};
 
@@ -81,11 +82,12 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
             key,
             held,
             history,
+            date,
             home,
             ..
         } => match pane
             .pane_box
-            .key(key, held, history, pane.size.grid.columns)
+            .key(key, held, Lent { history, date }, pane.size.grid.columns)
         {
             BoxKey::Edited => true,
             BoxKey::Nothing => false,

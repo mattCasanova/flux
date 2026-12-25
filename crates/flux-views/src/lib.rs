@@ -25,12 +25,12 @@ mod tooltip;
 mod view;
 mod wide;
 
-pub use frames::{BoxMenu, BoxShown, Frames};
+pub use frames::{BoxMenu, BoxShown, Frames, MenuStands};
 pub use hit::{Hit, MenuHit, SidebarHit};
 pub use input_box::{BoxKey, BoxPaste, CellsOf, Ink, InputBox, Painted, input_box_height};
-pub use line_edit::Answer;
+pub use line_edit::{Answer, control_letter};
 pub use main_area::{MainArea, PaneSize};
-pub use menu::{Menu, MenuAnswer, MenuRow, MenuRows, MenuTone, OpenMenu};
+pub use menu::{Menu, MenuAnswer, MenuKind, MenuRow, MenuRows, MenuTone, OpenMenu};
 pub use pane_spot::{OutputSpot, PaneSpot};
 pub use root::Root;
 pub use row_says::{Dot, RowSays};

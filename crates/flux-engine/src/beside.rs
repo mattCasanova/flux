@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use flux_complete::Around;
 use flux_history::History;
+use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press};
 use flux_views::{InputBox, Painted};
 
 use crate::coloring::{Coloring, Known, Names, coloring};
@@ -52,6 +53,25 @@ impl Beside {
 
     pub(crate) fn offered(&self) -> Option<&str> {
         self.offered.as_deref()
+    }
+
+    // Right and End take all that is offered after the text, and Right with Alt
+    // a word of it: the old Flux's keys.
+    pub(crate) fn taken_by(&self, key: &KeyInput, held: Modifiers) -> Option<&str> {
+        let offered = self.offered()?;
+        if key.press != Press::Pressed {
+            return None;
+        }
+        let alt = Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        };
+        let is_plain = held == Modifiers::default();
+        match key.logical {
+            Key::Named(NamedKey::ArrowRight | NamedKey::End) if is_plain => Some(offered),
+            Key::Named(NamedKey::ArrowRight) if held == alt => Some(next_word(offered)),
+            _ => None,
+        }
     }
 
     // True when either is another than it was. Nothing is offered over a menu,
@@ -131,7 +151,7 @@ impl Beside {
 
 // Of what is offered, its next word: the blanks before it, and up to the blank
 // after it. A line's end is by itself, and no word goes on over one.
-pub(crate) fn next_word(offered: &str) -> &str {
+fn next_word(offered: &str) -> &str {
     if offered.starts_with('\n') {
         return offered.get(..1).unwrap_or(offered);
     }

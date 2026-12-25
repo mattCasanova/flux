@@ -44,12 +44,19 @@ pub struct BoxShown<'a> {
     pub offered: Option<&'a str>,
 }
 
-// A menu open at a word in a pane's box.
+// A menu open over a pane's box.
 #[derive(Clone, Copy, Debug)]
 pub struct BoxMenu<'a> {
     pub open: OpenMenu<'a>,
-    // The byte of the box's text it stands at.
-    pub at: usize,
+    pub at: MenuStands,
+}
+
+// What it is clear of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuStands {
+    // The word that starts at this byte of the box's text, its left edge there.
+    AtTheWord(usize),
+    OverTheBox,
 }
 
 // Frames made by hand, as a test's are.

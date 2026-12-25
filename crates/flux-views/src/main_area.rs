@@ -4,7 +4,7 @@ use flux_math::{GridSize, Padding, PaneHeights, Point, Rect};
 use flux_mux::{Axis, Divider, DividerMove, Gap, Mux, NoSplit, PaneId, Tab};
 
 use crate::constants::{LINE, PANE_EDGE_SLACK};
-use crate::frames::BoxMenu;
+use crate::frames::{BoxMenu, MenuStands};
 use crate::hit::Hit;
 use crate::menu::MenuView;
 use crate::pane::{self, PaneView};
@@ -143,7 +143,11 @@ impl MainArea {
     pub(crate) fn menu<'a>(&self, bounds: Rect, context: Context<'a>) -> Option<MenuView<'a>> {
         let (id, pane) = self.typed_at(bounds, context)?;
         let BoxMenu { open, at } = context.frames.menu(id)?;
-        let anchor = pane_view(id, context)?.up_to_the_caret(pane, at, context)?;
+        let view = pane_view(id, context)?;
+        let anchor = match at {
+            MenuStands::AtTheWord(byte) => view.up_to_the_caret(pane, byte, context)?,
+            MenuStands::OverTheBox => view.box_place(pane, context)?,
+        };
         Some(MenuView { open, anchor, pane })
     }
 

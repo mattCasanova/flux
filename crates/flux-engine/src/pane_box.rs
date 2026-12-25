@@ -3,19 +3,20 @@ use std::time::Instant;
 
 use flux_complete::{Around, Edit, Look};
 use flux_history::History;
-use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_input::{Composing, KeyInput, Modifiers, Wheel};
 use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{By, Facts, HiddenBytes, Reply};
 use flux_terminal::cells_of;
-use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, Menu, OpenMenu};
+use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, MenuKind, MenuStands, OpenMenu};
 
-use crate::beside::{Beside, next_word};
+use crate::beside::Beside;
 use crate::completing::{BoxAtTab, Came, Completing};
 use crate::completion::CompletionFound;
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
 use crate::paths::PathsFound;
+use crate::recalling::{Lent, Recalling};
 use crate::typing::Undoing;
 
 // A pane's box as its shell has it: what is typed in it (`InputBox`), what
@@ -30,6 +31,7 @@ pub(crate) struct PaneBox {
     keys: Keys,
     ask: Ask,
     completing: Completing,
+    recalling: Recalling,
     beside: Beside,
     // As the last take said: a menu is of the folder it was opened in.
     folder: Option<HiddenBytes>,
@@ -72,6 +74,7 @@ impl PaneBox {
             keys: Keys::JustGone,
             ask: Ask::None,
             completing: Completing::default(),
+            recalling: Recalling::default(),
             beside: Beside::default(),
             folder: None,
         }
@@ -145,7 +148,7 @@ impl PaneBox {
         &mut self,
         key: &KeyInput,
         held: Modifiers,
-        history: &History,
+        lent: Lent<'_>,
         columns: u16,
     ) -> BoxKey {
         let came = self.completing.key(key, held);
@@ -153,13 +156,23 @@ impl PaneBox {
             let _is_shown = self.comes(came);
             return BoxKey::Edited;
         }
+        let recalled = self.recalling.key(key, held, &mut self.input_box, lent);
+        if let Some(did) = recalled {
+            self.completing.stop();
+            return did;
+        }
         if self.takes_what_is_offered(key, held) {
             self.is_typed();
             return BoxKey::Edited;
         }
-        let did = self.input_box.key(key, held, history, columns);
+        let did = self.input_box.key(key, held, lent.history, columns);
+        self.recalling.follow(&self.input_box, lent);
         match did {
-            BoxKey::Nothing | BoxKey::Completes => {}
+            BoxKey::Nothing => {}
+            // The one list gives way to the other.
+            BoxKey::Completes => {
+                let _was_walking = self.input_box.keep_what_is_stood_on();
+            }
             BoxKey::Edited => self.is_typed(),
             BoxKey::WalkBegins { .. } | BoxKey::Submit | BoxKey::ToTheShell(_) => {
                 self.completing.stop();
@@ -168,28 +181,12 @@ impl PaneBox {
         did
     }
 
-    // Right and End take all that is offered after the text, and Right with Alt
-    // a word of it: the old Flux's keys.
     fn takes_what_is_offered(&mut self, key: &KeyInput, held: Modifiers) -> bool {
-        let Some(offered) = self
-            .beside
-            .offered()
-            .filter(|_| key.press == Press::Pressed)
-        else {
-            return false;
-        };
-        let alt = Modifiers {
-            alt: true,
-            ..Modifiers::default()
-        };
-        let is_plain = held == Modifiers::default();
-        let taken = match key.logical {
-            Key::Named(NamedKey::ArrowRight | NamedKey::End) if is_plain => offered,
-            Key::Named(NamedKey::ArrowRight) if held == alt => next_word(offered),
-            _ => return false,
-        };
+        let taken = self.beside.taken_by(key, held);
         // Whatever was done since it was offered, it is of this very text.
-        self.input_box.may_be_offered() && self.input_box.take_offered(taken)
+        taken.is_some_and(|taken| {
+            self.input_box.may_be_offered() && self.input_box.take_offered(taken)
+        })
     }
 
     pub(crate) fn names_are(&mut self, said: &[u8]) {
@@ -240,6 +237,10 @@ impl PaneBox {
 
     pub(crate) fn undo(&mut self, undoing: Undoing) -> bool {
         self.completing.stop();
+        // What was being typed is what a walk is undone to.
+        if undoing == Undoing::Undo && self.input_box.leave_the_walk() {
+            return true;
+        }
         match undoing {
             Undoing::Undo => self.input_box.undo(),
             Undoing::Redo => self.input_box.redo(),
@@ -283,28 +284,62 @@ impl PaneBox {
 
     // By its number, as a press on it does. The menu closes.
     pub(crate) fn pick(&mut self, index: usize) -> bool {
+        if self.completing.menu().is_none() {
+            return self.recalling.pick(index, &mut self.input_box);
+        }
         let came = self.completing.pick(index);
         let is_picked = came != Came::Nothing;
         let _is_another = self.comes(came);
         is_picked
     }
 
-    pub(crate) fn close_the_menu(&mut self) {
+    // At a press on anything else. The command stood on stays in the box.
+    pub(crate) fn close_the_menu(&mut self) -> bool {
+        let was_open = self.menu().is_some();
         if self.completing.menu().is_some() {
             self.completing.stop();
+        } else if was_open {
+            let _was_walking = self.input_box.keep_what_is_stood_on();
+        } else {
+            // There is none.
+        }
+        was_open
+    }
+
+    // It has so many of its rows in view. With no room for one the names close,
+    // as they would take keys unseen; a walk goes on without its list, as the
+    // box shows how far it is.
+    pub(crate) fn fit_the_menu(&mut self, in_view: Option<usize>) {
+        let names = self.completing.menu_mut();
+        match (in_view, names) {
+            (Some(in_view), Some((menu, count))) => menu.fit(in_view, count),
+            (None, Some(_)) => self.completing.stop(),
+            (Some(in_view), None) => self.recalling.fit(in_view),
+            (None, None) => self.recalling.hide(),
+        }
+    }
+
+    // True when what is drawn changed.
+    pub(crate) fn scroll_the_menu(&mut self, wheel: Wheel) -> bool {
+        match self.completing.menu_mut() {
+            Some((menu, count)) => menu.scroll(wheel, count),
+            None => self.recalling.scroll(wheel, &mut self.input_box),
         }
     }
 
     pub(crate) fn menu(&self) -> Option<BoxMenu<'_>> {
-        let (menu, rows, at) = self.completing.menu()?;
+        let Some((menu, rows, at)) = self.completing.menu() else {
+            let recalled = self.recalling.menu(&self.input_box);
+            return recalled.filter(|_| self.has_keys());
+        };
         Some(BoxMenu {
-            open: OpenMenu { menu, rows },
-            at,
+            open: OpenMenu {
+                menu,
+                rows,
+                kind: MenuKind::Names,
+            },
+            at: MenuStands::AtTheWord(at),
         })
-    }
-
-    pub(crate) fn menu_mut(&mut self) -> Option<(&mut Menu, usize)> {
-        self.completing.menu_mut()
     }
 
     fn is_typed(&mut self) {
@@ -322,7 +357,11 @@ impl PaneBox {
         TerminalSize { heights, ..size }
     }
 
+    // In a search nothing is shown of it until it is made.
     pub(crate) fn compose(&mut self, composing: &Composing) -> bool {
+        if self.recalling.is_searching(&self.input_box) {
+            return false;
+        }
         let is_shown = self.input_box.compose(composing);
         if is_shown {
             self.completing.stop();
@@ -331,6 +370,9 @@ impl PaneBox {
     }
 
     pub(crate) fn composed(&mut self, text: &str) -> bool {
+        if self.recalling.is_searching(&self.input_box) {
+            return self.recalling.composed(text, &mut self.input_box);
+        }
         let is_edited = self.input_box.composed(text);
         if is_edited {
             self.is_typed();
@@ -338,7 +380,12 @@ impl PaneBox {
         is_edited
     }
 
+    // Into the command a search has found, and not what is looked for: the old
+    // Flux's rule.
     pub(crate) fn paste(&mut self, text: &str) -> BoxPaste {
+        if self.recalling.is_searching(&self.input_box) {
+            let _was_walking = self.input_box.keep_what_is_stood_on();
+        }
         let did = self.input_box.paste(text);
         if did == BoxPaste::Edited {
             self.completing.stop();

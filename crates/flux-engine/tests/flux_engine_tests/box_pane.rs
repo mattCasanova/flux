@@ -298,6 +298,20 @@ impl Pane {
         Some(rows)
     }
 
+    // What is said in it that is no name: a title, when each ran, its keys.
+    pub(crate) fn menu_says(&self) -> Vec<String> {
+        let card = self.menu_card().expect("a menu is open");
+        let list = self.router.draw_list(handed(self.now));
+        let is_card = |item: &Item| matches!(item, Item::Rect { rect, .. } if *rect == card);
+        let its_own = list.items().iter().skip_while(|item| !is_card(item));
+        its_own
+            .filter_map(|item| match item {
+                Item::Text(text) if text.font.face != Face::Mono => Some(text.content.clone()),
+                Item::Text(_) | Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn menu_card(&self) -> Option<Rect> {
         menu_card(&self.router.draw_list(handed(self.now)))
     }

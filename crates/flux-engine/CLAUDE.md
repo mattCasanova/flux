@@ -754,6 +754,24 @@ yet read by Matt). There is one for all panes, `State`'s `SharedHistory`: the
   person's place, and Up has it from the next walk on.
 - Files read late go before what ran since, and move nobody. Which is the
   shell's is worked out at start (`shells_history`). None of it is logged.
+The list of it (`recalling.rs`; the old Flux's panel, but where it says so) is
+there while a box walks, by Up, or is searched, by Ctrl+R, and no longer: the
+box's own walk says so, whatever ended it.
+- Enter puts the command in the box and the next Enter runs it, as the order
+  for this step said; the old Flux ran it at the first. Escape gives back what
+  was being typed, and so does an undo.
+- A search looks for every word, in any order and any case, and has the keys
+  that type, Backspace, Up, Down and Ctrl+R. Any other key, or a paste, ends it
+  and acts on the command found. What an input method is still making is not
+  shown there.
+- With no room for a row a walk goes on without it, and Enter then runs the
+  command. A press on anything else leaves the command in the box, and a Tab
+  too, whose menu takes the list's place. A turn of the wheel moves the command
+  chosen once it would be out of view. (These are Claude's, not yet read by
+  Matt.)
+- Its commands are copied as it opens, and as the history has others at a key:
+  10,000 at most. A search goes through them all at each key, on the thread
+  that draws; how long that takes is not measured.
 `Contents::keep` is called from one function, `keep_once` in
 `router/panes.rs`, which only that file's `keep` calls, and
 `keep` is called by the door alone: when the
@@ -1194,7 +1212,8 @@ shell are `tests/pty.rs`, skipped where no PTY opens: a `Router` made with
 the real maker, whose program is a script that sets a made-up home and
 becomes `/bin/sh` or a real zsh.
 The wheel is `wheel.rs`, a header's time `headers.rs`, its branch
-`branches.rs`, Tab `completion.rs`, its menu `menu_of_names.rs`, the folder a pane is in `folders.rs`, and a tab's row
+`branches.rs`, Tab `completion.rs`, its menu `menu_of_names.rs`, the history's
+list `recalling.rs`, the colors and the gray `box_beside.rs`, the folder a pane is in `folders.rs`, and a tab's row
 `tab_rows.rs`.
 `flux-pty`
 and `flux-testpty` are `[dev-dependencies]` entries for it: the
@@ -1217,7 +1236,8 @@ window is taller (`Step::Hold`), and `scrolled` the wheel turned five rows
 and a half up over them. `mascot` and `boxes` are block elements and
 the borders programs draw, and `wide` words of two cells a
 character. `header`, `header-running`, `-scrolled` and `-panes`, and `box`,
-`box-empty`, `-running`, `-lines`, `-wrapped`, `-most` and `-panes`, are made-up
+`box-empty`, `-running`, `-lines`, `-wrapped`, `-most`, `-panes`, `-colors`,
+`-offer`, `-history` and `-search`, are made-up
 sessions of a shell with marks (`headers.rs`), and `menu`, `menu-branches` and
 `menu-panes` the menu a Tab opens there (`menus.rs`). A name with `-tall`
 after it is the same at a line height of 3. Three, `rows`, `rows-rail` and `rows-opening`, are six tabs with

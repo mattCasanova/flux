@@ -6,11 +6,12 @@ use flux_math::{Point, Rect};
 use flux_theme::UiColors;
 
 use super::parted::parted;
-use super::{MenuRow, MenuTone, OpenMenu};
+use super::{MenuKind, MenuRow, MenuTone, OpenMenu};
 use crate::constants::{
     LINE, MENU_ICON, MENU_ICON_GAP, MENU_LABEL_GAP, MENU_LEAST_NAME, MENU_LEAST_WIDTH, MENU_MARGIN,
     MENU_MOST_NAME, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING,
-    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE,
+    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE, TITLED_LEAST_NAME, TITLED_LINES,
+    TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
@@ -31,7 +32,7 @@ const TYPED: Font = Font {
 const SAYS: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 
 // A menu over whatever is there, clear of what it is for: `anchor`, whose left
-// edge it starts at. It keeps to its pane from side to side, and above or below
+// edge it starts at, or, with a title, the pane's. It keeps to its pane from side to side, and above or below
 // the anchor there too where the pane has room for a list; else it goes on over
 // the panes beside, whose room is its bounds. The old Flux's look and its
 // rules, less its shadow, as the renderer draws none, and the card beside it.
@@ -54,25 +55,38 @@ struct Layout {
     // By its number, in order.
     rows: Vec<(usize, Rect, MenuRow)>,
     columns: Columns,
-    // Under the rows, where not all are in view.
-    count: Option<(String, Rect)>,
+    // Its title, over the rows, and what is said under them.
+    title: Option<(String, Rect)>,
+    foot: Option<(String, Rect)>,
 }
 
 // How a row's width is shared out.
 struct Columns {
     name: f32,
     has_labels: bool,
+    // And not each after its name.
+    labels_are_at_the_right: bool,
     width: f32,
 }
 
 impl MenuView<'_> {
+    // The most rows, and the lines that are there whatever rows there are.
+    const fn most_and_lines(self) -> (usize, usize) {
+        match self.open.kind {
+            MenuKind::Names => (MENU_MOST_ROWS, 0),
+            MenuKind::Titled { .. } => (TITLED_MOST_ROWS, TITLED_LINES),
+        }
+    }
+
     // How many rows there is room for, on the side with a list's worth. None
     // where there is none for one. It turns on no row, so the menu stays on its
     // side as the list grows shorter.
     fn room(self, bounds: Rect) -> Option<(Side, usize)> {
+        let (_, lines) = self.most_and_lines();
         let of = |within: Rect| {
-            let above = rows_in(self.anchor.origin.y - within.origin.y);
-            let below = rows_in(within.bottom() - self.anchor.bottom());
+            let rows = |room: f32| rows_in(room).saturating_sub(lines);
+            let above = rows(self.anchor.origin.y - within.origin.y);
+            let below = rows(within.bottom() - self.anchor.bottom());
             if above >= MENU_ROWS_ENOUGH || above >= below {
                 (Side::Above, above)
             } else {
@@ -93,8 +107,10 @@ impl MenuView<'_> {
     pub(crate) fn rows_in_view(self, bounds: Rect) -> Option<(usize, bool)> {
         let (_, fit) = self.room(bounds)?;
         let count = self.open.rows.count();
-        let rows = count.min(MENU_MOST_ROWS).min(fit);
+        let (most, _) = self.most_and_lines();
+        let rows = count.min(most).min(fit);
         Some(match rows {
+            _ if matches!(self.open.kind, MenuKind::Titled { .. }) => (rows, false),
             0 => return None,
             all if all == count => (all, false),
             one @ 1 => (one, false),
@@ -111,8 +127,13 @@ impl MenuView<'_> {
         let rows: Vec<(usize, MenuRow)> = (top..top + in_view)
             .filter_map(|index| Some((index, self.open.rows.row(index)?)))
             .collect();
-        let columns = Columns::of(&rows, self.pane.size.width - 2.0 * MENU_MARGIN, text)?;
-        let lines = in_view + usize::from(is_counted);
+        let most = self.pane.size.width - 2.0 * MENU_MARGIN;
+        let columns = match self.open.kind {
+            MenuKind::Names => Columns::of(&rows, most, text)?,
+            MenuKind::Titled { .. } => Columns::across(&rows, most, text)?,
+        };
+        let (_, around) = self.most_and_lines();
+        let lines = in_view + usize::from(is_counted) + around;
         let tall = number(lines) * MENU_ROW_HEIGHT + 2.0 * MENU_PADDING;
         let up = match side {
             Side::Above => self.anchor.origin.y - MENU_MARGIN - tall,
@@ -132,18 +153,40 @@ impl MenuView<'_> {
                 MENU_ROW_HEIGHT,
             )
         };
+        let (title, foot) = match self.open.kind {
+            MenuKind::Names if is_counted => {
+                let its = format!("{} of {count}", self.open.menu.chosen + 1);
+                (None, Some((its, line(in_view))))
+            }
+            MenuKind::Names => (None, None),
+            MenuKind::Titled { title, keys } => {
+                let title = self.counted(title, in_view);
+                let keys = (keys.to_owned(), line(in_view + 1));
+                (Some((title, line(0))), Some(keys))
+            }
+        };
+        let first = usize::from(title.is_some());
         let rows = rows.into_iter().enumerate();
         Some(Layout {
             card,
             rows: rows
-                .map(|(nth, (index, row))| (index, line(nth), row))
+                .map(|(nth, (index, row))| (index, line(first + nth), row))
                 .collect(),
             columns,
-            count: is_counted.then(|| {
-                let said = format!("{} of {count}", self.open.menu.chosen + 1);
-                (said, line(in_view))
-            }),
+            title,
+            foot,
         })
+    }
+
+    // Where not all are in view, how far up from the last the chosen one is: the
+    // newest of the commands run before is the first.
+    fn counted(self, title: &str, in_view: usize) -> String {
+        let count = self.open.rows.count();
+        if count <= in_view {
+            return title.to_owned();
+        }
+        let nth = count.saturating_sub(self.open.menu.chosen);
+        format!("{title} \u{b7} {nth} of {count}")
     }
 }
 
@@ -169,7 +212,7 @@ impl Columns {
         let names = rows.iter().map(|(_, row)| in_a_line(&row.name));
         let longest = widest(&mut names.map(|name| text.width(&name, TYPED)));
         let longest = longest.clamp(cell, cells(MENU_MOST_NAME));
-        let labels = rows.iter().map(|(_, row)| text.width(row.says, SAYS));
+        let labels = rows.iter().map(|(_, row)| text.width(&row.says, SAYS));
         let label = MENU_LABEL_GAP + widest(&mut { labels });
         let fixed = 2.0 * (MENU_PADDING + MENU_ROW_PADDING) + MENU_ICON + MENU_ICON_GAP;
         let beside = most - fixed - label;
@@ -180,7 +223,26 @@ impl Columns {
         (name >= cell).then(|| Self {
             name,
             has_labels,
+            labels_are_at_the_right: false,
             width: all.max(MENU_LEAST_WIDTH).min(most).ceil(),
+        })
+    }
+
+    // All the width there is. What the rows say goes first, where a name would
+    // have too few cells beside it.
+    fn across(rows: &[(usize, MenuRow)], most: f32, text: &dyn Measure) -> Option<Self> {
+        let cell = text.cell(TEXT_SIZE).width;
+        let labels = rows.iter().map(|(_, row)| text.width(&row.says, SAYS));
+        let label = MENU_LABEL_GAP + labels.fold(0.0, f32::max);
+        let fixed = 2.0 * (MENU_PADDING + MENU_ROW_PADDING) + MENU_ICON + MENU_ICON_GAP;
+        let beside = most - fixed - label;
+        let has_labels = beside >= number(TITLED_LEAST_NAME) * cell;
+        let name = if has_labels { beside } else { most - fixed };
+        (name >= cell).then(|| Self {
+            name,
+            has_labels,
+            labels_are_at_the_right: true,
+            width: most.floor(),
         })
     }
 }
@@ -223,6 +285,9 @@ impl View for MenuView<'_> {
             color: ui.divider,
         };
         list.outlined(layout.card, MENU_RADIUS, ui.popup_bg, Some(edge));
+        if let Some(title) = layout.title {
+            say(title, context, list);
+        }
         for (index, place, row) in &layout.rows {
             let is_chosen = *index == self.open.menu.chosen;
             let is_pointed_at = context.pointer.is_some_and(|at| place.contains(at));
@@ -236,15 +301,8 @@ impl View for MenuView<'_> {
             }
             draw_row((row, &layout.columns), *place, is_chosen, context, list);
         }
-        if let Some((said, place)) = layout.count {
-            let left = place.origin.x + MENU_ROW_PADDING;
-            list.text(line(
-                said,
-                left,
-                place,
-                Ink(SAYS, ui.input_dim),
-                context.text,
-            ));
+        if let Some(foot) = layout.foot {
+            say(foot, context, list);
         }
     }
 
@@ -259,6 +317,16 @@ impl View for MenuView<'_> {
                 .contains(at)
                 .then_some(Hit::Menu(MenuHit::Ground)),
         }
+    }
+}
+
+// A line of its own words.
+fn say((said, place): (String, Rect), context: Context<'_>, list: &mut DrawList) {
+    let left = place.origin.x + MENU_ROW_PADDING;
+    let room = place.size.width - 2.0 * MENU_ROW_PADDING;
+    let ink = Ink(SAYS, context.theme.ui.input_dim);
+    if let Some(said) = fit::cut(&said, SAYS, room, context.text) {
+        list.text(line(said, left, place, ink, context.text));
     }
 }
 
@@ -289,8 +357,13 @@ fn draw_row(
             left += text.width(part, font);
         }
     }
-    if columns.has_labels {
-        let left = left + MENU_LABEL_GAP;
-        list.text(line(row.says.to_owned(), left, place, Ink(SAYS, dim), text));
+    if columns.has_labels && !row.says.is_empty() {
+        let left = if columns.labels_are_at_the_right {
+            place.right() - MENU_ROW_PADDING - text.width(&row.says, SAYS)
+        } else {
+            left + MENU_LABEL_GAP
+        };
+        let says = row.says.clone().into_owned();
+        list.text(line(says, left, place, Ink(SAYS, dim), text));
     }
 }

@@ -57,6 +57,18 @@ fn hears(pane: &mut Pane, news: News) -> bool {
 // A Tab that asks one thing and changes nothing yet.
 pub(crate) fn asks(pane: &mut Pane) -> CompletionAsked {
     assert!(!tabs(pane), "nothing is drawn until it is answered");
+    asked_once(pane)
+}
+
+// One in a walk, which ends that and the list of it with it.
+pub(crate) fn asks_in_a_walk(pane: &mut Pane) -> CompletionAsked {
+    assert!(pane.menu().is_some());
+    assert!(tabs(pane), "the list is gone");
+    assert_eq!(pane.menu(), None);
+    asked_once(pane)
+}
+
+fn asked_once(pane: &Pane) -> CompletionAsked {
     let mut asked = pane.wanted.asked();
     assert_eq!(asked.len(), 1, "one question");
     asked.remove(0)
@@ -518,7 +530,7 @@ fn a_command_walked_to_and_completed_is_the_persons_own() {
     hears(&mut pane, News::History(before));
     pane.types("draft");
     pane.presses(named(NamedKey::ArrowUp), Modifiers::default());
-    let wanted = asks(&mut pane);
+    let wanted = asks_in_a_walk(&mut pane);
     is_told(&mut pane, &wanted, &["foo"]);
     pane.presses(named(NamedKey::ArrowDown), Modifiers::default());
     assert_eq!(shown(&pane), "cat foo|", "no walk is under way");

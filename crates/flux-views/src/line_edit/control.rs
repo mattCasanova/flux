@@ -2,7 +2,8 @@ use flux_input::{Key, KeyInput, Modifiers};
 
 // The letter of a key pressed with Ctrl alone, by what it types, which is
 // that letter's control character on a layout with other letters too.
-pub(crate) fn control_letter(key: &KeyInput, held: Modifiers) -> Option<char> {
+#[must_use]
+pub fn control_letter(key: &KeyInput, held: Modifiers) -> Option<char> {
     let ctrl_alone = held.control && !held.super_key && !held.alt && !held.shift;
     if !ctrl_alone {
         return None;

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fmt::{self, Debug, Formatter};
 
 use flux_drawlist::Icon;
@@ -11,7 +12,8 @@ mod parted;
 
 pub(crate) use draw::MenuView;
 
-// A list to pick one row of: today a word's completions. It holds
+// A list to pick one row of: a word's completions, or the commands run before.
+// It holds
 // which row is chosen and which are in view, and neither the rows nor where it
 // stands: those are its owner's, and lent with each call. How it is drawn is
 // `menu/draw.rs`.
@@ -40,8 +42,8 @@ pub struct MenuRow {
     // How many of the name's characters stand out, from its first, with the
     // accents that go with the last of them.
     pub typed: usize,
-    // What it is, in a word or two.
-    pub says: &'static str,
+    // What it is, in a word or two, or when it was.
+    pub says: Cow<'static, str>,
     pub tone: MenuTone,
 }
 
@@ -66,6 +68,18 @@ pub enum MenuTone {
 pub struct OpenMenu<'a> {
     pub menu: &'a Menu,
     pub rows: &'a dyn MenuRows,
+    pub kind: MenuKind<'a>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuKind<'a> {
+    // As wide as its longest name, with what each is after it, and a line under
+    // them that says how many there are where not all are in view.
+    Names,
+    // As wide as its pane, with what each says at the right, a title over them
+    // that says how many there are, and the keys under them. It is there with no
+    // row too.
+    Titled { title: &'a str, keys: &'static str },
 }
 
 // What a key did at an open menu, for its owner to act on.
@@ -92,6 +106,12 @@ impl Menu {
     #[must_use]
     pub const fn chosen(&self) -> usize {
         self.chosen
+    }
+
+    // By whoever moves through its rows with keys of their own. `fit` is asked
+    // after it.
+    pub const fn choose(&mut self, row: usize) {
+        self.chosen = row;
     }
 
     // The old Flux's keys: Up and Shift+Tab, Down and Tab, round at the ends,

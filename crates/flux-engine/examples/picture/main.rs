@@ -16,7 +16,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use flux_cells::CursorShape;
 use flux_clipboard::{ClipboardError, Held};
@@ -41,6 +41,8 @@ use flux_theme::{DEFAULT_THEME, Themes};
 use flux_views::TerminalStyle;
 
 // A Retina screen's, so the picture is as sharp as the window there.
+// The day of every picture, in seconds since 1970.
+const TODAY: u64 = 1_800_000_000;
 const SCALE: Scale = Scale(2.0);
 // A Mac's: its three buttons cover the title bar's first 78 points.
 // No window is here to draw them, so that much of the bar is empty.
@@ -574,7 +576,7 @@ fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
         text: renderer,
         pixels: renderer,
         now,
-        date: SystemTime::UNIX_EPOCH,
+        date: SystemTime::UNIX_EPOCH + Duration::from_secs(TODAY),
     }
 }
 

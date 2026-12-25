@@ -12,7 +12,7 @@ mod undo;
 
 use composing::Composition;
 pub(crate) use composing::Parts;
-pub(crate) use control::control_letter;
+pub use control::control_letter;
 pub(crate) use holds::Holds;
 use selecting::{word_after, word_before};
 pub(crate) use typed::Typed;

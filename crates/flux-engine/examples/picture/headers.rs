@@ -1,12 +1,15 @@
 use std::time::Duration;
 
+use flux_engine::News;
+use flux_history::Entry;
 use flux_input::{Button, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
+use flux_lookup::Found;
 use flux_marks::Nonce;
 use flux_math::Point;
 use flux_testscene::{named, typed};
 
-use crate::Step;
+use crate::{Step, TODAY};
 
 // Panes with a command's header above each prompt: made-up sessions, as
 // a shell with Flux's marks writes them. Each scene is there twice, with
@@ -43,7 +46,27 @@ const UP_FROM_THE_LAST: usize = 15;
 const DOWN_AGAIN: usize = 4;
 // A selection dragged over two lines of the output.
 const SELECTED: &str = "selected";
-pub(crate) const SCENES: [&str; 14] = [
+// The commands run before over the box, walked back through and searched, with
+// some of other days.
+const BOX_HISTORY: &str = "box-history";
+const BOX_SEARCH: &str = "box-search";
+const BEFORE: [(&str, u64); 8] = [
+    ("git clone https://example.com/orbit.git", 400),
+    ("cargo add nalgebra --no-default-features", 45),
+    ("for f in *.csv; do\n  gzip \"$f\"\ndone", 20),
+    (
+        "git push --force-with-lease origin quotes-and-escapes-in-orbit-files",
+        9,
+    ),
+    ("cargo clippy --workspace --all-targets", 3),
+    ("cargo test --release", 2),
+    ("git switch main", 1),
+    ("git pull --rebase", 1),
+];
+const A_DAY: u64 = 86_400;
+pub(crate) const SCENES: [&str; 16] = [
+    BOX_HISTORY,
+    BOX_SEARCH,
     BOX_COLORS,
     BOX_OFFER,
     HEADER,
@@ -245,7 +268,8 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
                 behind: Vec::new(),
             }]
         }
-        BOX | BOX_COLORS | BOX_OFFER | SELECTED | BOX_LINES | BOX_WRAPPED | BOX_MOST => {
+        BOX | BOX_COLORS | BOX_OFFER | BOX_HISTORY | BOX_SEARCH | SELECTED | BOX_LINES
+        | BOX_WRAPPED | BOX_MOST => {
             vec![session(
                 PROJECT,
                 &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
@@ -270,6 +294,14 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
     }
 }
 
+fn ran_before() -> Step {
+    let entries = BEFORE.iter().filter_map(|(command, days)| {
+        let at = TODAY.saturating_sub(days * A_DAY);
+        Entry::of(command.as_bytes().to_vec(), Some(at))
+    });
+    Step::Tell(News::History(Found::Before(entries.collect())))
+}
+
 // The scrolled one stops with the second command's header half off the
 // pane's top: the first's header, its line and its output are above.
 pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
@@ -291,6 +323,21 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
             }),
             Step::Give(Input::PointerMoved(Point::new(500.0, 700.0))),
         ],
+        BOX_HISTORY => {
+            let ups = [NamedKey::ArrowUp; 4].map(|up| Step::Give(Input::Key(named(up))));
+            std::iter::once(ran_before()).chain(ups).collect()
+        }
+        BOX_SEARCH => {
+            let held = |control| {
+                Step::Give(Input::Modifiers(Modifiers {
+                    control,
+                    ..Modifiers::default()
+                }))
+            };
+            let ctrl_r = [held(true), Step::Give(Input::Key(typed("r"))), held(false)];
+            let begins = std::iter::once(ran_before()).chain(ctrl_r);
+            begins.chain(keys_of("o git")).collect()
+        }
         BOX_COLORS => keys_of(COLORED),
         BOX_OFFER => keys_of("git s"),
         BOX_LINES => keys_of(LOOP),

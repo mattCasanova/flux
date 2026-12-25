@@ -26,6 +26,7 @@ mod pane_shell;
 mod parts;
 mod paths;
 mod reason;
+mod recalling;
 mod router;
 mod run;
 mod run_time;

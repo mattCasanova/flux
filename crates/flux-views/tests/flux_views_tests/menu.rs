@@ -12,8 +12,8 @@ use flux_notices::Notice;
 use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 use flux_testscene::{CELL, Given, given};
 use flux_views::{
-    BoxMenu, Context, Hit, MainArea, Menu, MenuHit, MenuRow, MenuRows, MenuTone, OpenMenu, Root,
-    Sidebar, SidebarForm, View as _, input_box_height,
+    BoxMenu, Context, Hit, MainArea, Menu, MenuHit, MenuKind, MenuRow, MenuRows, MenuStands,
+    MenuTone, OpenMenu, Root, Sidebar, SidebarForm, View as _, input_box_height,
 };
 
 use crate::box_rows::holding;
@@ -78,7 +78,7 @@ impl MenuRows for Names {
             },
             name,
             typed: 1,
-            says: "File",
+            says: "File".into(),
         })
     }
 }
@@ -90,6 +90,7 @@ struct Scene {
     at: usize,
     chosen: usize,
     names: Names,
+    kind: MenuKind<'static>,
     pointer: Option<Point>,
     notice: Option<Notice>,
     // Of its text, that the box has room for.
@@ -106,6 +107,7 @@ impl Scene {
             at: 3,
             chosen: 0,
             names,
+            kind: MenuKind::Names,
             pointer: None,
             notice: None,
             box_rows: 1.0,
@@ -148,13 +150,17 @@ impl Scene {
         let open = OpenMenu {
             menu,
             rows: &self.names,
+            kind: self.kind,
         };
         let kept = Kept {
             frame: &frame,
             input_box: &holding(&self.text),
             has_keys: true,
             is_dim: false,
-            menu: Some(BoxMenu { open, at: self.at }),
+            menu: Some(BoxMenu {
+                open,
+                at: self.stands(),
+            }),
         };
         let context = Context {
             frames: &kept,
@@ -162,6 +168,13 @@ impl Scene {
             ..self.given.context(self.pointer)
         };
         see(root, context)
+    }
+
+    fn stands(&self) -> MenuStands {
+        match self.kind {
+            MenuKind::Names => MenuStands::AtTheWord(self.at),
+            MenuKind::Titled { .. } => MenuStands::OverTheBox,
+        }
     }
 
     fn in_view(&self) -> Option<usize> {
@@ -358,6 +371,45 @@ fn where_there_is_more_room_below_the_word_it_opens_there() {
     let row_end = upper.bottom() - FOOT - CELL.height;
     assert_eq!(card.origin.y.to_bits(), (row_end + MARGIN).to_bits());
     assert!(card.bottom() > upper.bottom(), "{card:?} {upper:?}");
+}
+
+#[test]
+fn one_with_a_title_is_as_wide_as_its_pane_over_the_whole_box_and_counts_from_the_last() {
+    let titled = |names: Names, chosen: usize| Scene {
+        chosen,
+        kind: MenuKind::Titled {
+            title: "ALL",
+            keys: "keys",
+        },
+        ..Scene::new(names)
+    };
+    let scene = titled(Names::many(30), 28);
+    let card = scene.card().expect("a card");
+    let over_the_box = row_top(scene.window) - HEADER - MARGIN;
+    assert_eq!(card.bottom().to_bits(), over_the_box.to_bits());
+    assert_eq!(
+        (card.origin.x, card.size.width),
+        (LEFT + MARGIN, 770.0 - 2.0 * MARGIN)
+    );
+    let said = scene.said();
+    assert_eq!(said.len(), 9 + 2);
+    assert_eq!(said[0], "ALL \u{b7} 2 of 30");
+    assert_eq!(
+        (said[1].as_str(), said[9].as_str(), said[10].as_str()),
+        ("n00020File", "n00028File", "keys")
+    );
+    let on_the_first = scene.hit(card.origin.x + 20.0, card.origin.y + PAD + ROW + 1.0);
+    assert_eq!(on_the_first, Some(Hit::Menu(MenuHit::Row(20))));
+    let list = scene.drawn();
+    let mut labels = list.items().iter().filter_map(|item| match item {
+        Item::Text(text) if text.content == "File" => Some(text.origin.x),
+        Item::Text(_) | Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+    });
+    let label = labels.next().expect("what a row says");
+    assert!(label > card.right() - 60.0, "at the right: {label}");
+    // With no row to show it says so.
+    let none = titled(Names::of(&[]), 0);
+    assert_eq!((none.in_view(), none.said().len()), (Some(0), 2));
 }
 
 fn pane_in_focus(tabs: &Mux, room: Rect) -> Rect {

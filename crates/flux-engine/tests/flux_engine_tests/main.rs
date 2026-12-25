@@ -32,6 +32,7 @@ mod panes;
 mod paste;
 mod pixels;
 mod quitting;
+mod recalling;
 mod saved;
 mod seam;
 mod search;

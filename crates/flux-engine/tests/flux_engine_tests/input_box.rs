@@ -109,7 +109,6 @@ fn a_key_that_is_no_use_to_the_box_is_nobodys_and_draws_nothing() {
         (named(NamedKey::PageUp), none),
         (named(NamedKey::F5), none),
         (named(NamedKey::Enter), ctrl()),
-        (typed("r"), ctrl()),
         (typed("z"), ctrl()),
         (typed("d"), ctrl()),
     ] {

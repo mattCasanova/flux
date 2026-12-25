@@ -228,13 +228,58 @@ impl InputBox {
             }
             // Held since it did something else: closed a menu, or put a name in.
             Key::Named(NamedKey::Escape | NamedKey::Tab) if key.repeat => BoxKey::Nothing,
-            Key::Named(NamedKey::Escape) if is_alone => match walk::leave(self) {
-                BoxKey::Nothing if self.line.typed_mut().deselect() => BoxKey::Edited,
-                did => did,
-            },
+            Key::Named(NamedKey::Escape) if is_alone => {
+                if walk::leave(self) || self.line.typed_mut().deselect() {
+                    BoxKey::Edited
+                } else {
+                    BoxKey::Nothing
+                }
+            }
             Key::Named(NamedKey::Tab) if is_alone => BoxKey::Completes,
             _ => self.key_in_the_text(key, held),
         }
+    }
+
+    #[must_use]
+    pub const fn is_walking(&self) -> bool {
+        self.walk.is_some()
+    }
+
+    #[must_use]
+    pub const fn is_composing(&self) -> bool {
+        self.line.composing().is_some()
+    }
+
+    // The place in the history of the command in it, in a walk.
+    #[must_use]
+    pub fn stood_on(&self) -> Option<usize> {
+        self.walk.as_ref()?.place
+    }
+
+    // Whether it can hold a command as it is.
+    #[must_use]
+    pub fn holds(command: &str) -> bool {
+        walk::is_held(command)
+    }
+
+    // For whoever shows the history as a list and moves through it there. A
+    // walk begins with it where none is under way; with no place the text is no
+    // command, and shows what nothing was found for.
+    pub fn stand_on(&mut self, place: Option<usize>, text: &str) -> bool {
+        self.column = None;
+        walk::stand_on(self, place, text)
+    }
+
+    // Each ends the walk: with the command stood on in the place of what was
+    // being typed, or with that as it was. False where there is none.
+    pub fn keep_what_is_stood_on(&mut self) -> bool {
+        self.column = None;
+        walk::keep(self)
+    }
+
+    pub fn leave_the_walk(&mut self) -> bool {
+        self.column = None;
+        walk::leave(self)
     }
 
     fn selects_to(&mut self, end: usize) -> BoxKey {
