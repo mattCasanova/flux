@@ -91,12 +91,6 @@ fn enter_runs_the_command_walked_to_which_is_then_the_newest_and_there_once() {
     up(&mut pane);
     up(&mut pane);
     pane.enters();
-    assert_eq!(
-        pane.sent(),
-        [b""; 0],
-        "it is in the box, and runs at the next"
-    );
-    pane.enters();
     let sent = pane.sent();
     let line = sent.last().expect("a submit");
     assert!(line.windows(5).any(|part| part == b";one;"), "{sent:?}");
@@ -112,7 +106,6 @@ fn enter_runs_the_command_walked_to_which_is_then_the_newest_and_there_once() {
 fn a_command_walked_to_whose_line_was_cut_stays_with_no_walk_under_way() {
     let mut pane = knowing(&["one"]);
     up(&mut pane);
-    pane.enters();
     pane.enters();
     pane.writes(&replies(2, None, "cut"));
     assert_eq!(pane.text(), "one");

@@ -78,15 +78,11 @@ impl Recalling {
         if self.is_searching(input_box) {
             return self.key_in_a_search(key, held, input_box);
         }
-        if control_letter(key, held) == Some('r') {
+        // An Enter in a walk is the box's, which runs the command walked to at
+        // the first press, as the old Flux did (Matt, 2026-12-25).
+        (control_letter(key, held) == Some('r')).then(|| {
             self.begin_a_search(input_box, lent);
-            return Some(BoxKey::WalkBegins { is_edited: true });
-        }
-        let is_shown = self.list.as_ref().is_some_and(|list| !list.is_hidden);
-        let is_enter = key.logical == Key::Named(NamedKey::Enter) && held == Modifiers::default();
-        (is_shown && is_enter && !key.repeat).then(|| {
-            let _was_walking = input_box.keep_what_is_stood_on();
-            BoxKey::Edited
+            BoxKey::WalkBegins { is_edited: true }
         })
     }
 
@@ -107,7 +103,7 @@ impl Recalling {
     }
 
     // The old Flux's keys. Any other ends the search with the command in the
-    // box, and is then the box's.
+    // box, and is then the box's: so an Enter runs the command found.
     fn key_in_a_search(
         &mut self,
         key: &KeyInput,
@@ -128,7 +124,11 @@ impl Recalling {
             // Held since they did something else.
             Key::Named(NamedKey::Escape | NamedKey::Enter) if key.repeat => false,
             Key::Named(NamedKey::Escape) => input_box.leave_the_walk(),
-            Key::Named(NamedKey::Enter) => input_box.keep_what_is_stood_on(),
+            // Where nothing matches the box shows what is looked for, which
+            // is no command anyone asked for: it is not run.
+            Key::Named(NamedKey::Enter) if input_box.stood_on().is_none() => {
+                input_box.leave_the_walk()
+            }
             Key::Named(NamedKey::Backspace) => {
                 let mut looked_for = list.looked_for.clone().unwrap_or_default();
                 looked_for.pop().is_some() && list.look_for(looked_for, input_box)

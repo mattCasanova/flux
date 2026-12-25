@@ -132,8 +132,8 @@ pub(crate) const HISTORY_TITLE: &str = "HISTORY";
 pub(crate) const TYPE_TO_SEARCH: &str = "type to search";
 pub(crate) const NOTHING_MATCHES: &str = "nothing matches";
 pub(crate) const HISTORY_KEYS: &str =
-    "\u{2191} \u{2193} to navigate    enter to use    esc to dismiss    ctrl R to search";
+    "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss    ctrl R to search";
 pub(crate) const SEARCH_KEYS: &str =
-    "\u{2191} \u{2193} to navigate    enter to use    esc to dismiss";
+    "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss";
 // In a command of several lines, which has one row there.
 pub(crate) const A_LINE_END: &str = "\u{21b5}";

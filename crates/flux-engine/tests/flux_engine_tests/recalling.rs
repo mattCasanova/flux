@@ -78,28 +78,35 @@ fn each_row_says_when_it_ran_and_the_title_how_far_back_the_walk_is() {
         of_the_last_two.collect::<Vec<_>>(),
         ["2 hours ago", "3 minutes ago"]
     );
-    assert!(said.iter().any(|keys| keys.contains("enter to use")));
+    assert!(said.iter().any(|keys| keys.contains("enter to run")));
     assert_eq!(list(&pane).len(), 9 + 1, "the title, and nine rows");
 }
 
 #[test]
-fn enter_puts_the_command_in_the_box_and_an_undo_has_the_draft_again() {
+fn the_first_enter_runs_the_command_walked_to_and_an_undo_has_the_draft_again() {
     let mut pane = knowing(&COMMANDS);
     pane.types("draft");
+    key(&mut pane, NamedKey::ArrowUp);
+    pane.router.run(Action::Undo, handed(pane.now));
+    assert_eq!((pane.text().as_str(), pane.menu()), ("draft", None));
+    key(&mut pane, NamedKey::ArrowUp);
     key(&mut pane, NamedKey::ArrowUp);
     let held = KeyInput {
         repeat: true,
         ..named(NamedKey::Enter)
     };
     assert!(!pane.presses(held, Modifiers::default()));
-    assert!(pane.enters());
-    assert_eq!((pane.text().as_str(), pane.menu()), ("ls", None));
-    assert!(!ran(&pane), "it is there to edit");
-    pane.router.run(Action::Undo, handed(pane.now));
-    assert_eq!(pane.text(), "draft");
-    key(&mut pane, NamedKey::ArrowUp);
-    pane.router.run(Action::Undo, handed(pane.now));
-    assert_eq!((pane.text().as_str(), pane.menu()), ("draft", None));
+    assert!(
+        !ran(&pane),
+        "one held since it did something else runs nothing"
+    );
+    assert_eq!(list(&pane)[2], "*git push origin");
+    pane.enters();
+    let sent = pane.sent();
+    let line = sent.last().expect("a submit");
+    let ran = line.windows(17).any(|part| part == b";git push origin;");
+    assert!(ran, "the one the list stood on");
+    assert_eq!(pane.menu(), None);
 }
 
 #[test]
@@ -159,7 +166,7 @@ fn ctrl_r_looks_for_words_in_any_order_and_any_case_each_command_once() {
 }
 
 #[test]
-fn what_is_looked_for_is_taken_back_and_composed_and_enter_puts_the_command_in_the_box() {
+fn what_is_looked_for_is_taken_back_and_composed_and_enter_runs_the_command_found() {
     let mut pane = knowing(&["git pull", "GIT push", "ls"]);
     searches(&mut pane);
     pane.types("pullx");
@@ -179,9 +186,9 @@ fn what_is_looked_for_is_taken_back_and_composed_and_enter_puts_the_command_in_t
         text: "ush".to_owned(),
     }));
     assert_eq!(list(&pane), ["*GIT push"], "as an input method types");
-    assert!(pane.enters());
-    assert_eq!((pane.text().as_str(), pane.menu()), ("GIT push", None));
-    assert!(!ran(&pane));
+    pane.enters();
+    assert!(ran(&pane), "the first Enter runs the command found");
+    assert_eq!(pane.menu(), None);
 }
 
 #[test]
@@ -285,9 +292,6 @@ fn a_list_hidden_for_want_of_room_is_shown_again_once_there_is_room() {
     assert_eq!(pane.menu(), None);
     pane.resizes(Size::new(1000.0, 600.0));
     assert_eq!(list(&pane)[2], "*git push origin");
-    assert!(pane.enters());
-    assert_eq!(pane.text(), "git push origin");
-    assert!(!ran(&pane), "it is there to edit, as the list was seen");
 }
 
 #[test]

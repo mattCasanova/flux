@@ -41,5 +41,3 @@ seconds with no frame drawn.
 - A shell's start checks its folder and forks on the thread that draws:
   a dead network folder can hold that up.
 - Flux's history keeps a command that zsh is told not to keep.
-- In the history's list Enter fills the box and a second Enter runs.
-  The old Flux ran at the first.
