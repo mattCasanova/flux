@@ -413,11 +413,11 @@ fn a_shell_is_never_told_less_than_one_column_and_one_row() {
 
 // With the sidebar hidden the main area is the window less its
 // title bar's 34 points. A half is the room less the gap's 14,
-// halved, and the floor is 20.5 cells by 2.5 and the box, a cell and 30
-// points: 164 by 86 with the made-up cell, 205 by 107 with the larger.
+// halved, and the floor is 20.5 cells by 2.5 and the box, a cell and 38
+// points: 164 by 94 with the made-up cell, 205 by 115 with the larger.
 #[test]
 fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell() {
-    for (cell, wide, tall) in [(CELL, 342.0, 220.0), (LARGER, 424.0, 262.0)] {
+    for (cell, wide, tall) in [(CELL, 342.0, 236.0), (LARGER, 424.0, 278.0)] {
         let text = WithCell(cell);
         let split = |size: WindowShape, action: Action| {
             let (mut router, _shells) = noting(size, hidden(), &text);

@@ -1,10 +1,10 @@
 use flux_marks::Nonce;
-use flux_paneframe::{Facts, Latest};
+use flux_paneframe::Latest;
 use flux_terminal::Terminal;
 use flux_testlog::{Line, logged_by};
 use log::Level;
 
-use crate::helpers::{SIZE, setup};
+use crate::helpers::{SIZE, setup, with_no_word_of_marks};
 
 const FORGED: &str = "text in a pane makes itself out to be a shell's mark, and is not read as one: said once a pane";
 // What no line of the log may hold.
@@ -122,12 +122,7 @@ fn marks_change_nothing_a_pane_shows() {
     let mut without = marked();
     let _answers = with.feed(session().as_bytes());
     let _none = without.feed(b"> ls\r\nout\r\n");
-    let shown = Latest {
-        started: Vec::new(),
-        facts: Facts::NONE,
-        ..with.latest()
-    };
-    assert_eq!(shown, without.latest());
+    assert_eq!(with_no_word_of_marks(with.latest()), without.latest());
 }
 
 #[test]

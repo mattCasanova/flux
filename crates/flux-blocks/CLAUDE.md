@@ -139,8 +139,11 @@ above what is left of the prompt and its command, if they began over
 the floor; and two may stand one on the other.
 What a column is made of, and the places in it, is `chunks.rs`; how
 tall that is, and so every question about a view, is `column.rs`.
-`in_view` gives what a view of any height shows from its top: rows,
-strips, and which of them a row of those handed in is, for a cursor.
+`on_the_foot` has what is over the floor stand on the foot of a view it does
+not fill: the rest is a `Blank` over it, room as a strip is.
+`in_view` gives what a view of any height shows from its top (`InView`): rows,
+which of them are a prompt's, strips, the blank, and which a row of those
+handed in is, for a cursor.
 `moved` gives the view's top so many rows from another, or none
 where it stays: no further up than the column's top, nor down than
 the top of the last thing in it. `rest` is where a view rests, and the
@@ -148,15 +151,12 @@ one place that says so: its foot at the column's foot, but no
 further up than the floor. A top whose line went past the budget is
 at the column's top.
 Nothing counts every line, and a line is wrapped only to be
-shown. A place's line is found by its number, with nothing
-walked, and its row of that line is counted, a span at a time
-as `rows_at` counts (`wrap.rs`: `row_of`, the row that holds a
-cell, and `start_of`, the cells a row starts at, each held to
-what `wrap` makes by a test at that file's foot). A move walks
-only the lines it crosses, counted and not wrapped. Rows from
-a place wrap the lines in view, each once, and no others. So a
-scroll, and the look at a scrolled view after each feed, wrap
-nothing; a frame wraps what it shows. One cost is left: a line
+shown. A place's line is found by its number, and its row of that
+line is counted, a span at a time as `rows_at` counts (`wrap.rs`:
+`row_of` and `start_of`, each held to what `wrap` makes by a test at
+that file's foot). A move walks only the lines it crosses, counted and
+not wrapped. So a scroll, and the look at a scrolled view after each
+feed, wrap nothing; a frame wraps what it shows, each line once. One cost is left: a line
 is wrapped whole, so one very long line in view is wrapped in
 full, once a frame, for the rows of it that show.
 `Scrollback`'s `Debug` says

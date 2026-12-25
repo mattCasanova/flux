@@ -6,7 +6,8 @@ use crate::place::Place;
 // Where the top of a view is: in the row that starts at a place, or in
 // a strip above that row, and how much of the one it is in is off it.
 // The strip is told by its block, as more than one may stand above a
-// row and those above it come and go.
+// row and those above it come and go. One in the blank over what a view
+// rests on is so far above that row, less than none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewTop {
     pub(crate) place: Place,

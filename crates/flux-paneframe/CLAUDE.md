@@ -6,17 +6,17 @@ value. A `PaneFrame` is the screen's size in cells (`flux-math`'s
 whoever draws one needs nothing else of the shell, and a test
 makes one by hand. The rows in view are not all the screen's
 own (`flux-terminal`, "The frame"), and the cursor's row is counted
-from the frame's top. A frame says nothing of which rows are which. A
-view between two rows says how much of its first is off its top
+from the frame's top. A view between two rows says how much of its first is off its top
 (`scrolled_off`, a `flux-math` `RowPart`), and one laid out in a part of
 a row more than its screen has says that (`with_over`): no alternate
 screen is, nor what stands where there is no shell. Its `strips` are the
 rooms above prompts that are in view (`flux-blocks`' `Strip`): each says
 how far down the pane it is, which row it is above, and what it heads
 (the prompt's block, folder and branch, and the command with its line and
-how it runs or ended), as owned values. Where rows lie is said once, by
-`runs`: rows with no strip between them and where the first has its top,
-for those with their tops in the pane.
+how it runs or ended), as owned values. It may have a `blank`, room over what
+stands on a box, and says which rows were typed at a prompt (`is_typed`).
+Where rows lie is said once, by `runs`: rows with neither between them, and
+where the first has its top, for those with their tops in the pane.
 The room of the box a line is typed in (`input_box`, a `BoxRoom`) is at the
 pane's foot, where there is one: open or dim, how tall, and the prompt it is
 headed by. The rows end above it (`room_for_rows`).

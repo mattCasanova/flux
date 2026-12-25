@@ -251,6 +251,12 @@ impl Blocks {
             })
     }
 
+    pub(crate) fn is_a_prompts(&self, line: usize) -> bool {
+        let after = self.kept.partition_point(|block| block.first <= line);
+        let block = after.checked_sub(1).and_then(|last| self.kept.get(last));
+        block.is_some_and(Kept::is_prompt)
+    }
+
     pub(crate) fn start(&mut self, line: CommandLine, folder: Option<HiddenBytes>, first: usize) {
         self.end(End::NotKnown);
         // A job that moved the cursor up at a prompt has the command

@@ -6,7 +6,7 @@ use flux_history::History;
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::{GridSize, PaneHeights, RowsTall};
 
-use crate::constants::{CTRL_C, CTRL_D, CTRL_L, MOST_BOX_ROWS};
+use crate::constants::{CTRL_C, CTRL_D, CTRL_L, MOST_BOX_ROWS, PROMPT_COLUMNS};
 use crate::line_edit::{Answer, Holds, LineEdit, control_letter};
 
 mod draw;
@@ -27,8 +27,8 @@ pub type CellsOf = fn(&str) -> Vec<Cell>;
 // The box a command for the shell is typed in, of one line or several, at a
 // pane's foot, and one object: it holds the text and the caret, takes the
 // keys and draws itself (`draw.rs`). Whether they are its to take is whose it
-// is to say, as that turns on the shell; and so are its pane's columns, which
-// it is wrapped at (`wrapped.rs`).
+// is to say, as that turns on the shell; and so are its pane's columns, of
+// which it is wrapped at those its mark leaves (`wrapped.rs`).
 #[derive(Clone, Debug)]
 pub struct InputBox {
     line: LineEdit,
@@ -43,6 +43,15 @@ pub struct InputBox {
     // While its text is one of the commands run before.
     walk: Option<Walk>,
     cells_of: CellsOf,
+}
+
+// Those its mark takes of a pane's: none in one too narrow for it and text.
+const fn columns_before_the_text(columns: u16) -> u16 {
+    if columns < PROMPT_COLUMNS + GridSize::LEAST_COLUMNS {
+        0
+    } else {
+        PROMPT_COLUMNS
+    }
 }
 
 // What a key did at the box, for whoever has the shell.
@@ -107,9 +116,10 @@ impl InputBox {
     pub fn fit(&mut self, size: GridSize, heights: PaneHeights) -> RowsTall {
         let half = size.room(heights.over).half();
         let most = half.less(heights.input_box).whole_rows();
+        let columns = size.columns - columns_before_the_text(size.columns);
         let kept = match self.kept.take() {
-            Some(kept) if kept.is_of(&self.line, size.columns) => kept,
-            _ => Kept::of(&self.line, size.columns, self.cells_of),
+            Some(kept) if kept.is_of(&self.line, columns) => kept,
+            _ => Kept::of(&self.line, columns, self.cells_of),
         };
         let more = kept.wrapped.rows.len().saturating_sub(1);
         let grows = more.min(most).min(MOST_BOX_ROWS - 1);
@@ -118,7 +128,9 @@ impl InputBox {
         RowsTall::of_rows(grows)
     }
 
+    // In a pane of so many columns. A place in it is one of the text's own.
     fn kept(&self, columns: u16) -> Cow<'_, Kept> {
+        let columns = columns - columns_before_the_text(columns);
         match &self.kept {
             Some(kept) if kept.is_of(&self.line, columns) => Cow::Borrowed(kept),
             _ => Cow::Owned(Kept::of(&self.line, columns, self.cells_of)),

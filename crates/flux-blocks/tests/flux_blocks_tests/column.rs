@@ -1,4 +1,4 @@
-use flux_blocks::{Column, Scrollback, ViewTop, wrap};
+use flux_blocks::{Column, CommandLine, End, Scrollback, ViewTop, wrap};
 use flux_cells::Row;
 use flux_math::{RowPart, RowsTall, RowsUp};
 
@@ -422,6 +422,73 @@ fn the_floor_after_an_open_line_is_where_that_line_goes_on() {
         from(&column, column.rest(RowsTall::of_rows(5)), 5),
         rows(["cd", "next"])
     );
+}
+
+// As rows, and with how far down the blank ends and above which of them.
+fn seen(column: &Column<'_>, top: ViewTop, rows: usize) -> (Vec<Row>, Option<(usize, f32)>) {
+    let view = column.in_view(top, RowsTall::of_rows(rows));
+    let blank = view
+        .blank()
+        .map(|blank| (blank.above_row, blank.foot.get()));
+    (view.into_parts().0, blank)
+}
+
+#[test]
+fn on_the_foot_of_a_view_it_does_not_fill_what_is_over_the_floor_has_a_blank_above_it() {
+    let mut kept = Scrollback::new(100);
+    kept.keep(&numbered(0, 5));
+    kept.floor_here();
+    kept.keep(&numbered(5, 7));
+    let (live, five) = (rows(["live"]), RowsTall::of_rows(5));
+    let column = kept.column(&live, 80).on_the_foot(five);
+    let rest = column.rest(five);
+    let over = rows(["5", "6", "live"]);
+    assert_eq!(seen(&column, rest, 5), (over, Some((0, 2.0))));
+    assert_eq!(column.moved(rest, RowsUp::NONE), None);
+    // All of it goes down together, and what was cleared comes in above.
+    let two_up = up(&column, rest, 2.0);
+    let both = rows(["3", "4", "5"]);
+    assert_eq!(seen(&column, two_up, 5), (both, Some((2, 4.0))));
+    let four_up = up(&column, two_up, 2.0);
+    let four = rows(["1", "2", "3", "4"]);
+    assert_eq!(seen(&column, four_up, 5), (four, Some((4, 6.0))));
+    let back = by(&column, four_up, -4.0);
+    assert_eq!(back, rest);
+    assert!(column.is_above(rest, by(&column, back, -1.0)));
+    // It is none where there is more than the view holds.
+    let three = kept.column(&live, 80).on_the_foot(RowsTall::of_rows(3));
+    let filled = seen(&three, three.rest(RowsTall::of_rows(3)), 3);
+    assert_eq!(filled, (rows(["5", "6", "live"]), None));
+}
+
+#[test]
+fn over_a_floor_with_nothing_on_it_all_the_view_is_blank_and_down_from_above_it_is_reached() {
+    let mut kept = Scrollback::new(100);
+    kept.keep(&numbered(0, 5));
+    kept.floor_here();
+    let three = RowsTall::of_rows(3);
+    let column = kept.column(&[], 80).on_the_foot(three);
+    let rest = column.rest(three);
+    assert_eq!(seen(&column, rest, 3), (vec![], Some((0, 3.0))));
+    let one_up = up(&column, rest, 1.0);
+    assert_eq!(seen(&column, one_up, 3), (rows(["4"]), Some((1, 4.0))));
+    assert_eq!(by(&column, one_up, -1.0), rest);
+}
+
+// A prompt's lines are told from its command's and from what is neither's.
+#[test]
+fn the_rows_typed_at_a_prompt_are_told_kept_or_not_and_wrapped() {
+    let mut kept = Scrollback::new(100);
+    kept.keep(&rows(["hi"]));
+    kept.start_prompt(0, None);
+    kept.start(&rows(["abcd"]), CommandLine::NotKnown, None);
+    kept.end(&rows(["1", "2"]), End::NotKnown);
+    kept.start_prompt(1, None);
+    let under = rows(["job", "$", "x"]);
+    let column = kept.column(&under, 2);
+    let ten = RowsTall::of_rows(10);
+    let view = column.in_view(column.rest(ten), ten);
+    assert_eq!(view.typed(), [1..3, 6..8]);
 }
 
 #[test]

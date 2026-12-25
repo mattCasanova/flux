@@ -1,8 +1,10 @@
 use flux_cells::Row;
 use flux_math::{RowPart, RowsDown, RowsTall, RowsUp};
 
+use crate::blank::Blank;
 use crate::block::{BlockId, Prompted};
 use crate::chunks::{Chunk, Chunks};
+use crate::in_view::InView;
 use crate::line::Line;
 use crate::scrollback::Scrollback;
 use crate::strip::Strip;
@@ -16,6 +18,10 @@ use crate::wrap::wrap;
 // where strips have a height (`with_strips`). A view asks this for
 // what it shows, and moves through it.
 //
+// Where what is over the floor is to stand on its view's foot (`on_the_foot`),
+// what that falls short of the view is blank, between it and what is under the
+// floor: room like any other, so a view scrolled moves over all of it alike.
+//
 // Nothing here counts every line, and a line is wrapped only to be
 // shown: a view's top is found and not walked to, moving it walks the
 // lines it crosses, counted, and only the lines in view are wrapped.
@@ -25,9 +31,11 @@ pub struct Column<'a> {
     strip: RowsTall,
     // A prompt with no strip here, as it is headed elsewhere.
     but_for: Option<BlockId>,
+    blank: RowsDown,
 }
 
-// So far down from the top of a chunk, its strips and then its rows.
+// So far down from the top of a chunk: the blank where it is the first over
+// the floor, its strips and then its rows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct At {
     chunk: usize,
@@ -47,43 +55,13 @@ impl At {
     }
 }
 
-// What a view of a column shows, from its top down.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct InView {
-    rows: Vec<Row>,
-    scrolled_off: RowPart,
-    strips: Vec<Strip>,
-    // The first of the rows under the lines kept that is in view, and
-    // which row of the view it is.
-    under: Option<(usize, usize)>,
-}
-
-impl InView {
-    // Its rows, how much of the first is off the view's top, and its
-    // strips. Where a strip is the first thing in view none of the
-    // first row is off, and the strip says how much of itself is.
-    #[must_use]
-    pub fn into_parts(self) -> (Vec<Row>, RowPart, Vec<Strip>) {
-        (self.rows, self.scrolled_off, self.strips)
-    }
-
-    // Which of its rows the row `index` of the rows under the lines
-    // kept is, where that one is in view: a cursor on that row is
-    // drawn on this one.
-    #[must_use]
-    pub fn row_of_under(&self, index: usize) -> Option<usize> {
-        let (first, row) = self.under?;
-        let row = row + index.checked_sub(first)?;
-        (row < self.rows.len()).then_some(row)
-    }
-}
-
 impl<'a> Column<'a> {
     pub(crate) fn new(kept: &'a Scrollback, under: &'a [Row], width: u16) -> Self {
         Self {
             chunks: Chunks::new(kept, under, width),
             strip: RowsTall::NONE,
             but_for: None,
+            blank: RowsDown::NONE,
         }
     }
 
@@ -100,6 +78,22 @@ impl<'a> Column<'a> {
     pub fn but_for(self, prompt: Option<BlockId>) -> Self {
         Self {
             but_for: prompt,
+            ..self
+        }
+    }
+
+    // In a view this tall. Asked last, as it goes by the strips.
+    #[must_use]
+    pub fn on_the_foot(self, room: RowsTall) -> Self {
+        let mut left = RowsDown::from(room);
+        for chunk in (self.chunks.floor()..=self.chunks.end()).rev() {
+            left = left.less(self.tall(chunk));
+            if !RowsDown::NONE.is_above(left) {
+                return self;
+            }
+        }
+        Self {
+            blank: left,
             ..self
         }
     }
@@ -122,10 +116,10 @@ impl<'a> Column<'a> {
     pub fn rest(&self, room: RowsTall) -> ViewTop {
         let floor = self.top(At::top_of(self.chunks.floor()));
         let from_foot = self.top_of_last(room);
-        if self.is_above(from_foot, floor) {
-            floor
-        } else {
+        if self.is_above(floor, from_foot) {
             from_foot
+        } else {
+            floor
         }
     }
 
@@ -145,6 +139,14 @@ impl<'a> Column<'a> {
         let at = self.at(top);
         let mut down = RowsDown::NONE.less(at.down);
         for index in at.chunk..=self.chunks.end() {
+            let under_the_blank = down.and(self.blank_above(index));
+            if down.is_above(under_the_blank) && down.is_above(foot) {
+                view.blank = Some(Blank {
+                    above_row: view.rows.len(),
+                    foot: under_the_blank,
+                });
+            }
+            down = under_the_blank;
             for prompt in self.prompts_above(index) {
                 let next = down.and(self.strip.into());
                 if RowsDown::NONE.is_above(next) && down.is_above(foot) {
@@ -165,6 +167,7 @@ impl<'a> Column<'a> {
             }
             let first = down.and(RowsDown::of_rows(off));
             let left = first.rows_above(foot);
+            let from = view.rows.len();
             match self.chunks.chunk(index) {
                 Chunk::Kept(line) => {
                     let of_line = wrapped(line, self.chunks.width());
@@ -179,6 +182,9 @@ impl<'a> Column<'a> {
                     }
                 }
                 Chunk::End => {}
+            }
+            if self.chunks.is_typed(index) {
+                view.rows_are_typed(from..view.rows.len());
             }
         }
         view
@@ -217,8 +223,20 @@ impl<'a> Column<'a> {
         RowsDown::of_each(self.prompts_above(chunk).count(), self.strip)
     }
 
+    fn blank_above(&self, chunk: usize) -> RowsDown {
+        if chunk == self.chunks.floor() {
+            self.blank
+        } else {
+            RowsDown::NONE
+        }
+    }
+
+    fn over_its_rows(&self, chunk: usize) -> RowsDown {
+        self.blank_above(chunk).and(self.strips_tall(chunk))
+    }
+
     fn tall(&self, chunk: usize) -> RowsDown {
-        self.strips_tall(chunk)
+        self.over_its_rows(chunk)
             .and(RowsDown::of_rows(self.chunks.rows_in(chunk)))
     }
 
@@ -234,7 +252,7 @@ impl<'a> Column<'a> {
             let Some((chunk, row)) = self.chunks.find(top.place) else {
                 return At::top_of(0);
             };
-            let above = self.strips_tall(chunk).and(RowsDown::of_rows(row));
+            let above = self.over_its_rows(chunk).and(RowsDown::of_rows(row));
             At {
                 chunk,
                 down: above.and(off),
@@ -250,7 +268,9 @@ impl<'a> Column<'a> {
             .position(|prompt| prompt.id() == id)?;
         Some(At {
             chunk,
-            down: self.down_a_strip(index, top.off),
+            down: self
+                .blank_above(chunk)
+                .and(self.down_a_strip(index, top.off)),
         })
     }
 
@@ -263,9 +283,17 @@ impl<'a> Column<'a> {
     }
 
     fn top(&self, at: At) -> ViewTop {
-        let strips = self.strips_tall(at.chunk);
-        if at.down.is_above(strips) {
-            let (index, off) = at.down.among(self.strip);
+        let above = self.over_its_rows(at.chunk);
+        let blank = self.blank_above(at.chunk);
+        if at.down.is_above(blank) {
+            return ViewTop {
+                place: self.chunks.place(at.chunk, 0),
+                strip: None,
+                off: at.down.less(above),
+            };
+        }
+        if at.down.is_above(above) {
+            let (index, off) = at.down.less(blank).among(self.strip);
             if let Some(prompt) = self.prompts_above(at.chunk).nth(index) {
                 return ViewTop {
                     place: self.chunks.place(at.chunk, 0),
@@ -274,7 +302,7 @@ impl<'a> Column<'a> {
                 };
             }
         }
-        let (row, off) = at.down.less(strips).among(RowsTall::ROW);
+        let (row, off) = at.down.less(above).among(RowsTall::ROW);
         if row > 0 && row >= self.chunks.rows_in(at.chunk) && at.chunk < self.chunks.end() {
             return self.top(At::top_of(at.chunk + 1));
         }
@@ -288,10 +316,12 @@ impl<'a> Column<'a> {
     // The top of the last strip or row.
     fn last(&self) -> At {
         let end = self.chunks.end();
-        if let Some(index) = self.prompts_above(end).count().checked_sub(1) {
+        let blank = self.blank_above(end);
+        let strips = self.prompts_above(end).count();
+        if strips > 0 || RowsDown::NONE.is_above(blank) {
             return At {
                 chunk: end,
-                down: RowsDown::of_each(index, self.strip),
+                down: blank.and(RowsDown::of_each(strips.saturating_sub(1), self.strip)),
             };
         }
         let Some(chunk) = end.checked_sub(1) else {
@@ -337,7 +367,8 @@ mod tests {
     use flux_cells::Row;
     use flux_math::{RowPart, RowsTall, RowsUp};
 
-    use super::{Column, InView};
+    use super::Column;
+    use crate::in_view::InView;
     use crate::scrollback::Scrollback;
     use crate::view_top::ViewTop;
     use crate::wrap::wrap;

@@ -17,7 +17,11 @@ use crate::input_box::{Kept, cells_of, composing, grids, heads};
 const SEEDS: u32 = 200;
 const WIDTHS: [u16; 7] = [2, 3, 5, 8, 9, 16, 31];
 
-// A box with room for so many rows at the foot of a pane one row taller.
+// The columns of a pane that are the mark's, before the text's.
+const MARK: u16 = 2;
+
+// A box whose text has so many columns, with room for so many rows at the foot
+// of a pane a few rows taller.
 struct Seen {
     rows: Vec<String>,
     // Its column and row.
@@ -51,7 +55,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
     let pane = given.tabs.current_tab().expect("a tab").focus();
     let tall = input_box_height(CELL).and(RowsTall::of_rows(count - 1));
     let size = GridSize {
-        columns,
+        columns: columns + MARK,
         rows: u16::try_from(count + 4).expect("few rows"),
     };
     let frame = PaneFrame::new(size, Vec::new()).with_input_box(BoxRoom {
@@ -72,7 +76,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
         has_keyboard: Some(pane),
         ..given.context(None)
     };
-    let wide = f32::from(columns) * CELL.width;
+    let wide = f32::from(size.columns) * CELL.width;
     let window = Rect::new(0.0, 0.0, wide, 34.0 + f32::from(size.rows) * CELL.height);
     let main_area = MainArea::new(Padding::NONE);
     let room = Rect::new(0.0, 34.0, wide, window.size.height - 34.0);
@@ -111,7 +115,7 @@ pub(crate) fn holding(text: &str) -> InputBox {
 
 fn presses(input_box: &mut InputBox, key: NamedKey, columns: u16) -> BoxKey {
     let none = Modifiers::default();
-    input_box.key(&named(key), none, &History::new(), columns)
+    input_box.key(&named(key), none, &History::new(), columns + MARK)
 }
 
 // The text with a bar where the caret is.
@@ -336,11 +340,11 @@ fn grows(text: &str, columns: u16, rows: u16, over: f32) -> f32 {
         input_box: input_box_height(CELL),
         ..PaneHeights::NONE
     };
+    let columns = columns + MARK;
     holding(text).fit(GridSize { columns, rows }, heights).get()
 }
 
-// Of a header's 22 points, 8 under it and cells of 16: a box of three rows is
-// 4.875 rows tall.
+// Of 38 points and cells of 16: a box of three rows is 5.375 rows tall.
 #[test]
 fn a_box_is_a_row_taller_for_each_of_its_rows_up_to_ten_or_half_its_pane() {
     let lines = |count: usize| "x\n".repeat(count - 1);
@@ -350,10 +354,10 @@ fn a_box_is_a_row_taller_for_each_of_its_rows_up_to_ten_or_half_its_pane() {
         (10, 40, 0.0, 9.0),
         (11, 40, 0.0, 9.0),
         (40, 40, 0.0, 9.0),
-        (3, 10, 0.0, 2.0),
-        (4, 10, 0.0, 2.0),
-        (3, 9, 0.0, 1.0),
-        (3, 9, 0.75, 2.0),
+        (3, 11, 0.0, 2.0),
+        (4, 11, 0.0, 2.0),
+        (3, 10, 0.0, 1.0),
+        (3, 10, 0.75, 2.0),
         (3, 5, 0.0, 0.0),
         (3, 2, 0.0, 0.0),
     ] {
@@ -378,12 +382,15 @@ fn a_box_is_a_row_taller_for_each_of_its_rows_up_to_ten_or_half_its_pane() {
 }
 
 const HEIGHTS: PaneHeights = PaneHeights {
-    input_box: RowsTall::new(2.875),
+    input_box: RowsTall::new(3.375),
     ..PaneHeights::NONE
 };
 
 const fn pane(columns: u16) -> GridSize {
-    GridSize { columns, rows: 40 }
+    GridSize {
+        columns: columns + MARK,
+        rows: 40,
+    }
 }
 
 // As an editor's: a press on it is to move no text under the pointer.
@@ -527,7 +534,7 @@ fn text_being_composed_over_a_rows_end_has_its_lines_on_both_and_is_one_caret_ar
     let lines: Vec<(f32, f32, f32, f32)> = now
         .list
         .rects()
-        .filter(|(rect, _)| rect.size.height <= 2.0 && rect.origin.y > left.y)
+        .filter(|(rect, _)| rect.size.height <= 2.0 && rect.origin.x >= left.x)
         .map(|(rect, _)| {
             let from = (rect.origin.x - left.x, rect.bottom() - left.y);
             (from.0, from.1, rect.size.width, rect.size.height)

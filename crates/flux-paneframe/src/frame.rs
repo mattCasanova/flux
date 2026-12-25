@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_blocks::{HiddenBytes, Run, Strip};
+use flux_blocks::{Blank, HiddenBytes, Run, Strip};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
@@ -26,6 +26,10 @@ use crate::reply::Reply;
 // one lie so much lower. So a view asks where rows lie (`runs`), and a
 // strip says so itself.
 //
+// Where those rows stand on the foot of their room and do not fill it, the
+// rest of it is a blank among them, over the first that is no older than
+// what a program cleared.
+//
 // The box a line is typed in has room at the pane's foot, where there is
 // one, and the rows end above it: one is cut there as at a pane's foot.
 //
@@ -43,10 +47,12 @@ pub struct PaneFrame {
     scrolled_off: RowPart,
     strips: Vec<Strip>,
     strip_height: RowsTall,
+    blank: Option<Blank>,
+    typed: Vec<Range<usize>>,
     input_box: Option<BoxRoom>,
 }
 
-// Rows of a frame with no strip between them, and where the first has
+// Rows of a frame with no strip and no blank between them, and where the first has
 // its top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RowRun {
@@ -68,6 +74,8 @@ impl PaneFrame {
             scrolled_off: RowPart::NONE,
             strips: Vec::new(),
             strip_height: RowsTall::NONE,
+            blank: None,
+            typed: Vec::new(),
             input_box: None,
         }
     }
@@ -105,6 +113,22 @@ impl PaneFrame {
     }
 
     #[must_use]
+    pub fn with_blank(self, blank: Option<Blank>) -> Self {
+        Self { blank, ..self }
+    }
+
+    #[must_use]
+    pub const fn blank(&self) -> Option<Blank> {
+        self.blank
+    }
+
+    // Which of its rows are lines typed at a prompt, top first.
+    #[must_use]
+    pub fn with_typed(self, typed: Vec<Range<usize>>) -> Self {
+        Self { typed, ..self }
+    }
+
+    #[must_use]
     pub fn with_input_box(self, room: BoxRoom) -> Self {
         Self {
             input_box: Some(room),
@@ -135,6 +159,11 @@ impl PaneFrame {
     #[must_use]
     pub const fn strip_height(&self) -> RowsTall {
         self.strip_height
+    }
+
+    #[must_use]
+    pub fn is_typed(&self, row: usize) -> bool {
+        self.typed.iter().any(|rows| rows.contains(&row))
     }
 
     #[must_use]
@@ -170,16 +199,16 @@ impl PaneFrame {
     // pane, whether or not it holds a row there.
     #[must_use]
     pub fn runs(&self) -> Vec<RowRun> {
-        let mut runs = Vec::with_capacity(self.strips.len() + 1);
+        let mut runs = Vec::with_capacity(self.strips.len() + 2);
         let mut top = RowsDown::NONE.less(self.scrolled_off.into());
         let mut first = 0;
-        for strip in &self.strips {
-            if strip.above_row > first {
-                let rows = first..strip.above_row;
+        for (above_row, foot) in self.between_rows() {
+            if above_row > first {
+                let rows = first..above_row;
                 runs.push(RowRun { top, rows });
             }
-            top = strip.top.and(self.strip_height.into());
-            first = strip.above_row;
+            top = foot;
+            first = above_row;
         }
         let last = top.rows_above(self.room_for_rows().into());
         if last > 0 {
@@ -187,6 +216,20 @@ impl PaneFrame {
             runs.push(RowRun { top, rows });
         }
         runs
+    }
+
+    // The foot of each thing that stands above one of its rows, top first.
+    fn between_rows(&self) -> Vec<(usize, RowsDown)> {
+        let tall = self.strip_height.into();
+        let strips = self.strips.iter();
+        let mut feet: Vec<_> = strips
+            .map(|strip| (strip.above_row, strip.top.and(tall)))
+            .collect();
+        if let Some(Blank { above_row, foot }) = self.blank {
+            let at = feet.partition_point(|(above, _)| *above < above_row);
+            feet.insert(at, (above_row, foot));
+        }
+        feet
     }
 }
 

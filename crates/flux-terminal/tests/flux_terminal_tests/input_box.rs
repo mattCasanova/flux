@@ -16,7 +16,7 @@ const TALL: f32 = 2.5;
 const ALTERNATE: &str = "\x1b[?1049h\x1b[H";
 const MAIN: &str = "\x1b[?1049l";
 
-const fn with_a_box(over: f32, strip: f32, input_box: f32) -> PaneHeights {
+pub(crate) const fn with_a_box(over: f32, strip: f32, input_box: f32) -> PaneHeights {
     PaneHeights {
         input_box: RowsTall::new(input_box),
         ..heights(over, strip)
@@ -29,25 +29,25 @@ fn pane() -> Terminal {
 }
 
 // As zsh's is in Flux: nothing is drawn.
-fn opens() -> String {
+pub(crate) fn opens() -> String {
     [&*ours("A", ""), &ours("B", "")].concat()
 }
 
-fn ends() -> String {
+pub(crate) fn ends() -> String {
     ours("D;0", "")
 }
 
-fn stands(frame: &PaneFrame) -> Option<BoxStands> {
+pub(crate) fn stands(frame: &PaneFrame) -> Option<BoxStands> {
     frame.input_box().map(|room| room.stands)
 }
 
-fn after(terminal: &mut Terminal, bytes: &str) -> PaneFrame {
+pub(crate) fn after(terminal: &mut Terminal, bytes: &str) -> PaneFrame {
     feed(terminal, bytes);
     take(terminal)
 }
 
 // Who has the keys, and what is drawn, are one answer.
-fn take(terminal: &mut Terminal) -> PaneFrame {
+pub(crate) fn take(terminal: &mut Terminal) -> PaneFrame {
     let latest = terminal.latest();
     let frame = latest.frame.expect("something changed");
     assert_eq!(latest.facts.box_is_open, stands(&frame) == OPEN);
@@ -64,8 +64,9 @@ fn a_box_is_there_from_the_first_prompt_open_until_a_line_is_taken_and_dim_until
     for (written, stood, rows) in [
         ("hello\r\n", None, at([("hello", 0.0)])),
         (&*folder, None, at([("hello", 0.0)])),
-        (&*ours("A", ""), DIM, at([("hello", 0.0)])),
-        (&*ours("B", ""), OPEN, at([("hello", 0.0)])),
+        // It comes down to the box with that.
+        (&*ours("A", ""), DIM, at([("hello", 1.5)])),
+        (&*ours("B", ""), OPEN, at([("hello", 1.5)])),
         (&*ours("R", "to=1;last=1;taken;"), DIM, at([("-", 0.0)])),
         // The box takes no row of the shell's own.
         ("ls\r\n", DIM, at([("-", -1.0), ("ls", 0.5)])),
@@ -155,8 +156,7 @@ fn an_open_box_heads_the_prompt_in_the_place_of_its_strip_and_has_the_caret() {
     let prompt = terminal.latest().facts.prompt;
     assert_eq!(prompt.as_ref(), Some(&room.heads.prompt));
     assert!(prompt.is_some_and(|prompt| prompt.folder.is_some()));
-    // Of the room of two rows and a half above it, the last is cut.
-    assert_eq!(open.runs()[0].rows, 0..3);
+    assert_eq!(open.runs(), [], "all above it is blank");
 
     let runs = after(&mut terminal, &["ls\r\n", &start(), "out"].concat());
     assert_eq!(stands(&runs), DIM);
@@ -172,11 +172,11 @@ fn what_is_on_an_open_prompts_rows_is_in_view_above_the_box() {
     let mut terminal = pane();
     let _open = after(&mut terminal, &opens());
     let typed = after(&mut terminal, "typed");
-    assert_eq!(shown(&typed), at([("typed", 0.0)]));
+    assert_eq!(shown(&typed), at([("typed", 1.5)]));
     assert_eq!(typed.cursor(), None, "the caret is the box's");
     assert_eq!(shown(&after(&mut terminal, "\r\x1b[K")), []);
     let told = after(&mut terminal, "\r\n[1] done\r\n");
-    assert_eq!(shown(&told), at([("", 0.0), ("[1] done", 1.0)]));
+    assert_eq!(shown(&told), at([("", 0.5), ("[1] done", 1.5)]));
     assert_eq!((stands(&told), told.strips()), (OPEN, &[][..]));
 }
 
@@ -540,11 +540,12 @@ fn every_row_is_once_above_the_box_in_a_pane_scrolled_through() {
             }
             foot -= strip;
         }
+        let blank = (room - foot).max(0.0);
         let mut from = (foot - room).max(0.0);
         loop {
             let shown = laid(&now);
             let said = format!("seed {seed}: a box of {input_box}, {from} down in {tall}");
-            are_alike(shown, &seen_from(&column, from, room, strip), &said);
+            are_alike(shown, &seen_from(&column, from - blank, room, strip), &said);
             if from <= 0.0 {
                 break;
             }
@@ -620,7 +621,7 @@ fn a_line_on_the_shells_own_rows_taller_than_the_room_has_its_foot_above_the_box
 fn a_prompts_row_of_colored_spaces_is_not_an_empty_one() {
     let mut terminal = pane();
     let _open = after(&mut terminal, &opens());
-    assert_eq!(after(&mut terminal, "   ").rows()[0].cells().len(), 0);
+    assert_eq!(after(&mut terminal, "   ").rows(), []);
     let colored = after(&mut terminal, "\r\x1b[41m   \x1b[m\r\n");
     assert_eq!(colored.rows()[0].cells().len(), 3);
     let run = [

@@ -111,11 +111,13 @@ impl<'a> PaneView<'a> {
             let here = cursor
                 .as_ref()
                 .and_then(|cursor| Some((cursor, cursor.row_in(run.rows.clone())?)));
-            let lines = self.frame.rows().iter().skip(run.rows.start);
-            for (row, line) in (0..).zip(lines.take(run.rows.len())) {
+            let first = run.rows.start;
+            let lines = self.frame.rows().iter().enumerate().skip(first);
+            for (row, (index, line)) in (0..).zip(lines.take(run.rows.len())) {
                 let written = in_view(line, columns);
                 let on_this = here.filter(|(_, its)| *its == row).map(|(it, _)| it);
-                let shown = looks_of(written, looks, on_this);
+                let is_typed = self.frame.is_typed(index);
+                let shown = looks_of((written, is_typed), looks, on_this);
                 let cells = drawn_cells(written, &shown);
                 if !cells.is_empty() {
                     grid.rows.push(CellRow { row, cells });
@@ -193,11 +195,17 @@ impl<'a> PaneView<'a> {
     }
 }
 
-fn looks_of(written: &[Written], looks: Looks<'_>, cursor: Option<&DrawnCursor>) -> Vec<Look> {
+// Of a row, and of whether it is a line typed at a prompt.
+fn looks_of(
+    (written, is_typed): (&[Written], bool),
+    looks: Looks<'_>,
+    cursor: Option<&DrawnCursor>,
+) -> Vec<Look> {
     (0..)
         .zip(written)
         .map(|(column, cell)| {
-            let look = looks.of(*cell);
+            let own = looks.of(*cell);
+            let look = if is_typed { Looks::typed(own) } else { own };
             if cursor.is_some_and(|cursor| cursor.covers(column)) {
                 looks.under_a_block(look)
             } else {
@@ -404,12 +412,12 @@ mod tests {
 
     #[test]
     fn the_floor_is_twenty_columns_and_two_rows_and_half_a_cell_of_each_over_the_box() {
-        assert_eq!(floor(CELL), Size::new(164.0, 86.0));
+        assert_eq!(floor(CELL), Size::new(164.0, 94.0));
         let larger = CellSize {
             width: 10.0,
             height: 22.0,
         };
-        assert_eq!(floor(larger), Size::new(205.0, 107.0));
+        assert_eq!(floor(larger), Size::new(205.0, 115.0));
     }
 
     // The reason for the slack: a pane at its floor holds its least

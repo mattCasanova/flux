@@ -2,6 +2,7 @@ use flux_cells::{Cell, CellKind, Row};
 use flux_color::Color;
 use flux_math::GridSize;
 use flux_palette::Palette;
+use flux_paneframe::{Facts, Latest};
 use flux_screenbuffer::ScreenBuffer;
 use flux_terminal::{Terminal, TerminalSetup};
 
@@ -75,6 +76,16 @@ pub(crate) fn shown(terminal: &mut Terminal) -> (Vec<Row>, (u16, u16)) {
     let frame = terminal.latest().frame.expect("a frame after a feed");
     let cursor = frame.cursor().expect("a terminal's frame has a cursor");
     (frame.rows().to_vec(), (cursor.column(), cursor.row()))
+}
+
+// All but what a pane with no marks never says.
+pub(crate) fn with_no_word_of_marks(latest: Latest) -> Latest {
+    Latest {
+        started: Vec::new(),
+        facts: Facts::NONE,
+        frame: latest.frame.map(|frame| frame.with_typed(Vec::new())),
+        ..latest
+    }
 }
 
 pub(crate) fn rows<const N: usize>(texts: [&str; N]) -> Vec<Row> {

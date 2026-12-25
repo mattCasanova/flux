@@ -197,11 +197,11 @@ fn text_being_composed_is_at_the_boxs_caret_and_the_window_is_told_where_that_is
     let mut pane = Pane::at_a_prompt();
     let area = |of: &Pane| of.router.caret_area(handed(of.now));
     let (_, place) = places(&pane.router, WINDOW.size)[0];
-    // Of a cell 8 by 16 with 8 points under it.
+    // Of a cell 8 by 16 with 9 points under it, after the mark's two.
     let at = |column: f32, wide: f32| {
-        let top = place.bottom() - 24.0;
+        let top = place.bottom() - 25.0;
         Some(Rect::new(
-            place.origin.x + column * 8.0,
+            place.origin.x + (2.0 + column) * 8.0,
             top,
             wide * 8.0,
             16.0,

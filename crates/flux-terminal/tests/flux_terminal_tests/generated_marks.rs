@@ -2,11 +2,11 @@ use std::time::Duration;
 
 use flux_blocks::{BlockId, End, Ended};
 use flux_math::{GridSize, RowsUp};
-use flux_paneframe::{Facts, Latest};
+use flux_paneframe::Facts;
 use flux_terminal::{Prompt, Terminal};
 
 use crate::generated::{END_OF_LINE, SEEDS, any_size, written};
-use crate::helpers::{Dice, setup};
+use crate::helpers::{Dice, setup, with_no_word_of_marks};
 use crate::marks::{nonce, ours};
 use crate::strips::heights;
 use crate::titles::sets;
@@ -297,12 +297,7 @@ impl Two {
         let plain = self.plain.latest();
         let marked = self.marked.latest();
         self.are_the_facts_sent(&marked.facts, &steps);
-        let marked = Latest {
-            facts: Facts::NONE,
-            started: Vec::new(),
-            ..marked
-        };
-        assert_eq!(marked, plain, "{steps}");
+        assert_eq!(with_no_word_of_marks(marked), plain, "{steps}");
         let Some(frame) = plain.frame else {
             return;
         };

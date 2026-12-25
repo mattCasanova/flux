@@ -4,9 +4,9 @@
 
 use std::ops::Range;
 
-use flux_blocks::Scrollback;
+use flux_blocks::{Scrollback, ViewTop};
 use flux_cells::{Cursor, CursorShape, Row};
-use flux_math::{GridSize, RowPart, RowsTall};
+use flux_math::{GridSize, RowPart, RowsTall, RowsUp};
 use flux_paneframe::{BoxRoom, BoxStands, Facts, Headed, Latest, Modes, PaneFrame, Screen};
 
 const SIZE: GridSize = GridSize {
@@ -257,4 +257,37 @@ fn the_rows_under_a_strip_lie_its_height_lower_and_fewer_are_in_the_pane() {
     assert_eq!(runs(&all), [(0.0, 0..1), (2.5, 1..2), (5.0, 2..6)]);
     assert_eq!((all.strips().len(), all.strip_height()), (2, tall));
     assert_eq!(runs(&at_rest(4)), [(-0.5, 0..1), (2.0, 1..3)]);
+}
+
+// Between a row and the strip of the next, three rows and a half of blank.
+#[test]
+fn a_blank_is_over_the_strips_of_the_row_it_is_above_and_under_the_row_before() {
+    let tall = RowsTall::new(1.5);
+    let mut kept = Scrollback::new(9);
+    kept.keep(&[Row::from("a")]);
+    kept.floor_here();
+    kept.start_prompt(0, None);
+    let under = [Row::from("b"), Row::from("c")];
+    let seven = RowsTall::of_rows(7);
+    let column = kept.column(&under, 80).with_strips(tall).on_the_foot(seven);
+    let rest = column.rest(seven);
+    let framed = |top: ViewTop| {
+        let view = column.in_view(top, seven);
+        let (blank, typed) = (view.blank(), view.typed().to_vec());
+        let (rows, off, strips) = view.into_parts();
+        PaneFrame::new(GridSize { rows: 7, ..SIZE }, rows)
+            .with_scrolled_off(off)
+            .with_strips(strips, tall)
+            .with_blank(blank)
+            .with_typed(typed)
+    };
+    let at_rest = framed(rest);
+    assert_eq!(runs(&at_rest), [(5.0, 0..2)]);
+    assert!(at_rest.is_typed(0) && at_rest.is_typed(1));
+    let up = column
+        .moved(rest, RowsUp::new(1.0))
+        .expect("a row is above");
+    let scrolled = framed(up);
+    assert_eq!(runs(&scrolled), [(0.0, 0..1), (6.0, 1..2)]);
+    assert!(!scrolled.is_typed(0) && scrolled.is_typed(1));
 }

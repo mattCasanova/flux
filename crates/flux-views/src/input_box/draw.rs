@@ -1,35 +1,49 @@
 use std::ops::Range;
 
 use flux_cells::{Cell, CellColor, Cursor, Row};
+use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_font::CellSize;
 use flux_math::{GridSize, Point, Rect, RowsTall};
 use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 
+use super::columns_before_the_text;
 use super::laid::Laid;
 use crate::block_header::BlockHeader;
-use crate::constants::{COMPOSING_LINE, COMPOSING_MARKED_LINE, HEADER_HEIGHT, INPUT_BOX_FOOT};
+use crate::constants::{
+    COMPOSING_LINE, COMPOSING_MARKED_LINE, INPUT_BOX_GAP, INPUT_BOX_HEAD, INPUT_BOX_HEAD_GAP,
+    INPUT_BOX_PADDING, LINE, PROMPT_MARK,
+};
 use crate::frames::BoxShown;
 use crate::hit::Hit;
 use crate::pane::PaneView;
 use crate::view::{Context, View};
 
 // How tall the box at a pane's foot is while it shows one row, for whoever
-// tells a terminal: a header as above any prompt, the row under it, and a
-// little room. `InputBox::fit` says how much more it is.
+// tells a terminal: a line over it and one under it with room inside each, and
+// the folder and the branch over the row. `InputBox::fit` says how much more it
+// is.
 #[must_use]
 pub fn input_box_height(cell: CellSize) -> RowsTall {
     RowsTall::new(points_tall(cell) / cell.height)
 }
 
 pub(crate) const fn points_tall(cell: CellSize) -> f32 {
-    HEADER_HEIGHT + cell.height + INPUT_BOX_FOOT
+    over_the_rows() + cell.height + INPUT_BOX_PADDING + LINE
 }
 
-// The box in the room a pane's frame says there is, which is its bounds. It
-// shows as many rows as that has room for, whatever it holds, right under the
-// header at the pane's left, as they are among the pane's rows once they have
-// run.
+const fn over_the_head() -> f32 {
+    INPUT_BOX_GAP + LINE + INPUT_BOX_PADDING
+}
+
+const fn over_the_rows() -> f32 {
+    over_the_head() + INPUT_BOX_HEAD + INPUT_BOX_HEAD_GAP
+}
+
+// The box in the room a pane's frame says there is, which is its bounds: the
+// old Flux's, with the folder and the branch in it. It shows as many rows as
+// that has room for, whatever it holds, two columns in from the pane's left,
+// with the old mark before the text's first.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BoxView<'a> {
     pub(crate) room: &'a BoxRoom,
@@ -41,14 +55,17 @@ pub(crate) struct BoxView<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Layout {
-    header: Rect,
+    lines: [Rect; 2],
+    head: Rect,
+    // The columns before the text, and the text.
+    before: Rect,
     rows: Rect,
     cell: CellSize,
     count: u16,
 }
 
 impl Layout {
-    // The foot of some columns of a row, so thick.
+    // The foot of some of the text's columns on a row, so thick.
     fn under(&self, row: u16, columns: &Range<u16>, thick: f32) -> Rect {
         let [start, end] =
             [columns.start, columns.end].map(|column| f32::from(column) * self.cell.width);
@@ -60,14 +77,24 @@ impl Layout {
 impl BoxView<'_> {
     fn layout(self, bounds: Rect, context: Context<'_>) -> Layout {
         let Rect { origin, size } = bounds;
-        let header = Rect::new(origin.x, origin.y, size.width, HEADER_HEIGHT);
         let cell = context.text.cell(context.terminal.font().size);
         let more = self.room.tall.less(input_box_height(cell)).whole_rows();
         let count = u16::try_from(more).map_or(u16::MAX, |more| more.saturating_add(1));
         let tall = f32::from(count) * cell.height;
+        let line = |top| Rect::new(origin.x, top, size.width, LINE);
+        let top = origin.y + over_the_rows();
+        let before = f32::from(columns_before_the_text(self.columns)) * cell.width;
+        let left = origin.x + before;
         Layout {
-            header,
-            rows: Rect::new(origin.x, header.bottom(), size.width, tall),
+            lines: [origin.y + INPUT_BOX_GAP, top + tall + INPUT_BOX_PADDING].map(line),
+            head: Rect::new(
+                origin.x,
+                origin.y + over_the_head(),
+                size.width,
+                INPUT_BOX_HEAD,
+            ),
+            before: Rect::new(origin.x, top, before, cell.height),
+            rows: Rect::new(left, top, size.width - before, tall),
             cell,
             count,
         }
@@ -78,9 +105,12 @@ impl BoxView<'_> {
             .map_or(self.room.stands == BoxStands::Open, |shown| shown.has_keys)
     }
 
+    // As the old Flux's was in every pane but the one typed in.
     fn is_dim(self) -> bool {
-        self.shown
-            .map_or(self.room.stands == BoxStands::Dim, |shown| shown.is_dim)
+        let has_lost_them = self
+            .shown
+            .map_or(self.room.stands == BoxStands::Dim, |shown| shown.is_dim);
+        has_lost_them || !self.typed_at
     }
 
     fn laid(self, layout: &Layout) -> Laid {
@@ -93,25 +123,34 @@ impl BoxView<'_> {
     // are drawn as any of a terminal's are.
     fn screen(self, laid: &Laid, layout: &Layout, context: Context<'_>) -> PaneFrame {
         let size = GridSize {
-            columns: self.columns,
+            columns: self.columns - columns_before_the_text(self.columns),
             rows: layout.count,
         };
-        let ui = &context.theme.ui;
-        let [red, green, blue] = if self.is_dim() {
-            ui.input_dim
-        } else {
-            ui.input_text
-        }
-        .to_rgb();
-        let color = CellColor::Rgb { red, green, blue };
-        let colored = |row: &Row| {
-            let cells = row.cells().iter().map(|cell| cell.with_foreground(color));
-            Row::new(cells.collect::<Vec<Cell>>())
-        };
-        let screen = PaneFrame::new(size, laid.rows.iter().map(colored).collect());
-        match laid.caret.filter(|_| self.has_keys()) {
+        let color = self.ink(context.theme.ui.input_text, context);
+        let rows = laid.rows.iter().map(|row| colored(row, color));
+        let screen = PaneFrame::new(size, rows.collect());
+        match laid.caret.filter(|_| self.has_keys() && self.typed_at) {
             Some((column, row)) => screen.with_cursor(Cursor::at(column, row)),
             None => screen,
+        }
+    }
+
+    // The mark, as a screen of its own.
+    fn mark(self, context: Context<'_>) -> PaneFrame {
+        let size = GridSize {
+            columns: columns_before_the_text(self.columns),
+            rows: 1,
+        };
+        let color = self.ink(context.theme.ui.input_prompt, context);
+        let row = Row::new(vec![Cell::new(PROMPT_MARK)]);
+        PaneFrame::new(size, vec![colored(&row, color)])
+    }
+
+    fn ink(self, color: Color, context: Context<'_>) -> Color {
+        if self.is_dim() {
+            context.theme.ui.input_dim
+        } else {
+            color
         }
     }
 
@@ -151,6 +190,13 @@ impl BoxView<'_> {
     }
 }
 
+fn colored(row: &Row, color: Color) -> Row {
+    let [red, green, blue] = color.to_rgb();
+    let ink = CellColor::Rgb { red, green, blue };
+    let cells = row.cells().iter().map(|cell| cell.with_foreground(ink));
+    Row::new(cells.collect::<Vec<Cell>>())
+}
+
 fn around(one: Rect, other: Rect) -> Rect {
     let left = one.origin.x.min(other.origin.x);
     let top = one.origin.y.min(other.origin.y);
@@ -180,15 +226,24 @@ impl View for BoxView<'_> {
             since: None,
             is_dim: self.is_dim(),
         }
-        .draw(layout.header, context, list);
-        let laid = self.laid(&layout);
-        PaneView {
-            frame: &self.screen(&laid, &layout, context),
-            typed_at: self.typed_at,
-            running_since: None,
-            input_box: None,
+        .draw_words(layout.head, context, list);
+        for line in layout.lines {
+            list.rect(line, context.theme.ui.input_rule);
         }
-        .draw(layout.rows, context, list);
+        let laid = self.laid(&layout);
+        let mut draw_rows = |frame: &PaneFrame, place| {
+            PaneView {
+                frame,
+                typed_at: self.typed_at,
+                running_since: None,
+                input_box: None,
+            }
+            .draw(place, context, list);
+        };
+        if laid.has_the_start && layout.before.size.width > 0.0 {
+            draw_rows(&self.mark(context), layout.before);
+        }
+        draw_rows(&self.screen(&laid, &layout, context), layout.rows);
         draw_composing(&laid, &layout, context, list);
     }
 

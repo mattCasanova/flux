@@ -16,6 +16,8 @@ pub(super) struct Laid {
     pub(super) caret: Option<(u16, u16)>,
     // Top first.
     pub(super) composing: Vec<Composed>,
+    // Whether its first row is the text's.
+    pub(super) has_the_start: bool,
 }
 
 // The columns of text an input method is putting together, on one of the
@@ -33,6 +35,7 @@ impl Laid {
             rows: Vec::new(),
             caret: Some((0, 0)),
             composing: Vec::new(),
+            has_the_start: true,
         }
     }
 }
@@ -122,6 +125,7 @@ impl Kept {
         Laid {
             composing: composing.collect(),
             caret,
+            has_the_start: top == 0,
             rows: self
                 .wrapped
                 .rows

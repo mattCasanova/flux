@@ -1,8 +1,10 @@
+mod blank;
 mod block;
 mod chunks;
 mod column;
 mod command;
 mod constants;
+mod in_view;
 mod join;
 mod line;
 mod place;
@@ -12,9 +14,11 @@ mod strip;
 mod view_top;
 mod wrap;
 
+pub use blank::Blank;
 pub use block::{Block, BlockId, Ended, Runs};
-pub use column::{Column, InView};
+pub use column::Column;
 pub use command::{Command, CommandLine, End, HiddenBytes, Run};
+pub use in_view::InView;
 pub use join::join;
 pub use line::{Line, Span};
 pub use place::Place;

@@ -1188,8 +1188,11 @@ impl Walk {
         self.check_sizes(&on_screen, after);
         let list = self.drawn();
         self.check_the_rows(&list, after);
+        let mark = 2.0 * self.screen.cell.width;
+        let is_a_mark = |clip: Rect| (clip.size.width - mark).abs() < 0.01;
         let grids: Vec<(Point, Option<Rect>, usize)> = list
             .clipped()
+            .filter(|(_, clip)| !clip.is_some_and(is_a_mark))
             .filter_map(|(item, clip)| match item {
                 Item::CellGrid(grid) => Some((grid.origin, clip, grid.rows.len())),
                 Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
@@ -1213,7 +1216,7 @@ impl Walk {
             let grid = holds(*place, self.screen.cell);
             let rows = place.size.height / self.screen.cell.height;
             let box_grows = self.box_grows(*pane);
-            let boxs_height = 30.0 + (1.0 + box_grows.get()) * self.screen.cell.height;
+            let boxs_height = 38.0 + (1.0 + box_grows.get()) * self.screen.cell.height;
             assert!(
                 box_grows.is_none()
                     || (box_grows.get() < 10.0 && boxs_height < place.size.height / 2.0 + 0.1),
@@ -1228,7 +1231,7 @@ impl Walk {
                         over: RowPart::new(rows - f32::from(grid.rows)),
                         strip: RowsTall::new(22.0 / self.screen.cell.height),
                         input_box: RowsTall::new(
-                            (30.0 + self.screen.cell.height) / self.screen.cell.height,
+                            (38.0 + self.screen.cell.height) / self.screen.cell.height,
                         ),
                         box_grows,
                     },
@@ -1335,7 +1338,7 @@ impl Walk {
                 continue;
             }
             let its_rows = cell * (1.0 + self.box_grows(*pane).get());
-            let above = place.size.height - 30.0 - its_rows;
+            let above = place.size.height - 38.0 - its_rows;
             assert!(
                 (clip.size.height - above).abs() < 0.01,
                 "after {after}: {pane:?}"
@@ -1343,7 +1346,7 @@ impl Walk {
             let covered = (1..=whole).take_while(|row| cells_tall(*row - 1, cell) < above - 0.01);
             assert_eq!(*rows, covered.count(), "after {after}: {pane:?}");
             let (rows_from, its_clip, _) = grids.next().expect("the box's rows");
-            assert!((rows_from.y - (place.bottom() - 8.0 - its_rows)).abs() < 0.01);
+            assert!((rows_from.y - (place.bottom() - 9.0 - its_rows)).abs() < 0.01);
             let its_clip = its_clip.expect("they are clipped");
             assert!(
                 (its_clip.size.height - its_rows).abs() < 0.01,

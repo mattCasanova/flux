@@ -21,6 +21,16 @@ use crate::headers::{mark_saying, nonce};
 pub(crate) const ASKS_AFTER: Duration = Duration::from_millis(50);
 pub(crate) const DIMS_AFTER: Duration = Duration::from_millis(150);
 
+// Room, and the line at its foot.
+const UNDER_ITS_ROWS: f32 = 9.0;
+// The mark's columns.
+pub(crate) const BEFORE_ITS_TEXT: f32 = 2.0 * CELL.width;
+
+// What is drawn there is the mark before a box's text.
+pub(crate) fn is_a_mark(clip: Rect) -> bool {
+    (clip.size.width - BEFORE_ITS_TEXT).abs() < 0.01
+}
+
 pub(crate) struct Pane {
     pub(crate) router: Router,
     pub(crate) desk: Rc<Desk>,
@@ -207,18 +217,18 @@ impl Pane {
         self.boxes().into_iter().map(|(rows, _)| rows).collect()
     }
 
-    // The rows of each, and where they are: over the room at its pane's foot.
+    // The rows of each's text, and where they are: over the line at its foot.
     pub(crate) fn boxes(&self) -> Vec<(CellGrid, Rect)> {
         let feet: Vec<f32> = places(&self.router, self.window)
             .iter()
-            .map(|(_, place)| place.bottom() - 8.0)
+            .map(|(_, place)| place.bottom() - UNDER_ITS_ROWS)
             .collect();
         let is_a_foot = |at: f32| feet.iter().any(|foot| (foot - at).abs() < 0.01);
         let list = self.router.draw_list(handed(self.now));
         list.clipped()
             .filter_map(|(item, clip)| match item {
                 Item::CellGrid(grid) => clip
-                    .filter(|clip| is_a_foot(clip.bottom()))
+                    .filter(|clip| is_a_foot(clip.bottom()) && !is_a_mark(*clip))
                     .map(|clip| (grid.clone(), clip)),
                 Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })

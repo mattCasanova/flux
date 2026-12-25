@@ -169,6 +169,9 @@ fn start(
     }
 }
 
+// Drawn by itself before a box's text, and by no shell of these tests.
+const MARK: &str = "\u{276f}";
+
 // What each pane on screen draws, a line a row, in the panes' order.
 fn grids(list: &DrawList) -> Vec<Vec<String>> {
     let mut grids = Vec::new();
@@ -190,7 +193,9 @@ fn grids(list: &DrawList) -> Vec<Vec<String>> {
             }
             rows.push(line);
         }
-        grids.push(rows);
+        if rows != [MARK] {
+            grids.push(rows);
+        }
     }
     grids
 }
@@ -1188,9 +1193,9 @@ impl Road {
         has_an_open_box(&self.router) && self.has_a_box()
     }
 
-    // Its rows end a little over the foot of the one pane.
+    // Its rows end a little over the foot of the one pane, with a line between.
     fn has_a_box(&self) -> bool {
-        let foot = WINDOW.size.height - 8.0;
+        let foot = WINDOW.size.height - 9.0;
         self.router
             .draw_list(handed())
             .clipped()

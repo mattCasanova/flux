@@ -77,14 +77,16 @@ Room goes to the right end, then the folder's last name, then the branch,
 cut at its end, then the rest of the folder. A time is said in its two
 largest units, cut and not rounded (`took.rs`): `7ms`, `0.4s`, `3s`, `1m
 12s`, `2h 5m`; one that runs from its first whole second. A header is 22
-points at any font. Where the frame has room for the box a line is typed in,
-a `BoxView` (`input_box/draw.rs`) is at the pane's foot and the rows are cut
-above it: a `BlockHeader`, and under it the rows, drawn as a screen's are.
-A dim one has its words in `input_dim` and its line in `input_rule`. What is
-typed is an `InputBox`, whose owner gives it its keys and its columns and
-hands it on by `Frames`, with who has the keys (`BoxShown`). It wraps as the
-column does once zsh has drawn it (`wrapped.rs`; a tab is blanks to the next
-eighth column, and a tab in what is run). `fit`, asked after each change, keeps
+points at any font. A line typed at a prompt is bold, as in the old Flux.
+Where the frame has room for the box a line is typed in, a `BoxView`
+(`input_box/draw.rs`) is at the pane's foot and the rows are cut above it. It
+is the old Flux's: a line over it and one under, 8 points inside each, `❯`
+before the text's first row and two blanks before the others, and dim with no
+caret in a pane without the keyboard. The folder and branch are in it. What is
+typed is an `InputBox`, whose owner gives it its keys and its pane's columns and
+hands it on by `Frames`, with who has the keys (`BoxShown`). In the columns the
+mark leaves it wraps as zsh does (`wrapped.rs`; a tab is blanks to the next
+eighth, and a tab in what is run). `fit`, asked after each change, keeps
 the wrap, moves the rows in view no more than the caret needs, and says how
 much taller than one row it is to be: ten rows, or half the pane with its
 header, at most (Matt, 2026-12-22). A caret past a full row has a row. Up and
@@ -126,11 +128,9 @@ cells side by side with
 the same color behind them, text in them or none, and none for
 a cell on the default background, so a status line is one fill
 and an empty screen none. A run ends where the color changes,
-at a cell on the default background and with its row. Three
-types are named `Cell`, and where two of them meet each has one
-alias: `flux-cells`' is `Written` and the draw list's is `Drawn`,
-in the views and in the engine, and the library's is
-`LibraryCell` in `flux-screenbuffer`. The pane draws its
+at a cell on the default background and with its row. Where two
+types named `Cell` meet, `flux-cells`' is `Written` and the draw list's
+is `Drawn`. The pane draws its
 program's cursor too, as one more fill of the same grid, in the
 theme's `cursor`, on the cursor's one cell and added after every
 row's own, so it is on its cell's pixels, over what is behind

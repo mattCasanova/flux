@@ -22,9 +22,16 @@ const SIZE: GridSize = GridSize {
     columns: 40,
     rows: 10,
 };
-// A header's 22 points, a cell's 16 and 8 under it.
-const TALL: f32 = 46.0;
-const BOX: Rect = Rect::new(230.0, 148.0, 320.0, TALL);
+// A point, a line's and 8 under that, 16 of the folder and the branch and 3 to
+// the row; a cell's 16; and 8 and a line's point.
+const TALL: f32 = 54.0;
+const BOX: Rect = Rect::new(230.0, 140.0, 320.0, TALL);
+const LINES: [Rect; 2] = [
+    Rect::new(230.0, 141.0, 320.0, 1.0),
+    Rect::new(230.0, 193.0, 320.0, 1.0),
+];
+const HEAD: std::ops::Range<f32> = 150.0..151.0;
+const MARK: Rect = Rect::new(230.0, 169.0, 16.0, 16.0);
 const FOLDER: &[u8] = b"/Users/someone/src";
 
 pub(crate) fn heads() -> Headed {
@@ -83,40 +90,50 @@ fn words(list: &DrawList) -> Vec<(&str, f32, f32)> {
 }
 
 #[test]
-fn a_box_is_a_header_the_terminals_cell_and_a_little_room() {
+fn a_box_is_two_lines_with_room_inside_each_the_folder_and_the_terminals_cell() {
     assert_eq!(input_box_height(CELL), RowsTall::new(TALL / CELL.height));
     assert_eq!(STRIP_HEIGHT, RowsTall::new(22.0 / CELL.height));
 }
 
-// The seventh and the eighth of the ten rows are in the room above it, the
-// eighth but for its foot.
+// The seventh of the ten rows is in the room above it, but for its foot.
 #[test]
 fn the_box_is_at_the_panes_foot_and_no_row_is_drawn_over_it() {
     let (given, _) = with_a_box(BoxStands::Open);
     let list = drawn(given.context(None));
     let grids = grids(&list);
-    let [(rows, above), (line, inside)] = grids.as_slice() else {
+    let [(rows, above), (_, mark), (line, inside)] = grids.as_slice() else {
         panic!("{} grids", grids.len());
     };
-    assert_eq!(*above, Rect::new(230.0, 34.0, 320.0, 114.0));
-    assert_eq!(rows.rows.len(), 8);
-    let under_its_header = Rect::new(BOX.origin.x, BOX.origin.y + 22.0, 320.0, CELL.height);
-    assert_eq!(*inside, under_its_header);
+    assert_eq!(*above, Rect::new(230.0, 34.0, 320.0, 106.0));
+    assert_eq!(rows.rows.len(), 7);
+    assert_eq!((*mark, *inside), (MARK, LINE));
     assert_eq!((line.origin, line.size), (inside.origin, rows.size));
     assert_eq!(line.rows, []);
 }
 
+// The old Flux's lines are of one color, whoever has the keys, and its mark and
+// all its words are dim but where a key typed now would go.
 #[test]
-fn its_header_is_a_prompts_with_the_folder_and_the_branch_dim_while_it_is() {
-    let colors = |stands: BoxStands| {
-        let (given, _) = with_a_box(stands);
-        let list = drawn(given.context(None));
+fn it_has_a_line_over_it_and_one_under_and_is_dim_where_nobody_types() {
+    let colors = |stands: BoxStands, has_keyboard: bool| {
+        let (given, pane) = with_a_box(stands);
+        let list = drawn(Context {
+            has_keyboard: has_keyboard.then_some(pane),
+            ..given.context(None)
+        });
+        let rule = given.theme.ui.input_rule;
+        let lines: Vec<Rect> = list
+            .rects()
+            .filter(|(_, color)| *color == rule)
+            .map(|(rect, _)| rect)
+            .collect();
+        assert_eq!(lines, LINES);
         let words = words(&list);
         let named: Vec<&str> = words.iter().map(|(text, ..)| *text).collect();
         assert_eq!(named, ["~/src", "git:(main)"]);
-        assert!(words.iter().all(|(_, _, y)| (148.0..170.0).contains(y)));
+        assert!(words.iter().all(|(_, _, y)| HEAD.contains(y)));
         assert_eq!(words[0].1.to_bits(), BOX.origin.x.to_bits());
-        let colors: Vec<_> = list
+        let mut colors: Vec<_> = list
             .items()
             .iter()
             .filter_map(|item| match item {
@@ -124,24 +141,47 @@ fn its_header_is_a_prompts_with_the_folder_and_the_branch_dim_while_it_is() {
                 Item::Rect { .. } | Item::CellGrid(_) | Item::Icon { .. } => None,
             })
             .collect();
-        let line = list.items().iter().find_map(|item| match item {
-            Item::Rect { rect, color, .. } if rect.origin == BOX.origin => Some(*color),
-            _ => None,
-        });
-        (colors, line.expect("a line across its top"))
+        let grids = grids(&list);
+        let [row] = grids[1].0.rows.as_slice() else {
+            panic!("a mark has one row");
+        };
+        assert_eq!(row.cells.len(), 1);
+        assert_eq!(row.cells[0].text, CellText::Char('\u{276f}'));
+        colors.push(row.cells[0].color);
+        colors
     };
     let ui = given().theme.ui;
-    let (open, line) = colors(BoxStands::Open);
+    let open = colors(BoxStands::Open, true);
     assert!(!open.contains(&ui.input_dim) && open[0] != open[1]);
-    assert_ne!(line, ui.input_rule);
-    assert_eq!(
-        colors(BoxStands::Dim),
-        (vec![ui.input_dim; 2], ui.input_rule)
-    );
+    assert_eq!(open[2].to_rgb(), ui.input_prompt.to_rgb());
+    for dim in [
+        colors(BoxStands::Dim, true),
+        colors(BoxStands::Open, false),
+        colors(BoxStands::Dim, false),
+    ] {
+        assert!(dim.iter().all(|one| one.to_rgb() == ui.input_dim.to_rgb()));
+    }
 }
 
 #[test]
-fn its_caret_is_as_the_settings_say_with_the_keyboard_a_border_without_and_none_while_dim() {
+fn in_a_pane_too_narrow_for_the_mark_and_text_there_is_text_alone() {
+    let (mut given, pane) = with_a_box(BoxStands::Open);
+    for (columns, marked) in [(4, true), (3, false), (1, false)] {
+        let frame = given.frames.remove(&pane).expect("a frame");
+        let size = GridSize { columns, ..SIZE };
+        let room = frame.input_box().expect("its room").clone();
+        let narrow = PaneFrame::new(size, Vec::new()).with_input_box(room);
+        given.frames.insert(pane, narrow);
+        let list = drawn(given.context(None));
+        let grids = grids(&list);
+        assert_eq!(grids.len(), if marked { 3 } else { 2 }, "{columns}");
+        let left = grids.last().expect("the text").1.origin.x - PANE.origin.x;
+        assert_eq!(left > 0.0, marked, "{columns}");
+    }
+}
+
+#[test]
+fn its_caret_is_as_the_settings_say_with_the_keyboard_and_there_is_none_without_or_while_dim() {
     let caret = |stands, has_keyboard: bool, shape| -> Vec<Fill> {
         let (given, pane) = with_a_box(stands);
         let context = Context {
@@ -152,7 +192,7 @@ fn its_caret_is_as_the_settings_say_with_the_keyboard_a_border_without_and_none_
         let list = drawn(context);
         let grids = grids(&list);
         assert_eq!(grids[0].0.fills, [], "none is among the rows");
-        grids[1].0.fills.clone()
+        grids[2].0.fills.clone()
     };
     let theme = given().theme;
     let at_its_start = |kind| Fill::new(0, 0..1, theme.ui.cursor).of_kind(kind);
@@ -166,11 +206,7 @@ fn its_caret_is_as_the_settings_say_with_the_keyboard_a_border_without_and_none_
         caret(BoxStands::Open, true, bar),
         [at_its_start(line).over_text()]
     );
-    let border = FillKind::Border { thickness: 1.0 };
-    assert_eq!(
-        caret(BoxStands::Open, false, block),
-        [at_its_start(border).over_text()]
-    );
+    assert_eq!(caret(BoxStands::Open, false, block), []);
     assert_eq!(caret(BoxStands::Dim, true, block), []);
 }
 
@@ -189,13 +225,13 @@ fn in_a_pane_with_a_part_of_a_row_over_the_box_is_still_at_the_foot() {
     };
     MainArea::new(Padding::NONE).draw(taller, given.context(None), &mut list);
     let grids = grids(&list);
-    assert_eq!(grids[0].1, Rect::new(230.0, 34.0, 320.0, 126.0));
+    assert_eq!(grids[0].1, Rect::new(230.0, 34.0, 320.0, 118.0));
     assert_eq!(grids[0].0.rows.len(), 8);
-    assert_eq!(grids[1].1, Rect::new(230.0, 182.0, 320.0, CELL.height));
+    assert_eq!(grids[2].1, Rect::new(246.0, 181.0, 304.0, CELL.height));
     assert!(
         words(&list)
             .iter()
-            .all(|(_, _, y)| (160.0..182.0).contains(y))
+            .all(|(_, _, y)| (162.0..163.0).contains(y))
     );
 }
 
@@ -211,7 +247,7 @@ fn a_programs_cursor_is_drawn_among_the_rows_over_a_dim_box() {
     let grids = grids(&list);
     let fills: Vec<&[Fill]> = grids.iter().map(|(grid, _)| &*grid.fills).collect();
     let its_place = Fill::new(1, 3..4, given.theme.ui.cursor);
-    assert_eq!(fills, [&[its_place][..], &[]]);
+    assert_eq!(fills, [&[its_place][..], &[], &[]]);
     assert_eq!(grids[0].0.origin, PANE.origin);
 }
 
@@ -375,7 +411,7 @@ impl Seen {
 
 // The main area in it is `PANE`.
 const WINDOW: Rect = Rect::new(0.0, 0.0, 550.0, 194.0);
-const LINE: Rect = Rect::new(230.0, 170.0, 320.0, 16.0);
+const LINE: Rect = Rect::new(246.0, 169.0, 304.0, 16.0);
 
 #[test]
 fn a_line_is_drawn_a_cell_a_column_with_the_caret_on_its_character() {

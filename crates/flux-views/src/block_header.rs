@@ -35,7 +35,7 @@ pub(crate) struct BlockHeader<'a> {
     // When the command that runs was first seen to, by whoever reads
     // the clock.
     pub(crate) since: Option<Instant>,
-    // Over a box nobody types in now.
+    // In a box nobody types in now.
     pub(crate) is_dim: bool,
 }
 
@@ -67,6 +67,12 @@ struct Went {
 }
 
 impl BlockHeader<'_> {
+    // All but the line at its top, which a box has its own of.
+    pub(crate) fn draw_words(self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
+        let layout = self.layout(bounds, context);
+        draw_words(layout, &Colors::of(context.theme, self.is_dim), list);
+    }
+
     fn went(self, now: Instant) -> Went {
         let Some(command) = &self.heads.command else {
             return Went::default();
@@ -213,11 +219,10 @@ struct Colors {
 impl Colors {
     fn of(theme: &Theme, is_dim: bool) -> Self {
         let ansi = |color: Ansi| theme.indexed(color.number());
-        let (folder, branch, line) = if is_dim {
-            (theme.ui.input_dim, theme.ui.input_dim, theme.ui.input_rule)
+        let (folder, branch) = if is_dim {
+            (theme.ui.input_dim, theme.ui.input_dim)
         } else {
-            let line = ansi(Ansi::BrightBlue).with_alpha(HEADER_LINE_ALPHA);
-            (ansi(Ansi::Blue), theme.foreground, line)
+            (ansi(Ansi::Blue), theme.foreground)
         };
         Self {
             folder,
@@ -225,7 +230,28 @@ impl Colors {
             time: ansi(Ansi::Cyan),
             dot: theme.ui.sidebar_running,
             failed: theme.ui.sidebar_failed,
-            line,
+            line: ansi(Ansi::BrightBlue).with_alpha(HEADER_LINE_ALPHA),
+        }
+    }
+}
+
+fn draw_words(layout: Layout, colors: &Colors, list: &mut DrawList) {
+    if let Some(dot) = layout.dot {
+        list.rounded(dot, HEADER_DOT / 2.0, colors.dot);
+    }
+    for (words, color) in [
+        (layout.folder, colors.folder),
+        (layout.branch, colors.branch),
+        (layout.failed, colors.failed),
+        (layout.time, colors.time),
+    ] {
+        if let Some(Words { text, at }) = words {
+            list.text(Text {
+                content: text,
+                origin: Point::new(at.origin.x, at.origin.y),
+                font: FONT,
+                color,
+            });
         }
     }
 }
@@ -240,24 +266,7 @@ impl View for BlockHeader<'_> {
             colors.line
         };
         list.rect(layout.line, line);
-        if let Some(dot) = layout.dot {
-            list.rounded(dot, HEADER_DOT / 2.0, colors.dot);
-        }
-        for (words, color) in [
-            (layout.folder, colors.folder),
-            (layout.branch, colors.branch),
-            (layout.failed, colors.failed),
-            (layout.time, colors.time),
-        ] {
-            if let Some(Words { text, at }) = words {
-                list.text(Text {
-                    content: text,
-                    origin: Point::new(at.origin.x, at.origin.y),
-                    font: FONT,
-                    color,
-                });
-            }
-        }
+        draw_words(layout, &colors, list);
     }
 
     // A press on one is its pane's: there is nothing in it to press.

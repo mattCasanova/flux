@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod blocks;
+mod box_rest;
 mod colors;
 mod facts;
 mod generated;

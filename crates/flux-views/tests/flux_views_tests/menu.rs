@@ -25,9 +25,11 @@ const ROW: f32 = 25.0;
 const PAD: f32 = 5.0;
 const MARGIN: f32 = 4.0;
 // A box's own, over its first row, and under its one.
-const HEADER: f32 = 22.0;
-const FOOT: f32 = 8.0;
+const HEADER: f32 = 29.0;
+const FOOT: f32 = 9.0;
 const LEFT: f32 = 230.0;
+// Where its text starts, after the mark.
+const TEXT_LEFT: f32 = LEFT + 2.0 * CELL.width;
 const TOP: f32 = 34.0;
 
 // Names of one length, so that a width is easy to say, and which of them were
@@ -219,7 +221,10 @@ fn it_stands_over_the_box_with_its_edge_at_the_word_and_as_tall_as_its_rows() {
     let scene = Scene::new(Names::of(&["one", "two", "six"]));
     let card = scene.card().expect("a card");
     let bottom = row_top(scene.window) - MARGIN;
-    assert_eq!(card.origin.x.to_bits(), (LEFT + 3.0 * CELL.width).to_bits());
+    assert_eq!(
+        card.origin.x.to_bits(),
+        (TEXT_LEFT + 3.0 * CELL.width).to_bits()
+    );
     assert_eq!(card.bottom().to_bits(), bottom.to_bits());
     let tall = 3.0 * ROW + 2.0 * PAD;
     assert_eq!((card.size.width, card.size.height), (160.0, tall));
@@ -258,7 +263,10 @@ fn it_covers_no_row_from_the_words_first_to_the_carets() {
     let first_row = row_top(wrapped.window) - 2.0 * CELL.height;
     let card = wrapped.card().expect("a card");
     assert_eq!(card.bottom().to_bits(), (first_row - MARGIN).to_bits());
-    assert_eq!(card.origin.x.to_bits(), (LEFT + 3.0 * CELL.width).to_bits());
+    assert_eq!(
+        card.origin.x.to_bits(),
+        (TEXT_LEFT + 3.0 * CELL.width).to_bits()
+    );
     assert_eq!(wrapped.said(), ["n00000File", "n00001File", "n00002File"]);
     // Where the box shows the last of them alone, there is no other to cover.
     let last_alone = Scene {
@@ -314,12 +322,15 @@ fn a_shorter_pane_has_fewer_rows_and_one_too_short_for_any_has_no_menu() {
     assert_eq!(whole.in_view(), Some(5), "all of them, and no line");
 }
 
-// The lower pane has room for one row over its box, and the menu is drawn over
+// The lower pane has room for one row over the two of its box, and the menu is drawn over
 // the pane above.
 #[test]
 fn a_menu_with_no_room_for_a_list_in_its_pane_goes_on_over_the_pane_above() {
-    let mut scene = Scene::with_a_pane(Names::many(3), 770.0, 192.0);
-    let room = Rect::new(LEFT, TOP, 770.0, 192.0);
+    let mut scene = Scene {
+        box_rows: 2.0,
+        ..Scene::with_a_pane(Names::many(3), 770.0, 208.0)
+    };
+    let room = Rect::new(LEFT, TOP, 770.0, 208.0);
     MainArea::split(Axis::Down, room, CELL, &mut scene.given.tabs)
         .unwrap_or_else(|error| panic!("{error}"));
     let lower = pane_in_focus(&scene.given.tabs, room).origin.y;
@@ -333,15 +344,18 @@ fn a_menu_with_no_room_for_a_list_in_its_pane_goes_on_over_the_pane_above() {
 // The upper pane's box has room for one row over it, and more lies below.
 #[test]
 fn where_there_is_more_room_below_the_word_it_opens_there() {
-    let mut scene = Scene::with_a_pane(Names::many(3), 770.0, 192.0);
-    let room = Rect::new(LEFT, TOP, 770.0, 192.0);
+    let mut scene = Scene {
+        box_rows: 2.0,
+        ..Scene::with_a_pane(Names::many(3), 770.0, 208.0)
+    };
+    let room = Rect::new(LEFT, TOP, 770.0, 208.0);
     MainArea::split(Axis::Down, room, CELL, &mut scene.given.tabs)
         .unwrap_or_else(|error| panic!("{error}"));
     assert!(scene.given.tabs.focus_toward(Toward::Up, room));
     let upper = pane_in_focus(&scene.given.tabs, room);
     let card = scene.card().expect("a card");
     assert_eq!(scene.said(), ["n00000File", "n00001File", "n00002File"]);
-    let row_end = upper.bottom() - FOOT;
+    let row_end = upper.bottom() - FOOT - CELL.height;
     assert_eq!(card.origin.y.to_bits(), (row_end + MARGIN).to_bits());
     assert!(card.bottom() > upper.bottom(), "{card:?} {upper:?}");
 }

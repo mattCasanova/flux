@@ -128,15 +128,15 @@ goes on onto it; then the screen, down to the lower of the cursor's row
 and the last row with anything on it. The screen's empty rows under that
 are no part of it. At rest the view's foot is the column's foot, but its
 top is no further up than the floor: so where all that is over the floor
-fits, the column starts at the pane's top. That is said once, by
-`Column::rest`. The cursor goes with its row. A pane a part of a row
+fits, it starts at the pane's top, or stands on the box (below). That is said
+once, by `Column::rest`. The cursor goes with its row. A pane a part of a row
 taller than its screen has a full screen at its foot, under that part of
 the row before, with marks and without. Where no row is before it (after
 a clear, or with no marks and no line kept) it is at the top, that part
 blank under it. A screen made taller has empty rows at its foot, and the
 frame shows that many more kept rows above: what was at the pane's foot
-stays there. A frame holds no fewer rows than cover its pane, the last
-empty where the column ends sooner. With the alternate screen in front
+stays there. A frame with no blank in it holds no fewer rows than cover its
+pane, the last empty where the column ends sooner. With the alternate screen in front
 the frame is that screen and no more. A frame wraps the kept lines it
 shows and no others, and at rest reads no more of the rows that wait
 than cover it.
@@ -164,36 +164,36 @@ under the floor. One its shell draws again elsewhere with no mark, as
 under a job's notice, has its strip there (`follow_the_prompt`), and
 those of prompts it erased go.
 The box a line is typed in (`input_box.rs`; the design's, with what follows
-of it Claude's, not yet read by Matt). It has room at the pane's foot, and all above ends over it. The last size told
-says how tall: with one row, and how much more while open (`box_grows`).
+of it Claude's, not yet read by Matt). It has room at the pane's foot, as tall
+as the last size told said, and `box_grows` more while open.
+- All above ends over it and stands on it, the old Flux's rule: what is over
+  the floor and does not reach the pane's top has a blank above it, which a
+  scroll moves with the rest. With nothing under the floor nothing scrolls.
+  With no box, so before the first prompt too, all starts at the top.
 - It comes with a prompt's start, is open from that prompt's end until a line
   is taken there, and else dim. It heads the prompt it is open at, so that one has
   no strip, and its rows are in view only as far as something is on them.
 - A line taken leaves it as tall, less a row for each the shell then draws the
-  line on past the first: so what is above moves once. A command has one of one
-  row, and has the pane once it has more live rows than fit above that.
+  line on past the first: so what is above moves once, but where the box, two
+  columns narrower, had two rows more. A command has one of one row, and has
+  the pane once it has more live rows than fit above that.
 - On the alternate screen there is none, nor in a pane with no whole row
   above it, nor while the prompt's block has gone past the budget. Then all
   is as with no box.
-The view scrolled (`frame.rs`, and `Output`'s `scroll`,
-`rest` and `hold_the_view`; each rule is Claude's, not yet read
-by Matt, where it is not the design's). A view scrolled has its top (a
-`flux-blocks` `ViewTop`) at a place above its rest, and is nothing
-else: `Output` holds the top or none, and the test for "above
-the rest, else none" is one function (`Under::scrolled_to`),
-so there is no view scrolled to its own rest.
+The view scrolled (`frame.rs`, and `Output`'s `scroll`, `rest` and
+`hold_the_view`; each rule is Claude's, not yet read by Matt, where it is not
+the design's). A view scrolled has its top (a `flux-blocks` `ViewTop`) at a
+place above its rest, and is nothing else: one function says so
+(`Under::scrolled_to`), so there is no view scrolled to its own rest.
 `Terminal::scroll` moves the view by a `flux-math` `RowsUp`, a
 part of a row and all: up as far as the column's top,
 the oldest line kept, and no further, and down until
 the rest is reached, where it is at rest again. The floor is
 no bar: what a program erased is a scroll away (the design's).
-`Terminal::rest` puts it back at rest. Each is a change, so
-the next `latest` gives a frame, only where the view moved: a
-scroll at the top, a scroll down at rest and a rest at rest
-give none. Parts of a row that do not add up in an `f32` still
+`Terminal::rest` puts it back at rest. Each gives a frame only where the
+view moved. Parts of a row that do not add up in an `f32` still
 come to rest: a view within a thousandth of a row is at that
-row (`flux-math`), so a tenth up three times and three tenths
-down is the rest, and follows what is written.
+row (`flux-math`).
 The cursor is in a scrolled view only where its row is, so one
 scrolled out of view is drawn nowhere.
 A scrolled view stays where it is while its program writes:

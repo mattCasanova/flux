@@ -16,14 +16,18 @@ use crate::input_box::Laid;
 // stands, where strips have a height.
 //
 // Where the box a line is typed in has room at the pane's foot, all this
-// ends above it. The prompt that is open there is headed by the box, and has
+// ends above it, and stands on it: what is over the floor and does not reach
+// the pane's top has a blank above it, which goes down with it as the view is
+// scrolled to what is under the floor. With nothing under that there is
+// nothing to scroll. The prompt that is open there is headed by the box, and has
 // no strip; its rows are part of the column down to the last with
 // anything on it, which is most often none: a job's words, or what was
 // typed before the box was there, are not hidden.
 //
 // At rest a view has its foot at the column's foot, so what is newest
 // is in view, but starts no further up than the floor: where all that
-// is over the floor fits, that is at the pane's top. The pane may be a
+// is over the floor fits, that is at the pane's top, or at the top of the
+// blank over a box. The pane may be a
 // part of a row taller than its screen: a full screen is then at the
 // pane's foot, under that part of the row above it, or at its top where
 // the floor is. A screen made taller has blank rows at its foot, as the
@@ -87,9 +91,15 @@ impl Under {
     }
 
     pub(crate) fn column<'a>(&'a self, kept: &'a Scrollback) -> Column<'a> {
-        kept.column(&self.rows, self.size.columns)
+        let column = kept
+            .column(&self.rows, self.size.columns)
             .with_strips(self.laid.heights.strip)
-            .but_for(self.headed_by_the_box())
+            .but_for(self.headed_by_the_box());
+        if self.laid.input_box.is_some() {
+            column.on_the_foot(self.room)
+        } else {
+            column
+        }
     }
 
     fn headed_by_the_box(&self) -> Option<BlockId> {
@@ -110,8 +120,8 @@ impl Under {
     }
 
     // What a pane shows with its top there. It is never fewer rows than
-    // cover the pane: where the column ends sooner, those under it are
-    // empty. The cursor is in the frame only where its row is in view,
+    // cover the pane, but with a blank in it: where the column ends sooner,
+    // those under it are empty. The cursor is in the frame only where its row is in view,
     // on its row of the frame.
     pub(crate) fn frame(&self, column: &Column<'_>, top: ViewTop) -> PaneFrame {
         let least = self.room.covered_by();
@@ -121,14 +131,17 @@ impl Under {
             let row = u16::try_from(view.row_of_under(under)?).ok()?;
             Some(cursor.on_row(row))
         });
+        let (blank, typed) = (view.blank(), view.typed().to_vec());
         let (mut rows, scrolled_off, strips) = view.into_parts();
-        if rows.len() < least {
+        if rows.len() < least && blank.is_none() {
             rows.resize_with(least, Row::default);
         }
         let frame = PaneFrame::new(self.size, rows)
             .with_over(self.laid.heights.over)
             .with_scrolled_off(scrolled_off)
-            .with_strips(strips, self.laid.heights.strip);
+            .with_strips(strips, self.laid.heights.strip)
+            .with_blank(blank)
+            .with_typed(typed);
         let frame = match cursor {
             Some(cursor) => frame.with_cursor(cursor),
             None => frame,

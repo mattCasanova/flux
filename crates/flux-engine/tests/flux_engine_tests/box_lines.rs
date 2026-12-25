@@ -11,7 +11,9 @@ use flux_math::{Point, Size};
 use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_testscene::{CELL, named, typed};
 
-use crate::box_pane::{Pane, broken, ctrl, ends, opens, replies, runs, runs_line, takes, text_of};
+use crate::box_pane::{
+    BEFORE_ITS_TEXT, Pane, broken, ctrl, ends, opens, replies, runs, runs_line, takes, text_of,
+};
 use crate::drive::{WINDOW, every_pane, handed, places};
 use crate::history::entries;
 
@@ -25,8 +27,10 @@ const NONE: Modifiers = Modifiers {
     shift: false,
     ..SHIFT
 };
-// Those of the window's one pane.
-const COLUMNS: usize = 96;
+// Those of the text, of the 96 of the window's one pane.
+const COLUMNS: usize = 94;
+// Its line, the folder and the branch, and the room around them.
+const OVER_ITS_ROWS: f32 = 29.0;
 
 fn ends_a_line(pane: &mut Pane) {
     assert!(pane.presses(named(NamedKey::Enter), SHIFT));
@@ -47,22 +51,28 @@ fn pastes(pane: &mut Pane, text: &str) {
 fn above(pane: &Pane) -> (Vec<String>, f32) {
     let list = pane.router.draw_list(handed(pane.now));
     let (_, its_place) = pane.boxes().pop().expect("a box");
-    let mut above = list.clipped().filter_map(|(item, clip)| match item {
+    let above = list.clipped().filter_map(|(item, clip)| match item {
         Item::CellGrid(grid) => {
             let clip = clip.filter(|clip| {
                 clip.bottom() < its_place.origin.y
-                    && (clip.origin.x - its_place.origin.x).abs() < 0.01
+                    && (clip.origin.x + BEFORE_ITS_TEXT - its_place.origin.x).abs() < 0.01
             })?;
             let rows = text_of(grid).split('\n').map(str::to_owned).collect();
             Some((rows, clip.bottom()))
         }
         Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
     });
-    let first = above.next().expect("the pane's rows");
-    above.fold(first, |(mut rows, foot), (more, _): (Vec<String>, _)| {
-        rows.extend(more);
-        (rows, foot)
-    })
+    // With nothing over it all that is blank, and no rows are drawn.
+    let line = list.rects().map(|(rect, _)| rect).find(|rect| {
+        let down = its_place.origin.y - rect.origin.y;
+        (down - OVER_ITS_ROWS + 1.0).abs() < 0.01 && rect.size.height <= 1.0
+    });
+    let foot = line.expect("the line over it").origin.y - 1.0;
+    let rows = above.flat_map(|(more, clip_foot): (Vec<String>, f32)| {
+        assert!((clip_foot - foot).abs() < 0.01, "they end over the line");
+        more
+    });
+    (rows.collect(), foot)
 }
 
 // The box has room for just these rows, its header is on them, and the pane's
@@ -75,8 +85,8 @@ fn assert_holds(pane: &Pane, rows: &[&str], said: &str) {
     assert_eq!(text, rows, "{said}");
     let (_, foot) = above(pane);
     assert!(
-        (its_place.origin.y - 22.0 - foot).abs() < 0.01,
-        "{said}: its header is between {foot} and {its_place:?}"
+        (its_place.origin.y - OVER_ITS_ROWS - foot).abs() < 0.01,
+        "{said}: its head is between {foot} and {its_place:?}"
     );
     let (_, row) = pane.caret_at().expect("a caret");
     assert!(usize::from(row) < rows.len(), "{said}");
@@ -186,13 +196,13 @@ fn the_output_ends_above_the_box_however_tall_that_is_and_still_scrolls() {
 fn a_small_pane_keeps_half_of_itself_and_the_smallest_shows_one_row() {
     let mut pane = Pane::at_a_prompt();
     pastes(&mut pane, "a\nb\nc\nd\ne\nf");
-    // 30 points and 16 a row, in no more than half.
+    // 38 points and 16 a row, in no more than half.
     for (tall, rows) in [
         (300.0, &["a", "b", "c", "d", "e", "f"][..]),
-        (160.0, &["d", "e", "f"]),
-        (124.0, &["e", "f"]),
-        (123.0, &["f"]),
-        (64.0, &["f"]),
+        (172.0, &["d", "e", "f"]),
+        (140.0, &["e", "f"]),
+        (139.0, &["f"]),
+        (70.0, &["f"]),
     ] {
         pane.resizes(Size::new(WINDOW.size.width, 34.0 + tall));
         assert_holds(&pane, rows, &format!("{tall} points"));
@@ -236,7 +246,7 @@ fn a_long_line_is_wrapped_anew_at_a_new_width_with_its_box_in_the_same_draw() {
     for wide in [900.0, 630.0, 500.0, 1000.0] {
         pane.resizes(Size::new(wide, 600.0));
         let (_, place) = places(&pane.router, Size::new(wide, 600.0))[0];
-        let columns = usize::from(CELL.fit(place.size).columns);
+        let columns = usize::from(CELL.fit(place.size).columns) - 2;
         let characters: Vec<char> = long.chars().collect();
         let rows: Vec<String> = characters
             .chunks(columns)

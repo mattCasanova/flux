@@ -106,8 +106,18 @@ pub(crate) const HEADER_MENU_ROOM: f32 = 22.0;
 pub(crate) const CTRL_C: u8 = 0x03;
 pub(crate) const CTRL_D: u8 = 0x04;
 pub(crate) const CTRL_L: u8 = 0x0c;
-// The old Flux's, of the room under the line of its input bar.
-pub(crate) const INPUT_BOX_FOOT: f32 = 8.0;
+// The old Flux's input bar: what is between the output and the line over it,
+// and between each of its two lines and what is typed.
+pub(crate) const INPUT_BOX_GAP: f32 = 1.0;
+pub(crate) const INPUT_BOX_PADDING: f32 = 8.0;
+// The folder and the branch over what is typed: a line of their text, and
+// as far from the row under them as in a command's header.
+pub(crate) const INPUT_BOX_HEAD: f32 = 16.0;
+pub(crate) const INPUT_BOX_HEAD_GAP: f32 = 3.0;
+// The old Flux's, before the first row of what is typed; and how many columns
+// that takes, which are blank before the others.
+pub(crate) const PROMPT_MARK: char = '\u{276f}';
+pub(crate) const PROMPT_COLUMNS: u16 = 2;
 // The most rows a box shows of what is typed in it, where half the pane is
 // no less (Matt, 2026-12-22).
 pub(crate) const MOST_BOX_ROWS: usize = 10;

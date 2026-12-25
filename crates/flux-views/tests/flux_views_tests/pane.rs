@@ -731,3 +731,24 @@ fn rows_under_a_strip_are_a_grid_of_their_own_as_far_down_as_the_frame_says() {
     assert_eq!(grids[0].0.fills, []);
     assert_eq!(grids[1].0.fills, [Fill::new(1, 1..2, given.theme.cursor)]);
 }
+
+// The old Flux's, and no color is made bright for it.
+#[test]
+fn a_line_typed_at_a_prompt_is_bold_in_its_own_color() {
+    let mut given = given();
+    let (pane, _) = places(&given)[0];
+    let blue = Written::new('x').with_foreground(CellColor::Indexed(4));
+    let rows = vec![Row::new(vec![blue]); 3];
+    let size = GridSize {
+        columns: 80,
+        rows: 3,
+    };
+    let typed = PaneFrame::new(size, rows).with_typed(vec![0..1, 2..3]);
+    given.frames.insert(pane, typed);
+    let list = drawn(&given);
+    let (grid, _) = grids(&list)[0];
+    let cells: Vec<_> = grid.rows.iter().map(|row| &row.cells[0]).collect();
+    let weights: Vec<Weight> = cells.iter().map(|cell| cell.weight).collect();
+    assert_eq!(weights, [Weight::Bold, Weight::Regular, Weight::Bold]);
+    assert!(cells.iter().all(|cell| cell.color == cells[1].color));
+}

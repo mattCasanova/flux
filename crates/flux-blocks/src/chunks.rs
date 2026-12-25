@@ -99,6 +99,11 @@ impl<'a> Chunks<'a> {
             .flat_map(|line| self.kept.prompts_at(line))
     }
 
+    // Whether it is a prompt's, with the line typed there.
+    pub(crate) fn is_typed(&self, index: usize) -> bool {
+        self.kept.is_typed(self.place(index, 0).line)
+    }
+
     // The number of the line that starts with it. None where it goes on
     // with the line above.
     fn line_begun_at(&self, index: usize) -> Option<usize> {

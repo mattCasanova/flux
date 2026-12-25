@@ -163,6 +163,10 @@ impl Scrollback {
         self.blocks.prompts_at(line, self.gone, self.floor)
     }
 
+    pub(crate) fn is_typed(&self, line: usize) -> bool {
+        self.blocks.is_a_prompts(line)
+    }
+
     // A mark is a line's end, and a screen that has no row left to
     // give at one cannot say so.
     fn keep_to_the_mark(&mut self, rows: &[Row]) {

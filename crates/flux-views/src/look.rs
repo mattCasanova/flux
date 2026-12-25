@@ -69,6 +69,15 @@ impl<'a> Looks<'a> {
         }
     }
 
+    // One of a line typed at a prompt, which stands out from what it printed.
+    // The old Flux's.
+    pub(crate) const fn typed(look: Look) -> Look {
+        Look {
+            weight: Weight::Bold,
+            ..look
+        }
+    }
+
     // A cell under a block cursor: its character is in the color
     // the theme keeps for text on the cursor (`cursor_text`, the
     // background's unless a theme says otherwise), so it shows on

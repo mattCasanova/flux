@@ -8,8 +8,8 @@ mod reply;
 // crate.
 pub use facts::Facts;
 pub use flux_blocks::{
-    BlockId, BranchTold, Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes, Run,
-    Runs, Strip,
+    Blank, BlockId, BranchTold, Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes,
+    Run, Runs, Strip,
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use input_box::{BoxRoom, BoxStands};
