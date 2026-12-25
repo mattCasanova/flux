@@ -324,6 +324,8 @@ impl Frames for Kept<'_> {
             input_box: self.input_box,
             has_keys: self.has_keys,
             is_dim: self.is_dim,
+            painted: &[],
+            offered: None,
         })
     }
 

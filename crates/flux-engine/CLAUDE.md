@@ -406,6 +406,18 @@ input method, the caret drawn and its place for the system all go by it.
   no use for does nothing: Ctrl+R and Shift+Tab too, until later steps.
 - Tab completes the word at the caret ("Tab", below).
 - Typing in the box leaves a scrolled view where it is; what is sent rests it.
+Beside the line (`beside.rs`; the old Flux's rules, how they are held Claude's,
+not yet read by Matt), looked at after each change for the pane that has the
+keyboard:
+- Its colors (`coloring.rs`), by `flux-words`' tokens, the names its shell has
+  said and what the disk says. Red is for a plain name alone that nothing the
+  shell knows begins with while it is typed, and that is nothing in its folder.
+  What the disk has not said yet is asked of a worker (`paths.rs`, `EnginePaths`)
+  and is plain until the answer comes, as news; typing never waits. Each path is
+  asked for once, until the line is empty again.
+- The rest of the newest command that begins with all of it, while the caret is
+  at its end, with no walk, no selection and no menu. Right or End takes it, and
+  Alt+Right a word: only ever what was drawn.
 Selecting (`router/selecting.rs`; the old Flux's rules, and what follows is
 Claude's, not yet read by Matt). A press in a pane begins a selection in its
 output or its box, one of the two at a time; two within half a second take a

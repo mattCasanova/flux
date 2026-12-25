@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use super::{State, refusal};
-use crate::contents::completions;
+use crate::contents::{beside, completions};
 use crate::news::News;
 
 // What another thread told the engine. Each kind goes on to the part
@@ -26,6 +26,11 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
         News::Completion(found) => {
             let home = state.home.as_deref();
             completions::hear(&mut state.contents, &found, home)
+        }
+        // The colors are looked at after every change.
+        News::Paths(found) => {
+            beside::hear(&mut state.contents, found);
+            false
         }
     }
 }

@@ -6,7 +6,7 @@ use std::time::Instant;
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
 
-use crate::input_box::InputBox;
+use crate::input_box::{InputBox, Painted};
 use crate::menu::OpenMenu;
 use crate::row_says::RowSays;
 
@@ -38,6 +38,10 @@ pub struct BoxShown<'a> {
     // A moment after it has lost them, so that a quick command changes no
     // color.
     pub is_dim: bool,
+    // What the parts of its text are, first to last.
+    pub painted: &'a [Painted],
+    // What a key would put after its text, drawn there.
+    pub offered: Option<&'a str>,
 }
 
 // A menu open at a word in a pane's box.

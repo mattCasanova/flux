@@ -15,6 +15,7 @@ mod header;
 mod hooks;
 mod input_box;
 mod leaks;
+mod names;
 mod nested;
 mod running;
 mod screens;

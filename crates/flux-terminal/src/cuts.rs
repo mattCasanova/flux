@@ -46,6 +46,7 @@ pub(crate) struct Cuts {
     // Since the last take.
     replies: Vec<Reply>,
     started: Vec<HiddenBytes>,
+    names: Option<HiddenBytes>,
     // With the alternate screen in front the main one's rows are out
     // of reach, so what a mark would cut there waits until it is
     // back: a command's end, until the prompt after it.
@@ -94,7 +95,7 @@ impl Cuts {
     }
 
     pub(crate) const fn has_news(&self) -> bool {
-        !self.replies.is_empty() || !self.started.is_empty()
+        !self.replies.is_empty() || !self.started.is_empty() || self.names.is_some()
     }
 
     pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
@@ -103,6 +104,10 @@ impl Cuts {
 
     pub(crate) fn take_started(&mut self) -> Vec<HiddenBytes> {
         std::mem::take(&mut self.started)
+    }
+
+    pub(crate) const fn take_names(&mut self) -> Option<HiddenBytes> {
+        self.names.take()
     }
 
     pub(crate) fn whole(
@@ -131,6 +136,7 @@ impl Cuts {
                 self.replies.push(Reply { to, last, said });
             }
             ShellMark::LineGoesOn => self.line_goes_on(),
+            ShellMark::Names(names) => self.names = Some(names.into_bytes().into()),
         }
     }
 
@@ -152,7 +158,7 @@ impl Cuts {
             Some(MarkKind::Folder) => self.folder = None,
             Some(MarkKind::LineGoesOn) => self.line_goes_on(),
             // What it was to is not known, nor what it said.
-            Some(MarkKind::Reply) | None => {}
+            Some(MarkKind::Reply | MarkKind::Names) | None => {}
         }
     }
 

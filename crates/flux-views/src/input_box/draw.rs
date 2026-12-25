@@ -8,8 +8,9 @@ use flux_math::num::floor_u16;
 use flux_math::{GridSize, Point, Rect, RowsTall};
 use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 
+use super::beside::{Ink, offered_cells};
 use super::columns_before_the_text;
-use super::laid::Laid;
+use super::laid::{Laid, OnARow};
 use crate::block_header::BlockHeader;
 use crate::constants::{
     COMPOSING_LINE, COMPOSING_MARKED_LINE, INPUT_BOX_GAP, INPUT_BOX_HEAD, INPUT_BOX_HEAD_GAP,
@@ -128,11 +129,69 @@ impl BoxView<'_> {
             rows: layout.count,
         };
         let color = self.ink(context.theme.ui.input_text, context);
-        let rows = laid.rows.iter().map(|row| colored(row, color));
-        let screen = PaneFrame::new(size, rows.collect()).with_selected(laid.selected.clone());
+        let mut rows: Vec<Vec<Cell>> = laid
+            .rows
+            .iter()
+            .map(|row| colored(row.cells(), color))
+            .collect();
+        for (part, ink) in self.painted(layout) {
+            let columns = usize::from(part.columns.start)..usize::from(part.columns.end);
+            let row = rows.get_mut(usize::from(part.row));
+            if let Some(cells) = row.and_then(|row| row.get_mut(columns)) {
+                let own = colored(cells, ink.color(context.theme));
+                cells.copy_from_slice(&own);
+            }
+        }
+        if let Some((offered, column, row)) = self.offered(laid, size.columns)
+            && let Some(cells) = rows.get_mut(usize::from(row))
+        {
+            cells.truncate(column.into());
+            cells.extend(colored(&offered, context.theme.ui.input_dim));
+        }
+        let rows = rows.into_iter().map(Row::new).collect();
+        let screen = PaneFrame::new(size, rows).with_selected(laid.selected.clone());
         match laid.caret.filter(|_| self.has_keys() && self.typed_at) {
             Some((column, row)) => screen.with_cursor(Cursor::at(column, row)),
             None => screen,
+        }
+    }
+
+    // Only where a key typed now would go.
+    fn painted(self, layout: &Layout) -> Vec<(OnARow, Ink)> {
+        let Some(shown) = self.shown.filter(|_| !self.is_dim()) else {
+            return Vec::new();
+        };
+        let parts = shown
+            .input_box
+            .painted(shown.painted, self.columns, layout.count.into());
+        let with_its_ink = |on: OnARow| {
+            let ink = shown.painted.get(on.part)?.ink;
+            Some((on, ink))
+        };
+        parts.into_iter().filter_map(with_its_ink).collect()
+    }
+
+    // With where the caret is, which it goes on from.
+    fn offered(self, laid: &Laid, columns: u16) -> Option<(Vec<Cell>, u16, u16)> {
+        let shown = self.shown.filter(|_| self.has_keys() && !self.is_dim())?;
+        let (column, row) = laid.caret?;
+        let room = usize::from(columns.saturating_sub(column));
+        let cells = offered_cells(shown.offered?, room, shown.input_box.cells_of);
+        Some((cells, column, row))
+    }
+
+    // A line under each part that is there on the disk, as thin as one under a
+    // text being composed.
+    fn underline(self, layout: &Layout, context: Context<'_>, list: &mut DrawList) {
+        for (part, ink) in self.painted(layout) {
+            let is_there = self
+                .shown
+                .and_then(|shown| shown.painted.get(part.part))
+                .is_some_and(|painted| painted.is_there);
+            if is_there {
+                let line = layout.under(part.row, &part.columns, COMPOSING_LINE);
+                list.rect(line, ink.color(context.theme));
+            }
         }
     }
 
@@ -143,8 +202,8 @@ impl BoxView<'_> {
             rows: 1,
         };
         let color = self.ink(context.theme.ui.input_prompt, context);
-        let row = Row::new(vec![Cell::new(PROMPT_MARK)]);
-        PaneFrame::new(size, vec![colored(&row, color)])
+        let row = colored(&[Cell::new(PROMPT_MARK)], color);
+        PaneFrame::new(size, vec![Row::new(row)])
     }
 
     fn ink(self, color: Color, context: Context<'_>) -> Color {
@@ -201,11 +260,11 @@ impl BoxView<'_> {
     }
 }
 
-fn colored(row: &Row, color: Color) -> Row {
+fn colored(cells: &[Cell], color: Color) -> Vec<Cell> {
     let [red, green, blue] = color.to_rgb();
     let ink = CellColor::Rgb { red, green, blue };
-    let cells = row.cells().iter().map(|cell| cell.with_foreground(ink));
-    Row::new(cells.collect::<Vec<Cell>>())
+    let cells = cells.iter().map(|cell| cell.with_foreground(ink));
+    cells.collect()
 }
 
 fn around(one: Rect, other: Rect) -> Rect {
@@ -255,6 +314,7 @@ impl View for BoxView<'_> {
             draw_rows(&self.mark(context), layout.before);
         }
         draw_rows(&self.screen(&laid, &layout, context), layout.rows);
+        self.underline(&layout, context, list);
         draw_composing(&laid, &layout, context, list);
     }
 

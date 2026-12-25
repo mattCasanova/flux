@@ -29,6 +29,11 @@ const LOOKING: [&str; 16] = [
     "sh -c 'export -p; set'",
 ];
 
+// How many marks it sent.
+fn signed(zsh: &Zsh) -> usize {
+    zsh.moments.len() + zsh.names.len()
+}
+
 #[test]
 fn the_nonce_is_in_no_list_a_shell_prints_and_in_no_program_it_runs() {
     let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
@@ -36,14 +41,14 @@ fn the_nonce_is_in_no_list_a_shell_prints_and_in_no_program_it_runs() {
     };
     for line in LOOKING {
         zsh.run(line);
-        assert_eq!(seen(&zsh), zsh.moments.len(), "{line}");
+        assert_eq!(seen(&zsh), signed(&zsh), "{line}");
     }
     // Whoever asks for it by its name has it: zsh hides a value from
     // its lists, and not from that. So the search does find one.
     for line in ["print -r -- $__flux_nonce", "typeset -m '__flux_n*'"] {
-        let before = seen(&zsh) - zsh.moments.len();
+        let before = seen(&zsh) - signed(&zsh);
         zsh.run(line);
-        assert_eq!(seen(&zsh), zsh.moments.len() + before + 1, "{line}");
+        assert_eq!(seen(&zsh), signed(&zsh) + before + 1, "{line}");
     }
 }
 
@@ -66,7 +71,7 @@ fn the_nonce_is_in_no_trace_and_not_exported_where_everything_is() {
     for line in ["true", "cd /", "false", "", "/usr/bin/env", "export -p"] {
         zsh.run(line);
     }
-    assert_eq!(seen(&zsh), zsh.moments.len());
+    assert_eq!(seen(&zsh), signed(&zsh));
     assert!(zsh.moments.len() > 20, "{zsh}");
 }
 

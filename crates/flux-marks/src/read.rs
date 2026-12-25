@@ -10,13 +10,15 @@
 //   133;D;CODE;flux=NONCE;COUNT               the shell has no clock
 //   133;F;flux=NONCE;folder=FOLDER;COUNT      the shell's folder
 //   133;S;flux=NONCE;COUNT                    its line goes on
+//   133;N;flux=NONCE;names=NAMES;COUNT        every name it can run
 //   133;R;flux=NONCE;to=NUMBER;last=NUMBER;SAID;COUNT
 //                                             a reply to what Flux sent
 //
 // SAID is `line=LINE` or `line-too-long` to an ask for its line, `taken` to
 // a submit, and to either `cut` or `not-at-a-prompt`.
 //
-// The parts come in this order and no other. In LINE and FOLDER a
+// The parts come in this order and no other. NAMES has a blank between two,
+// and says none that has one in it. In it, in LINE and in FOLDER a
 // byte that is not printable ASCII, a `%` and a `;` are each sent as
 // `%` and two hex digits, in either case; any other byte may be. CODE
 // is a whole number, which zsh lets be negative. TIME is whole
@@ -46,8 +48,8 @@ use std::time::Duration;
 
 use crate::constants::{
     BETWEEN_PARTS, COMMAND_END, COMMAND_START, CUT, FOLDER, FOLDER_IS, LAST_TAKEN_IS, LINE_GOES_ON,
-    LINE_IS, LINE_TOO_LONG, MOST_BYTES, NOT_AT_A_PROMPT, PROMPT_END, PROMPT_START, REPLY, REPLY_TO,
-    ROOT, RUN_TIME_IS, SHELL_MARK, SIGNATURE_IS, TAKEN,
+    LINE_IS, LINE_TOO_LONG, MOST_BYTES, MOST_NAMES_BYTES, NAMES, NAMES_ARE, NOT_AT_A_PROMPT,
+    PROMPT_END, PROMPT_START, REPLY, REPLY_TO, ROOT, RUN_TIME_IS, SHELL_MARK, SIGNATURE_IS, TAKEN,
 };
 use crate::encoding::unescaped;
 use crate::error::{Fault, MarkError};
@@ -88,6 +90,7 @@ const fn kind_of(letter: &[u8]) -> Option<MarkKind> {
         FOLDER => Some(MarkKind::Folder),
         REPLY => Some(MarkKind::Reply),
         LINE_GOES_ON => Some(MarkKind::LineGoesOn),
+        NAMES => Some(MarkKind::Names),
         _ => None,
     }
 }
@@ -114,6 +117,7 @@ fn signed_mark(
         (MarkKind::CommandEnd, [_, exit_code], _) => command_end(exit_code, said),
         (MarkKind::Folder, [_], [part]) => folder(part).map(ShellMark::Folder),
         (MarkKind::LineGoesOn, [_], []) => Ok(ShellMark::LineGoesOn),
+        (MarkKind::Names, [_], [part]) => names(part).map(ShellMark::Names),
         (MarkKind::Reply, [_], [to, last, what]) => reply(to, last, what).map(ShellMark::Reply),
         (
             MarkKind::PromptStart
@@ -122,7 +126,8 @@ fn signed_mark(
             | MarkKind::CommandEnd
             | MarkKind::Folder
             | MarkKind::Reply
-            | MarkKind::LineGoesOn,
+            | MarkKind::LineGoesOn
+            | MarkKind::Names,
             _,
             _,
         ) => Err(Fault::WrongParts),
@@ -166,6 +171,14 @@ fn folder(part: &[u8]) -> Result<ShellBytes, Fault> {
     }
     if bytes.len() > MOST_BYTES {
         return Err(Fault::FolderTooLong);
+    }
+    Ok(ShellBytes::new(bytes))
+}
+
+fn names(part: &[u8]) -> Result<ShellBytes, Fault> {
+    let bytes = unescaped(part.strip_prefix(NAMES_ARE).ok_or(Fault::WrongParts)?)?;
+    if bytes.len() > MOST_NAMES_BYTES {
+        return Err(Fault::TooManyNames);
     }
     Ok(ShellBytes::new(bytes))
 }

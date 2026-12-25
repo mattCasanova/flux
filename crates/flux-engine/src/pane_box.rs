@@ -1,18 +1,21 @@
+use std::path::PathBuf;
 use std::time::Instant;
 
 use flux_complete::{Around, Edit, Look};
 use flux_history::History;
-use flux_input::{Composing, KeyInput, Modifiers};
+use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{By, Facts, HiddenBytes, Reply};
 use flux_terminal::cells_of;
 use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, Menu, OpenMenu};
 
+use crate::beside::{Beside, next_word};
 use crate::completing::{BoxAtTab, Came, Completing};
 use crate::completion::CompletionFound;
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
+use crate::paths::PathsFound;
 use crate::typing::Undoing;
 
 // A pane's box as its shell has it: what is typed in it (`InputBox`), what
@@ -27,6 +30,7 @@ pub(crate) struct PaneBox {
     keys: Keys,
     ask: Ask,
     completing: Completing,
+    beside: Beside,
     // As the last take said: a menu is of the folder it was opened in.
     folder: Option<HiddenBytes>,
 }
@@ -68,6 +72,7 @@ impl PaneBox {
             keys: Keys::JustGone,
             ask: Ask::None,
             completing: Completing::default(),
+            beside: Beside::default(),
             folder: None,
         }
     }
@@ -148,6 +153,10 @@ impl PaneBox {
             let _is_shown = self.comes(came);
             return BoxKey::Edited;
         }
+        if self.takes_what_is_offered(key, held) {
+            self.is_typed();
+            return BoxKey::Edited;
+        }
         let did = self.input_box.key(key, held, history, columns);
         match did {
             BoxKey::Nothing | BoxKey::Completes => {}
@@ -157,6 +166,49 @@ impl PaneBox {
             }
         }
         did
+    }
+
+    // Right and End take all that is offered after the text, and Right with Alt
+    // a word of it: the old Flux's keys.
+    fn takes_what_is_offered(&mut self, key: &KeyInput, held: Modifiers) -> bool {
+        let Some(offered) = self
+            .beside
+            .offered()
+            .filter(|_| key.press == Press::Pressed)
+        else {
+            return false;
+        };
+        let alt = Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        };
+        let is_plain = held == Modifiers::default();
+        let taken = match key.logical {
+            Key::Named(NamedKey::ArrowRight | NamedKey::End) if is_plain => offered,
+            Key::Named(NamedKey::ArrowRight) if held == alt => next_word(offered),
+            _ => return false,
+        };
+        // Whatever was done since it was offered, it is of this very text.
+        self.input_box.may_be_offered() && self.input_box.take_offered(taken)
+    }
+
+    pub(crate) fn names_are(&mut self, said: &[u8]) {
+        self.beside.names_are(said);
+    }
+
+    // While it has the keys: else what it shows is as it was. True when that
+    // is another.
+    pub(crate) fn looks_beside(&mut self, around: &Around, history: &History) -> bool {
+        let history = self.completing.menu().is_none().then_some(history);
+        self.has_keys() && self.beside.look(&self.input_box, around, history)
+    }
+
+    pub(crate) fn paths_to_ask(&mut self) -> Vec<PathBuf> {
+        self.beside.takes_what_to_ask()
+    }
+
+    pub(crate) fn paths_are(&mut self, found: PathsFound) {
+        self.beside.hears(found);
     }
 
     pub(crate) fn text(&self) -> &str {
@@ -325,6 +377,8 @@ impl PaneBox {
             input_box: &self.input_box,
             has_keys: self.has_keys(),
             is_dim: self.keys == Keys::Dim,
+            painted: self.beside.painted(),
+            offered: self.beside.offered(),
         }
     }
 

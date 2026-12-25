@@ -10,14 +10,16 @@ use flux_paneframe::By;
 use crate::constants::{CTRL_C, CTRL_D, CTRL_L, MOST_BOX_ROWS, PROMPT_COLUMNS};
 use crate::line_edit::{Answer, Holds, LineEdit, control_letter};
 
+mod beside;
 mod draw;
 mod laid;
 mod walk;
 mod wrapped;
 
+pub use beside::{Ink, Painted};
 pub use draw::input_box_height;
 pub(crate) use draw::{BoxView, points_tall};
-use laid::{Kept, Laid};
+use laid::{Kept, Laid, OnARow};
 use walk::Walk;
 
 // Which cells a line of text takes in a terminal, with no control character
@@ -144,6 +146,41 @@ impl InputBox {
 
     fn byte_at(&self, at: (u16, u16), columns: u16, count: usize) -> usize {
         self.kept(columns).byte_at(at, self.top, count)
+    }
+
+    // Where in view each part painted is, on each row it is on. None while a
+    // text is being composed, as the places are then another text's.
+    fn painted(&self, parts: &[Painted], columns: u16, count: usize) -> Vec<OnARow> {
+        if self.line.composing().is_some() {
+            return Vec::new();
+        }
+        self.kept(columns).painted(parts, self.top, count)
+    }
+
+    // Whether anything may be offered after its text: a command being typed,
+    // with the caret at its end.
+    #[must_use]
+    pub fn may_be_offered(&self) -> bool {
+        self.walk.is_none()
+            && self.line.composing().is_none()
+            && self.line.typed().selection().is_none()
+            && !self.text().is_empty()
+            && self.caret() == self.text().len()
+    }
+
+    // Whether the box can hold what is offered, and it goes on from a whole
+    // character: an accent that combines is of the last one typed.
+    #[must_use]
+    pub fn takes(&self, offered: &str) -> bool {
+        let first: String = offered.chars().take(1).collect();
+        let is_a_line_end = matches!(&*first, "\n" | "\t");
+        Holds::Lines.takes(offered) && (is_a_line_end || !(self.cells_of)(&first).is_empty())
+    }
+
+    // At its end, as one edit. True when what is shown changed.
+    pub fn take_offered(&mut self, offered: &str) -> bool {
+        let end = self.text().len();
+        self.replace(end..end, offered)
     }
 
     fn place_in_view(&self, at: usize, columns: u16, count: usize) -> (u16, u16) {

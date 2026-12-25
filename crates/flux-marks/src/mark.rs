@@ -18,6 +18,8 @@ pub enum ShellMark {
     // The line it was given is not whole, and it reads the rest at a prompt
     // of its own.
     LineGoesOn,
+    // Every name it can run, with a blank between two: said as they change.
+    Names(ShellBytes),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +31,7 @@ pub enum MarkKind {
     Folder,
     Reply,
     LineGoesOn,
+    Names,
 }
 
 // The line a command was started by, as the shell read it.

@@ -4,6 +4,7 @@ use std::ops::Range;
 use flux_cells::Row;
 
 use super::CellsOf;
+use super::beside::Painted;
 use super::wrapped::Wrapped;
 use crate::line_edit::LineEdit;
 
@@ -20,6 +21,13 @@ pub(super) struct Laid {
     pub(super) has_the_start: bool,
     // The columns selected on each of its rows that has any, top first.
     pub(super) selected: Vec<(usize, Range<u16>)>,
+}
+
+// A part of the text on a row in view, and which of the parts it is.
+pub(super) struct OnARow {
+    pub(super) row: u16,
+    pub(super) columns: Range<u16>,
+    pub(super) part: usize,
 }
 
 // The columns of text an input method is putting together, on one of the
@@ -153,6 +161,27 @@ impl Kept {
         place.map_or((0, 0), |place| {
             (count_of(place.column), count_of(place.row - top))
         })
+    }
+
+    pub(super) fn painted(&self, parts: &[Painted], top_byte: usize, count: usize) -> Vec<OnARow> {
+        let top = self.top(top_byte, count);
+        let in_view = top..self.wrapped.rows.len().min(top + count);
+        let on_a_row = |row: usize| {
+            let places = self.wrapped.places_on(row);
+            let first = places.first().map_or(0, |place| place.at);
+            let last = places.last().map_or(0, |place| place.at);
+            let is_on_it = move |at: &Range<usize>| at.start <= last && first < at.end;
+            let its = parts.iter().enumerate();
+            its.filter(move |(_, part)| is_on_it(&part.at))
+                .filter_map(move |(part, painted)| {
+                    Some(OnARow {
+                        row: count_of(row - top),
+                        columns: self.columns_on(row, &painted.at)?,
+                        part,
+                    })
+                })
+        };
+        in_view.flat_map(on_a_row).collect()
     }
 
     // The byte of the text at a column of a row in view, of so many: the last

@@ -4,7 +4,7 @@ use std::time::Instant;
 use flux_mux::PaneId;
 
 use super::{State, keys, refusal, scene, way_out};
-use crate::contents::{completions, menus};
+use crate::contents::{beside, completions, menus};
 use crate::handed::Handed;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Round, Unfilled};
@@ -37,7 +37,8 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     ask_for_completions(state, handed.now);
     let rows_changed = state.contents.rows_changed();
     let menu_changed = fit_the_menu(state, handed);
-    moved || rows_changed || shows_another || menu_changed
+    let beside_changed = look_beside(state, handed.now);
+    moved || rows_changed || shows_another || menu_changed || beside_changed
 }
 
 // Last, as any change may have opened the menu, closed it, given it other rows
@@ -51,6 +52,20 @@ fn fit_the_menu(state: &mut State, handed: Handed<'_>) -> bool {
     }
     let is_open = open.is_some_and(|its| menus::is_open(&state.contents, its));
     mem::replace(&mut state.menu_is_open, is_open) != is_open
+}
+
+// And after that, as what is offered is not while a menu is open: the colors of
+// the line being typed, and what may follow it.
+fn look_beside(state: &mut State, now: Instant) -> bool {
+    let Some(pane) = keys::has_keyboard(state) else {
+        return false;
+    };
+    let (history, home) = (state.history.known(), state.home.as_deref());
+    let changed = beside::look(&mut state.contents, pane, history, home);
+    if let Some(asked) = beside::to_ask(&mut state.contents, pane) {
+        state.paths.look_at(asked, now);
+    }
+    changed
 }
 
 fn in_rounds(state: &mut State, handed: Handed<'_>) -> bool {

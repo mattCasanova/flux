@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use flux_cells::Row;
 use flux_color::Color;
-use flux_marks::{CommandLine, Nonce, Replied, Reply, ShellMark, read};
+use flux_marks::{CommandLine, Nonce, Replied, Reply, ShellBytes, ShellMark, read};
 use flux_math::{GridSize, PaneHeights, RowsTall};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
@@ -111,6 +111,9 @@ pub(crate) struct Zsh {
     pub(crate) cleared: Vec<(Cleared, usize)>,
     // Each title set, and how many marks came before it.
     pub(crate) titles: Vec<(String, usize)>,
+    // The names it said it can run, each time, and how many other marks came
+    // before.
+    pub(crate) names: Vec<(ShellBytes, usize)>,
     // Rows that left the screen's top, oldest first.
     pub(crate) lifted: Vec<String>,
     in_a_batch: bool,
@@ -258,6 +261,7 @@ impl Zsh {
             moments: Vec::new(),
             cleared: Vec::new(),
             titles: Vec::new(),
+            names: Vec::new(),
             lifted: Vec::new(),
             in_a_batch: false,
             ended: false,
@@ -481,6 +485,13 @@ impl Zsh {
                 Happened::Osc { payload, .. } => {
                     let mark = read(&payload, &nonce)
                         .unwrap_or_else(|error| panic!("{error:?} in {:?}", payload.len()));
+                    let mark = match mark {
+                        Some(ShellMark::Names(names)) => {
+                            self.names.push((names, self.moments.len()));
+                            None
+                        }
+                        other => other,
+                    };
                     if let Some(mark) = mark {
                         let screen = feed.screen();
                         self.moments.push(Moment {
@@ -556,6 +567,7 @@ fn word(mark: &ShellMark) -> String {
         ShellMark::CommandEnd { exit_code, .. } => format!("D {exit_code}"),
         ShellMark::Folder(folder) => format!("F {}", String::from_utf8_lossy(folder.as_bytes())),
         ShellMark::LineGoesOn => "S".to_owned(),
+        ShellMark::Names(_) => "N".to_owned(),
         ShellMark::Reply(Reply { to, last, said }) => {
             if *said == Replied::Taken {
                 assert_eq!(to, last, "the one taken is the last taken");

@@ -106,6 +106,7 @@ impl Shared {
                     facts: Facts::NONE,
                     replies: Vec::new(),
                     started: Vec::new(),
+                    names: None,
                 }
             }
         }

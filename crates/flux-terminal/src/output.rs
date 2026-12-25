@@ -143,6 +143,10 @@ impl Output {
         self.marks.as_mut().map_or_default(Marks::take_started)
     }
 
+    pub(crate) fn take_names(&mut self) -> Option<HiddenBytes> {
+        self.marks.as_mut().and_then(Marks::take_names)
+    }
+
     pub(crate) fn branch_is(&mut self, told: BranchTold) -> bool {
         self.scrollback.branch_is(told)
     }

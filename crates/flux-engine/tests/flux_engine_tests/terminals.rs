@@ -25,6 +25,7 @@ const NOTHING_NEW: Latest = Latest {
     facts: Facts::NONE,
     replies: Vec::new(),
     started: Vec::new(),
+    names: None,
 };
 
 // A shell with no thread and no lock: the terminal itself behind
@@ -375,6 +376,7 @@ impl EngineShell for OneFrame {
         Latest {
             replies: std::mem::take(&mut self.1),
             started: Vec::new(),
+            names: None,
             ..self.0.latest()
         }
     }

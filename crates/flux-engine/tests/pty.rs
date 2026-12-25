@@ -38,8 +38,9 @@ use flux_config::Config;
 use flux_drawlist::{CellText, DrawList, Item};
 use flux_engine::{
     BranchAsked, BranchRead, CompletionAsked, CompletionFound, EngineBranches, EngineClipboard,
-    EngineCompletions, EngineHistory, EngineShell, Handed, MakeShell, MarkedShells, News, NoShell,
-    Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
+    EngineCompletions, EngineHistory, EnginePaths, EngineShell, Handed, MakeShell, MarkedShells,
+    News, NoShell, PathsAsked, Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake,
+    WindowShape,
 };
 use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
@@ -113,6 +114,10 @@ impl EngineCompletions for NobodyLooks {
     fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
 }
 
+impl EnginePaths for NobodyLooks {
+    fn look_at(&mut self, _: PathsAsked, _: Instant) {}
+}
+
 // Nothing run here is kept.
 #[derive(Debug)]
 struct NobodyKeeps;
@@ -165,6 +170,7 @@ fn start(
         clipboard,
         branches: Box::new(NobodyLooks),
         completions: Box::new(NobodyLooks),
+        paths: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),
     }
 }
@@ -951,6 +957,7 @@ fn assert_each_mark_was_read(lines: &[Line]) {
     let of_exit = kinds.strip_prefix(
         [
             "Folder",
+            "Names",
             "PromptStart",
             "PromptEnd",
             // To the ask that went out with the line, and to the line.

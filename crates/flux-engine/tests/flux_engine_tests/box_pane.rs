@@ -15,7 +15,7 @@ use flux_shell::hand_back_bytes;
 use flux_testscene::{CELL, named, typed};
 
 use crate::drive::{WINDOW, every_pane, handed, places, start_with};
-use crate::fakes::{Board, Desk, DeskShells, Keeper, Wanted};
+use crate::fakes::{Board, Desk, DeskShells, Disk, Keeper, Wanted};
 use crate::headers::{mark_saying, nonce};
 
 pub(crate) const ASKS_AFTER: Duration = Duration::from_millis(50);
@@ -37,6 +37,8 @@ pub(crate) struct Pane {
     pub(crate) board: Rc<Board>,
     pub(crate) keeper: Rc<Keeper>,
     pub(crate) wanted: Rc<Wanted>,
+    // What the disk is asked for the colors of a line.
+    pub(crate) looked_at: Rc<Disk>,
     pub(crate) id: PaneId,
     pub(crate) now: Instant,
     window: Size,
@@ -135,11 +137,13 @@ impl Pane {
         let board = Board::empty();
         let keeper = Rc::<Keeper>::default();
         let wanted = Rc::<Wanted>::default();
+        let looked_at = Rc::<Disk>::default();
         let sidebar = Config::default().sidebar;
         let start = StateStart {
             clipboard: board.stand_in(),
             history: keeper.stand_in(),
             completions: wanted.stand_in(),
+            paths: looked_at.stand_in(),
             ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
         };
         let now = Instant::now();
@@ -151,6 +155,7 @@ impl Pane {
             board,
             keeper,
             wanted,
+            looked_at,
             id,
             now,
             window: WINDOW.size,

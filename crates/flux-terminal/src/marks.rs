@@ -102,6 +102,10 @@ impl Marks {
         self.cuts.take_started()
     }
 
+    pub(crate) const fn take_names(&mut self) -> Option<HiddenBytes> {
+        self.cuts.take_names()
+    }
+
     pub(crate) fn shell_ended(&self) {
         self.reader.shell_ended();
     }

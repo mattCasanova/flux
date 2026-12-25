@@ -13,8 +13,8 @@ use flux_color::Color;
 use flux_drawlist::DrawList;
 use flux_engine::{
     BranchAsked, Clock, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
-    EngineHistory, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell, Sent, Settings,
-    ShellStart, TestCards,
+    EngineHistory, EnginePaths, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell,
+    PathsAsked, Sent, Settings, ShellStart, TestCards,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure};
 use flux_history::Entry;
@@ -510,6 +510,29 @@ struct WantedOf(Rc<Wanted>);
 
 impl EngineCompletions for WantedOf {
     fn look_up(&mut self, asked: CompletionAsked, _now: Instant) {
+        self.0.0.borrow_mut().push(asked);
+    }
+}
+
+// What stands in for who looks at the disk for the colors of a line: the same.
+#[derive(Debug, Default)]
+pub(crate) struct Disk(RefCell<Vec<PathsAsked>>);
+
+impl Disk {
+    pub(crate) fn asked(&self) -> Vec<PathsAsked> {
+        self.0.take()
+    }
+
+    pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EnginePaths> {
+        Box::new(DiskOf(Rc::clone(self)))
+    }
+}
+
+#[derive(Debug)]
+struct DiskOf(Rc<Disk>);
+
+impl EnginePaths for DiskOf {
+    fn look_at(&mut self, asked: PathsAsked, _now: Instant) {
         self.0.0.borrow_mut().push(asked);
     }
 }

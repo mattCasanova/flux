@@ -118,3 +118,10 @@ pub(crate) const A_RUN_OF_PRESSES: Duration = Duration::from_millis(500);
 pub(crate) const SPREAD_OF_A_RUN: f32 = 5.0;
 pub(crate) const SCROLL_WHILE_DRAGGED: Duration = Duration::from_millis(30);
 pub(crate) const FASTEST_DRAG_SCROLL: f32 = 5.0;
+
+// The old Flux's: a longer line is read by nobody as a command, and has no
+// colors; and how many of one line's words the disk is asked for.
+pub(crate) const MOST_COLORED_BYTES: usize = 20_000;
+pub(crate) const MOST_PATHS_LOOKED_AT: usize = 48;
+// What the disk said is kept for a line, up to so many paths.
+pub(crate) const MOST_PATHS_KNOWN: usize = 1_000;

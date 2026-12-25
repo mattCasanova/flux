@@ -38,7 +38,7 @@ pub(crate) fn signed(before: &str, after: impl AsRef<[u8]>) -> Vec<u8> {
 }
 
 // One of every shape there is, by its kind and its two sides.
-pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 15] = [
+pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 16] = [
     (MarkKind::PromptStart, "A", ""),
     (MarkKind::PromptEnd, "B", ""),
     (MarkKind::CommandStart, "C", ""),
@@ -48,6 +48,7 @@ pub(crate) const EVERY_SHAPE: [(MarkKind, &str, &str); 15] = [
     (MarkKind::CommandEnd, "D;127", "ms=1500"),
     (MarkKind::Folder, "F", "folder=/Users/me/a%20b"),
     (MarkKind::LineGoesOn, "S", ""),
+    (MarkKind::Names, "N", "names=git ls 100%25"),
     (MarkKind::Reply, "R", "to=7;last=;line=git%20push%3B ls"),
     (MarkKind::Reply, "R", "to=12;last=3;line-too-long"),
     (MarkKind::Reply, "R", "to=1;last=1;taken"),

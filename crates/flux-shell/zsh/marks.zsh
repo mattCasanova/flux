@@ -44,6 +44,8 @@
 #   that, is said to be taken, and is theirs to do with as they will.
 # - A line that is asked about before it runs (`setopt correct`) is not said
 #   to be: typed ahead, its prompt is taken to be open until it is answered.
+# - `zstat` is there, and the shell looks for programs anew (`rehash`) when a
+#   folder on their PATH has changed.
 # - PROMPT_SP is off, whatever they set: zsh would write a `%` and
 #   blanks to the row's end after output that ends no line, before any
 #   hook runs, and so into the command's block. Flux puts what comes
@@ -236,9 +238,34 @@ __flux_start_prompt() {
     __flux_send F "folder=$REPLY;"
     __flux_folder=$PWD
   fi
+  __flux_say_names
   __flux_stayed=
   __flux_send A
   __flux_prompted=1
+}
+
+# Every name this shell can run, for the colors of what is typed: said at the
+# first prompt, and again where one is new or gone. Names alone, and never what
+# an alias stands for. zsh keeps its list of programs from when it last looked,
+# and one installed since is not on it: it looks again where a folder on PATH
+# has changed. One of a completion's own functions (`_git`) is typed by nobody,
+# and a name with a blank or a quote in it by nobody as it is.
+__flux_say_names() {
+  local REPLY
+  local -a times names
+  builtin zstat -A times +mtime -- ${^path}(N-/) 2>/dev/null
+  if [[ "$PATH:$times" != $__flux_path ]]; then
+    __flux_path="$PATH:$times"
+    builtin rehash
+  fi
+  local all="$__flux_path:${#commands}:${(k)aliases}:${(k)saliases}:${(k)functions}"
+  if [[ $all != $__flux_names ]]; then
+    __flux_names=$all
+    names=(${(k)commands} ${(k)builtins} ${(k)reswords} ${(k)aliases} ${(k)functions:#_*})
+    names=(${(u)names:#*[^A-Za-z0-9._+:@,/%=!?\[\]{}~^-]*})
+    __flux_escape "${(j: :)names}"
+    __flux_send N "names=$REPLY;"
+  fi
 }
 
 # Called by the line editor once the prompt is drawn. What was not
@@ -479,8 +506,10 @@ __flux_hand_back() {
 typeset -g __flux_folder= __flux_hooks_run= __flux_prompted= __flux_runs= __flux_word= __flux_stayed= __flux_taken=
 typeset -ga __flux_asks=() __flux_handed=()
 typeset -g __flux_prompt_away= __flux_their_prompt= __flux_their_rprompt=
+typeset -g __flux_path= __flux_names=
 typeset -gF __flux_started=0
 builtin zmodload -F -s zsh/datetime p:EPOCHREALTIME
+builtin zmodload -F -s zsh/stat b:zstat
 __flux_keep_hooks
 # For the first prompt, should their files set the hooks anew.
 __flux_ask_after_hooks 0 ''

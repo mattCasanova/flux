@@ -4,6 +4,7 @@ use flux_mux::PaneId;
 
 use crate::branches::BranchRead;
 use crate::completion::CompletionFound;
+use crate::paths::PathsFound;
 
 // What a thread other than the one that draws has to tell the
 // engine. It never touches the state: it puts one of these in the
@@ -25,6 +26,8 @@ pub enum News {
     History(Found),
     // What a word in a pane's box may be completed to, looked up for a Tab.
     Completion(CompletionFound),
+    // What of a line being typed is on the disk.
+    Paths(PathsFound),
 }
 
 impl News {
@@ -35,6 +38,7 @@ impl News {
             Self::Branch(_) => "a branch read",
             Self::History(_) => "history read",
             Self::Completion(_) => "what a Tab asked for",
+            Self::Paths(_) => "what is on the disk of a line typed",
         }
     }
 }

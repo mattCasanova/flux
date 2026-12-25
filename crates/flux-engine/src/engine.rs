@@ -18,6 +18,7 @@ use crate::inbox::{Inbox, Messenger};
 use crate::marked_shells::MarkedShells;
 use crate::news::News;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
+use crate::paths;
 use crate::router::{Router, StateStart, WindowShape};
 use crate::saved::Saved;
 use crate::settings;
@@ -144,6 +145,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 clipboard: Box::new(Clipboard::new()),
                 branches: Box::new(BranchWorker::start(messenger.clone())),
                 completions: Box::new(completion::worker(messenger.clone())),
+                paths: Box::new(paths::worker(messenger.clone())),
                 history: Box::new(history_worker(history, messenger.clone())),
             },
             handed(&renderer, &clock, clock.now()),
@@ -354,9 +356,11 @@ mod tests {
             .iter()
             .map(|news| match news {
                 News::Shell(pane) => Some(*pane),
-                News::NotSaved(_) | News::Branch(_) | News::History(_) | News::Completion(_) => {
-                    None
-                }
+                News::NotSaved(_)
+                | News::Branch(_)
+                | News::History(_)
+                | News::Completion(_)
+                | News::Paths(_) => None,
             })
             .collect();
         assert_eq!(panes, [Some(second), Some(first), Some(second)]);

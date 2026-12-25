@@ -93,6 +93,18 @@ impl History {
         self.at(past + nth)
     }
 
+    // The rest of the newest that begins with all of what is typed, of those
+    // whose rest whoever asks takes. Capitals count, as they do to a shell.
+    pub fn rest_of<F>(&self, typed: &str, takes: F) -> Option<&str>
+    where
+        F: Fn(&str) -> bool,
+    {
+        let newest_first = self.entries.iter().rev();
+        newest_first
+            .filter_map(|entry| entry.command().strip_prefix(typed))
+            .find(|rest| !rest.is_empty() && takes(rest))
+    }
+
     fn nth(&self, place: usize) -> usize {
         place.saturating_sub(self.first).min(self.entries.len())
     }

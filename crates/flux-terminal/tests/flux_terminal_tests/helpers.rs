@@ -82,6 +82,7 @@ pub(crate) fn shown(terminal: &mut Terminal) -> (Vec<Row>, (u16, u16)) {
 pub(crate) fn with_no_word_of_marks(latest: Latest) -> Latest {
     Latest {
         started: Vec::new(),
+        names: None,
         facts: Facts::NONE,
         frame: latest.frame.map(|frame| frame.with_typed(Vec::new())),
         ..latest

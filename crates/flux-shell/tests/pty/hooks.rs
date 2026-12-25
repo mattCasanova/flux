@@ -257,6 +257,7 @@ precmd_functions+=(theme)
             ShellMark::CommandStart(_)
             | ShellMark::Folder(_)
             | ShellMark::LineGoesOn
+            | ShellMark::Names(_)
             | ShellMark::Reply(_) => {}
         }
     }

@@ -3,6 +3,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use flux_complete::{Around, Look};
+use flux_history::History;
 use flux_keys::{KeyboardReport, keyboard_report_bytes};
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
@@ -153,11 +154,15 @@ impl PaneShell {
             facts,
             replies,
             started,
+            names,
         } = self.shell.latest();
         if ended && !mem::replace(&mut self.ended, true) {
             self.shell_ended();
         }
         self.modes = modes;
+        if let Some(names) = names {
+            self.pane_box.names_are(names.as_bytes());
+        }
         self.pane_box.learn(&facts, replies);
         self.told.learn(facts);
         self.for_history.started.extend(started);
@@ -225,6 +230,11 @@ impl PaneShell {
             home: home.map(Path::to_path_buf),
             panes: self.told.folder().map(Path::to_path_buf),
         }
+    }
+
+    pub(crate) fn looks_beside(&mut self, history: &History, home: Option<&Path>) -> bool {
+        let around = self.around(home);
+        self.pane_box.looks_beside(&around, history)
     }
 
     pub(crate) const fn pane_box_mut(&mut self) -> &mut PaneBox {

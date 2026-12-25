@@ -23,8 +23,8 @@ use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
     BranchAsked, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
-    EngineHistory, EngineShell, Handed, MakeShell, News, NoShell, NotSaved, Router, Sent,
-    ShellStart, StateStart, TestCards, WindowShape,
+    EngineHistory, EnginePaths, EngineShell, Handed, MakeShell, News, NoShell, NotSaved,
+    PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_history::Entry;
@@ -208,6 +208,8 @@ struct Threadless {
     terminal: Terminal,
     // What is written once its pane is no longer on screen.
     behind: Vec<headers::Piece>,
+    // The takes made here to know each prompt, as some things are given once.
+    said: Vec<Latest>,
 }
 
 impl Threadless {
@@ -215,16 +217,21 @@ impl Threadless {
         Self {
             terminal,
             behind: Vec::new(),
+            said: Vec::new(),
         }
     }
 }
 
-// Each piece, and the branch of the prompt it left.
-fn write(terminal: &mut Terminal, pieces: Vec<headers::Piece>) {
+// Each piece, and the branch of the prompt it left. What was taken on the way
+// is given back.
+fn write(terminal: &mut Terminal, pieces: Vec<headers::Piece>) -> Vec<Latest> {
+    let mut taken = Vec::new();
     for piece in pieces {
         // No program is there to be answered.
         let _answers = terminal.feed(piece.written.as_bytes());
-        let prompt = terminal.latest().facts.prompt;
+        let latest = terminal.latest();
+        let prompt = latest.facts.prompt.clone();
+        taken.push(latest);
         if let Some((prompt, folder)) =
             prompt.and_then(|prompt| Some((prompt.block, prompt.folder?)))
         {
@@ -237,6 +244,7 @@ fn write(terminal: &mut Terminal, pieces: Vec<headers::Piece>) {
     }
     // The frame is the engine's to take.
     let _answers = terminal.feed(b"\x1b[m");
+    taken
 }
 
 impl EngineShell for Threadless {
@@ -246,12 +254,19 @@ impl EngineShell for Threadless {
 
     fn show(&mut self, shown: bool) {
         if !shown {
-            write(&mut self.terminal, std::mem::take(&mut self.behind));
+            let more = write(&mut self.terminal, std::mem::take(&mut self.behind));
+            self.said.extend(more);
         }
     }
 
     fn latest(&mut self) -> Latest {
-        self.terminal.latest()
+        let mut latest = self.terminal.latest();
+        let before = std::mem::take(&mut self.said).into_iter();
+        let (started, names): (Vec<_>, Vec<_>) =
+            before.map(|take| (take.started, take.names)).unzip();
+        latest.started.splice(..0, started.into_iter().flatten());
+        latest.names = latest.names.or_else(|| names.into_iter().flatten().last());
+        latest
     }
 
     fn branch_is(&mut self, told: BranchTold) {
@@ -307,10 +322,11 @@ impl MakeShell for Shells {
                 let session = written.remove(0);
                 let setup = start.setup.clone().with_nonce(headers::nonce());
                 let mut terminal = Terminal::in_pane(start.size.grid, start.size.heights, setup);
-                write(&mut terminal, session.pieces);
+                let said = write(&mut terminal, session.pieces);
                 Ok(Box::new(Threadless {
                     terminal,
                     behind: session.behind,
+                    said,
                 }))
             }
         }
@@ -338,6 +354,10 @@ struct NobodyLooks;
 
 impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
+}
+
+impl EnginePaths for NobodyLooks {
+    fn look_at(&mut self, _: PathsAsked, _: Instant) {}
 }
 
 // What a Tab asked, for the scene to answer.
@@ -702,6 +722,7 @@ fn start(
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
         completions: Box::new(wanted),
+        paths: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),
     })
 }

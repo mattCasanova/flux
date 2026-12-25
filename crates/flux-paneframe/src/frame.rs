@@ -272,4 +272,7 @@ pub struct Latest {
     // same way. The one that runs is among the facts too, but one that ended
     // between two takes is here alone. One whose line was not said is not.
     pub started: Vec<HiddenBytes>,
+    // Every name its shell can run, with a blank between two, at the first take
+    // after it has said them, which it does as they change.
+    pub names: Option<HiddenBytes>,
 }

@@ -28,6 +28,12 @@ const BOX_LINES: &str = "box-lines";
 const BOX_WRAPPED: &str = "box-wrapped";
 const BOX_MOST: &str = "box-most";
 pub(crate) const BOX_PANES: &str = "box-panes";
+// The names the shells of these scenes can run.
+const NAMES: &str = "names=git cargo ls mv for in do done;";
+// A line of each color, and one that a command run before goes on from.
+const BOX_COLORS: &str = "box-colors";
+const BOX_OFFER: &str = "box-offer";
+const COLORED: &str = "git log --oneline -- 'a file' $HOME | gerp \"$(ls -l)\" > out # why";
 const HALF_TYPED: &str = "git commit -m \"fix: a qu";
 const LONG_LINE: &str = "cargo run --release -- simulate --bodies 9 --from 2026-12-24 --to 2036-12-24 --step 60s --integrator fourth-order --output /tmp/orbits.csv --quiet --threads 8 --checkpoint /tmp/orbits.bin --checkpoint-every 30d --only mercury,venus,earth --label \"the inner three\"";
 const LOOP: &str = "for body in mercury venus earth; do\n  cargo run --release -- simulate --only $body\n  mv orbits.csv $body.csv\ndone | te";
@@ -37,7 +43,9 @@ const UP_FROM_THE_LAST: usize = 15;
 const DOWN_AGAIN: usize = 4;
 // A selection dragged over two lines of the output.
 const SELECTED: &str = "selected";
-pub(crate) const SCENES: [&str; 12] = [
+pub(crate) const SCENES: [&str; 14] = [
+    BOX_COLORS,
+    BOX_OFFER,
     HEADER,
     RUNNING,
     SCROLLED,
@@ -167,9 +175,10 @@ pub(crate) const LONG: &str =
 pub(crate) fn session(folder: &str, commands: &[On]) -> Session {
     let mut pieces = wrote(commands);
     if let Some(first) = pieces.first_mut() {
-        first
-            .written
-            .insert_str(0, &mark("F", &format!("folder={folder};")));
+        first.written.insert_str(
+            0,
+            &[mark("F", &format!("folder={folder};")), mark("N", NAMES)].concat(),
+        );
     }
     Session {
         pieces,
@@ -236,10 +245,12 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
                 behind: Vec::new(),
             }]
         }
-        BOX | SELECTED | BOX_LINES | BOX_WRAPPED | BOX_MOST => vec![session(
-            PROJECT,
-            &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
-        )],
+        BOX | BOX_COLORS | BOX_OFFER | SELECTED | BOX_LINES | BOX_WRAPPED | BOX_MOST => {
+            vec![session(
+                PROJECT,
+                &all_on(MAIN, [&STATUS, &BUILD, &LIST, &TEST, &LOG]),
+            )]
+        }
         BOX_RUNNING => vec![session(
             PROJECT,
             &[(&STATUS, Some(FIX)), (&SERVES, Some(FIX))],
@@ -280,6 +291,8 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
             }),
             Step::Give(Input::PointerMoved(Point::new(500.0, 700.0))),
         ],
+        BOX_COLORS => keys_of(COLORED),
+        BOX_OFFER => keys_of("git s"),
         BOX_LINES => keys_of(LOOP),
         BOX_WRAPPED => keys_of(LONG_LINE),
         BOX_MOST => {

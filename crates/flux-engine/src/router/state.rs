@@ -16,6 +16,7 @@ use crate::completion::EngineCompletions;
 use crate::contents::Contents;
 use crate::history::{EngineHistory, SharedHistory};
 use crate::menu_link::MenuLink;
+use crate::paths::EnginePaths;
 use crate::shell::MakeShell;
 
 // What the views need of the window: its size, and how much of its
@@ -52,6 +53,7 @@ pub struct StateStart {
     pub clipboard: Box<dyn EngineClipboard>,
     pub branches: Box<dyn EngineBranches>,
     pub completions: Box<dyn EngineCompletions>,
+    pub paths: Box<dyn EnginePaths>,
     pub history: Box<dyn EngineHistory>,
 }
 
@@ -85,6 +87,7 @@ pub(super) struct State {
     pub(super) clipboard: Box<dyn EngineClipboard>,
     pub(super) branches: Box<dyn EngineBranches>,
     pub(super) completions: Box<dyn EngineCompletions>,
+    pub(super) paths: Box<dyn EnginePaths>,
     pub(super) history: SharedHistory,
 }
 
@@ -120,6 +123,7 @@ impl State {
             clipboard: start.clipboard,
             branches: start.branches,
             completions: start.completions,
+            paths: start.paths,
             history: SharedHistory::new(start.history),
         }
     }

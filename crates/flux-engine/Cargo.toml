@@ -31,6 +31,7 @@ flux-shell = { workspace = true }
 flux-shellsession = { workspace = true }
 flux-terminal = { workspace = true }
 flux-window = { workspace = true }
+flux-words = { workspace = true }
 flux-renderer = { workspace = true }
 flux-theme = { workspace = true }
 flux-config = { workspace = true }

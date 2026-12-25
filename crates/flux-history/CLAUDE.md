@@ -23,6 +23,7 @@ by Matt.)
   10,000, so that files read late have room before. Who walks says which
   commands it can take, and the rest are passed over. Files read late that
   hold what ran meanwhile have it there once, where nothing ran between.
+  `rest_of` is what the newest that begins with a text goes on with.
 Limits: a command another terminal saved late is among the newest until the
 next start. A shell that tidies the blank off a line's front has it kept. A
 file with no times that was written anew beyond telling has nothing new; one

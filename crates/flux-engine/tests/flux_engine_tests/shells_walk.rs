@@ -9,7 +9,9 @@ use flux_clipboard::Held;
 use flux_complete::Look;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
-use flux_engine::{BranchRead, CompletionAsked, Handed, News, NotSaved, Router, WindowShape};
+use flux_engine::{
+    BranchRead, CompletionAsked, Handed, News, NotSaved, PathsFound, Router, WindowShape,
+};
 use flux_font::CellSize;
 use flux_history::Entry;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
@@ -29,7 +31,7 @@ use crate::drive::{
     Around, DATE, LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds,
     in_full, key_of, noting_around, panes_room, places,
 };
-use crate::fakes::{Board, Keeper, ShellsRecord, Wanted, is_a_submit, is_an_ask};
+use crate::fakes::{Board, Disk, Keeper, ShellsRecord, Wanted, is_a_submit, is_an_ask};
 use crate::tab_rows::rows_drawn;
 
 const STEPS: usize = 2_500;
@@ -166,7 +168,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // right, whatever the call was.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 5;
+const NEWS_KINDS: usize = 6;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -234,6 +236,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::Branch(_) => "Branch",
         News::History(_) => "History",
         News::Completion(_) => "Completion",
+        News::Paths(_) => "Paths",
     }
 }
 
@@ -290,6 +293,7 @@ struct Walk {
     shells: Rc<ShellsRecord>,
     keeper: Rc<Keeper>,
     wanted: Rc<Wanted>,
+    looked_at: Rc<Disk>,
     window: Size,
     screen: Screen,
     now: Instant,
@@ -360,6 +364,7 @@ impl Walk {
             shells,
             keeper: around.keeper,
             wanted: around.wanted,
+            looked_at: around.looked_at,
             window: window.size,
             screen: PLAIN,
             now: Instant::now(),
@@ -608,7 +613,8 @@ impl Walk {
             | News::NotSaved(_)
             | News::Branch(_)
             | News::History(_)
-            | News::Completion(_) => None,
+            | News::Completion(_)
+            | News::Paths(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -885,6 +891,10 @@ impl Walk {
         self.input(Input::Key(named(NamedKey::End)));
         for character in format!("ls {root}{start}").chars() {
             self.input(Input::Key(typed(&character.to_string())));
+        }
+        if let Some(asked) = self.looked_at.asked().pop() {
+            let there = vec![is_whole; asked.paths.len()];
+            self.hear(News::Paths(PathsFound { asked, there }));
         }
         // Typing lets go of what is selected of the output, with a take that may
         // learn that a command runs.

@@ -59,6 +59,7 @@ impl EngineShell for TestCard {
             facts: Facts::NONE,
             replies: Vec::new(),
             started: Vec::new(),
+            names: None,
         }
     }
 

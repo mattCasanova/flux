@@ -3,6 +3,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use flux_complete::Look;
+use flux_history::History;
 use flux_keys::KeyboardReport;
 use flux_math::{RowsUp, TerminalSize};
 use flux_paneframe::{PaneFrame, Selecting, Spot};
@@ -125,6 +126,14 @@ impl PaneContent {
 
     fn keep_new(&mut self, NewInPane { frame, in_the_box }: NewInPane) -> bool {
         self.keep(frame) || in_the_box
+    }
+
+    // Beside the text in its box.
+    pub(crate) fn looks_beside(&mut self, history: &History, home: Option<&Path>) -> bool {
+        match &mut self.fills {
+            Fills::Shell(shell) => shell.looks_beside(history, home) && self.shown,
+            Fills::Reason(_) => false,
+        }
     }
 
     // Nor has a reason a menu.

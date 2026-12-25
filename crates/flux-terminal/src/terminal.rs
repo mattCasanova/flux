@@ -210,6 +210,7 @@ impl Terminal {
             facts,
             replies: self.output.take_replies(),
             started: self.output.take_started(),
+            names: self.output.take_names(),
         }
     }
 }

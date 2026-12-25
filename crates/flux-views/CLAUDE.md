@@ -93,7 +93,10 @@ header, at most (Matt, 2026-12-22). A caret past a full row has a row. Up and
 Down keep a column, and from the first and the last row walk the `History` lent
 (`walk.rs`); Escape, an edit, Enter or Ctrl+C ends that. Tab is its owner's to
 answer (`BoxKey::Completes`), by `replace`: other text for a part of its own,
-as one edit. It is typed and pasted
+as one edit. What is drawn beside its text is handed on with it (`BoxShown`):
+what its parts are (`Painted`, whose `Ink` has the old Flux's colors, a line
+under what is on the disk), and in gray what is offered after it, a line cut
+with a mark (`beside.rs`). It is typed and pasted
 to 64 KiB at most; what is handed back may be over. Control characters are not
 pasted, and a command with one is passed over. (Claude's, not yet read by
 Matt, where no name is.) A frame

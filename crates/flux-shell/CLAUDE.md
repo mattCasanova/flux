@@ -74,8 +74,9 @@ theirs again for a command and their hooks; and `PROMPT_SP` is off, so
 that zsh writes no `%` into the block of output that ends no line.
 What whoever reads the marks must know:
 - Each prompt is, in order: the command's end (`D`), before any
-  `precmd` hook of the person's; the folder where it is new (`F`) and
-  the prompt's start (`A`), after all of them; and where typing starts
+  `precmd` hook of the person's; the folder where it is new (`F`), the names
+  the shell can run where one is new or gone (`N`, the old Flux's) and the
+  prompt's start (`A`), after all of them; and where typing starts
   (`B`), at that same place. A command's start (`C`) comes after their
   `preexec` hooks.
 - Ctrl+C, Enter on an empty line and a line that does not parse send

@@ -210,6 +210,7 @@ mod tests {
     use crate::history::EngineHistory;
     use crate::inbox::{Inbox, Messenger};
     use crate::news::News;
+    use crate::paths::{EnginePaths, PathsAsked};
     use crate::router::{Router, StateStart, WindowShape};
     use crate::terminal_font;
     use crate::test_card::TestCards;
@@ -227,6 +228,10 @@ mod tests {
 
     impl EngineCompletions for NobodyLooks {
         fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
+    }
+
+    impl EnginePaths for NobodyLooks {
+        fn look_at(&mut self, _: PathsAsked, _: Instant) {}
     }
 
     // Nothing run here is kept.
@@ -617,6 +622,7 @@ mod tests {
                 clipboard: Box::new(NothingCopied),
                 branches: Box::new(NobodyLooks),
                 completions: Box::new(NobodyLooks),
+                paths: Box::new(NobodyLooks),
                 history: Box::new(NobodyKeeps),
             },
             Handed {

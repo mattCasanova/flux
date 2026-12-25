@@ -34,8 +34,8 @@ new copies no rows. At every take it also says what the shell's marks
 tell of it (`facts`, a `Facts`; `flux-terminal`, "The facts"), as that
 may never be in a frame. Its shell's replies to what
 it was sent (`replies`, each with a number to match) and the line of each
-command it started (`started`) are given once (Claude's, not yet read by
-Matt). It says what the shell's
+command it started (`started`) are given once, and so are the names it can
+run (`names`), as they change (Claude's, not yet read by Matt). It says what the shell's
 program has asked for (`modes`, a `Modes`) at
 every take, with a frame or with none: whoever holds the pane
 keeps the last and turns a key into bytes by it, and says where

@@ -16,7 +16,9 @@ use flux_testscene::{
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
-use crate::fakes::{Board, Desk, DeskShells, Keeper, Lookups, NotingShells, ShellsRecord, Wanted};
+use crate::fakes::{
+    Board, Desk, DeskShells, Disk, Keeper, Lookups, NotingShells, ShellsRecord, Wanted,
+};
 
 // A test program cannot add methods to `Router`, another
 // crate's type, so the ones the tests call on it are a trait of
@@ -147,6 +149,7 @@ pub(crate) fn start_with(
         branches: Rc::<Lookups>::default().stand_in(),
         // Nor here: those of a Tab (`completion.rs`) put their own there.
         completions: Rc::<Wanted>::default().stand_in(),
+        paths: Rc::<Disk>::default().stand_in(),
         // Nothing was run before: the tests of the history
         // (`history.rs`) put their own there.
         history: Rc::<Keeper>::default().stand_in(),
@@ -187,6 +190,7 @@ pub(crate) struct Around {
     pub(crate) board: Rc<Board>,
     pub(crate) keeper: Rc<Keeper>,
     pub(crate) wanted: Rc<Wanted>,
+    pub(crate) looked_at: Rc<Disk>,
 }
 
 // The same, with all that stands in for the system.
@@ -201,6 +205,7 @@ pub(crate) fn noting_around(
         clipboard: around.board.stand_in(),
         history: around.keeper.stand_in(),
         completions: around.wanted.stand_in(),
+        paths: around.looked_at.stand_in(),
         ..start_with(window, Keymap::defaults(), sidebar, Box::new(shells))
     };
     (Router::new(start, at_any_moment(text)), record)
