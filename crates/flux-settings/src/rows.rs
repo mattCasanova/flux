@@ -102,6 +102,7 @@ fn kind(setting: Setting) -> Kind {
             |config| config.cursor.style == CursorStyle::Underline,
             Change::CursorUnderline,
         ),
+        Setting::CursorBlink => toggle(|config| config.cursor.blink, Change::CursorBlink),
         Setting::SidebarShown => toggle(|config| config.sidebar.shown, Change::SidebarShown),
         Setting::SidebarRail => toggle(|config| config.sidebar.rail, Change::SidebarRail),
         Setting::SidebarAnimate => toggle(|config| config.sidebar.animate, Change::SidebarAnimate),

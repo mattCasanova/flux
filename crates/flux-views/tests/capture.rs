@@ -136,6 +136,7 @@ mod tests {
             frames: seen.frames,
             terminal: TerminalStyle::new(TERMINAL_FONT),
             has_keyboard: seen.mux.current_tab().map(Tab::focus),
+            cursor_is_on: true,
             notice: seen.notice,
         };
         root.draw(bounds, context, &mut list);

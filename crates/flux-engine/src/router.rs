@@ -17,6 +17,7 @@ use crate::news::News;
 use crate::theme_files::ThemeJob;
 
 mod actions;
+mod blink;
 mod clock;
 mod colors;
 mod door;

@@ -93,16 +93,12 @@ fn a_file_in_use_today_gives_what_flux_uses_and_lists_the_rest() {
     assert!(!config.sidebar.animate);
     assert_eq!(config.sidebar.width, 269.0);
     assert_eq!(config.theme.name.as_deref(), Some("tokyo-night-neon"));
+    assert!(config.cursor.blink);
     let mut later = loaded.later;
     later.sort();
     assert_eq!(
         later,
-        [
-            "[cursor] blink",
-            "[theme] background",
-            "[theme] red",
-            "[window] confirm_quit",
-        ]
+        ["[theme] background", "[theme] red", "[window] confirm_quit",]
     );
 }
 

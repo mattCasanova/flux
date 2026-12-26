@@ -86,6 +86,7 @@ fn draw(folder: &Path) -> Result<(), Box<dyn Error>> {
             frames: &given.frames,
             terminal: TerminalStyle::new(TERMINAL_FONT),
             has_keyboard: None,
+            cursor_is_on: true,
             notice: None,
         };
         root.draw(WINDOW, context, &mut list);

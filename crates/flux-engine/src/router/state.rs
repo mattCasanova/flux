@@ -10,6 +10,7 @@ use flux_notices::Notices;
 use flux_theme::{Theme, ThemeListed};
 use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
+use super::blink::Blink;
 use super::colors::Colors;
 use super::selecting::Selects;
 use crate::branches::EngineBranches;
@@ -100,6 +101,7 @@ pub(super) struct State {
     pub(super) sidebar: Sidebar,
     pub(super) main_area: MainArea,
     pub(super) footer: Footer,
+    pub(super) blink: Blink,
     // What the settings file last said of what a running window takes: a
     // change to the file is told from it.
     pub(super) live: Live,
@@ -169,6 +171,7 @@ impl State {
             notices: Notices::new(),
             menu_bar: MenuLink::new(),
             quitting: false,
+            blink: Blink::default(),
             menu_is_open: false,
             selects: Selects::default(),
             contents: Contents::new(

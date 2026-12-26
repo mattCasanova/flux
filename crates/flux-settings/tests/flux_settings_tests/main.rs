@@ -19,7 +19,7 @@ mod theme;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 18] = [
+const ALL: [Setting; 19] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -31,6 +31,7 @@ const ALL: [Setting; 18] = [
     Setting::InputColor,
     Setting::CompletionHidden,
     Setting::CursorUnderline,
+    Setting::CursorBlink,
     Setting::Theme,
     Setting::SidebarShown,
     Setting::SidebarRail,
@@ -96,6 +97,7 @@ fn settings() -> Config {
         },
         cursor: Cursor {
             style: CursorStyle::Underline,
+            blink: true,
         },
         scrollback: Scrollback { lines: 5_000 },
         ui: Ui {
@@ -203,8 +205,9 @@ fn numbers() -> Vec<Case> {
     ]
 }
 
-// Those of a pane's box, which are on where the file does not say.
-fn box_toggles() -> [Case; 2] {
+// Those of a pane's box, which are on where the file does not say, and the
+// cursor's blink.
+fn more_toggles() -> [Case; 3] {
     let showing = [Control::Toggle(true), Control::Toggle(false)];
     [
         case(
@@ -220,6 +223,13 @@ fn box_toggles() -> [Case; 2] {
             Part::Less,
             Change::CompletionHidden(false),
             "[completion] show_hidden = false",
+        ),
+        case(
+            Setting::CursorBlink,
+            [Control::Toggle(true), Control::Toggle(false)],
+            Part::Less,
+            Change::CursorBlink(false),
+            "[cursor] blink = false",
         ),
     ]
 }
@@ -281,7 +291,7 @@ fn toggles() -> Vec<Case> {
 
 #[test]
 fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and_the_file() {
-    let cases = numbers().into_iter().chain(toggles()).chain(box_toggles());
+    let cases = numbers().into_iter().chain(toggles()).chain(more_toggles());
     let cases: Vec<Case> = cases.collect();
     let covered: Vec<Setting> = cases.iter().map(|case| case.setting).collect();
     for setting in ALL {

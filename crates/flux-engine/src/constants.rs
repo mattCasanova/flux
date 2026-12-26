@@ -52,6 +52,9 @@ pub(crate) const COLOR_NOT_CHANGED: &str = "color not changed: ";
 pub(crate) const NO_THEME_WRITER: &str = "nothing is writing themes";
 pub(crate) const NOW_ON_A_COPY: &str = "now editing a copy: ";
 pub(crate) const COPY_NOT_NAMED: &str = "color not changed: the settings file could not be written";
+// The old Flux's: a blinking cursor is on for this long and off for as
+// long.
+pub(crate) const CURSOR_TURN: Duration = Duration::from_millis(530);
 pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
 // The one place the engine says which platform's keyboard a key
 // typed to a shell is read as. What the keyboard is, the platform

@@ -22,6 +22,7 @@ pub enum Change {
     InputColor(bool),
     CompletionHidden(bool),
     CursorUnderline(bool),
+    CursorBlink(bool),
     // By the name the settings file takes.
     Theme(String),
     // A color of the theme in use: written in a theme's file, and in no
@@ -50,6 +51,7 @@ impl Change {
             Self::InputColor(_) => Setting::InputColor,
             Self::CompletionHidden(_) => Setting::CompletionHidden,
             Self::CursorUnderline(_) => Setting::CursorUnderline,
+            Self::CursorBlink(_) => Setting::CursorBlink,
             Self::Theme(_) => Setting::Theme,
             Self::Color(slot, _) => Setting::Color(*slot),
             Self::SidebarShown(_) => Setting::SidebarShown,
@@ -75,6 +77,7 @@ impl Change {
             Self::InputColor(on) => config.input.color = *on,
             Self::CompletionHidden(on) => config.completion.show_hidden = *on,
             Self::CursorUnderline(on) => config.cursor.style = cursor(*on),
+            Self::CursorBlink(on) => config.cursor.blink = *on,
             Self::Theme(name) => config.theme.name = Some(name.clone()),
             // No setting: the theme's file holds it.
             Self::Color(..) => {}
@@ -116,6 +119,7 @@ impl Change {
             Self::InputColor(on) => rows::INPUT_COLOR.set_to(*on),
             Self::CompletionHidden(on) => rows::COMPLETION_SHOW_HIDDEN.set_to(*on),
             Self::CursorUnderline(on) => rows::CURSOR_STYLE.set_to(cursor(*on)),
+            Self::CursorBlink(on) => rows::CURSOR_BLINK.set_to(*on),
             Self::Theme(name) => rows::THEME_NAME.set_to(name),
             Self::SidebarShown(on) => rows::SIDEBAR_VISIBLE.set_to(*on),
             Self::SidebarRail(on) => rows::SIDEBAR_RAIL.set_to(*on),

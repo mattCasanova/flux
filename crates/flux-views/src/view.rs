@@ -40,6 +40,10 @@ pub struct Context<'a> {
     // whoever hands this in says it once. A pane's cursor is drawn
     // by it.
     pub has_keyboard: Option<PaneId>,
+    // False in the half of a blinking cursor's turn it is not drawn in:
+    // then the pane that is typed at has none, and a caret in its box has
+    // none. A cursor nobody types at does not blink.
+    pub cursor_is_on: bool,
     // What Flux has to say at this moment, if anything.
     pub notice: Option<&'a Notice>,
 }
@@ -85,6 +89,7 @@ pub(crate) mod tests {
                 terminal: TerminalStyle::new(TERMINAL_FONT),
                 // The pane in focus, in a window with the keyboard.
                 has_keyboard: self.tabs.current_tab().map(Tab::focus),
+                cursor_is_on: true,
                 notice: None,
             }
         }

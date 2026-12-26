@@ -201,10 +201,28 @@ fn a_block_is_under_its_character_and_an_underline_a_bar_and_a_border_are_over_i
         assert_eq!(over_text(with_style(&given, shape)), over, "{shape:?}");
         let not_typed_at = Context {
             has_keyboard: None,
+            cursor_is_on: true,
             ..with_style(&given, shape)
         };
         assert!(over_text(not_typed_at), "a border, for {shape:?}");
     }
+}
+
+// `[cursor] blink`: whoever reads the clock says which half of a turn a
+// draw is in.
+#[test]
+fn in_the_off_half_of_a_blink_the_pane_typed_at_has_no_cursor_and_a_border_stays() {
+    let given = showing(frame(&["$ ls"], Cursor::at(4, 0)));
+    let off = Context {
+        cursor_is_on: false,
+        ..given.context(None)
+    };
+    assert_eq!(fills_with(off), []);
+    let not_typed_at = Context {
+        has_keyboard: None,
+        ..off
+    };
+    assert_eq!(fills_with(not_typed_at)[0].kind, BORDER);
 }
 
 // How thick a line is, is the view's to say, in points: 0.12 of the
@@ -284,6 +302,7 @@ fn only_the_pane_typing_goes_to_draws_its_cursor_solid_and_the_other_draws_a_bor
     assert_eq!(kinds(given.context(None)), [[BORDER], [FillKind::Whole]]);
     let the_left_has_it = Context {
         has_keyboard: Some(left),
+        cursor_is_on: true,
         ..given.context(None)
     };
     assert_eq!(kinds(the_left_has_it), [[FillKind::Whole], [BORDER]]);
@@ -296,6 +315,7 @@ fn while_no_pane_has_the_keyboard_every_pane_draws_a_border() {
     let (given, _) = two_panes();
     let nobody = Context {
         has_keyboard: None,
+        cursor_is_on: true,
         ..given.context(None)
     };
     assert_eq!(kinds(nobody), [[BORDER], [BORDER]]);
@@ -308,6 +328,7 @@ fn a_border_is_drawn_for_every_shape_asked_for_and_for_every_shape_of_the_settin
             let given = showing(frame(&["$ ls"], Cursor::at(4, 0).asking(asked)));
             let without = Context {
                 has_keyboard: None,
+                cursor_is_on: true,
                 ..with_style(&given, settings)
             };
             assert_eq!(
@@ -353,6 +374,7 @@ fn the_character_at_an_underline_a_bar_or_a_border_keeps_its_own_color() {
     }
     let without_the_keys = Context {
         has_keyboard: None,
+        cursor_is_on: true,
         ..given.context(None)
     };
     assert_eq!(inks(without_the_keys), [(0, ink), (1, ink)]);
@@ -464,6 +486,7 @@ fn a_cursor_on_either_cell_of_a_wide_character_is_on_both_in_every_shape() {
         }
         let without_the_keyboard = Context {
             has_keyboard: None,
+            cursor_is_on: true,
             ..given.context(None)
         };
         assert_eq!(

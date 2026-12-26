@@ -176,6 +176,7 @@ fn context<'a>(given: &'a Given, kept: &'a Kept, pointer: Option<Point>) -> Cont
         frames: kept,
         // A page's pane is no pane with the keyboard.
         has_keyboard: None,
+        cursor_is_on: true,
         ..given.context(pointer)
     }
 }

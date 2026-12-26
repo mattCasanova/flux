@@ -21,11 +21,17 @@ use crate::live::at_the_start;
 
 // The settings file is read, and says this of the box.
 fn the_file_says(pane: &mut Pane, rules: PaneRules) -> bool {
+    let live = Live {
+        rules,
+        ..at_the_start()
+    };
+    the_file_has(pane, live)
+}
+
+// The settings file is read, and a running window is to take this from it.
+pub(crate) fn the_file_has(pane: &mut Pane, live: Live) -> bool {
     let read = News::Settings(SettingsRead::Taken {
-        live: Live {
-            rules,
-            ..at_the_start()
-        },
+        live,
         theme: Box::new(default_theme()),
         theme_named: None,
         problems: Vec::new(),

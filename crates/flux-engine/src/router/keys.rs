@@ -1,9 +1,9 @@
-use flux_input::{Composed, Composing, KeyInput};
+use flux_input::{Composed, Composing, KeyInput, Press};
 use flux_keys::{Action, KeyIs};
 use flux_mux::PaneId;
 use flux_views::Sidebar;
 
-use super::{State, actions, editing};
+use super::{State, actions, blink, editing};
 use crate::contents::{Contents, pages};
 use crate::handed::Handed;
 use crate::typing::{Outcome, Pasted, ReadBy, Typed, Typing};
@@ -11,6 +11,11 @@ use crate::typing::{Outcome, Pasted, ReadBy, Typed, Typing};
 // A chord's action comes first, whatever has the keys: only a key
 // that is no chord's is typing.
 pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
+    let shows_again = key.press == Press::Pressed && blink::key(state, handed.now);
+    key_does(state, key, handed) || shows_again
+}
+
+fn key_does(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
     let key_is = match state.keymap.key_is(key, state.modifiers) {
         KeyIs::Action(action) if editing::declines(state, action) => KeyIs::Typing,
         other => other,

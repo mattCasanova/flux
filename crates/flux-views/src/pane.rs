@@ -101,6 +101,9 @@ impl<'a> PaneView<'a> {
                 typed_at: self.typed_at,
             },
         );
+        // In the off half of its turn the cell is drawn as if no cursor
+        // were on it.
+        let cursor = cursor.filter(|_| context.cursor_is_on || !self.typed_at);
         let grid = |run: RowRun| {
             let down = run.top.get() * one_cell.height;
             let mut grid = CellGrid {

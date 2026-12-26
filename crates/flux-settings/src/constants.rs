@@ -18,6 +18,7 @@ pub const SECTIONS: &[Section] = &[
             Setting::InputColor,
             Setting::CompletionHidden,
             Setting::CursorUnderline,
+            Setting::CursorBlink,
         ],
     },
     Section {
@@ -72,6 +73,8 @@ pub(crate) const COMPLETION_HIDDEN_DETAIL: &str =
 pub(crate) const CURSOR_UNDERLINE: &str = "Underline cursor";
 pub(crate) const CURSOR_UNDERLINE_DETAIL: &str =
     "A bar under the character; off is a block over it";
+pub(crate) const CURSOR_BLINK: &str = "Blinking cursor";
+pub(crate) const CURSOR_BLINK_DETAIL: &str = "On and off about once a second";
 pub(crate) const THEME: &str = "Theme";
 pub(crate) const THEME_DETAIL: &str = "The colors of the terminal and of Flux's own screens";
 // The old Flux's words.

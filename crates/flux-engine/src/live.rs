@@ -32,6 +32,33 @@ pub struct PaneRules {
     pub offers_hidden: bool,
 }
 
+// As `Live::with_what_changed`, of how the terminal's text is drawn.
+fn style_with_what_changed(
+    has: TerminalStyle,
+    said: TerminalStyle,
+    says: TerminalStyle,
+) -> TerminalStyle {
+    let (font, said_font, says_font) = (has.font(), said.font(), says.font());
+    let font = Font {
+        face: font.face,
+        size: taken(font.size, &said_font.size, says_font.size),
+        weight: taken(font.weight, &said_font.weight, says_font.weight),
+        slant: taken(font.slant, &said_font.slant, says_font.slant),
+    };
+    TerminalStyle::new(font)
+        .with_bold_is_bright(taken(
+            has.bold_is_bright(),
+            &said.bold_is_bright(),
+            says.bold_is_bright(),
+        ))
+        .with_cursor(taken(has.cursor(), &said.cursor(), says.cursor()))
+        .with_cursor_blinks(taken(
+            has.cursor_blinks(),
+            &said.cursor_blinks(),
+            says.cursor_blinks(),
+        ))
+}
+
 impl PaneRules {
     #[must_use]
     pub const fn of(config: &Config) -> Self {
@@ -90,6 +117,7 @@ impl Live {
             },
             cursor: flux_config::Cursor {
                 style: terminal_font::cursor_setting(self.terminal.cursor()),
+                blink: self.terminal.cursor_blinks(),
             },
             terminal: own.terminal,
             scrollback: flux_config::Scrollback {
@@ -115,17 +143,6 @@ impl Live {
     // saved is not undone by a read of another.
     #[must_use]
     pub(crate) fn with_what_changed(self, said: Self, says: Self) -> Self {
-        let (has, said_font, says_font) = (
-            self.terminal.font(),
-            said.terminal.font(),
-            says.terminal.font(),
-        );
-        let font = Font {
-            face: has.face,
-            size: taken(has.size, &said_font.size, says_font.size),
-            weight: taken(has.weight, &said_font.weight, says_font.weight),
-            slant: taken(has.slant, &said_font.slant, says_font.slant),
-        };
         // Shown and as a rail are one setting, the sidebar's form: a
         // sidebar closed with its key is shown again as a rail when the
         // file comes to say a rail.
@@ -153,17 +170,7 @@ impl Live {
                 ),
                 down: taken(self.padding.down, &said.padding.down, says.padding.down),
             },
-            terminal: TerminalStyle::new(font)
-                .with_bold_is_bright(taken(
-                    self.terminal.bold_is_bright(),
-                    &said.terminal.bold_is_bright(),
-                    says.terminal.bold_is_bright(),
-                ))
-                .with_cursor(taken(
-                    self.terminal.cursor(),
-                    &said.terminal.cursor(),
-                    says.terminal.cursor(),
-                )),
+            terminal: style_with_what_changed(self.terminal, said.terminal, says.terminal),
             scrollback_lines: taken(
                 self.scrollback_lines,
                 &said.scrollback_lines,

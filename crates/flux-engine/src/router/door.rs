@@ -4,7 +4,7 @@ use std::time::Instant;
 use flux_config::Change;
 
 use super::state::{State, StateStart};
-use super::{clock, panes, rail};
+use super::{blink, clock, panes, rail};
 use crate::handed::Handed;
 use crate::theme_files::ThemeJob;
 
@@ -86,5 +86,6 @@ impl Door {
 fn make_it_hold(state: &mut State, handed: Handed<'_>) -> bool {
     let set_off = rail::aim(state, handed);
     let shows_another = panes::keep(state, handed);
+    blink::keep(state, handed.now);
     set_off || shows_another
 }

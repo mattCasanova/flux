@@ -17,6 +17,7 @@ pub struct TerminalStyle {
     font: Font,
     bold_is_bright: bool,
     cursor: CursorShape,
+    cursor_blinks: bool,
 }
 
 impl TerminalStyle {
@@ -29,6 +30,7 @@ impl TerminalStyle {
             font,
             bold_is_bright: true,
             cursor: CursorShape::Block,
+            cursor_blinks: false,
         }
     }
 
@@ -43,6 +45,14 @@ impl TerminalStyle {
     #[must_use]
     pub const fn with_cursor(self, cursor: CursorShape) -> Self {
         Self { cursor, ..self }
+    }
+
+    #[must_use]
+    pub const fn with_cursor_blinks(self, cursor_blinks: bool) -> Self {
+        Self {
+            cursor_blinks,
+            ..self
+        }
     }
 
     // The settings' size, weight and style: `[font]`.
@@ -63,5 +73,13 @@ impl TerminalStyle {
     #[must_use]
     pub const fn cursor(self) -> CursorShape {
         self.cursor
+    }
+
+    // Whether the cursor that typing goes to is on and off by turns:
+    // `[cursor] blink`. Which half of a turn a draw is in, whoever reads
+    // the clock says (`Context::cursor_is_on`).
+    #[must_use]
+    pub const fn cursor_blinks(self) -> bool {
+        self.cursor_blinks
     }
 }

@@ -3,11 +3,11 @@ use flux_math::{Padding, Size};
 use toml::{Table, Value};
 
 use crate::constants::{
-    COMPLETION_SHOW_HIDDEN, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE,
-    FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES, SHELL_LOGIN, SIDEBAR_ANIMATE,
-    SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT,
-    THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
-    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    COMPLETION_SHOW_HIDDEN, CURSOR_BLINK, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE,
+    FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES, SHELL_LOGIN,
+    SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT,
+    THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE, WINDOW_HEIGHT,
+    WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -93,6 +93,8 @@ pub struct Theme {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cursor {
     pub style: CursorStyle,
+    // On and off about once a second, where typing goes.
+    pub blink: bool,
 }
 
 // The old Flux's two: a block over the whole cell, or a line under
@@ -178,6 +180,15 @@ pub enum Login {
 }
 
 impl Login {
+    // As the file's row reads it: no word for it but "auto".
+    const fn of(read: Option<bool>) -> Self {
+        match read {
+            None => Self::Auto,
+            Some(true) => Self::Always,
+            Some(false) => Self::Never,
+        }
+    }
+
     #[must_use]
     pub const fn on(self, a_mac: bool) -> bool {
         match self {
@@ -234,6 +245,7 @@ impl Config {
             },
             cursor: Cursor {
                 style: value::read(table, &CURSOR_STYLE, problems),
+                blink: value::read(table, &CURSOR_BLINK, problems),
             },
             terminal: Terminal {
                 option_as_alt: value::read(table, &TERMINAL_OPTION_AS_ALT, problems),
@@ -255,11 +267,7 @@ impl Config {
                 show_hidden: value::read(table, &COMPLETION_SHOW_HIDDEN, problems),
             },
             shell: Shell {
-                login: match value::read(table, &SHELL_LOGIN, problems) {
-                    None => Login::Auto,
-                    Some(true) => Login::Always,
-                    Some(false) => Login::Never,
-                },
+                login: Login::of(value::read(table, &SHELL_LOGIN, problems)),
             },
             keys: keys(table, problems),
         }

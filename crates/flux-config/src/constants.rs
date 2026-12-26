@@ -38,6 +38,7 @@ pub(crate) const THEME: &str = "theme";
 pub(crate) const NAME: &str = "name";
 pub(crate) const BOLD_IS_BRIGHT: &str = "bold_is_bright";
 pub(crate) const CURSOR: &str = "cursor";
+pub(crate) const BLINK: &str = "blink";
 pub(crate) const TERMINAL: &str = "terminal";
 pub(crate) const OPTION_AS_ALT: &str = "option_as_alt";
 pub(crate) const SCROLLBACK: &str = "scrollback";
@@ -118,6 +119,7 @@ settings! {
     CURSOR_STYLE = [CURSOR] STYLE: Choice<CursorStyle> {
         default: ("block", CursorStyle::Block), others: &[("underline", CursorStyle::Underline)]
     };
+    CURSOR_BLINK = [CURSOR] BLINK: OnOrOff { default: false };
     TERMINAL_OPTION_AS_ALT = [TERMINAL] OPTION_AS_ALT: Choice<OptionAsAlt> {
         default: ("none", OptionAsAlt::Neither),
         others: &[
@@ -140,11 +142,10 @@ settings! {
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 7] = [
+pub(crate) const LATER: [(&str, &[&str]); 6] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
     ("session", &["restore"]),
-    (CURSOR, &["blink"]),
     (TERMINAL, &["osc52_write"]),
     ("blocks", &["enabled"]),
     ("accessibility", &["enabled"]),

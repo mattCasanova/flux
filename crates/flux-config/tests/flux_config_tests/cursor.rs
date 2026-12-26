@@ -75,11 +75,17 @@ fn a_number_is_not_a_word_and_is_named() {
     assert_eq!(loaded.config.cursor.style, CursorStyle::Block);
 }
 
-// `[cursor]` holds a setting Flux reads and one that waits.
 #[test]
-fn whether_it_blinks_still_waits() {
+fn it_blinks_where_the_file_says_so_and_not_where_it_says_nothing() {
+    assert!(
+        !loaded("[cursor]\nstyle = \"underline\"\n")
+            .config
+            .cursor
+            .blink
+    );
     let loaded = loaded("[cursor]\nstyle = \"underline\"\nblink = true\n");
     assert_eq!(loaded.problems, []);
-    assert_eq!(loaded.later, ["[cursor] blink"]);
+    assert_eq!(loaded.later, Vec::<String>::new());
+    assert!(loaded.config.cursor.blink);
     assert_eq!(loaded.config.cursor.style, CursorStyle::Underline);
 }

@@ -2,6 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod blink;
 mod box_beside;
 mod box_handover;
 mod box_lines;

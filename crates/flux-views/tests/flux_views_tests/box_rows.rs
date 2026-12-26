@@ -74,6 +74,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
     let context = Context {
         frames: &kept,
         has_keyboard: Some(pane),
+        cursor_is_on: true,
         ..given.context(None)
     };
     let wide = f32::from(size.columns) * CELL.width;

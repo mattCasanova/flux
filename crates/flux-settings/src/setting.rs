@@ -18,6 +18,7 @@ pub enum Setting {
     InputColor,
     CompletionHidden,
     CursorUnderline,
+    CursorBlink,
     Theme,
     // One color of the theme in use.
     Color(Slot),
@@ -51,6 +52,7 @@ impl Setting {
             Self::InputColor => constants::INPUT_COLOR,
             Self::CompletionHidden => constants::COMPLETION_HIDDEN,
             Self::CursorUnderline => constants::CURSOR_UNDERLINE,
+            Self::CursorBlink => constants::CURSOR_BLINK,
             Self::Theme => constants::THEME,
             Self::SidebarShown => constants::SIDEBAR_SHOWN,
             Self::SidebarRail => constants::SIDEBAR_RAIL,
@@ -77,6 +79,7 @@ impl Setting {
             Self::InputColor => constants::INPUT_COLOR_DETAIL,
             Self::CompletionHidden => constants::COMPLETION_HIDDEN_DETAIL,
             Self::CursorUnderline => constants::CURSOR_UNDERLINE_DETAIL,
+            Self::CursorBlink => constants::CURSOR_BLINK_DETAIL,
             Self::Theme => constants::THEME_DETAIL,
             Self::SidebarShown => constants::SIDEBAR_SHOWN_DETAIL,
             Self::SidebarRail => constants::SIDEBAR_RAIL_DETAIL,

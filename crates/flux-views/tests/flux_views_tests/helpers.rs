@@ -27,6 +27,7 @@ impl AsContext for Given {
             // The pane in focus, in a window with the keyboard: what a test
             // of anything else changes.
             has_keyboard: self.tabs.current_tab().map(Tab::focus),
+            cursor_is_on: true,
             notice: None,
         }
     }

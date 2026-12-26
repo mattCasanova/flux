@@ -117,6 +117,7 @@ fn it_has_a_line_over_it_and_one_under_and_is_dim_where_nobody_types() {
         let (given, pane) = with_a_box(stands);
         let list = drawn(Context {
             has_keyboard: has_keyboard.then_some(pane),
+            cursor_is_on: true,
             ..given.context(None)
         });
         let rule = given.theme.ui.input_rule;
@@ -170,6 +171,7 @@ fn its_caret_is_as_the_settings_say_with_the_keyboard_and_there_is_none_without_
         let (given, pane) = with_a_box(stands);
         let context = Context {
             has_keyboard: has_keyboard.then_some(pane),
+            cursor_is_on: true,
             terminal: TerminalStyle::new(TERMINAL_FONT).with_cursor(shape),
             ..given.context(None)
         };
@@ -192,6 +194,18 @@ fn its_caret_is_as_the_settings_say_with_the_keyboard_and_there_is_none_without_
     );
     assert_eq!(caret(BoxStands::Open, false, block), []);
     assert_eq!(caret(BoxStands::Dim, true, block), []);
+}
+
+#[test]
+fn its_caret_is_not_drawn_in_the_off_half_of_a_blink() {
+    let (given, pane) = with_a_box(BoxStands::Open);
+    let context = Context {
+        has_keyboard: Some(pane),
+        cursor_is_on: false,
+        ..given.context(None)
+    };
+    let list = drawn(context);
+    assert_eq!(grids(&list)[2].0.fills, []);
 }
 
 // Its foot is the pane's, though that is no whole number of rows down.

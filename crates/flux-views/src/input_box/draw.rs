@@ -137,7 +137,8 @@ impl BoxView<'_> {
         }
         let rows = rows.into_iter().map(Row::new).collect();
         let screen = PaneFrame::new(size, rows).with_selected(laid.selected.clone());
-        match laid.caret.filter(|_| self.has_keys() && self.typed_at) {
+        let has_caret = self.has_keys() && self.typed_at && context.cursor_is_on;
+        match laid.caret.filter(|_| has_caret) {
             Some((column, row)) => screen.with_cursor(Cursor::at(column, row)),
             None => screen,
         }

@@ -27,6 +27,7 @@ pub(crate) const fn style(config: &Config) -> TerminalStyle {
             CursorStyle::Block => CursorShape::Block,
             CursorStyle::Underline => CursorShape::Underline,
         })
+        .with_cursor_blinks(config.cursor.blink)
 }
 
 // How many lines `[scrollback]` says a pane keeps, as the count a
@@ -163,6 +164,7 @@ mod tests {
             },
             cursor: Cursor {
                 style: CursorStyle::Underline,
+                blink: true,
             },
             ..Config::default()
         };
@@ -171,6 +173,7 @@ mod tests {
             TerminalStyle::new(font(&changed.font))
                 .with_bold_is_bright(false)
                 .with_cursor(CursorShape::Underline)
+                .with_cursor_blinks(true)
         );
         assert!((style(&changed).font().size - 11.5).abs() < f32::EPSILON);
     }
