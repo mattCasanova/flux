@@ -22,6 +22,7 @@ mod clock;
 mod colors;
 mod door;
 mod editing;
+mod foot;
 mod keys;
 mod live;
 mod news;

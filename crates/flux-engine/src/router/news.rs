@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::{State, colors, live};
+use super::{State, colors, foot, live};
 use crate::contents::{beside, changes, completions};
 use crate::news::News;
 use crate::typing::ReadBy;
@@ -32,7 +32,8 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
                 home: state.home.as_deref(),
                 rules: state.contents.rules(),
             };
-            completions::hear(&mut state.contents, &found, by)
+            let offered = completions::hear(&mut state.contents, &found, by);
+            foot::answered(state, offered, now)
         }
         // The colors are looked at after every change.
         News::Paths(found) => {

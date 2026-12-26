@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use flux_config::Config;
+use flux_config::{Config, Footer};
 use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Fill, Item};
 use flux_engine::{News, Router, StateStart};
 use flux_font::Face;
@@ -15,7 +15,7 @@ use flux_shell::hand_back_bytes;
 use flux_testscene::{CELL, named, typed};
 
 use crate::drive::{WINDOW, every_pane, handed, places, start_with};
-use crate::fakes::{Board, Desk, DeskShells, Disk, Keeper, Wanted};
+use crate::fakes::{Board, Desk, DeskShells, Disk, Keeper, Lookups, Wanted};
 use crate::headers::{mark_saying, nonce};
 
 pub(crate) const ASKS_AFTER: Duration = Duration::from_millis(50);
@@ -23,6 +23,8 @@ pub(crate) const DIMS_AFTER: Duration = Duration::from_millis(150);
 
 // Room, and the line at its foot.
 const UNDER_ITS_ROWS: f32 = 9.0;
+// How tall the strip at the window's foot is.
+const STRIP: f32 = 46.0;
 // The mark's columns.
 pub(crate) const BEFORE_ITS_TEXT: f32 = 2.0 * CELL.width;
 
@@ -37,11 +39,14 @@ pub(crate) struct Pane {
     pub(crate) board: Rc<Board>,
     pub(crate) keeper: Rc<Keeper>,
     pub(crate) wanted: Rc<Wanted>,
+    pub(crate) lookups: Rc<Lookups>,
     // What the disk is asked for the colors of a line.
     pub(crate) looked_at: Rc<Disk>,
     pub(crate) id: PaneId,
     pub(crate) now: Instant,
     window: Size,
+    // How much of the window's foot the strip has.
+    strip: f32,
 }
 
 pub(crate) fn mark(before: &str) -> String {
@@ -133,13 +138,21 @@ pub(crate) fn text_of(drawn: &CellGrid) -> String {
 
 impl Pane {
     pub(crate) fn new() -> Self {
+        Self::started(Footer { show: false })
+    }
+
+    // With the strip at the window's foot, or without.
+    pub(crate) fn started(footer: Footer) -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
         let board = Board::empty();
         let keeper = Rc::<Keeper>::default();
         let wanted = Rc::<Wanted>::default();
         let looked_at = Rc::<Disk>::default();
+        let lookups = Rc::<Lookups>::default();
         let sidebar = Config::default().sidebar;
         let start = StateStart {
+            footer,
+            branches: lookups.stand_in(),
             clipboard: board.stand_in(),
             history: keeper.stand_in(),
             completions: wanted.stand_in(),
@@ -155,10 +168,12 @@ impl Pane {
             board,
             keeper,
             wanted,
+            lookups,
             looked_at,
             id,
             now,
             window: WINDOW.size,
+            strip: if footer.show { STRIP } else { 0.0 },
         }
     }
 
@@ -224,7 +239,8 @@ impl Pane {
 
     // The rows of each's text, and where they are: over the line at its foot.
     pub(crate) fn boxes(&self) -> Vec<(CellGrid, Rect)> {
-        let feet: Vec<f32> = places(&self.router, self.window)
+        let over_the_strip = Size::new(self.window.width, self.window.height - self.strip);
+        let feet: Vec<f32> = places(&self.router, over_the_strip)
             .iter()
             .map(|(_, place)| place.bottom() - UNDER_ITS_ROWS)
             .collect();

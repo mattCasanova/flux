@@ -39,6 +39,9 @@ pub(crate) const HISTFILE_VARIABLE: &str = "HISTFILE";
 pub(crate) const SCRIPTS_FOLDER: &str = "shell";
 pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
 pub(crate) const CHANGES_THREAD: &str = "flux-changes";
+// What a press on the strip's folder and on its branch types at the prompt.
+pub(crate) const PICK_FOLDER_LINE: &str = "cd ";
+pub(crate) const PICK_BRANCH_LINE: &str = "git checkout ";
 
 // How often the settings file is looked at for a change, the old Flux's;
 // and what a theme's file is named after its name.

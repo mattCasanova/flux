@@ -15,6 +15,7 @@ use crate::completion::CompletionFound;
 use crate::handover::Sending;
 use crate::history::ForHistory;
 use crate::pane_box::{PaneBox, Ticked};
+use crate::picking::{Offered, Pick};
 use crate::program_copies::ProgramCopies;
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
@@ -302,26 +303,24 @@ impl PaneShell {
 
     // A press on a row of the menu that is open over its box.
     pub(crate) fn pick_in_the_menu(&mut self, index: usize) -> NewInPane {
-        let picked = self.pane_box.pick(index);
-        typed::completed(self, picked)
+        typed::picked(self, index)
     }
 
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
         self.pane_box.completion_to_ask()
     }
 
-    // The shell is asked first what it has, with a take, as a paste asks it: a
-    // `cd` typed ahead, with news of it still on its way, has it in another
-    // folder than the one that was looked at.
-    pub(crate) fn completion_is(&mut self, found: &CompletionFound, by: ReadBy<'_>) -> NewInPane {
-        let written = self.take();
-        let around = self.around(by);
-        let edited = self.pane_box.completion_is(found, &around);
-        let NewInPane { frame, in_the_box } = typed::completed(self, edited);
-        NewInPane {
-            frame: frame.or(written),
-            in_the_box,
-        }
+    pub(crate) fn completion_is(
+        &mut self,
+        found: &CompletionFound,
+        by: ReadBy<'_>,
+    ) -> Offered<NewInPane> {
+        typed::answered(self, found, by)
+    }
+
+    // A press on a button of the strip at the window's foot.
+    pub(crate) fn offer(&mut self, pick: Pick, by: ReadBy<'_>) -> Offered<NewInPane> {
+        typed::offer(self, pick, by)
     }
 
     fn hand_over(&mut self, sending: Sending) -> Sent {

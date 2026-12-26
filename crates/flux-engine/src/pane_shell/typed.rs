@@ -7,9 +7,12 @@ use flux_views::{BoxKey, BoxPaste};
 
 use super::PaneShell;
 use crate::asks::read;
+use crate::completion::CompletionFound;
+use crate::pane_box::completes::{self, Completed};
+use crate::picking::{NoPick, Offered, Pick};
 use crate::recalling::Lent;
 use crate::shell::Sent;
-use crate::typing::{NewInPane, Outcome, Pasted, Typed, Typing, in_the_box, with_the_box};
+use crate::typing::{NewInPane, Outcome, Pasted, ReadBy, Typed, Typing, in_the_box, with_the_box};
 
 // What is typed goes to the pane's box while that has the keys, and else
 // is sent the shell's program. What is given back is what the pane then
@@ -98,7 +101,7 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
             BoxKey::Submit => return submit(pane),
             BoxKey::Completes => {
                 let around = pane.around(by);
-                pane.pane_box.completes(&around)
+                completes::tab(&mut pane.pane_box, &around)
             }
             BoxKey::ToTheShell(byte) => {
                 return with_the_box(typed_by(pane, |pane| pane.send(vec![byte])));
@@ -114,6 +117,64 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
 // An answer came to a Tab. It is no typing: a view that was scrolled stays.
 pub(super) fn completed(pane: &mut PaneShell, edited: bool) -> NewInPane {
     with_the_box_fitted(pane, in_the_box(edited)).new
+}
+
+// A press on a button of the strip at the window's foot, the old Flux's
+// rules: nothing is offered while a program has the keys, nor over a line
+// that has words of its own, which are not the strip's to replace.
+pub(super) fn offer(pane: &mut PaneShell, pick: Pick, by: ReadBy<'_>) -> Offered<NewInPane> {
+    let refuse = |why| Offered {
+        new: NewInPane::default(),
+        refused: Some(why),
+    };
+    if !pane.pane_box.has_keys() {
+        return refuse(NoPick::ProgramRuns(pick));
+    }
+    if !Pick::may_type_over(pane.pane_box.text()) {
+        return refuse(NoPick::LineHasWords(pick));
+    }
+    let around = pane.around(by);
+    let came = completes::summon(&mut pane.pane_box, pick, &around);
+    offered(pane, came)
+}
+
+// The shell is asked first what it has, with a take, as a paste asks it: a
+// `cd` typed ahead, with news of it still on its way, has it in another
+// folder than the one that was looked at.
+pub(super) fn answered(
+    pane: &mut PaneShell,
+    found: &CompletionFound,
+    by: ReadBy<'_>,
+) -> Offered<NewInPane> {
+    let written = pane.take();
+    let around = pane.around(by);
+    let came = completes::answered(&mut pane.pane_box, found, &around);
+    offered(pane, came).map(|new| NewInPane {
+        frame: new.frame.or(written),
+        ..new
+    })
+}
+
+fn offered(pane: &mut PaneShell, came: Completed) -> Offered<NewInPane> {
+    let refused = match came {
+        Completed::Unoffered(pick) => Some(NoPick::NothingThere(pick)),
+        Completed::Nothing | Completed::Shown | Completed::Runs => None,
+    };
+    Offered {
+        new: completed(pane, came.is_shown()),
+        refused,
+    }
+}
+
+// A press on a row of the menu that is open over the box. A folder picked in
+// the menu the strip opened is gone to at once.
+pub(super) fn picked(pane: &mut PaneShell, index: usize) -> NewInPane {
+    match completes::pick(&mut pane.pane_box, index) {
+        Completed::Runs => submit(pane).new,
+        other @ (Completed::Nothing | Completed::Shown | Completed::Unoffered(_)) => {
+            completed(pane, other.is_shown())
+        }
+    }
 }
 
 // The frame has room for the rows the box has now, and comes with them: a

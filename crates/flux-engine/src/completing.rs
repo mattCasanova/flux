@@ -6,6 +6,8 @@ use flux_drawlist::Icon;
 use flux_input::{KeyInput, Modifiers};
 use flux_views::{Menu, MenuAnswer, MenuRow, MenuRows, MenuTone};
 
+use crate::picking::Pick;
+
 // The Tabs pressed in one pane's box: what is to be looked up for the last
 // one, and what the answer makes of the line, or the menu it opens. It holds no
 // line of its own and looks nothing up, and what was found is kept only while
@@ -25,9 +27,30 @@ enum Now {
     Offering(Box<Offer>),
 }
 
+// What asked for the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Summoned {
+    // A single match is put in with no menu.
+    ByTab,
+    // A press on the strip at the window's foot: its menu is shown for a
+    // single match too, for a press is no pick.
+    ByButton(Pick),
+}
+
+impl Summoned {
+    // The line a button typed goes where there is nothing to pick for it.
+    const fn finds_none(self) -> Came {
+        match self {
+            Self::ByTab => Came::Nothing,
+            Self::ByButton(pick) => Came::Unoffered(pick),
+        }
+    }
+}
+
 // What an answer is for: by the time it comes the line may be another, and so
 // may what its word is looked up by, as in another folder.
 struct Waits {
+    by: Summoned,
     number: u64,
     text: String,
     caret: usize,
@@ -39,6 +62,7 @@ struct Waits {
 // now, as rows.
 #[derive(Debug)]
 struct Offer {
+    by: Summoned,
     found: Found,
     around: Around,
     word: Asked,
@@ -53,6 +77,14 @@ pub(crate) enum Came {
     // The menu is another, or there is one or none now.
     Menu,
     Edit(Edit),
+    // And the line is run, as at an Enter: a pick in the menu the strip's
+    // folder opened.
+    Runs(Edit),
+    // A menu a button of the strip opened is left with Escape: the line the
+    // button typed goes.
+    Left,
+    // There is nothing to pick for a button's line, and it goes.
+    Unoffered(Pick),
 }
 
 impl Debug for Waits {
@@ -74,7 +106,7 @@ pub(crate) struct BoxAtTab<'a> {
 impl Completing {
     // The edit, where nothing is to be looked up for it. Else it is asked for:
     // again, as the same question, by a second Tab at the same line.
-    pub(crate) fn press(&mut self, at: BoxAtTab<'_>) -> Option<Edit> {
+    pub(crate) fn press(&mut self, at: BoxAtTab<'_>, by: Summoned) -> Option<Edit> {
         let word = word(at)?;
         let slash = word.slash();
         if slash.is_some() {
@@ -85,10 +117,12 @@ impl Completing {
             && waits.is_for(at, &word)
         {
             waits.is_to_ask = true;
+            waits.by = by;
             return None;
         }
         self.last_number += 1;
         self.now = Now::Waiting(Waits {
+            by,
             number: self.last_number,
             text: at.text.to_owned(),
             caret: at.caret,
@@ -117,6 +151,11 @@ impl Completing {
         self.hears(number, found.as_ref(), at)
     }
 
+    // Whether an answer is waited for.
+    pub(crate) const fn waits(&self) -> bool {
+        matches!(self.now, Now::Waiting(_))
+    }
+
     // Once a Tab.
     pub(crate) fn question(&mut self) -> Option<(u64, Look)> {
         let Now::Waiting(waits) = &mut self.now else {
@@ -136,21 +175,25 @@ impl Completing {
                 return Came::Nothing;
             }
         };
-        let word = word(at).filter(|word| waits.is_for(at, word));
-        let (Some(word), Some(found)) = (word, found) else {
+        // A line that is another by now is no button's to take away.
+        let Some(word) = word(at).filter(|word| waits.is_for(at, word)) else {
             return Came::Nothing;
         };
-        let Some(fits) = word.fits(found) else {
-            return Came::Nothing;
+        let by = waits.by;
+        let Some((found, fits)) = found.and_then(|found| Some((found, word.fits(found)?))) else {
+            return by.finds_none();
         };
-        if let Some(edit) = word.at_once(&fits) {
+        if by == Summoned::ByTab
+            && let Some(edit) = word.at_once(&fits)
+        {
             return Came::Edit(edit);
         }
         let fitting: Vec<Candidate> = fits.those.into_iter().cloned().collect();
         if fitting.is_empty() {
-            return Came::Nothing;
+            return by.finds_none();
         }
         self.now = Now::Offering(Box::new(Offer {
+            by,
             found: found.clone(),
             around: at.around.clone(),
             word,
@@ -183,8 +226,12 @@ impl Completing {
             MenuAnswer::Moved => Came::Menu,
             MenuAnswer::Picked(index) => self.pick(index),
             MenuAnswer::Closed => {
+                let by = offer.by;
                 self.stop();
-                Came::Menu
+                match by {
+                    Summoned::ByTab => Came::Menu,
+                    Summoned::ByButton(_) => Came::Left,
+                }
             }
             MenuAnswer::Nothing => Came::Nothing,
         }
@@ -202,8 +249,12 @@ impl Completing {
             return Came::Nothing;
         };
         let edit = offer.word.takes(picked);
+        let by = offer.by;
         self.stop();
-        Came::Edit(edit)
+        match by {
+            Summoned::ByButton(pick) if pick.runs() => Came::Runs(edit),
+            Summoned::ByTab | Summoned::ByButton(_) => Came::Edit(edit),
+        }
     }
 
     // The menu for whoever draws it, with the byte of the line its word's name

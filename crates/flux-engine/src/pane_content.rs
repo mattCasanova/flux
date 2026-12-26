@@ -16,6 +16,7 @@ use crate::fills::Fills;
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
+use crate::picking::{Offered, Pick};
 use crate::program_copies::ProgramCopies;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
@@ -206,12 +207,26 @@ impl PaneContent {
         }
     }
 
-    pub(crate) fn completion_is(&mut self, found: &CompletionFound, by: ReadBy<'_>) -> bool {
-        let new = match &mut self.fills {
+    pub(crate) fn completion_is(
+        &mut self,
+        found: &CompletionFound,
+        by: ReadBy<'_>,
+    ) -> Offered<bool> {
+        let offered = match &mut self.fills {
             Fills::Shell(shell) => shell.completion_is(found, by),
-            Fills::Reason(_) => NewInPane::default(),
+            Fills::Reason(_) => Offered::default(),
         };
-        self.keep_new(new)
+        offered.map(|new| self.keep_new(new))
+    }
+
+    // A press on a button of the strip at the window's foot. A reason is in
+    // no folder, and the strip has no button for it.
+    pub(crate) fn offer(&mut self, pick: Pick, by: ReadBy<'_>) -> Offered<bool> {
+        let offered = match &mut self.fills {
+            Fills::Shell(shell) => shell.offer(pick, by),
+            Fills::Reason(_) => Offered::default(),
+        };
+        offered.map(|new| self.keep_new(new))
     }
 
     // True when what the pane shows changed: its shell is asked

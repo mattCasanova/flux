@@ -1,7 +1,8 @@
 use flux_complete::{Candidate, Found, Kind, Look};
 use flux_engine::{CompletionAsked, CompletionFound, News};
-use flux_input::{Input, NamedKey};
+use flux_input::{Button, Input, NamedKey, Press};
 use flux_keys::Action;
+use flux_math::Point;
 use flux_testscene::{named, typed};
 
 use crate::Step;
@@ -13,7 +14,12 @@ use crate::headers::{self, BOX, BOX_PANES, Session};
 const MENU: &str = "menu";
 const BRANCHES: &str = "menu-branches";
 const PANES: &str = "menu-panes";
-pub(crate) const SCENES: [&str; 3] = [MENU, BRANCHES, PANES];
+// The one a press on the folder of the strip at the window's foot opens.
+const FOLDERS: &str = "menu-folders";
+pub(crate) const SCENES: [&str; 4] = [MENU, BRANCHES, PANES, FOLDERS];
+// In the default window, 1200 by 800: ten points into the strip's first
+// button.
+const ON_THE_FOLDER: Point = Point::new(250.0, 777.0);
 
 const FILES: [(&str, Kind); 19] = [
     ("bodies", Kind::Folder),
@@ -57,6 +63,14 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
 
 pub(crate) fn steps(scene: &str) -> Vec<Step> {
     let key = |key| Step::Give(Input::Key(named(key)));
+    if scene == FOLDERS {
+        let press = Input::Button {
+            button: Button::Left,
+            press: Press::Pressed,
+        };
+        let pressed = [Input::PointerMoved(ON_THE_FOLDER), press].map(Step::Give);
+        return pressed.into_iter().chain([Step::Answer]).collect();
+    }
     let (first, line) = match scene {
         BRANCHES => (None, "git switch f"),
         PANES => (

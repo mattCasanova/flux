@@ -21,6 +21,7 @@ mod fakes;
 mod focus_reports;
 mod folders;
 mod foot;
+mod foot_picks;
 mod gaps;
 mod headers;
 mod history;

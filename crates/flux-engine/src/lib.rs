@@ -31,6 +31,7 @@ mod pane_content;
 mod pane_shell;
 mod parts;
 mod paths;
+mod picking;
 mod program_copies;
 mod reason;
 mod recalling;

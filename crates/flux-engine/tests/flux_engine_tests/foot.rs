@@ -83,18 +83,16 @@ fn the_pointer_coming_onto_a_button_or_off_it_is_drawn_and_no_other_move_on_the_
     assert_eq!(panes.router.shape(), PointerShape::Arrow);
 }
 
-// What a press on a button does comes later: until then it is nobody's.
+// What a press on a button does is in `foot_picks.rs`.
 #[test]
-fn a_press_on_the_strip_is_no_panes_and_sends_no_shell_anything() {
+fn a_press_on_the_strips_ground_is_no_panes_and_sends_no_shell_anything() {
     let mut panes = Panes::with_the_strip();
     panes.router.act(Action::SplitDown);
     let [upper, lower] = [0, 1].map(|index| every_pane(&panes.router)[index]);
     panes.writes(lower, &[in_folder("/repo"), prompt()].concat());
     panes.router.act(Action::FocusPaneUp);
     let before = panes.router.drawn();
-    for at in [ON_THE_FOLDER, ON_ITS_GROUND] {
-        assert!(!click(&mut panes.router, at), "{at:?}");
-    }
+    assert!(!click(&mut panes.router, ON_ITS_GROUND));
     assert_eq!(panes.router.drawn(), before);
     let in_focus = panes.router.tabs().current_tab().map(Tab::focus);
     assert_eq!(in_focus, Some(upper));

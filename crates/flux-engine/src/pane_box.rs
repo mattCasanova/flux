@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use flux_complete::{Around, Edit, Look};
+use flux_complete::{Around, Look};
 use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers, Wheel};
 use flux_math::{PaneHeights, TerminalSize};
@@ -10,14 +10,16 @@ use flux_paneframe::{By, Facts, HiddenBytes, Reply};
 use flux_terminal::cells_of;
 use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, MenuKind, MenuStands, OpenMenu};
 
+use self::completes::Completed;
 use crate::beside::Beside;
 use crate::completing::{BoxAtTab, Came, Completing};
-use crate::completion::CompletionFound;
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
 use crate::paths::PathsFound;
 use crate::recalling::{Lent, Recalling};
 use crate::typing::Undoing;
+
+pub(crate) mod completes;
 
 // A pane's box as its shell has it: what is typed in it (`InputBox`), what
 // passed between the two (`Handover`), and who has the keys.
@@ -153,8 +155,10 @@ impl PaneBox {
     ) -> BoxKey {
         let came = self.completing.key(key, held);
         if came != Came::Nothing {
-            let _is_shown = self.comes(came);
-            return BoxKey::Edited;
+            return match completes::comes(self, came) {
+                Completed::Runs => BoxKey::Submit,
+                Completed::Nothing | Completed::Shown | Completed::Unoffered(_) => BoxKey::Edited,
+            };
         }
         let recalled = self.recalling.key(key, held, &mut self.input_box, lent);
         if let Some(did) = recalled {
@@ -243,53 +247,8 @@ impl PaneBox {
         }
     }
 
-    // A Tab. True where the word is completed by now: else it may be once
-    // what is to ask is answered.
-    pub(crate) fn completes(&mut self, around: &Around) -> bool {
-        let at = at_tab(&self.input_box, around);
-        if let Some(edit) = self.completing.press(at) {
-            return self.puts_in(edit);
-        }
-        let came = self.completing.hears_its_names(self.beside.names(), at);
-        self.comes(came)
-    }
-
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
         self.completing.question()
-    }
-
-    pub(crate) fn completion_is(
-        &mut self,
-        CompletionFound { asked, found }: &CompletionFound,
-        around: &Around,
-    ) -> bool {
-        let at = at_tab(&self.input_box, around);
-        let came = self.completing.hears(asked.number, found.as_ref(), at);
-        self.comes(came)
-    }
-
-    // True when what is shown changed.
-    fn comes(&mut self, came: Came) -> bool {
-        match came {
-            Came::Nothing => false,
-            Came::Menu => true,
-            Came::Edit(edit) => self.puts_in(edit),
-        }
-    }
-
-    fn puts_in(&mut self, edit: Edit) -> bool {
-        self.input_box.replace(edit.over, &edit.text)
-    }
-
-    // By its number, as a press on it does. The menu closes.
-    pub(crate) fn pick(&mut self, index: usize) -> bool {
-        if self.completing.menu().is_none() {
-            return self.recalling.pick(index, &mut self.input_box);
-        }
-        let came = self.completing.pick(index);
-        let is_picked = came != Came::Nothing;
-        let _is_another = self.comes(came);
-        is_picked
     }
 
     // At a press on anything else. The command stood on stays in the box.
