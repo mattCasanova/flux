@@ -22,13 +22,17 @@ impl SettingsFile {
         Writer::start(file, FORMAT, report).map(|writer| Self { writer })
     }
 
-    // The old Flux's, for a width the person dragged to.
-    pub fn save_sidebar_width(&self, width: f32) {
-        self.writer.set(vec![sidebar_width(width)]);
+    // False where no report of these will come: the thread that writes
+    // has ended.
+    #[must_use]
+    pub fn save(&self, changes: Vec<Change>) -> bool {
+        self.writer.set(changes)
     }
 }
 
-fn sidebar_width(width: f32) -> Change {
+// The old Flux's, for a width the person dragged to.
+#[must_use]
+pub fn sidebar_width(width: f32) -> Change {
     Change {
         table: SIDEBAR_WIDTH.section,
         key: SIDEBAR_WIDTH.key,

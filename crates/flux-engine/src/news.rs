@@ -1,4 +1,4 @@
-use flux_config::{WriteError, Written};
+use flux_config::{Change, WriteError};
 use flux_lookup::Found;
 use flux_mux::PaneId;
 
@@ -14,6 +14,9 @@ use crate::paths::PathsFound;
 // hold what the person typed. The log gets its `kind`.
 #[derive(Debug)]
 pub enum News {
+    // What the thread that writes the settings file wrote. The engine's
+    // own: it tells nothing to the router.
+    Saved(Vec<Change>),
     NotSaved(NotSaved),
     // A pane's shell has something new to take: its screen changed,
     // or its facts, or it ended. Which pane, and nothing of what is
@@ -35,6 +38,7 @@ pub enum News {
 impl News {
     pub(crate) const fn kind(&self) -> &'static str {
         match self {
+            Self::Saved(_) => "a setting saved",
             Self::NotSaved(_) => "a setting not saved",
             Self::Shell(_) => "a shell with something new",
             Self::Branch(_) => "a branch read",
@@ -46,19 +50,16 @@ impl News {
     }
 }
 
+// Said as the settings file would hold them: `[sidebar] width = 300`.
 #[derive(Debug, thiserror::Error)]
-#[error("{changes} is not saved")]
+#[error("{} is not saved", listed(changes))]
 pub struct NotSaved {
-    // As the settings file would hold them: `[sidebar] width = 300`.
-    pub changes: String,
+    pub changes: Vec<Change>,
     #[source]
     pub cause: WriteError,
 }
 
-impl NotSaved {
-    // None for a write that was made: that is no news.
-    pub(crate) fn of(written: Written) -> Option<Self> {
-        let changes = written.changes_listed();
-        written.result.err().map(|cause| Self { changes, cause })
-    }
+fn listed(changes: &[Change]) -> String {
+    let each: Vec<String> = changes.iter().map(ToString::to_string).collect();
+    each.join(", ")
 }

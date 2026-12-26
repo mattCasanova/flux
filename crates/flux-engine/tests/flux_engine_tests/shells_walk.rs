@@ -167,9 +167,17 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // that one which changes the tabs or the layout ends by keeping the
 // panes; only this walk checks that the keep then leaves every shell
 // right, whatever the call was.
-const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
+const METHODS: [&str; 7] = [
+    "resize",
+    "input",
+    "pick",
+    "hear",
+    "run",
+    "tick",
+    "cell_changed",
+];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 7;
+const NEWS_KINDS: usize = 8;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -232,6 +240,7 @@ const NO_PTY: &str = "no PTY is left";
 // Every kind is named, as an input's is below.
 const fn news_kind(news: &News) -> &'static str {
     match news {
+        News::Saved(_) => "Saved",
         News::NotSaved(_) => "NotSaved",
         News::Shell(_) => "Shell",
         News::Branch(_) => "Branch",
@@ -612,6 +621,7 @@ impl Walk {
         let asked = match news {
             News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
             News::Shell(_)
+            | News::Saved(_)
             | News::NotSaved(_)
             | News::Branch(_)
             | News::History(_)
@@ -666,8 +676,25 @@ impl Walk {
             self.only_new_pixels += 1;
         }
         self.screen = screen;
+        // A cell is another size on a new screen, and where the settings
+        // name another font: every other time it is the second.
+        if self.steps.is_multiple_of(2) {
+            self.cell_changed();
+            return format!("another font, with the cell of {screen:?}");
+        }
         self.input(Input::Scale(Scale(2.0)));
         format!("a new screen, {screen:?}")
+    }
+
+    fn cell_changed(&mut self) {
+        self.called.insert("cell_changed");
+        let handed = Handed {
+            text: &WithCell(self.screen.cell),
+            pixels: &WithPixels(self.screen.pixels),
+            now: self.now,
+            date: DATE,
+        };
+        let _changed = self.router.cell_changed(handed);
     }
 
     fn drag(&mut self, from: Point, to: Point) {
@@ -721,9 +748,13 @@ impl Walk {
                 self.hear(News::Settings(SettingsRead::Refused(refused)));
                 "news of a settings file that cannot be read".to_owned()
             }
+            17 if self.heard.contains("Settings") && !self.heard.contains("Saved") => {
+                self.hear(News::Saved(vec![flux_config::sidebar_width(300.0)]));
+                "news of a setting saved".to_owned()
+            }
             17 => {
                 self.hear(News::NotSaved(NotSaved {
-                    changes: "[sidebar] width = 300".to_owned(),
+                    changes: vec![flux_config::sidebar_width(300.0)],
                     cause: WriteError::Unread(FileError::NotAFile),
                 }));
                 "news of a setting not saved".to_owned()

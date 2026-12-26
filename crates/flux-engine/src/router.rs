@@ -11,6 +11,7 @@ use flux_views::Sidebar;
 use self::door::Door;
 use self::state::State;
 use crate::handed::Handed;
+use crate::live::FaceNamed;
 use crate::news::News;
 
 mod actions;
@@ -113,6 +114,21 @@ impl Router {
             actions::run(state, action, handed);
             true
         });
+    }
+
+    // The terminal's font the window is to have. It is the renderer's,
+    // which the router never meets: the engine asks after every change,
+    // tells the renderer of another, and then says so (`cell_changed`).
+    #[must_use]
+    pub const fn face(&self) -> &FaceNamed {
+        &self.door.state().face
+    }
+
+    // The renderer has another font, so a cell is another size. Nothing
+    // here changes: the keep that ends every change tells each shell the
+    // size its pane has now. True when what is drawn has changed.
+    pub fn cell_changed(&mut self, handed: Handed<'_>) -> bool {
+        self.door.change(handed, |_| true)
     }
 
     #[must_use]

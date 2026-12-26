@@ -15,7 +15,7 @@ use crate::clipboard::EngineClipboard;
 use crate::completion::EngineCompletions;
 use crate::contents::Contents;
 use crate::history::{EngineHistory, SharedHistory};
-use crate::live::Live;
+use crate::live::{FaceNamed, Live};
 use crate::menu_link::MenuLink;
 use crate::paths::EnginePaths;
 use crate::shell::MakeShell;
@@ -45,6 +45,9 @@ pub struct StateStart {
     pub padding: Padding,
     // How the terminal's text is drawn, as the settings say it.
     pub terminal: TerminalStyle,
+    // The font the renderer was made with: `[font]`'s family and line
+    // height.
+    pub face: FaceNamed,
     // How many lines a pane keeps of what has left its screen:
     // `[scrollback] lines`.
     pub scrollback_lines: usize,
@@ -84,6 +87,10 @@ pub(super) struct State {
     // What the settings file last said of what a running window takes: a
     // change to the file is told from it.
     pub(super) live: Live,
+    pub(super) face_said: FaceNamed,
+    // The terminal's font the window is to have, which is the renderer's:
+    // the engine asks for it after every change.
+    pub(super) face: FaceNamed,
     pub(super) notices: Notices,
     pub(super) menu_bar: MenuLink,
     pub(super) quitting: bool,
@@ -129,6 +136,8 @@ impl State {
                 scrollback_lines: start.scrollback_lines,
                 footer: start.footer,
             },
+            face_said: start.face.clone(),
+            face: start.face,
             notices: Notices::new(),
             menu_bar: MenuLink::new(),
             quitting: false,

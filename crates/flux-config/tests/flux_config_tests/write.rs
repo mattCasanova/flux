@@ -1,6 +1,6 @@
 use std::sync::mpsc::channel;
 
-use flux_config::{SettingsFile, read};
+use flux_config::{SettingsFile, read, sidebar_width};
 use flux_testdir::Scratch;
 
 #[test]
@@ -14,7 +14,7 @@ fn the_width_saved_is_the_width_read_back_and_the_rest_of_the_file_stands() {
         let _unheard = reports.send(written);
     })
     .unwrap_or_else(|error| panic!("{error}"));
-    settings.save_sidebar_width(300.0);
+    assert!(settings.save(vec![sidebar_width(300.0)]));
     let written = arriving.recv().unwrap_or_else(|error| panic!("{error}"));
     assert!(written.result.is_ok(), "{:?}", written.result);
 
@@ -37,7 +37,7 @@ fn a_settings_file_dropped_has_saved_what_it_was_asked_to() {
     let file = scratch.path().join("config.toml");
     let settings =
         SettingsFile::open(file.clone(), |_| {}).unwrap_or_else(|error| panic!("{error}"));
-    settings.save_sidebar_width(300.0);
+    assert!(settings.save(vec![sidebar_width(300.0)]));
     drop(settings);
     let text = std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(text, "[theme]\nname = \"nord\"\n\n[sidebar]\nwidth = 300\n");

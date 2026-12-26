@@ -1,16 +1,19 @@
 use std::time::Duration;
 
-use flux_config::WriteError;
-use flux_engine::{NewFace, News, NotSaved, SettingsRead};
-use flux_math::PixelSize;
+use flux_config::{Change, Config, NewValue, WriteError};
+use flux_engine::WindowShape;
+use flux_engine::{FaceNamed, News, NotSaved, SettingsRead};
+use flux_input::Input;
+use flux_math::{PixelSize, Scale};
 use flux_notices::SHOWN_FOR;
 use flux_testlog::logged;
-use flux_testscene::default_theme;
+use flux_testscene::{HalfItsSize, default_theme};
 use flux_window::App as _;
 use log::Level;
 
-use crate::engine::{Running, running};
-use crate::fakes::Asked;
+use crate::drive::{WINDOW, every_pane, noting};
+use crate::engine::{Running, SIZE, running, running_on};
+use crate::fakes::{Asked, WIDE_FAMILY, widths};
 use crate::live::at_the_start;
 
 const WIDTH_NOT_SAVED: &str = "[sidebar] width = 300 is not saved: the file is read-only";
@@ -18,15 +21,20 @@ const THEME_NOT_SAVED: &str = "[theme] name = \"nord\" is not saved: there is no
 
 // What the thread that writes the settings file tells of a write
 // it could not make.
-fn not_saved(changes: &str, cause: WriteError) -> News {
-    News::NotSaved(NotSaved {
-        changes: changes.to_owned(),
-        cause,
-    })
+fn not_saved(changes: Vec<Change>, cause: WriteError) -> News {
+    News::NotSaved(NotSaved { changes, cause })
 }
 
 fn width_not_saved() -> News {
-    not_saved("[sidebar] width = 300", WriteError::ReadOnly)
+    not_saved(widths(&[300.0]), WriteError::ReadOnly)
+}
+
+fn theme_named(name: &str) -> Vec<Change> {
+    vec![Change {
+        table: "theme",
+        key: "name",
+        to: NewValue::Text(name.to_owned()),
+    }]
 }
 
 // Every line of words in the frame the engine draws now.
@@ -76,8 +84,9 @@ fn named(of: &Running) -> Vec<String> {
     families.collect()
 }
 
-// The renderer's own, which the router never sees: the engine hands the
-// font on, and tells the router of it only where it was a change.
+// The renderer's own, which the router never meets: the router says which
+// font the window is to have, and the engine hands on one the renderer has
+// not been told.
 #[test]
 fn a_font_the_settings_file_names_is_the_renderers_and_the_same_again_is_no_change() {
     let mut running = running();
@@ -86,10 +95,10 @@ fn a_font_the_settings_file_names_is_the_renderers_and_the_same_again_is_no_chan
             live: at_the_start(),
             theme: Box::new(default_theme()),
             problems: Vec::new(),
-            face: Some(NewFace {
+            face: FaceNamed {
                 family: "Courier".to_owned(),
                 line_height: 1.5,
-            }),
+            },
         })
     };
     running.messenger.tell(read());
@@ -100,8 +109,58 @@ fn a_font_the_settings_file_names_is_the_renderers_and_the_same_again_is_no_chan
 
     running.messenger.tell(read());
     running.engine.woken();
-    assert_eq!(named(&running), ["Courier"], "the renderer is asked");
-    assert_eq!(running.window.redraws_asked.get(), 2, "and has it already");
+    assert_eq!(named(&running), [""; 0], "the renderer has it already");
+    assert_eq!(running.window.redraws_asked.get(), 2, "and no frame");
+}
+
+// The first keep after the read is in the old cell: the renderer is told
+// after it, and the panes are kept again before the frame is drawn.
+#[test]
+fn each_shell_learns_its_size_in_a_new_fonts_cell_in_the_turn_the_font_is_named() {
+    let on = || {
+        let window = WindowShape {
+            size: SIZE,
+            ..WINDOW
+        };
+        let (router, shells) = noting(window, Config::default().sidebar, &HalfItsSize);
+        let pane = every_pane(&router)[0];
+        (running_on(router), shells, pane)
+    };
+    let (mut on_a_screen, of_the_screen, its_pane) = on();
+    on_a_screen.engine.input(Input::Scale(Scale(2.0)));
+    let in_that_cell = of_the_screen.told_last(its_pane);
+    assert!(in_that_cell.is_some());
+
+    let (mut running, shells, pane) = on();
+    assert_ne!(shells.told_last(pane), in_that_cell);
+    running.messenger.tell(News::Settings(SettingsRead::Taken {
+        live: at_the_start(),
+        theme: Box::new(default_theme()),
+        problems: Vec::new(),
+        face: FaceNamed {
+            family: WIDE_FAMILY.to_owned(),
+            ..FaceNamed::of(&Config::default().font)
+        },
+    }));
+    running.engine.woken();
+    assert_eq!(shells.told_last(pane), in_that_cell);
+    assert_eq!(named(&running), [WIDE_FAMILY]);
+    assert_eq!(running.window.redraws_asked.get(), 2, "one frame");
+}
+
+// A read that names the font Flux started on asks nothing of the renderer.
+#[test]
+fn the_font_flux_started_on_named_again_is_not_handed_to_the_renderer() {
+    let mut running = running();
+    running.messenger.tell(News::Settings(SettingsRead::Taken {
+        live: at_the_start(),
+        theme: Box::new(default_theme()),
+        problems: Vec::new(),
+        face: FaceNamed::of(&Config::default().font),
+    }));
+    running.engine.woken();
+    assert_eq!(running.asked(), []);
+    assert_eq!(running.window.redraws_asked.get(), 1, "only its first");
 }
 
 #[test]
@@ -122,7 +181,7 @@ fn two_things_told_before_one_waking_are_both_taken_and_the_last_is_the_one_show
     running.messenger.tell(width_not_saved());
     running
         .messenger
-        .tell(not_saved("[theme] name = \"nord\"", WriteError::NoFile));
+        .tell(not_saved(theme_named("nord"), WriteError::NoFile));
     let ((), lines) = logged(|| running.engine.woken());
     let taken = (Level::Debug, "told of a setting not saved".to_owned());
     assert_eq!(lines, [taken.clone(), taken]);
@@ -159,9 +218,10 @@ fn the_engine_does_not_sleep_on_news_it_has_not_looked_at() {
 fn no_line_of_the_log_holds_what_the_news_held() {
     const TYPED: &str = "s3cret";
     let mut running = running();
-    running
-        .messenger
-        .tell(not_saved(TYPED, WriteError::NotATable(TYPED.to_owned())));
+    running.messenger.tell(not_saved(
+        theme_named(TYPED),
+        WriteError::NotATable(TYPED.to_owned()),
+    ));
     let ((), lines) = logged(|| running.engine.woken());
     assert_eq!(
         lines,

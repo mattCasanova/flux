@@ -10,6 +10,8 @@ use crate::news::News;
 // there, at the level it judged.
 pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
     match news {
+        // The engine's own, which does not hand it on.
+        News::Saved(_) => false,
         News::NotSaved(not_saved) => {
             refusal::show(state, &flux_log::chain(&not_saved), now);
             true

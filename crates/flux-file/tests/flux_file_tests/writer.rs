@@ -46,7 +46,7 @@ fn writer(folder: &Path) -> (Writer, Receiver<Written>) {
 fn a_change_sent_is_written_and_reported() {
     let scratch = Scratch::with_files("writer-one", &[(FILE, "[sidebar]\nwidth = 200 # mine\n")]);
     let (writer, arriving) = writer(scratch.path());
-    writer.set(vec![width(300)]);
+    assert!(writer.set(vec![width(300)]), "handed to the thread");
     let written = arriving.recv().unwrap_or_else(|error| panic!("{error}"));
     assert!(written.result.is_ok(), "{:?}", written.result);
     assert_eq!(written.changes, [width(300)]);
@@ -61,9 +61,9 @@ fn a_writer_dropped_has_written_all_it_was_sent() {
     let scratch = Scratch::with_files("writer-drop", &[(FILE, "[sidebar]\nwidth = 200\n")]);
     let (writer, arriving) = writer(scratch.path());
     for to in 201..=260 {
-        writer.set(vec![width(to)]);
+        assert!(writer.set(vec![width(to)]));
     }
-    writer.set(vec![shown(false)]);
+    assert!(writer.set(vec![shown(false)]));
     drop(writer);
     assert_eq!(text(&scratch), "[sidebar]\nwidth = 260\nvisible = false\n");
     let reported = arriving.iter().count();
@@ -74,7 +74,7 @@ fn a_writer_dropped_has_written_all_it_was_sent() {
 fn a_write_that_fails_is_reported_and_the_writer_goes_on() {
     let scratch = Scratch::new("writer-none");
     let (writer, arriving) = writer(scratch.path());
-    writer.set(vec![width(300)]);
+    assert!(writer.set(vec![width(300)]));
     let first = arriving.recv().unwrap_or_else(|error| panic!("{error}"));
     assert!(
         matches!(first.result, Err(WriteError::NoFile)),
@@ -82,7 +82,7 @@ fn a_write_that_fails_is_reported_and_the_writer_goes_on() {
         first.result
     );
     std::fs::write(scratch.path().join(FILE), "").unwrap_or_else(|error| panic!("{error}"));
-    writer.set(vec![width(301)]);
+    assert!(writer.set(vec![width(301)]));
     let second = arriving.recv().unwrap_or_else(|error| panic!("{error}"));
     assert!(second.result.is_ok(), "{:?}", second.result);
     assert_eq!(text(&scratch), "[sidebar]\nwidth = 301\n");

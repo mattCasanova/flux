@@ -34,6 +34,15 @@ impl Form {
         }
     }
 
+    // Which of the three it is, however far a rail is open.
+    pub(super) const fn named(self) -> SidebarForm {
+        match self {
+            Self::Hidden { as_rail } => SidebarForm::Hidden { as_rail },
+            Self::Rail(_) => SidebarForm::Rail,
+            Self::Full => SidebarForm::Full,
+        }
+    }
+
     pub(super) const fn shown(self) -> bool {
         !matches!(self, Self::Hidden { .. })
     }

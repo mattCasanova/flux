@@ -38,9 +38,9 @@ use flux_config::{Config, Footer};
 use flux_drawlist::{CellText, DrawList, Item, Text};
 use flux_engine::{
     BranchAsked, BranchRead, CompletionAsked, CompletionFound, EngineBranches, EngineClipboard,
-    EngineCompletions, EngineHistory, EnginePaths, EngineShell, Handed, MakeShell, MarkedShells,
-    News, NoShell, PathsAsked, Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake,
-    WindowShape,
+    EngineCompletions, EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, MakeShell,
+    MarkedShells, News, NoShell, PathsAsked, Router, ShellSessions, ShellStart, ShellToStart,
+    StateStart, Wake, WindowShape,
 };
 use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
@@ -165,6 +165,7 @@ fn start(
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
+        face: FaceNamed::of(&Config::default().font),
         scrollback_lines: LINES_KEPT,
         // None: the tests that read it (`with_the_strip`) turn it on.
         footer: Footer { show: false },

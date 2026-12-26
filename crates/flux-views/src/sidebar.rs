@@ -69,6 +69,16 @@ impl Sidebar {
         self.form.shown()
     }
 
+    #[must_use]
+    pub const fn form(&self) -> SidebarForm {
+        self.form.named()
+    }
+
+    #[must_use]
+    pub const fn animates(&self) -> bool {
+        self.animate
+    }
+
     // How much of the window's width it takes from the panes: a
     // rail's own, however far it is open, so no pane moves for it.
     #[must_use]

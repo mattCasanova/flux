@@ -48,7 +48,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    use flux_config::WriteError;
+    use flux_config::{Change, NewValue, WriteError};
     use flux_testlog::logged;
     use log::Level;
 
@@ -61,7 +61,11 @@ mod tests {
 
     fn news() -> News {
         News::NotSaved(NotSaved {
-            changes: TYPED.to_owned(),
+            changes: vec![Change {
+                table: "theme",
+                key: "name",
+                to: NewValue::Text(TYPED.to_owned()),
+            }],
             cause: WriteError::ReadOnly,
         })
     }

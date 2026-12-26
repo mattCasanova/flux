@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use flux_config::Config;
+use flux_config::{Change, Config};
 use flux_engine::{Engine, Inbox, Messenger, Parts, Router, SAME_PRESS, Saved, Wake, WindowShape};
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::{Action, Keymap};
@@ -15,17 +15,19 @@ use flux_testscene::{default_theme, typed};
 use flux_window::App as _;
 
 use crate::drive::{ON_THE_SEARCH, any_moment, chord_of, flux_with, handed, key_of};
-use crate::fakes::{Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, WindowRecord};
+use crate::fakes::{
+    Asked, FakeClock, FakeRenderer, FakeSettings, FakeWindow, WindowRecord, widths,
+};
 
 pub(crate) const SIZE: Size = Size::new(1000.0, 600.0);
 const ON_THE_FIRST_ROW: Point = Point::new(100.0, 80.0);
-const ON_THE_EDGE: Point = Point::new(231.0, 300.0);
+pub(crate) const ON_THE_EDGE: Point = Point::new(231.0, 300.0);
 const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
-const LEFT_PRESS: Input = Input::Button {
+pub(crate) const LEFT_PRESS: Input = Input::Button {
     button: Button::Left,
     press: Press::Pressed,
 };
-const LEFT_RELEASE: Input = Input::Button {
+pub(crate) const LEFT_RELEASE: Input = Input::Button {
     button: Button::Left,
     press: Press::Released,
 };
@@ -37,7 +39,7 @@ pub(crate) struct Running {
     // The moment the engine's clock says, which stays until set.
     pub(crate) clock: Rc<Cell<Instant>>,
     renderer: Rc<RefCell<Vec<Asked>>>,
-    widths_saved: Rc<RefCell<Vec<f32>>>,
+    pub(crate) widths_saved: Rc<RefCell<Vec<Change>>>,
     // What another thread would tell the engine through, and how
     // often it asked for the loop to be woken. Nothing here wakes
     // the engine: a test calls `woken` as the loop would.
@@ -231,9 +233,13 @@ fn a_width_dragged_to_is_saved_when_the_edge_is_let_go_and_not_on_the_way() {
     }
     assert_eq!(*running.widths_saved.borrow(), [], "still held");
     running.engine.input(LEFT_RELEASE);
-    assert_eq!(*running.widths_saved.borrow(), [300.0]);
+    assert_eq!(*running.widths_saved.borrow(), widths(&[300.0]));
     running.engine.input(Input::PointerMoved(IN_THE_MAIN_AREA));
-    assert_eq!(*running.widths_saved.borrow(), [300.0], "saved once");
+    assert_eq!(
+        *running.widths_saved.borrow(),
+        widths(&[300.0]),
+        "saved once"
+    );
 }
 
 #[test]
@@ -245,7 +251,7 @@ fn a_drag_cut_short_by_the_window_losing_the_keyboard_is_saved_too() {
         .engine
         .input(Input::PointerMoved(Point::new(180.0, 300.0)));
     running.engine.input(Input::FocusLost);
-    assert_eq!(*running.widths_saved.borrow(), [180.0]);
+    assert_eq!(*running.widths_saved.borrow(), widths(&[180.0]));
 }
 
 // The old Flux's: its key changed the form until Flux closed, and

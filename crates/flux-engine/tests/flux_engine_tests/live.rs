@@ -1,7 +1,7 @@
 use flux_color::Color;
 use flux_config::{Config, Footer, Sidebar};
 use flux_drawlist::Item;
-use flux_engine::{Live, News, Router, SettingsRead};
+use flux_engine::{FaceNamed, Live, News, Router, SettingsRead};
 use flux_font::{Font, Weight};
 use flux_keys::Action;
 use flux_math::{GridSize, Padding};
@@ -31,7 +31,7 @@ fn read(live: Live, theme: Theme) -> News {
         live,
         theme: Box::new(theme),
         problems: Vec::new(),
-        face: None,
+        face: FaceNamed::of(&Config::default().font),
     })
 }
 
@@ -170,7 +170,7 @@ fn a_value_the_file_has_wrong_is_said_and_the_rest_is_taken() {
         },
         theme: Box::new(default_theme()),
         problems: vec![problem.to_owned()],
-        face: None,
+        face: FaceNamed::of(&Config::default().font),
     });
     assert!(hears(&mut router, news));
     assert!(says(&router, problem));

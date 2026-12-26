@@ -49,12 +49,19 @@ impl Writer {
         })
     }
 
-    pub fn set(&self, changes: Vec<Change>) {
-        if let Err(unsent) = self.jobs.send(changes) {
-            log::error!(
-                "not written, the thread that writes the file has ended: {}",
-                listed(&unsent.0)
-            );
+    // False where the thread that writes has ended, which the log says:
+    // no report of these changes will come.
+    #[must_use]
+    pub fn set(&self, changes: Vec<Change>) -> bool {
+        match self.jobs.send(changes) {
+            Ok(()) => true,
+            Err(unsent) => {
+                log::error!(
+                    "not written, the thread that writes the file has ended: {}",
+                    listed(&unsent.0)
+                );
+                false
+            }
         }
     }
 }
@@ -194,7 +201,8 @@ mod tests {
             jobs,
             worker: Worker(None),
         };
-        let ((), said) = logged(|| writer.set(vec![width(300), shown(true)]));
+        let (sent, said) = logged(|| writer.set(vec![width(300), shown(true)]));
+        assert!(!sent, "no report of it will come");
         assert_eq!(
             at(&said, Level::Error),
             [

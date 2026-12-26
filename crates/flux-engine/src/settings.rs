@@ -103,13 +103,19 @@ pub(crate) fn file_to_save_in(
     }
 }
 
-// On the thread that writes the file. The log has every write; the
-// engine is told only of one that was not made, to say so on screen.
+// On the thread that writes the file. The log has every write, and the
+// engine is told of every one: a write that was not made is said on
+// screen, and until it has heard of a write it takes no read of the file
+// (`own_writes.rs`).
 fn report(written: Written, messenger: &Messenger) {
     say_saved(&written.changes_listed(), &written.file, &written.result);
-    if let Some(not_saved) = NotSaved::of(written) {
-        messenger.tell(News::NotSaved(not_saved));
-    }
+    messenger.tell(match written.result {
+        Ok(()) => News::Saved(written.changes),
+        Err(cause) => News::NotSaved(NotSaved {
+            changes: written.changes,
+            cause,
+        }),
+    });
 }
 
 // Flux makes no settings file of its own accord, so one that is not
@@ -209,6 +215,7 @@ mod tests {
     use crate::handed::Handed;
     use crate::history::EngineHistory;
     use crate::inbox::{Inbox, Messenger};
+    use crate::live::FaceNamed;
     use crate::news::News;
     use crate::paths::{EnginePaths, PathsAsked};
     use crate::router::{Router, StateStart, WindowShape};
@@ -562,7 +569,7 @@ mod tests {
         }));
         let settings = file_to_save_in(Some(scratch.path()), messenger)
             .unwrap_or_else(|| panic!("no file to save in"));
-        settings.save_sidebar_width(300.0);
+        assert!(settings.save(vec![flux_config::sidebar_width(300.0)]));
         wakes
             .recv_timeout(NEVER_WOKEN)
             .unwrap_or_else(|error| panic!("the engine was not woken: {error}"));
@@ -578,10 +585,10 @@ mod tests {
         assert!(wakes.try_recv().is_err(), "woken once");
     }
 
-    // A dropped file to save in has written all it was asked, and
-    // told of each write: by then a wake would have come.
+    // The engine takes no read of the file while it has not heard of a
+    // write it asked for, so it is told of one that was made too.
     #[test]
-    fn a_write_that_was_made_tells_the_engine_nothing_and_does_not_wake_it() {
+    fn a_write_that_was_made_is_told_to_the_engine_which_is_woken() {
         let scratch = Scratch::with_files("settings-kept", &[("config.toml", "[sidebar]\n")]);
         let (woke, wakes) = channel();
         let (inbox, messenger) = Inbox::new(Wake::new(move || {
@@ -589,13 +596,17 @@ mod tests {
         }));
         let settings = file_to_save_in(Some(scratch.path()), messenger)
             .unwrap_or_else(|| panic!("no file to save in"));
-        settings.save_sidebar_width(300.0);
+        assert!(settings.save(vec![flux_config::sidebar_width(300.0)]));
         drop(settings);
         let written = std::fs::read_to_string(scratch.path().join("config.toml"))
             .unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(written, "[sidebar]\nwidth = 300\n");
-        assert!(inbox.take().is_empty());
-        assert!(wakes.try_recv().is_err(), "never woken");
+        assert!(wakes.try_recv().is_ok(), "woken");
+        let told = inbox.take();
+        let [News::Saved(changes)] = told.as_slice() else {
+            panic!("{told:?}");
+        };
+        assert_eq!(changes, &[flux_config::sidebar_width(300.0)]);
     }
 
     // One failure, one judgement of it in the log: the report's,
@@ -617,6 +628,7 @@ mod tests {
                 sidebar: Config::default().sidebar,
                 padding: Config::default().window.padding,
                 terminal: TerminalStyle::new(TERMINAL_FONT),
+                face: FaceNamed::of(&Config::default().font),
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 footer: Config::default().footer,
                 shells: Box::new(TestCards),
@@ -648,7 +660,7 @@ mod tests {
             let _still_waiting = hand_over.send(written);
         })
         .unwrap_or_else(|error| panic!("{error}"));
-        settings.save_sidebar_width(300.0);
+        assert!(settings.save(vec![flux_config::sidebar_width(300.0)]));
         let written = handed_over
             .recv_timeout(NEVER_WOKEN)
             .unwrap_or_else(|error| panic!("nothing was written: {error}"));

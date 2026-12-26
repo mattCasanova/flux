@@ -23,7 +23,7 @@ use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
     BranchAsked, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
-    EngineHistory, EnginePaths, EngineShell, Handed, MakeShell, News, NoShell, NotSaved,
+    EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, MakeShell, News, NoShell, NotSaved,
     PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
@@ -423,7 +423,7 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         (
             "save-failed",
             vec![Step::Tell(News::NotSaved(NotSaved {
-                changes: "[sidebar] width = 300".to_owned(),
+                changes: vec![flux_config::sidebar_width(300.0)],
                 cause: WriteError::ReadOnly,
             }))],
         ),
@@ -712,6 +712,7 @@ fn start(
         theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
         sidebar: config.sidebar,
         padding: config.window.padding,
+        face: FaceNamed::of(&Config::default().font),
         // The default settings' text, as the renderer's face is.
         terminal: TerminalStyle::new(TERMINAL_FONT)
             .with_bold_is_bright(config.theme.bold_is_bright)

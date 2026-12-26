@@ -10,6 +10,7 @@ use flux_blocks::{CommandLine, End, Runs, Scrollback};
 use flux_cells::Row;
 use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
+use flux_config::Change;
 use flux_drawlist::DrawList;
 use flux_engine::{
     BranchAsked, Clock, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
@@ -99,6 +100,8 @@ pub(crate) struct FakeRenderer {
     face: Option<(String, u32)>,
 }
 
+pub(crate) const WIDE_FAMILY: &str = "Wide";
+
 fn is(scale: Scale, this: f32) -> bool {
     (scale.0 - this).abs() < f32::EPSILON
 }
@@ -181,10 +184,15 @@ impl EngineRenderer for FakeRenderer {
     }
 
     // Another font than the last named is a change, as the renderer's own.
+    // One family has another cell: a Retina screen's.
     fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool {
         let named = (terminal.family.to_owned(), terminal.line_spacing.to_bits());
         let changed = self.face.as_ref() != Some(&named);
         self.face = Some(named);
+        if terminal.family == WIDE_FAMILY {
+            self.cell = cell_at(Scale(2.0));
+            self.pixels = pixels_at(Scale(2.0));
+        }
         self.asked
             .borrow_mut()
             .push(Asked::SetTerminalFace(terminal.family.to_owned()));
@@ -221,21 +229,30 @@ impl Clock for FakeClock {
     }
 }
 
-// Notes each width it is asked to save, and saves none.
+// Notes each change it is asked to save, and saves none: no word of a
+// write comes but what a test tells the engine.
 #[derive(Debug)]
-pub(crate) struct FakeSettings(Rc<RefCell<Vec<f32>>>);
+pub(crate) struct FakeSettings(Rc<RefCell<Vec<Change>>>);
 
 impl FakeSettings {
-    pub(crate) fn new() -> (Self, Rc<RefCell<Vec<f32>>>) {
-        let widths = Rc::new(RefCell::new(Vec::new()));
-        (Self(Rc::clone(&widths)), widths)
+    pub(crate) fn new() -> (Self, Rc<RefCell<Vec<Change>>>) {
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        (Self(Rc::clone(&asked)), asked)
     }
 }
 
 impl Settings for FakeSettings {
-    fn save_sidebar_width(&self, width: f32) {
-        self.0.borrow_mut().push(width);
+    fn save(&self, changes: Vec<Change>) -> bool {
+        self.0.borrow_mut().extend(changes);
+        true
     }
+}
+
+// The sidebar's width, saved at each of these in turn.
+pub(crate) fn widths(each: &[f32]) -> Vec<Change> {
+    each.iter()
+        .map(|width| flux_config::sidebar_width(*width))
+        .collect()
 }
 
 // What a new shell was handed.

@@ -112,6 +112,10 @@ impl Contents {
         self.terminal
     }
 
+    pub(crate) const fn scrollback_lines(&self) -> usize {
+        self.scrollback_lines
+    }
+
     pub(crate) fn cell(&self, text: &dyn Measure) -> CellSize {
         text.cell(self.terminal.font().size)
     }

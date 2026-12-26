@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
 
 use flux_lookup::LookupWorker;
@@ -8,7 +9,7 @@ use flux_theme::Themes;
 
 use crate::constants::{SETTINGS_LOOKED_AT_EVERY, THEME_FILE_ENDS};
 use crate::inbox::Messenger;
-use crate::live::{Live, NewFace, SettingsRead};
+use crate::live::{FaceNamed, Live, SettingsRead};
 use crate::news::News;
 use crate::settings;
 
@@ -21,6 +22,9 @@ use crate::settings;
 pub struct SettingsWatch {
     worker: Option<LookupWorker<Look>>,
     next: Option<Instant>,
+    // A read is owed: the next look reads the file whatever its stamp
+    // says. Shared with the thread that looks, which takes it.
+    owed: Arc<AtomicBool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,8 +48,8 @@ struct Watched {
 }
 
 impl Watched {
-    fn look(&mut self) -> Option<SettingsRead> {
-        look(&self.files, &mut self.seen)
+    fn look(&mut self, whatever_the_stamps: bool) -> Option<SettingsRead> {
+        look(&self.files, &mut self.seen, whatever_the_stamps)
     }
 }
 
@@ -59,10 +63,11 @@ struct Seen {
 impl SettingsWatch {
     // Looks at nothing: there is no settings folder, or this is a test.
     #[must_use]
-    pub const fn none() -> Self {
+    pub fn none() -> Self {
         Self {
             worker: None,
             next: None,
+            owed: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -75,9 +80,14 @@ impl SettingsWatch {
         // Behind a lock: what loads a theme keeps what it has said once, and
         // a question may be taken by any of the worker's threads.
         let watched = Mutex::new(Watched { files, seen: None });
+        let owed = Arc::new(AtomicBool::new(false));
+        let asked_for = Arc::clone(&owed);
         let worker = LookupWorker::start(move |Look| {
+            // Taken before the file is read: one owed after this is the
+            // next look's.
+            let is_owed = asked_for.swap(false, Ordering::SeqCst);
             let read = if let Ok(mut watched) = watched.lock() {
-                watched.look()
+                watched.look(is_owed)
             } else {
                 log::error!(
                     "a panic left what was seen of the settings file half-changed: it is looked at no more"
@@ -91,7 +101,16 @@ impl SettingsWatch {
         Self {
             worker: Some(worker),
             next: None,
+            owed,
         }
+    }
+
+    // The engine dropped a read, or Flux's own write has landed: the file
+    // is read at the next look, which is due at once, though the look
+    // that noted its stamp found it no different.
+    pub(crate) fn owe(&mut self) {
+        self.owed.store(true, Ordering::SeqCst);
+        self.next = None;
     }
 
     // Asks for a look where one is due, and says when the next is.
@@ -120,23 +139,30 @@ fn theme_file(files: &Files, name: Option<&str>) -> Stamp {
 }
 
 // The first look only notes what is there: the engine started on that. A
-// later one that finds either file changed reads both again.
-fn look(files: &Files, seen: &mut Option<Seen>) -> Option<SettingsRead> {
+// later one that finds either file changed reads both again, and so does
+// any look where a read is owed.
+fn look(files: &Files, seen: &mut Option<Seen>, whatever_the_stamps: bool) -> Option<SettingsRead> {
     let settings = stamp(&files.settings);
-    let Some(before) = seen.as_ref() else {
-        let theme_name = name_in(&files.settings);
-        *seen = Some(Seen {
-            settings,
-            theme: theme_file(files, theme_name.as_deref()),
-            theme_name,
-        });
-        return None;
+    let named_before = match seen.as_ref() {
+        None if !whatever_the_stamps => {
+            let theme_name = name_in(&files.settings);
+            *seen = Some(Seen {
+                settings,
+                theme: theme_file(files, theme_name.as_deref()),
+                theme_name,
+            });
+            return None;
+        }
+        None => None,
+        Some(before) => {
+            let theme = theme_file(files, before.theme_name.as_deref());
+            if !whatever_the_stamps && settings == before.settings && theme == before.theme {
+                return None;
+            }
+            before.theme_name.clone()
+        }
     };
-    let theme = theme_file(files, before.theme_name.as_deref());
-    if settings == before.settings && theme == before.theme {
-        return None;
-    }
-    let (read, theme_name) = read(files, before.theme_name.clone());
+    let (read, theme_name) = read(files, named_before);
     *seen = Some(Seen {
         settings,
         theme: theme_file(files, theme_name.as_deref()),
@@ -175,10 +201,7 @@ fn read(files: &Files, named_before: Option<String>) -> (Option<SettingsRead>, O
             live: Live::of(&loaded.config),
             theme: Box::new(theme),
             problems: loaded.problems.iter().map(ToString::to_string).collect(),
-            face: Some(NewFace {
-                family: loaded.config.font.family.clone(),
-                line_height: loaded.config.font.line_height,
-            }),
+            face: FaceNamed::of(&loaded.config.font),
         },
         Err(error) => {
             let why = flux_log::chain(&error);
@@ -222,10 +245,13 @@ mod tests {
         write(folder, "[font]\nsize = 14.0\n");
         let (files, mut seen) = (files(folder), None);
         assert!(
-            look(&files, &mut seen).is_none(),
+            look(&files, &mut seen, false).is_none(),
             "the engine started on it"
         );
-        assert!(look(&files, &mut seen).is_none(), "nothing has changed");
+        assert!(
+            look(&files, &mut seen, false).is_none(),
+            "nothing has changed"
+        );
 
         write(
             folder,
@@ -236,17 +262,16 @@ mod tests {
             problems,
             face,
             ..
-        }) = look(&files, &mut seen)
+        }) = look(&files, &mut seen, false)
         else {
             panic!("a changed file is read");
         };
-        let face = face.unwrap_or_else(|| panic!("the font is always said"));
         assert_eq!(face.family, "Courier");
         assert!((face.line_height - 1.5).abs() < f32::EPSILON);
         assert!((live.terminal.font().size - 20.0).abs() < f32::EPSILON);
         assert!(!live.footer.show);
         assert_eq!(problems, [""; 0]);
-        assert!(look(&files, &mut seen).is_none(), "read once");
+        assert!(look(&files, &mut seen, false).is_none(), "read once");
     }
 
     #[test]
@@ -255,17 +280,17 @@ mod tests {
         let folder = scratch.path();
         write(folder, "");
         let (files, mut seen) = (files(folder), None);
-        assert!(look(&files, &mut seen).is_none());
+        assert!(look(&files, &mut seen, false).is_none());
 
         write(folder, "[font\nsize = ");
-        let refused = look(&files, &mut seen);
+        let refused = look(&files, &mut seen, false);
         assert!(
             matches!(&refused, Some(SettingsRead::Refused(why)) if why.starts_with("settings file: ")),
             "{refused:?}"
         );
 
         write(folder, "[font]\nsize = 100000.0\n");
-        let Some(SettingsRead::Taken { problems, .. }) = look(&files, &mut seen) else {
+        let Some(SettingsRead::Taken { problems, .. }) = look(&files, &mut seen, false) else {
             panic!("a file with one bad value is read");
         };
         assert_eq!(problems.len(), 1, "{problems:?}");
@@ -277,9 +302,38 @@ mod tests {
         let folder = scratch.path();
         write(folder, "[font]\nsize = 14.0\n");
         let (files, mut seen) = (files(folder), None);
-        assert!(look(&files, &mut seen).is_none());
+        assert!(look(&files, &mut seen, false).is_none());
         fs::remove_file(flux_config::file_in(folder)).unwrap_or_else(|error| panic!("{error}"));
-        assert!(look(&files, &mut seen).is_none());
+        assert!(look(&files, &mut seen, false).is_none());
+    }
+
+    // The engine dropped the read that noted this stamp.
+    #[test]
+    fn where_a_read_is_owed_the_file_is_read_though_its_stamp_is_as_it_was() {
+        let scratch = Scratch::for_this_test(&[]);
+        let folder = scratch.path();
+        write(folder, "[footer]\nshow = false\n");
+        let (files, mut seen) = (files(folder), None);
+        let first = look(&files, &mut seen, true);
+        assert!(
+            matches!(first, Some(SettingsRead::Taken { .. })),
+            "{first:?}"
+        );
+        assert!(
+            look(&files, &mut seen, false).is_none(),
+            "its stamp is noted"
+        );
+        let again = look(&files, &mut seen, true);
+        assert!(
+            matches!(again, Some(SettingsRead::Taken { .. })),
+            "{again:?}"
+        );
+
+        fs::remove_file(flux_config::file_in(folder)).unwrap_or_else(|error| panic!("{error}"));
+        assert!(
+            look(&files, &mut seen, true).is_none(),
+            "gone: nothing to read"
+        );
     }
 
     #[test]

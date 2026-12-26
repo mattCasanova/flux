@@ -4,7 +4,7 @@ use std::time::{Instant, SystemTime};
 
 use flux_config::{Config, Footer, Sidebar};
 use flux_drawlist::DrawList;
-use flux_engine::{Handed, MakeShell, News, Router, StateStart, TestCards, WindowShape};
+use flux_engine::{FaceNamed, Handed, MakeShell, News, Router, StateStart, TestCards, WindowShape};
 use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
@@ -139,6 +139,7 @@ pub(crate) fn start_with(
         // tests of the padding (`padding.rs`) set their own.
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
+        face: FaceNamed::of(&Config::default().font),
         scrollback_lines: LINES_KEPT,
         // None, so the panes' room is all of the main area: the tests
         // of the strip (`foot.rs`) turn it on.

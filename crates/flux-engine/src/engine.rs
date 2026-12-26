@@ -3,7 +3,6 @@ use std::time::Instant;
 
 use flux_clipboard::Clipboard;
 use flux_config::Config;
-use flux_font::TerminalFace;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keyboard, Keymap};
 use flux_lookup::{HistoryFiles, HistoryWorker};
@@ -16,9 +15,10 @@ use crate::branch_worker::BranchWorker;
 use crate::completion;
 use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
-use crate::live::SettingsRead;
+use crate::live::FaceNamed;
 use crate::marked_shells::MarkedShells;
 use crate::news::News;
+use crate::own_writes;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::paths;
 use crate::router::{Router, StateStart, WindowShape};
@@ -44,6 +44,8 @@ pub struct Engine<W, R, C> {
     pointer_shape: PointerShape,
     // The same of the caret's area: none until there is a caret.
     caret_area: Option<Rect>,
+    // The same of the renderer and the terminal's font.
+    face: FaceNamed,
     saved: Saved,
     watch: SettingsWatch,
     inbox: Inbox,
@@ -142,6 +144,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 sidebar: config.sidebar,
                 padding: config.window.padding,
                 terminal,
+                face: FaceNamed::of(&config.font),
                 scrollback_lines: terminal_font::scrollback_lines(config),
                 footer: config.footer,
                 shells: Box::new(shells),
@@ -155,17 +158,16 @@ impl Engine<Window, Renderer, SystemClock> {
             },
             handed(&renderer, &clock, clock.now()),
         );
-        let watch = folder.map_or_else(SettingsWatch::none, |folder| {
-            SettingsWatch::start(folder, messenger.clone())
-        });
-        let saved = Saved::new(settings::file_to_save_in(folder, messenger), config);
+        let saved = Saved::new(settings::file_to_save_in(folder, messenger.clone()), config);
         let parts = Parts {
             window,
             renderer,
             clock,
         };
         let mut engine = Self::new(parts, router, saved, inbox);
-        engine.watch = watch;
+        engine.watch = folder.map_or_else(SettingsWatch::none, |folder| {
+            SettingsWatch::start(folder, messenger)
+        });
         Ok(engine)
     }
 }
@@ -178,9 +180,11 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             window: parts.window,
             renderer: parts.renderer,
             clock: parts.clock,
-            router,
             pointer_shape: PointerShape::default(),
             caret_area: None,
+            // The renderer was made with the font the router starts on.
+            face: router.face().clone(),
+            router,
             saved,
             watch: SettingsWatch::none(),
             inbox,
@@ -198,9 +202,11 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         }
         let now = self.clock.now();
         let mut changed = false;
-        for mut told in news {
+        for told in news {
             log::debug!("told of {}", told.kind());
-            self.take_the_font(&mut told);
+            let Some(told) = own_writes::sift(&mut self.saved, &mut self.watch, told) else {
+                continue;
+            };
             changed |= self
                 .router
                 .hear(told, handed(&self.renderer, &self.clock, now));
@@ -208,29 +214,33 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         self.settle(changed, now);
     }
 
-    // The settings file read again names the terminal's font, which is
-    // the renderer's. Where the renderer has that one already the news goes
-    // on with none, so the router takes it for no change.
-    fn take_the_font(&mut self, told: &mut News) {
-        let News::Settings(SettingsRead::Taken { face, .. }) = told else {
-            return;
-        };
-        let has_it_already = face.as_ref().is_some_and(|new| {
-            !self.renderer.set_terminal_face(TerminalFace {
-                family: &new.family,
-                line_spacing: new.line_height,
-            })
-        });
-        if has_it_already {
-            *face = None;
+    // The terminal's font is the renderer's, and the router says which
+    // the window is to have. One the renderer has not been told is handed
+    // on, and the router has the panes kept again, so each shell learns its
+    // size in the new cell before the frame is drawn. True when a cell is
+    // another size.
+    fn hand_on_the_font(&mut self, now: Instant) -> bool {
+        let wanted = self.router.face();
+        if *wanted == self.face {
+            return false;
         }
+        self.face = wanted.clone();
+        if !self.renderer.set_terminal_face(self.face.asked()) {
+            return false;
+        }
+        let _kept = self
+            .router
+            .cell_changed(handed(&self.renderer, &self.clock, now));
+        true
     }
 
-    // After the router has taken an input, a pick, news or a tick: a
-    // frame if what is drawn changed, the settings file told what is
-    // at rest, and the window told the pointer's shape and the
-    // caret's area if either changed.
+    // After the router has taken an input, a pick, news or a tick: the
+    // renderer told the terminal's font if it changed, a frame if what
+    // is drawn changed, the settings file told what is at rest, and the
+    // window told the pointer's shape and the caret's area if either
+    // changed.
     fn settle(&mut self, changed: bool, now: Instant) {
+        let changed = self.hand_on_the_font(now) || changed;
         if changed {
             self.window.request_redraw();
         }
@@ -388,7 +398,8 @@ mod tests {
             .iter()
             .map(|news| match news {
                 News::Shell(pane) => Some(*pane),
-                News::NotSaved(_)
+                News::Saved(_)
+                | News::NotSaved(_)
                 | News::Branch(_)
                 | News::History(_)
                 | News::Completion(_)

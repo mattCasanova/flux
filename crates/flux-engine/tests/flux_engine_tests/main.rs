@@ -29,6 +29,7 @@ mod menu;
 mod menu_of_names;
 mod no_shell;
 mod notices;
+mod own_writes;
 mod padding;
 mod panes;
 mod paste;

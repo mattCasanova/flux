@@ -110,7 +110,7 @@ fn a_setting_not_saved_is_said_on_screen_as_a_warning_and_not_in_the_log_again()
     let mut router = flux();
     let t0 = Instant::now();
     let not_saved = News::NotSaved(NotSaved {
-        changes: "[sidebar] width = 300".to_owned(),
+        changes: vec![flux_config::sidebar_width(300.0)],
         cause: WriteError::Unread(FileError::NotAFile),
     });
     let (changed, lines) = logged(|| router.hear(not_saved, handed(t0)));
