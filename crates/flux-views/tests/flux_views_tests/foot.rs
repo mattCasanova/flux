@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline};
+use flux_font::Face;
 use flux_math::{Padding, Point, Rect};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
@@ -22,13 +23,13 @@ const ROOT: Root<'static> = Root {
 };
 // 46 points at the window's foot, beside the sidebar.
 const STRIP: Rect = Rect::new(230.0, 554.0, 770.0, 46.0);
-// Ten points in, and five from its top and its foot. A letter is 6 points
-// wide, and a button is 39 wider than its words.
-const FOLDER: Rect = Rect::new(240.0, 559.0, 99.0, 36.0);
-const BRANCH: Rect = Rect::new(347.0, 559.0, 63.0, 36.0);
+// Ten points in, and five from its top and its foot. A letter of its 13
+// points is 6.5 wide, and a button is 39 wider than its words.
+const FOLDER: Rect = Rect::new(240.0, 559.0, 104.0, 36.0);
+const BRANCH: Rect = Rect::new(352.0, 559.0, 65.0, 36.0);
 const ON_THE_FOLDER: Point = Point::new(241.0, 560.0);
-const ON_THE_BRANCH: Point = Point::new(409.0, 594.0);
-const BETWEEN_THEM: Point = Point::new(343.0, 577.0);
+const ON_THE_BRANCH: Point = Point::new(416.0, 594.0);
+const BETWEEN_THEM: Point = Point::new(348.0, 577.0);
 
 // Whoever keeps the shells, saying one thing of every pane.
 #[derive(Debug, Default)]
@@ -162,7 +163,7 @@ fn it_says_the_folder_from_home_and_the_branch_each_in_a_button_with_its_icon() 
             (Icon::Folder, Rect::new(250.0, 570.5, 13.0, 13.0), blue),
             (
                 Icon::GitBranch,
-                Rect::new(357.0, 570.5, 13.0, 13.0),
+                Rect::new(362.0, 570.5, 13.0, 13.0),
                 theme.foreground
             ),
         ]
@@ -174,8 +175,12 @@ fn it_says_the_folder_from_home_and_the_branch_each_in_a_button_with_its_icon() 
     assert_eq!((texts[0].origin.x, texts[0].color), (269.0, blue));
     assert_eq!(
         (texts[1].origin.x, texts[1].color),
-        (376.0, theme.foreground)
+        (381.0, theme.foreground)
     );
+    // The terminal's own font, as the old Flux's strip had.
+    for text in texts {
+        assert_eq!((text.font.face, text.font.size), (Face::Mono, 13.0));
+    }
 }
 
 #[test]
@@ -195,18 +200,18 @@ fn where_the_strip_is_short_the_folder_keeps_its_last_name_and_the_branch_goes_f
         let window = Rect::new(0.0, 0.0, 230.0 + wide, 600.0);
         words(&drawn_in(ROOT, window, &says, None))
     };
-    assert_eq!(in_a_strip(214.0), ["~/src/flux", "a-branch"]);
-    assert_eq!(in_a_strip(213.0), ["\u{2026}/flux", "a-branch"]);
-    assert_eq!(in_a_strip(190.0), ["\u{2026}/flux", "a-branch"]);
-    assert_eq!(in_a_strip(189.0), ["\u{2026}/flux", "a-bran\u{2026}"]);
-    assert_eq!(in_a_strip(154.0), ["\u{2026}/flux", "a\u{2026}"]);
-    assert_eq!(in_a_strip(153.0), ["~/src/flux"], "with the branch gone");
-    assert_eq!(in_a_strip(119.0), ["~/src/flux"]);
-    assert_eq!(in_a_strip(118.0), ["\u{2026}/flux"]);
-    assert_eq!(in_a_strip(95.0), ["\u{2026}/flux"]);
-    assert_eq!(in_a_strip(94.0), ["\u{2026}flux"]);
-    assert_eq!(in_a_strip(71.0), ["\u{2026}x"]);
-    assert_eq!(in_a_strip(70.0), [""; 0]);
+    assert_eq!(in_a_strip(223.0), ["~/src/flux", "a-branch"]);
+    assert_eq!(in_a_strip(222.0), ["\u{2026}/flux", "a-branch"]);
+    assert_eq!(in_a_strip(197.0), ["\u{2026}/flux", "a-branch"]);
+    assert_eq!(in_a_strip(196.0), ["\u{2026}/flux", "a-bran\u{2026}"]);
+    assert_eq!(in_a_strip(158.0), ["\u{2026}/flux", "a\u{2026}"]);
+    assert_eq!(in_a_strip(157.0), ["~/src/flux"], "with the branch gone");
+    assert_eq!(in_a_strip(124.0), ["~/src/flux"]);
+    assert_eq!(in_a_strip(123.0), ["\u{2026}/flux"]);
+    assert_eq!(in_a_strip(98.0), ["\u{2026}/flux"]);
+    assert_eq!(in_a_strip(97.0), ["\u{2026}flux"]);
+    assert_eq!(in_a_strip(72.0), ["\u{2026}x"]);
+    assert_eq!(in_a_strip(71.0), [""; 0]);
 }
 
 #[test]

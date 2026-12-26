@@ -1,7 +1,7 @@
 use flux_cells::Ansi;
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline, Text};
-use flux_font::{Font, Weight};
+use flux_font::{Face, Font, Slant, Weight};
 use flux_math::{Point, Rect};
 use flux_mux::Tab;
 use flux_paneframe::HiddenBytes;
@@ -16,7 +16,14 @@ use crate::hit::{FootHit, Hit};
 use crate::one_line::{as_a_line, folder_said};
 use crate::view::{Context, View};
 
-const FONT: Font = Font::ui(FOOT_TEXT_SIZE, Weight::Regular);
+// The terminal's own font, as the old Flux's strip had: what it says is
+// what a shell says.
+const FONT: Font = Font {
+    face: Face::Mono,
+    size: FOOT_TEXT_SIZE,
+    weight: Weight::Regular,
+    slant: Slant::Upright,
+};
 
 // All of a chip but its words.
 const AROUND_THE_WORDS: f32 = FOOT_CHIP_PAD * 2.0 + FOOT_ICON + FOOT_ICON_GAP;

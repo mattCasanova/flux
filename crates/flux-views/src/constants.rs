@@ -124,7 +124,7 @@ pub(crate) const FOOT_CHIP_PAD: f32 = 10.0;
 pub(crate) const FOOT_ICON: f32 = 13.0;
 pub(crate) const FOOT_ICON_GAP: f32 = 6.0;
 pub(crate) const FOOT_RADIUS: f32 = 5.0;
-pub(crate) const FOOT_TEXT_SIZE: f32 = 12.0;
+pub(crate) const FOOT_TEXT_SIZE: f32 = 13.0;
 // How strong a button's ground is, of the text's color, and under the
 // pointer; and its edge there, of its own color.
 pub(crate) const FOOT_LIFT: f32 = 0.05;
