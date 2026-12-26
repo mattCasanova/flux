@@ -268,5 +268,14 @@ pub(crate) const STEPPER_LESS: &str = "\u{2212}";
 pub(crate) const STEPPER_MORE: &str = "+";
 pub(crate) const PAGE_FIELD_WIDTH: f32 = 170.0;
 pub(crate) const PAGE_FIELD_PAD: f32 = 9.0;
+// A color's row, the old Flux's: the box of its code, and the color
+// itself in a square at the box's left.
+pub(crate) const PAGE_CODE_WIDTH: f32 = 96.0;
+pub(crate) const SWATCH: f32 = 22.0;
+pub(crate) const SWATCH_RADIUS: f32 = 5.0;
+pub(crate) const SWATCH_GAP: f32 = 10.0;
+// The box of a control that opens a list: wide enough for the title of a
+// copy of a theme, "Tokyo Night Storm (custom)".
+pub(crate) const PAGE_CHOICE_WIDTH: f32 = 230.0;
 // The mark, at the right of a control that opens a list.
 pub(crate) const CHOICE_MARK: f32 = 14.0;

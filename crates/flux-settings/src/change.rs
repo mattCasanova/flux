@@ -1,5 +1,9 @@
+use flux_color::Color;
 use flux_config::{Config, CursorStyle, FontStyle, FontWeight, rows};
+use flux_theme::Slot;
 
+use crate::color;
+use crate::has::Has;
 use crate::setting::Setting;
 
 // One setting set to one value: what is put on the running window and
@@ -18,6 +22,9 @@ pub enum Change {
     CursorUnderline(bool),
     // By the name the settings file takes.
     Theme(String),
+    // A color of the theme in use: written in a theme's file, and in no
+    // line of the settings file.
+    Color(Slot, Color),
     SidebarShown(bool),
     SidebarRail(bool),
     SidebarWidth(f32),
@@ -40,6 +47,7 @@ impl Change {
             Self::BoldIsBright(_) => Setting::BoldIsBright,
             Self::CursorUnderline(_) => Setting::CursorUnderline,
             Self::Theme(_) => Setting::Theme,
+            Self::Color(slot, _) => Setting::Color(*slot),
             Self::SidebarShown(_) => Setting::SidebarShown,
             Self::SidebarRail(_) => Setting::SidebarRail,
             Self::SidebarWidth(_) => Setting::SidebarWidth,
@@ -62,6 +70,8 @@ impl Change {
             Self::BoldIsBright(on) => config.theme.bold_is_bright = *on,
             Self::CursorUnderline(on) => config.cursor.style = cursor(*on),
             Self::Theme(name) => config.theme.name = Some(name.clone()),
+            // No setting: the theme's file holds it.
+            Self::Color(..) => {}
             Self::SidebarShown(on) => config.sidebar.shown = *on,
             Self::SidebarRail(on) => config.sidebar.rail = *on,
             Self::SidebarWidth(points) => config.sidebar.width = *points,
@@ -71,10 +81,24 @@ impl Change {
         }
     }
 
-    // The line of the settings file the change is written as.
+    // Whether the window has it already, so there is nothing to do or to
+    // write.
     #[must_use]
-    pub fn line(&self) -> flux_config::Change {
-        match self {
+    pub fn is_had(&self, has: &Has) -> bool {
+        if let Self::Color(slot, color) = self {
+            return color::is_had(*slot, *color, has);
+        }
+        let mut after = has.config.clone();
+        self.put_in(&mut after);
+        after == has.config
+    }
+
+    // The line of the settings file the change is written as. None for a
+    // color, which is a line of its theme's file.
+    #[must_use]
+    pub fn line(&self) -> Option<flux_config::Change> {
+        Some(match self {
+            Self::Color(..) => return None,
             Self::TextSize(size) => rows::FONT_SIZE.set_to(*size),
             Self::Font(family) => rows::FONT_FAMILY.set_to(family),
             Self::LineHeight(height) => rows::FONT_LINE_HEIGHT.set_to(*height),
@@ -91,7 +115,7 @@ impl Change {
             Self::SidebarAnimate(on) => rows::SIDEBAR_ANIMATE.set_to(*on),
             Self::Scrollback(lines) => rows::SCROLLBACK_LINES.set_to(*lines),
             Self::InterfaceSize(points) => rows::UI_FONT_SIZE.set_to(*points),
-        }
+        })
     }
 }
 

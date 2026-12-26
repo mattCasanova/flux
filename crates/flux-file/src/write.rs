@@ -11,11 +11,12 @@ use crate::format::Format;
 use crate::read::as_written;
 use crate::write_error::WriteError;
 
-// One `key = value` under one `[table]`. The names are the caller's
-// constants; the whole is its own, so it can go to another thread.
+// One `key = value` under one `[table]`, or at the top of the file where
+// it names none. The names are the caller's constants; the whole is its
+// own, so it can go to another thread.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
-    pub table: &'static str,
+    pub table: Option<&'static str>,
     pub key: &'static str,
     pub to: NewValue,
 }
@@ -31,7 +32,10 @@ pub enum NewValue {
 // As a person would say it, for a log line.
 impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "[{}] {} = ", self.table, self.key)?;
+        if let Some(table) = self.table {
+            write!(f, "[{table}] ")?;
+        }
+        write!(f, "{} = ", self.key)?;
         match &self.to {
             NewValue::Flag(flag) => write!(f, "{flag}"),
             NewValue::Whole(whole) => write!(f, "{whole}"),
@@ -79,8 +83,9 @@ const fn unread(error: std::io::Error) -> WriteError {
     WriteError::Unread(FileError::Unreadable(error))
 }
 
-// The file's text with the changes in it.
-fn changed(text: &str, format: &Format, changes: &[Change]) -> Result<String, WriteError> {
+// A file's text with the changes in it: what `set` writes, and what a new
+// file begun from another's text holds.
+pub fn changed(text: &str, format: &Format, changes: &[Change]) -> Result<String, WriteError> {
     // toml_edit writes Unix line endings and no byte-order mark; both
     // are put back as they were found.
     let (mark, body) = text
@@ -110,13 +115,16 @@ fn changed(text: &str, format: &Format, changes: &[Change]) -> Result<String, Wr
 }
 
 fn set_one(document: &mut DocumentMut, change: &Change) -> Result<(), WriteError> {
-    if !document.contains_key(change.table) {
-        add_table(document, change.table)?;
+    let Some(name) = change.table else {
+        return set_in_place(document.as_table_mut(), change);
+    };
+    if !document.contains_key(name) {
+        add_table(document, name)?;
     }
     let table = document
-        .get_mut(change.table)
+        .get_mut(name)
         .and_then(|item| item.as_table_like_mut())
-        .ok_or_else(|| WriteError::NotATable(change.table.to_owned()))?;
+        .ok_or_else(|| WriteError::NotATable(name.to_owned()))?;
     set_in_place(table, change)
 }
 
@@ -159,7 +167,7 @@ fn set_in_place(table: &mut dyn TableLike, change: &Change) -> Result<(), WriteE
         }
         Some(Item::Table(_) | Item::ArrayOfTables(_)) => {
             return Err(WriteError::NotAValue {
-                table: change.table.to_owned(),
+                table: change.table.map(str::to_owned),
                 key: change.key.to_owned(),
             });
         }

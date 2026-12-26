@@ -930,6 +930,7 @@ dependencies = [
 name = "flux-settings"
 version = "0.7.0"
 dependencies = [
+ "flux-color",
  "flux-config",
  "flux-math",
  "flux-testlog",

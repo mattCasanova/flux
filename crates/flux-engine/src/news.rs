@@ -9,6 +9,7 @@ use crate::branches::BranchRead;
 use crate::completion::CompletionFound;
 use crate::live::SettingsRead;
 use crate::paths::PathsFound;
+use crate::theme_files::Colored;
 
 // What a thread other than the one that draws has to tell the
 // engine. It never touches the state: it puts one of these in the
@@ -38,6 +39,8 @@ pub enum News {
     Settings(SettingsRead),
     // Every theme there is to pick from, each loaded.
     Themes(Arc<[ThemeListed]>),
+    // What became of a color set on the settings page.
+    Colored(Colored),
 }
 
 impl News {
@@ -52,6 +55,7 @@ impl News {
             Self::Paths(_) => "what is on the disk of a line typed",
             Self::Settings(_) => "the settings file, changed",
             Self::Themes(_) => "the themes there are",
+            Self::Colored(_) => "a color set in a theme, or not",
         }
     }
 }

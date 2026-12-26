@@ -11,11 +11,14 @@ use flux_settings::{
     Change, Control, Has, Outcome, Part, Place, Row, SECTIONS, Setting, is_number, takes, typed,
 };
 use flux_testlog::{at, logged};
-use flux_theme::{DEFAULT_THEME, ThemeListed, Themes};
+use flux_theme::{DEFAULT_THEME, Slot, ThemeListed, Themes};
 use log::Level;
 
+mod color;
 mod theme;
 
+// Every row but the colors of a theme, which have tests of their own
+// (`color.rs`).
 const ALL: [Setting; 16] = [
     Setting::TextSize,
     Setting::Font,
@@ -272,7 +275,12 @@ fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and
         let outcome = pressed(setting, case.press, &config);
         assert_eq!(outcome, Outcome::Set(case.sets.clone()), "{setting:?}");
         assert_eq!(case.sets.setting(), setting);
-        assert_eq!(case.sets.line().to_string(), case.line);
+        assert_eq!(
+            case.sets
+                .line()
+                .map_or_else(String::new, |line| line.to_string()),
+            case.line
+        );
 
         let before = config.clone();
         case.sets.put_in(&mut config);
@@ -305,7 +313,9 @@ fn the_font_is_a_name_typed_over_from_a_press_on_its_field() {
     let named = typed(Setting::Font, "  SF Mono ");
     assert_eq!(named, Ok(Change::Font("SF Mono".to_owned())));
     assert_eq!(
-        Change::Font("SF Mono".to_owned()).line().to_string(),
+        Change::Font("SF Mono".to_owned())
+            .line()
+            .map_or_else(String::new, |line| line.to_string()),
         "[font] family = \"SF Mono\""
     );
     Change::Font("SF Mono".to_owned()).put_in(&mut config);
@@ -481,7 +491,7 @@ fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_
         assert_eq!(same_name, 1, "{setting:?}");
     }
     let listed: usize = SECTIONS.iter().map(|section| section.rows.len()).sum();
-    assert_eq!(listed, ALL.len());
+    assert_eq!(listed, ALL.len() + Slot::COUNT);
 }
 
 #[test]

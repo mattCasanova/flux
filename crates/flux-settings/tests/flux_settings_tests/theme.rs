@@ -74,7 +74,12 @@ fn a_theme_picked_is_set_by_its_files_name_and_the_one_in_use_is_no_change() {
 
     let change = Change::Theme("dracula".to_owned());
     assert_eq!(change.setting(), Setting::Theme);
-    assert_eq!(change.line().to_string(), "[theme] name = \"dracula\"");
+    assert_eq!(
+        change
+            .line()
+            .map_or_else(String::new, |line| line.to_string()),
+        "[theme] name = \"dracula\""
+    );
     let mut after = config;
     change.put_in(&mut after);
     assert_eq!(shown(&after), says("Dracula"));

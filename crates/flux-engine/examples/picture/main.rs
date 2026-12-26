@@ -419,6 +419,27 @@ fn settings_themes() -> Vec<Step> {
     ]
 }
 
+// Its second section with no list open: the theme's row, then a row for
+// each color. The third row's code is being typed over, and its swatch is
+// the color typed so far.
+fn settings_colors() -> Vec<Step> {
+    let key = |key| Step::Give(Input::Key(named(key)));
+    let down = || key(NamedKey::ArrowDown);
+    let code = "ff8800".chars();
+    [
+        Step::Tell(News::Themes(Themes::built_in().listed().into())),
+        Step::Run(Action::OpenSettings),
+        key(NamedKey::Tab),
+        down(),
+        down(),
+        down(),
+        key(NamedKey::Enter),
+    ]
+    .into_iter()
+    .chain(code.map(|digit| Step::Give(Input::Key(typed(&digit.to_string())))))
+    .collect()
+}
+
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         (DEFAULT_SCENE, vec![]),
@@ -448,6 +469,7 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         ),
         ("settings", settings_page().into()),
         ("settings-themes", settings_themes()),
+        ("settings-colors", settings_colors()),
         // What the thread that writes the settings file tells when
         // the file is one it may not change.
         (

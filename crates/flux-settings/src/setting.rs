@@ -1,4 +1,8 @@
-use crate::constants;
+use std::borrow::Cow;
+
+use flux_theme::Slot;
+
+use crate::{color, constants};
 
 // One row of the settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -13,6 +17,8 @@ pub enum Setting {
     BoldIsBright,
     CursorUnderline,
     Theme,
+    // One color of the theme in use.
+    Color(Slot),
     SidebarShown,
     SidebarRail,
     SidebarWidth,
@@ -29,8 +35,9 @@ pub struct Section {
 
 impl Setting {
     #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
+    pub fn label(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
+            Self::Color(slot) => return Cow::Owned(slot.label()),
             Self::TextSize => constants::TEXT_SIZE,
             Self::Font => constants::FONT,
             Self::LineHeight => constants::LINE_HEIGHT,
@@ -47,13 +54,14 @@ impl Setting {
             Self::SidebarAnimate => constants::SIDEBAR_ANIMATE,
             Self::Scrollback => constants::SCROLLBACK,
             Self::InterfaceSize => constants::INTERFACE_SIZE,
-        }
+        })
     }
 
     // The row's second line: what the setting is, in a few words.
     #[must_use]
-    pub const fn detail(self) -> &'static str {
+    pub fn detail(self) -> &'static str {
         match self {
+            Self::Color(slot) => color::detail(slot),
             Self::TextSize => constants::TEXT_SIZE_DETAIL,
             Self::Font => constants::FONT_DETAIL,
             Self::LineHeight => constants::LINE_HEIGHT_DETAIL,

@@ -1,11 +1,12 @@
 use flux_config::{Config, CursorStyle, FontStyle, FontWeight};
+use flux_theme::Slot;
 
 use crate::change::Change;
 use crate::constants::SECTIONS;
 use crate::has::Has;
 use crate::number::Number;
 use crate::setting::Setting;
-use crate::theme;
+use crate::{color, theme};
 
 // What a row offers to change its value. The view draws it, and the
 // model says what a press on it means.
@@ -18,6 +19,8 @@ pub enum Control {
     Text(String),
     // One of a list, which a press opens.
     Choice(String),
+    // A color, by its code: a swatch of it, and the code to type over.
+    Swatch(String),
 }
 
 // One of the things a row's list offers.
@@ -56,7 +59,7 @@ pub enum Outcome {
     Choose,
 }
 
-// What kind of row a setting is: every setting is one of the four.
+// What kind of row a setting is: every setting is one of the five.
 enum Kind {
     Number(Number),
     Toggle {
@@ -65,6 +68,7 @@ enum Kind {
     },
     Font,
     Theme,
+    Color(Slot),
 }
 
 fn kind(setting: Setting) -> Kind {
@@ -79,6 +83,7 @@ fn kind(setting: Setting) -> Kind {
         Setting::InterfaceSize => Kind::Number(Number::interface_size()),
         Setting::Font => Kind::Font,
         Setting::Theme => Kind::Theme,
+        Setting::Color(slot) => Kind::Color(slot),
         Setting::Bold => toggle(
             |config| config.font.weight == FontWeight::Bold,
             Change::Bold,
@@ -98,11 +103,17 @@ fn kind(setting: Setting) -> Kind {
     }
 }
 
-// A number is opened whole, to be typed over, and one half typed is
-// dropped where a half-typed name is kept.
 #[must_use]
 pub fn is_number(setting: Setting) -> bool {
     matches!(kind(setting), Kind::Number(_))
+}
+
+// A number or a color's code is opened whole, to be typed over, and one
+// half typed is dropped where a half-typed name is kept: either changes
+// the window at once, and only Enter says it is meant.
+#[must_use]
+pub fn is_typed_over(setting: Setting) -> bool {
+    matches!(kind(setting), Kind::Number(_) | Kind::Color(_))
 }
 
 fn control(setting: Setting, has: &Has) -> Control {
@@ -112,6 +123,7 @@ fn control(setting: Setting, has: &Has) -> Control {
         Kind::Toggle { read, .. } => Control::Toggle(read(config)),
         Kind::Font => Control::Text(config.font.family.clone()),
         Kind::Theme => Control::Choice(theme::shown(has)),
+        Kind::Color(slot) => Control::Swatch(color::shown(slot, has)),
     }
 }
 
@@ -153,13 +165,15 @@ pub fn pressed(setting: Setting, part: Part, has: &Has) -> Outcome {
             }
         }
         Kind::Font if part == Part::Control => Outcome::Edit(config.font.family.clone()),
-        Kind::Font => Outcome::Nothing,
         Kind::Theme => match part {
             Part::Control => Outcome::Choose,
             Part::Less => theme::stepped(false, has),
             Part::More => theme::stepped(true, has),
             Part::Body => Outcome::Nothing,
         },
+        Kind::Color(slot) if part == Part::Control => Outcome::Edit(color::shown(slot, has)),
+        // Only its field is pressed.
+        Kind::Font | Kind::Color(_) => Outcome::Nothing,
     }
 }
 
@@ -169,7 +183,7 @@ pub fn pressed(setting: Setting, part: Part, has: &Has) -> Outcome {
 pub fn choices(setting: Setting, has: &Has) -> Vec<Choice> {
     match kind(setting) {
         Kind::Theme => theme::choices(has),
-        Kind::Number(_) | Kind::Toggle { .. } | Kind::Font => Vec::new(),
+        Kind::Number(_) | Kind::Toggle { .. } | Kind::Font | Kind::Color(_) => Vec::new(),
     }
 }
 
@@ -178,7 +192,7 @@ pub fn choices(setting: Setting, has: &Has) -> Vec<Choice> {
 pub fn chosen(setting: Setting, index: usize, has: &Has) -> Outcome {
     match kind(setting) {
         Kind::Theme => theme::chosen(index, has),
-        Kind::Number(_) | Kind::Toggle { .. } | Kind::Font => {
+        Kind::Number(_) | Kind::Toggle { .. } | Kind::Font | Kind::Color(_) => {
             log::error!(
                 "{} has no list to pick from: nothing is changed",
                 setting.label()
@@ -200,17 +214,20 @@ pub fn typed(setting: Setting, text: &str) -> Result<Change, String> {
             }
             Ok(Change::Font(family.to_owned()))
         }
+        Kind::Color(slot) => color::typed(slot, text),
         Kind::Toggle { .. } | Kind::Theme => Err(format!("{} is not typed", setting.label())),
     }
 }
 
 // Whether a character may be typed into a setting's row: a number takes
-// digits and a point, and a name anything that is not a control.
+// digits and a point, a color's code its digits, and a name anything that
+// is not a control.
 #[must_use]
 pub fn takes(setting: Setting, typed: char) -> bool {
     match kind(setting) {
         Kind::Number(number) => number.takes(typed),
         Kind::Font => !typed.is_control(),
+        Kind::Color(_) => color::takes(typed),
         Kind::Toggle { .. } | Kind::Theme => false,
     }
 }

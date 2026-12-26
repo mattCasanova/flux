@@ -8,6 +8,8 @@ use flux_theme::{DEFAULT_THEME, Theme, ThemeError, Themes};
 use crate::inbox::Messenger;
 use crate::news::{News, NotSaved};
 use crate::saved::Settings;
+use crate::theme_files::ThemeFiles;
+use crate::theme_writer::ThemeWriter;
 
 // What the person set, read once at start. No setting stops Flux: one
 // that cannot be used is said in the log, and its default stands in.
@@ -97,6 +99,23 @@ pub(crate) fn file_to_save_in(
         Err(error) => {
             log::error!(
                 "nothing changed in the window is saved, the thread that writes the settings file did not start: {error}"
+            );
+            None
+        }
+    }
+}
+
+// Who writes themes' files. None, said in the log, where its thread did
+// not start: a color set on the settings page is then refused in words.
+pub(crate) fn theme_files(
+    folder: Option<&Path>,
+    messenger: Messenger,
+) -> Option<Box<dyn ThemeFiles>> {
+    match ThemeWriter::start(folder, messenger) {
+        Ok(writer) => Some(Box::new(writer)),
+        Err(error) => {
+            log::error!(
+                "no color set on the settings page is kept, the thread that writes themes did not start: {error}"
             );
             None
         }

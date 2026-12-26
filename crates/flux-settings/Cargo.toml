@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+flux-color = { workspace = true }
 flux-config = { workspace = true }
 flux-math = { workspace = true }
 flux-theme = { workspace = true }

@@ -25,7 +25,7 @@ fn a_message_names_the_table_and_the_key_it_could_not_set() {
         "`sidebar` in the file is not a table"
     );
     let nested = WriteError::NotAValue {
-        table: "sidebar".to_owned(),
+        table: Some("sidebar".to_owned()),
         key: "width".to_owned(),
     };
     assert_eq!(

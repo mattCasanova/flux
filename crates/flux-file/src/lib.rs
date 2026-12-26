@@ -15,6 +15,6 @@ pub use error::FileError;
 pub use format::{Format, Migration};
 pub use private::{KeepError, keep_private};
 pub use read::{parse, read};
-pub use write::{Change, NewValue, set};
+pub use write::{Change, NewValue, changed, set};
 pub use write_error::WriteError;
 pub use writer::{Writer, Written};

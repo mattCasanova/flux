@@ -1,5 +1,6 @@
 use std::error::Error;
 
+use crate::constants::TOP;
 use crate::error::FileError;
 
 // A change that was not written. The file is as it was: whole, with
@@ -29,8 +30,12 @@ pub enum WriteError {
     #[error("`{0}` in the file is not a table")]
     NotATable(String),
     // The key holds a table of its own, which is no value to replace.
-    #[error("`{key}` under [{table}] is a table, not a value")]
-    NotAValue { table: String, key: String },
+    #[error("`{key}` {} is a table, not a value", place(.table.as_deref()))]
+    NotAValue { table: Option<String>, key: String },
     #[error("the file could not be written")]
     Unwritten(#[source] std::io::Error),
+}
+
+fn place(table: Option<&str>) -> String {
+    table.map_or_else(|| TOP.to_owned(), |table| format!("under [{table}]"))
 }

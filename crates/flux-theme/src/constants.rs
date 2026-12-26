@@ -94,6 +94,16 @@ pub(crate) const FOREGROUND: &str = "foreground";
 pub(crate) const CURSOR: &str = "cursor";
 pub(crate) const BLOCK_HEADER: &str = "block_header";
 pub(crate) const UI: &str = "ui";
+// Two colors have the key `cursor`: this is what a person reads for the
+// one under `[ui]`, in Flux's own fields. The old Flux's.
+pub(crate) const INPUT_CURSOR: &str = "Input cursor";
+
+// A copy made of a built-in theme, for a color set in it: what follows
+// the theme's name in the copy's, and its title in the copy's. The old
+// Flux's. A second copy is `-custom-2`, and so on for this many.
+pub(crate) const COPY_NAME: &str = "-custom";
+pub(crate) const COPY_TITLE: &str = " (custom)";
+pub(crate) const COPY_TRIES: usize = 8;
 
 // The sixteen numbered colors, in order, as a theme file names them.
 pub(crate) const ANSI_KEYS: [&str; 16] = [

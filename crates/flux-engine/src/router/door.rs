@@ -6,6 +6,7 @@ use flux_config::Change;
 use super::state::{State, StateStart};
 use super::{clock, panes, rail};
 use crate::handed::Handed;
+use crate::theme_files::ThemeJob;
 
 // The one way to the state. Some things must hold after any change:
 // the rail is open or closed as the pointer and the keys now have
@@ -61,6 +62,11 @@ impl Door {
     // once. No keep follows: taking them changes no tab and no room.
     pub(super) fn asked_to_save(&mut self) -> Vec<Change> {
         mem::take(&mut self.state.to_save)
+    }
+
+    // As the lines to save are: taken once, and no keep follows.
+    pub(super) fn asked_of_the_themes(&mut self) -> Vec<ThemeJob> {
+        self.state.colors.take_asked()
     }
 
     // The clock's way in. It is handed a moment and no measurer, so

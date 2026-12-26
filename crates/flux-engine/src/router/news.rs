@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::{State, live, refusal};
+use super::{State, colors, live};
 use crate::contents::{beside, completions};
 use crate::news::News;
 
@@ -13,7 +13,7 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
         // The engine's own, which does not hand it on.
         News::Saved(_) => false,
         News::NotSaved(not_saved) => {
-            refusal::show(state, &flux_log::chain(&not_saved), now);
+            colors::not_saved(state, &not_saved, now);
             true
         }
         // The take may learn that the shell has ended. Nothing is
@@ -40,5 +40,6 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             state.themes = listed;
             false
         }
+        News::Colored(colored) => colors::hear(state, colored, now),
     }
 }

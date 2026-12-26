@@ -12,3 +12,6 @@ pub(crate) const BYTE_ORDER_MARK: char = '\u{feff}';
 // A file that does not say is the first format there was, as in the
 // old Flux.
 pub(crate) const FIRST_VERSION: i64 = 1;
+
+// Where an error says a key under no table is.
+pub(crate) const TOP: &str = "at the top of the file";

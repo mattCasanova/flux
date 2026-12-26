@@ -9,7 +9,7 @@ use super::{PageShown, words_in};
 use crate::constants::{
     CHOICE_MARK, FOCUS_RING, LINE, PAGE_CONTROL_GAP, PAGE_FIELD_PAD, PAGE_FOOT_BOTTOM,
     PAGE_NAV_PAD, PAGE_NO_FILE, PAGE_RADIUS, SECOND_TEXT_SIZE, STEPPER_LESS, STEPPER_MARK_SIZE,
-    STEPPER_MORE, TEXT_SIZE, TOGGLE_INSET, TOGGLE_KNOB,
+    STEPPER_MORE, SWATCH_RADIUS, TEXT_SIZE, TOGGLE_INSET, TOGGLE_KNOB,
 };
 use crate::fit;
 use crate::hit::PageHit;
@@ -188,22 +188,26 @@ impl Painter<'_, '_> {
         let ui = &self.context.theme.ui;
         let left = laid.column.left;
         let room = (place.control.left() - PAGE_CONTROL_GAP - left).max(0.0);
-        let (first, second) = (text.line_height(LABEL), text.line_height(DETAIL));
+        let detail = says.setting.detail();
+        let first = text.line_height(LABEL);
+        // A row with no second line has its name in the middle.
+        let second = if detail.is_empty() {
+            0.0
+        } else {
+            text.line_height(DETAIL)
+        };
         let top = middle(place.rect, first + second);
         let above = Rect::new(left, top, room, first);
         let under = Rect::new(left, top + first, room, second);
         self.line(
-            says.setting.label(),
+            &says.setting.label(),
             LABEL,
             ui.input_text,
             (left, room, above),
         );
-        self.line(
-            says.setting.detail(),
-            DETAIL,
-            ui.input_dim,
-            (left, room, under),
-        );
+        if !detail.is_empty() {
+            self.line(detail, DETAIL, ui.input_dim, (left, room, under));
+        }
     }
 
     fn control(&mut self, place: &RowPlace, control: &Control, pointed_at: Option<Part>) {
@@ -234,6 +238,16 @@ impl Painter<'_, '_> {
             (ControlPlace::Choice(field), Control::Choice(value)) => {
                 self.choice(field, value, pointed_at == Some(Part::Control));
             }
+            (ControlPlace::Swatch { swatch, code }, Control::Swatch(value)) => {
+                let typed = self.typed_in(place.index, code);
+                if !typed {
+                    self.pressable(code, pointed_at == Some(Part::Control));
+                    let ink = self.context.theme.ui.input_text;
+                    let words = words_in(code);
+                    self.line(value, LABEL, ink, (words.origin.x, words.size.width, code));
+                }
+                self.swatch(swatch, place.index, value);
+            }
             (laid, _) => {
                 log::error!("a row's control, {control:?}, is laid out as {laid:?}: not drawn");
             }
@@ -254,6 +268,24 @@ impl Painter<'_, '_> {
             CHOICE_MARK,
         );
         self.list.icon(Icon::ChevronDown, mark, ui.input_dim);
+    }
+
+    // The color itself, whatever shows through it left out, and ringed so
+    // that one the color of the page is seen. What is typed in its row
+    // shows as a color as soon as it is one: the old Flux's.
+    fn swatch(&mut self, place: Rect, row: usize, code: &str) {
+        let typing = self.page.typing.filter(|(typed_in, _)| *typed_in == row);
+        let typed = typing.and_then(|(_, field)| Color::from_hex(field.text().trim()));
+        let Some(color) = typed.or_else(|| Color::from_hex(code)) else {
+            log::error!("a color's row holds what is no color's code: its swatch is not drawn");
+            return;
+        };
+        let edge = Outline {
+            width: LINE,
+            color: self.context.theme.ui.divider,
+        };
+        self.list
+            .outlined(place, SWATCH_RADIUS, color.with_alpha(1.0), Some(edge));
     }
 
     // The field of the row being typed in, ringed, in `place`. False where

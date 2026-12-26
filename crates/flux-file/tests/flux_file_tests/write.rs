@@ -14,7 +14,7 @@ const SECOND: Format = Format {
     max_bytes: 1024,
 };
 const WIDTH: Change = Change {
-    table: "sidebar",
+    table: Some("sidebar"),
     key: "width",
     to: NewValue::Whole(300),
 };
@@ -23,7 +23,7 @@ const WIDTH: Change = Change {
 fn a_change_reads_as_the_line_it_writes() {
     assert_eq!(WIDTH.to_string(), "[sidebar] width = 300");
     let name = Change {
-        table: "theme",
+        table: Some("theme"),
         key: "name",
         to: NewValue::Text("nord".to_owned()),
     };
@@ -135,22 +135,22 @@ fn windows_line_endings_and_a_byte_order_mark_are_kept() {
 fn each_kind_of_value_is_written_as_toml_has_it() {
     let changes = [
         Change {
-            table: "a",
+            table: Some("a"),
             key: "flag",
             to: NewValue::Flag(true),
         },
         Change {
-            table: "a",
+            table: Some("a"),
             key: "whole",
             to: NewValue::Whole(-3),
         },
         Change {
-            table: "a",
+            table: Some("a"),
             key: "number",
             to: NewValue::Number(1.5),
         },
         Change {
-            table: "a",
+            table: Some("a"),
             key: "text",
             to: NewValue::Text("say \"hi\"".to_owned()),
         },
@@ -158,6 +158,49 @@ fn each_kind_of_value_is_written_as_toml_has_it() {
     assert_eq!(
         after("", &changes),
         "[a]\nflag = true\nwhole = -3\nnumber = 1.5\ntext = 'say \"hi\"'\n"
+    );
+}
+
+// A theme's file has its first colors under no table.
+#[test]
+fn a_key_under_no_table_is_set_at_the_top_of_the_file() {
+    let background = Change {
+        table: None,
+        key: "background",
+        to: NewValue::Text("#000000".to_owned()),
+    };
+    assert_eq!(background.to_string(), "background = \"#000000\"");
+    assert_eq!(
+        after(
+            "# mine\nbackground = \"#ffffff\" # paper\n\n[ui]\naccent = \"#ff0000\"\n",
+            std::slice::from_ref(&background)
+        ),
+        "# mine\nbackground = \"#000000\" # paper\n\n[ui]\naccent = \"#ff0000\"\n"
+    );
+    // One that is not there goes above the first table, never in it.
+    assert_eq!(
+        after("[ui]\naccent = \"#ff0000\"\n", &[background]),
+        "background = \"#000000\"\n[ui]\naccent = \"#ff0000\"\n"
+    );
+    let table = Change {
+        table: None,
+        key: "ui",
+        to: NewValue::Flag(true),
+    };
+    let refused = changed("[ui]\naccent = \"#ff0000\"\n", &FORMAT, &[table]);
+    assert_eq!(
+        refused.map_err(|error| error.to_string()),
+        Err("`ui` at the top of the file is a table, not a value".to_owned())
+    );
+}
+
+// What a new file begun from another's text holds.
+#[test]
+fn a_text_is_changed_as_a_file_is_with_no_file_there() {
+    let new = flux_file::changed("[sidebar]\nwidth = 200 # wide\n", &FORMAT, &[WIDTH]);
+    assert_eq!(
+        new.map_err(|error| error.to_string()),
+        Ok("[sidebar]\nwidth = 300 # wide\n".to_owned())
     );
 }
 
@@ -200,7 +243,7 @@ fn a_key_that_holds_a_table_is_not_replaced() {
     assert!(
         matches!(
             &error,
-            WriteError::NotAValue { table, key } if table == "sidebar" && key == "width"
+            WriteError::NotAValue { table, key } if table.as_deref() == Some("sidebar") && key == "width"
         ),
         "{error:?}"
     );

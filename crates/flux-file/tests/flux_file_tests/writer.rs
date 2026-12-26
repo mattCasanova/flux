@@ -12,7 +12,7 @@ const FILE: &str = "config.toml";
 
 const fn width(to: i64) -> Change {
     Change {
-        table: "sidebar",
+        table: Some("sidebar"),
         key: "width",
         to: NewValue::Whole(to),
     }
@@ -20,7 +20,7 @@ const fn width(to: i64) -> Change {
 
 const fn shown(to: bool) -> Change {
     Change {
-        table: "sidebar",
+        table: Some("sidebar"),
         key: "visible",
         to: NewValue::Flag(to),
     }

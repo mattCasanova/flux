@@ -5,11 +5,11 @@ use std::sync::Arc;
 use flux_config::{Config, Sidebar as SidebarSettings};
 use flux_notices::Notice;
 use flux_settings::{Change, Has};
-use flux_theme::Theme;
+use flux_theme::{DEFAULT_THEME, Theme};
 use flux_views::SidebarForm;
 
 use super::state::sidebar_form;
-use super::{State, refusal};
+use super::{State, colors, refusal};
 use crate::contents;
 use crate::live::{FaceNamed, Live, SettingsRead};
 
@@ -61,6 +61,7 @@ fn take_the_theme(state: &mut State, (theme, named): (Box<Theme>, Option<String>
     let is_the_files = state.theme_named == state.theme_said;
     let names_another = named != state.theme_said;
     state.theme_said.clone_from(&named);
+    colors::the_file_names(state, named.as_deref());
     if !(names_another || is_the_files) {
         return false;
     }
@@ -114,6 +115,9 @@ pub(super) fn shown(state: &State) -> Has {
 // The sidebar's width is not handed on: it is saved as a width dragged to
 // is, when the window settles with it.
 pub(super) fn set(state: &mut State, change: &Change) {
+    if let Change::Color(slot, color) = change {
+        return colors::set(state, *slot, *color);
+    }
     let had = has(state);
     let mut settings = settings(state);
     change.put_in(&mut settings);
@@ -123,7 +127,7 @@ pub(super) fn set(state: &mut State, change: &Change) {
         put_on_the_theme(state, name);
     }
     if !matches!(change, Change::SidebarWidth(_)) {
-        state.to_save.push(change.line());
+        state.to_save.extend(change.line());
     }
 }
 
@@ -142,6 +146,25 @@ fn put_on_the_theme(state: &mut State, name: &str) {
     };
     state.theme = listed.theme.clone();
     state.theme_named = Some(name.to_owned());
+}
+
+// The window goes back to the theme the settings file names, in the colors
+// the list has of it.
+pub(super) fn back_to_the_files_theme(state: &mut State) {
+    let said = state.theme_said.clone();
+    let name = said.as_deref().unwrap_or(DEFAULT_THEME);
+    let listed = state.themes.iter();
+    let listed = listed
+        .into_iter()
+        .find(|theme| theme.name.eq_ignore_ascii_case(name));
+    match listed {
+        Some(listed) => state.theme = listed.theme.clone(),
+        None => log::error!(
+            "the theme the settings file names is in no list of {} themes: the window keeps its colors until the file is read",
+            state.themes.len()
+        ),
+    }
+    state.theme_named = said;
 }
 
 // The one way a setting reaches a running window. The keep that follows

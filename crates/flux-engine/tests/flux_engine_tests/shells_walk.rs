@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 
 use flux_blocks::{BlockId, BranchTold, Scrollback};
 use flux_clipboard::Held;
+use flux_color::Color;
 use flux_complete::Look;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
 use flux_engine::{
-    BranchRead, CompletionAsked, Handed, News, NotSaved, PathsFound, Router, SettingsRead,
-    WindowShape,
+    BranchRead, ColorAsked, Colored, CompletionAsked, Handed, News, NotSaved, PathsFound, Router,
+    SettingsRead, WindowShape,
 };
 use flux_font::CellSize;
 use flux_history::Entry;
@@ -23,7 +24,7 @@ use flux_math::{
 };
 use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
-use flux_theme::Themes;
+use flux_theme::{Slot, Themes};
 use flux_views::Dot;
 
 use crate::box_pane::menu_card;
@@ -172,7 +173,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // that one which changes the tabs or the layout ends by keeping the
 // panes; only this walk checks that the keep then leaves every shell
 // right, whatever the call was.
-const METHODS: [&str; 8] = [
+const METHODS: [&str; 9] = [
     "resize",
     "input",
     "pick",
@@ -181,9 +182,10 @@ const METHODS: [&str; 8] = [
     "tick",
     "cell_changed",
     "asked_to_save",
+    "asked_of_the_themes",
 ];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 9;
+const NEWS_KINDS: usize = 10;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -255,6 +257,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::Paths(_) => "Paths",
         News::Settings(_) => "Settings",
         News::Themes(_) => "Themes",
+        News::Colored(_) => "Colored",
     }
 }
 
@@ -639,7 +642,8 @@ impl Walk {
             | News::Completion(_)
             | News::Paths(_)
             | News::Settings(_)
-            | News::Themes(_) => None,
+            | News::Themes(_)
+            | News::Colored(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -751,6 +755,17 @@ impl Walk {
         if self.heard.contains("Saved") && !self.heard.contains("Themes") {
             self.hear(News::Themes(Themes::built_in().listed().into()));
             return "news of the themes there are".to_owned();
+        }
+        if self.heard.contains("Themes") && !self.heard.contains("Colored") {
+            self.hear(News::Colored(Colored {
+                asked: ColorAsked {
+                    theme: None,
+                    slot: Slot::BACKGROUND,
+                    color: Color::WHITE,
+                },
+                result: Err("there is no themes folder to keep a theme in".to_owned()),
+            }));
+            return "news of a color that was not set".to_owned();
         }
         self.hear(News::NotSaved(NotSaved {
             changes: width,
@@ -1098,6 +1113,12 @@ impl Walk {
             self.router.asked_to_save(),
             [],
             "{when}: an open page asks for nothing to be saved"
+        );
+        self.called.insert("asked_of_the_themes");
+        assert_eq!(
+            self.router.asked_of_the_themes(),
+            [],
+            "{when}: nor for a color"
         );
         if new.is_empty() {
             return;

@@ -3,8 +3,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::constants::{BUILT_IN, FORMAT, NAME_CHARS, THEME_EXTENSION};
+use flux_color::Color;
+
+use crate::edit::{self, EditError, Edited};
 use crate::error::ThemeError;
 use crate::parse::{Loaded, parse, theme_of, tidy};
+use crate::slot::Slot;
 use crate::theme::Theme;
 
 // Where themes come from: the ones built in, and the person's folder
@@ -42,6 +46,23 @@ impl Themes {
             folder: Some(folder),
             said_hidden: RefCell::default(),
         }
+    }
+
+    // A color is set in the theme in use (`edit.rs`): in its own file,
+    // or in a copy made of one that ships.
+    pub fn set_color(
+        &self,
+        current: Option<&str>,
+        slot: Slot,
+        color: Color,
+    ) -> Result<Edited, EditError> {
+        edit::set_color(self.folder.as_deref(), current, slot, color)
+    }
+
+    // A copy `set_color` made a moment ago that cannot be used after all
+    // is taken away. Called with no other name.
+    pub fn discard(&self, name: &str) {
+        edit::discard(self.folder.as_deref(), name);
     }
 
     // A built-in theme, else `<name>.toml` in the folder. The error
@@ -167,14 +188,14 @@ fn not_used(name: &str, file: &Path, source: ThemeError) -> ThemeError {
 // Letter case is not told apart: on a disk that does not tell it apart
 // either, `Tokyo-Night.toml` would otherwise stand in for the built-in
 // theme.
-fn built_in_named(name: &str) -> Option<&'static (&'static str, &'static str)> {
+pub(crate) fn built_in_named(name: &str) -> Option<&'static (&'static str, &'static str)> {
     BUILT_IN
         .iter()
         .find(|(built_in, _)| built_in.eq_ignore_ascii_case(name))
 }
 
 // Never a path, so a name cannot lead out of the folder.
-fn plain_name(name: &str) -> bool {
+pub(crate) fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()

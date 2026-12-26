@@ -36,7 +36,7 @@ impl SettingsFile {
 impl<K> Setting<K> {
     const fn line(&self, to: NewValue) -> Change {
         Change {
-            table: self.section,
+            table: Some(self.section),
             key: self.key,
             to,
         }

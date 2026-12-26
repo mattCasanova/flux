@@ -347,8 +347,9 @@ impl Page {
             Outcome::Refused(why) => self.asked.push(Asked::Refused(why)),
             Outcome::Edit(text) => {
                 let mut field = Field::holding(row, &text);
-                // A number is opened whole, to be typed over.
-                if flux_settings::is_number(setting) {
+                // A number or a color's code is opened whole, to be typed
+                // over.
+                if flux_settings::is_typed_over(setting) {
                     field.select_all();
                 }
                 self.typing = Some(field);

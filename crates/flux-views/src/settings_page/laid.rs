@@ -5,10 +5,10 @@ use flux_settings::{Control, Part, SECTIONS};
 
 use super::PageShown;
 use crate::constants::{
-    CONTROL_HEIGHT, PAGE_FIELD_WIDTH, PAGE_HEADING_GAP, PAGE_HEADING_SIZE, PAGE_HEADING_TOP,
-    PAGE_MOST_WIDTH, PAGE_NAV_GAP, PAGE_NAV_PAD, PAGE_NAV_ROW, PAGE_NAV_SHARE, PAGE_NAV_TOP,
-    PAGE_NAV_WIDTH, PAGE_PAD, PAGE_ROW, PAGE_ROW_GAP, PAGE_ROW_PAD, STEPPER_BUTTON, STEPPER_VALUE,
-    TOGGLE_HEIGHT, TOGGLE_WIDTH,
+    CONTROL_HEIGHT, PAGE_CHOICE_WIDTH, PAGE_CODE_WIDTH, PAGE_FIELD_WIDTH, PAGE_HEADING_GAP,
+    PAGE_HEADING_SIZE, PAGE_HEADING_TOP, PAGE_MOST_WIDTH, PAGE_NAV_GAP, PAGE_NAV_PAD, PAGE_NAV_ROW,
+    PAGE_NAV_SHARE, PAGE_NAV_TOP, PAGE_NAV_WIDTH, PAGE_PAD, PAGE_ROW, PAGE_ROW_GAP, PAGE_ROW_PAD,
+    STEPPER_BUTTON, STEPPER_VALUE, SWATCH, SWATCH_GAP, TOGGLE_HEIGHT, TOGGLE_WIDTH,
 };
 
 pub(super) const HEADING: Font = Font::ui(PAGE_HEADING_SIZE, Weight::Semibold);
@@ -56,6 +56,11 @@ pub(super) enum ControlPlace {
     },
     Text(Rect),
     Choice(Rect),
+    // A color's code, and the color itself at its left.
+    Swatch {
+        swatch: Rect,
+        code: Rect,
+    },
 }
 
 impl ControlPlace {
@@ -83,7 +88,13 @@ impl ControlPlace {
                 Self::Stepper { less, number, more }
             }
             Control::Text(_) => Self::Text(boxed(right, PAGE_FIELD_WIDTH)),
-            Control::Choice(_) => Self::Choice(boxed(right, PAGE_FIELD_WIDTH)),
+            Control::Choice(_) => Self::Choice(boxed(right, PAGE_CHOICE_WIDTH)),
+            Control::Swatch(_) => {
+                let code = boxed(right, PAGE_CODE_WIDTH);
+                let left = code.origin.x - SWATCH_GAP - SWATCH;
+                let swatch = Rect::new(left, middle(row, SWATCH), SWATCH, SWATCH);
+                Self::Swatch { swatch, code }
+            }
         }
     }
 
@@ -98,6 +109,9 @@ impl ControlPlace {
                 (number, Part::Control),
                 (more, Part::More),
             ],
+            Self::Swatch { swatch, code } => {
+                vec![(swatch, Part::Control), (code, Part::Control)]
+            }
         }
     }
 
@@ -106,6 +120,7 @@ impl ControlPlace {
         match self {
             Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => place.origin.x,
             Self::Stepper { less, .. } => less.origin.x,
+            Self::Swatch { swatch, .. } => swatch.origin.x,
         }
     }
 
@@ -114,6 +129,7 @@ impl ControlPlace {
         match self {
             Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => place,
             Self::Stepper { number, .. } => number,
+            Self::Swatch { code, .. } => code,
         }
     }
 }

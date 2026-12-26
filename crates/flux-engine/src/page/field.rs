@@ -1,5 +1,5 @@
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey};
-use flux_settings::{Change, Has, Part, Place};
+use flux_settings::{Has, Part, Place};
 use flux_views::{Answer, Hit, PageHit, TextField};
 
 use super::Asked;
@@ -19,8 +19,9 @@ pub(super) enum Ended {
     // Enter: what was typed is the value.
     Taken,
     // The keys went elsewhere. The old Flux's: a name half typed is kept,
-    // as leaving a field keeps it anywhere, and a number is not, as it
-    // changes the window at once and only Enter says it is meant.
+    // as leaving a field keeps it anywhere, and a number or a color's code
+    // is not, as it changes the window at once and only Enter says it is
+    // meant.
     Left,
 }
 
@@ -89,12 +90,12 @@ impl Field {
             );
             return None;
         };
-        if ended == Ended::Left && flux_settings::is_number(setting) {
+        if ended == Ended::Left && flux_settings::is_typed_over(setting) {
             return None;
         }
         match flux_settings::typed(setting, self.text.text()) {
             // Typed back as it was: nothing to do or to write.
-            Ok(change) if says_already(has, &change) => None,
+            Ok(change) if change.is_had(has) => None,
             Ok(change) => Some(Asked::Set(change)),
             Err(why) => Some(Asked::Refused(format!("not changed: {why}"))),
         }
@@ -108,10 +109,4 @@ fn takes(place: Place, row: usize, text: Option<&str>) -> bool {
     };
     text.chars()
         .all(|typed| flux_settings::takes(setting, typed))
-}
-
-fn says_already(has: &Has, change: &Change) -> bool {
-    let mut after = has.config.clone();
-    change.put_in(&mut after);
-    after == has.config
 }

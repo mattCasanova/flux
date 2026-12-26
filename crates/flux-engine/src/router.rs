@@ -14,9 +14,11 @@ use self::state::State;
 use crate::handed::Handed;
 use crate::live::FaceNamed;
 use crate::news::News;
+use crate::theme_files::ThemeJob;
 
 mod actions;
 mod clock;
+mod colors;
 mod door;
 mod editing;
 mod keys;
@@ -137,6 +139,12 @@ impl Router {
     // the file once: the engine hands them to whoever writes the file.
     pub fn asked_to_save(&mut self) -> Vec<Change> {
         self.door.asked_to_save()
+    }
+
+    // What a color set on the settings page asks of the themes folder:
+    // the engine hands each to whoever writes themes.
+    pub fn asked_of_the_themes(&mut self) -> Vec<ThemeJob> {
+        self.door.asked_of_the_themes()
     }
 
     #[must_use]

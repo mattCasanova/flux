@@ -31,7 +31,7 @@ fn width_not_saved() -> News {
 
 fn theme_named(name: &str) -> Vec<Change> {
     vec![Change {
-        table: "theme",
+        table: Some("theme"),
         key: "name",
         to: NewValue::Text(name.to_owned()),
     }]

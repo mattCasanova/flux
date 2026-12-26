@@ -43,6 +43,15 @@ pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
 // and what a theme's file is named after its name.
 pub(crate) const SETTINGS_LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
 pub(crate) const THEME_FILE_ENDS: &str = "toml";
+pub(crate) const THEME_WRITER_THREAD: &str = "flux-theme-writer";
+// What a notice says of a color set on the settings page: before why it
+// was not set; where nothing writes themes; before the title of a copy
+// made for it (the old Flux's words); and where the settings file could
+// not be told the copy's name (the old Flux's too).
+pub(crate) const COLOR_NOT_CHANGED: &str = "color not changed: ";
+pub(crate) const NO_THEME_WRITER: &str = "nothing is writing themes";
+pub(crate) const NOW_ON_A_COPY: &str = "now editing a copy: ";
+pub(crate) const COPY_NOT_NAMED: &str = "color not changed: the settings file could not be written";
 pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
 // The old Flux's, where its settings say nothing: a shell is started
 // as the system's own terminals start one. On a Mac that is a login

@@ -1,0 +1,210 @@
+use std::path::{Path, PathBuf};
+
+use flux_clipboard::Clipboard;
+use flux_config::Config;
+use flux_keys::{Keyboard, Keymap};
+use flux_lookup::{HistoryFiles, HistoryWorker};
+use flux_mux::PaneId;
+use flux_renderer::Renderer;
+use flux_window::{StartError, Waker, Window};
+
+use super::{Engine, handed};
+use crate::branch_worker::BranchWorker;
+use crate::completion;
+use crate::inbox::{Inbox, Messenger};
+use crate::live::FaceNamed;
+use crate::marked_shells::MarkedShells;
+use crate::news::News;
+use crate::parts::{self, Clock as _, Parts, SystemClock};
+use crate::paths;
+use crate::router::{Router, StateStart, WindowShape};
+use crate::saved::Saved;
+use crate::settings;
+use crate::settings_watch::SettingsWatch;
+use crate::shell_sessions::{ShellSessions, ShellToStart};
+use crate::terminal_font;
+use crate::wake::Wake;
+
+// What `run` read before the window opened, for the engine to start
+// on: `run` alone reads the environment. `folder` is the settings
+// folder, if anything names one, and `home` the person's.
+#[derive(Debug)]
+pub(crate) struct Settled<'a> {
+    pub(crate) config: &'a Config,
+    pub(crate) keymap: Keymap,
+    pub(crate) keyboard: Keyboard,
+    pub(crate) folder: Option<&'a Path>,
+    pub(crate) home: Option<PathBuf>,
+    pub(crate) shell: ShellToStart,
+    pub(crate) marks: Option<MarkedShells>,
+    pub(crate) history: HistoryFiles,
+}
+
+fn history_worker(files: HistoryFiles, messenger: Messenger) -> HistoryWorker {
+    HistoryWorker::start(files, move |found| messenger.tell(News::History(found)))
+}
+
+fn wake_of(messenger: &Messenger, pane: PaneId) -> Wake {
+    let messenger = messenger.clone();
+    Wake::new(move || messenger.tell(News::Shell(pane)))
+}
+
+impl Engine<Window, Renderer, SystemClock> {
+    pub(crate) fn start(
+        window: Window,
+        waker: Waker,
+        settled: Settled<'_>,
+    ) -> Result<Self, StartError> {
+        let Settled {
+            config,
+            keymap,
+            keyboard,
+            folder,
+            home,
+            shell,
+            marks,
+            history,
+        } = settled;
+        let renderer = parts::renderer(&window, config)?;
+        let camera = FaceNamed::of(config).camera();
+        // Whatever a thread has to tell the engine wakes the window's
+        // loop, and the thread never knows there is a window. A
+        // `Wake` is `Clone`: what starts a thread is handed one made
+        // here. Each pane's shell is handed its own, which says
+        // which pane it is.
+        let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
+        let of_the_shells = messenger.clone();
+        let shells = ShellSessions::new(shell, home.clone(), marks, move |pane| {
+            wake_of(&of_the_shells, pane)
+        });
+        let clock = SystemClock;
+        let router = Router::new(
+            StateStart {
+                window: WindowShape {
+                    size: camera.size(window.size()),
+                    buttons_width: window.buttons_width(),
+                },
+                keymap,
+                keyboard,
+                home,
+                theme: settings::theme(&settings::themes(folder), config.theme.name.as_deref())?,
+                theme_named: config.theme.name.clone(),
+                sidebar: config.sidebar,
+                padding: config.window.padding,
+                terminal: terminal_font::style(config),
+                face: FaceNamed::of(config),
+                scrollback_lines: terminal_font::scrollback_lines(config),
+                footer: config.footer,
+                settings_file: folder.map(flux_config::file_in),
+                shells: Box::new(shells),
+                // Made and not yet opened: the system is asked for
+                // its clipboard at the first paste.
+                clipboard: Box::new(Clipboard::new()),
+                branches: Box::new(BranchWorker::start(messenger.clone())),
+                completions: Box::new(completion::worker(messenger.clone())),
+                paths: Box::new(paths::worker(messenger.clone())),
+                history: Box::new(history_worker(history, messenger.clone())),
+            },
+            handed(&camera.lens(&renderer), &renderer, &clock, clock.now()),
+        );
+        let saved = Saved::new(settings::file_to_save_in(folder, messenger.clone()), config);
+        let parts = Parts {
+            window,
+            renderer,
+            clock,
+        };
+        let mut engine = Self::new(parts, router, saved, inbox);
+        engine.write_themes_with(settings::theme_files(folder, messenger.clone()));
+        engine.watch = folder.map_or_else(SettingsWatch::none, |folder| {
+            SettingsWatch::start(folder, messenger)
+        });
+        Ok(engine)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    use flux_lookup::HistoryFiles;
+    use flux_mux::{Mux, PaneId, Tab};
+    use flux_testdir::Scratch;
+
+    use super::{history_worker, wake_of};
+    use crate::inbox::Inbox;
+    use crate::news::News;
+    use crate::wake::Wake;
+
+    // Only a thread that never comes waits this long.
+    const NEVER_WOKEN: Duration = Duration::from_secs(20);
+
+    // Two panes of one mux, as only a mux makes a pane's id.
+    fn two_panes() -> (PaneId, PaneId) {
+        let mut mux = Mux::new(None);
+        let first = mux.current_tab().map(Tab::focus);
+        mux.new_tab().unwrap_or_else(|error| panic!("{error}"));
+        let second = mux.current_tab().map(Tab::focus);
+        first
+            .zip(second)
+            .unwrap_or_else(|| panic!("a mux with no tab in front"))
+    }
+
+    #[test]
+    fn a_shells_wake_puts_news_of_its_own_pane_in_the_inbox_and_wakes_the_loop() {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&wakes);
+        let (inbox, messenger) = Inbox::new(Wake::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }));
+        let (first, second) = two_panes();
+        let of_the_first = wake_of(&messenger, first);
+        let of_the_second = wake_of(&messenger, second);
+        assert!(inbox.take().is_empty(), "a wake made is no wake sent");
+
+        of_the_second.wake();
+        of_the_first.wake();
+        of_the_second.wake();
+        let panes: Vec<Option<PaneId>> = inbox
+            .take()
+            .iter()
+            .map(|news| match news {
+                News::Shell(pane) => Some(*pane),
+                News::Saved(_)
+                | News::NotSaved(_)
+                | News::Branch(_)
+                | News::History(_)
+                | News::Completion(_)
+                | News::Paths(_)
+                | News::Settings(_)
+                | News::Themes(_)
+                | News::Colored(_) => None,
+            })
+            .collect();
+        assert_eq!(panes, [Some(second), Some(first), Some(second)]);
+        assert_eq!(
+            wakes.load(Ordering::SeqCst),
+            3,
+            "the loop is woken for each"
+        );
+    }
+
+    // The real thread, over a file made by hand.
+    #[test]
+    fn what_the_history_worker_reads_is_news_in_the_inbox_and_wakes_the_loop() {
+        let data = Scratch::for_this_test(&[("history", ": 1:0;ls\n")]);
+        let (woke, wakes) = channel();
+        let (inbox, messenger) = Inbox::new(Wake::new(move || {
+            let _still_waiting = woke.send(());
+        }));
+        let files = HistoryFiles {
+            folder: Some(data.path().to_path_buf()),
+            shells: None,
+        };
+        let _worker = history_worker(files, messenger);
+        assert_eq!(wakes.recv_timeout(NEVER_WOKEN), Ok(()));
+        assert!(matches!(inbox.take()[..], [News::History(_)]));
+    }
+}

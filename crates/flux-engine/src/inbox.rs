@@ -62,7 +62,7 @@ mod tests {
     fn news() -> News {
         News::NotSaved(NotSaved {
             changes: vec![Change {
-                table: "theme",
+                table: Some("theme"),
                 key: "name",
                 to: NewValue::Text(TYPED.to_owned()),
             }],

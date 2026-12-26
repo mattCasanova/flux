@@ -2,13 +2,14 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::Instant;
 
+use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::{DrawList, Icon, Outline};
 use flux_font::{Font, Weight};
 use flux_math::{Padding, Point, Rect};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
-use flux_settings::{Has, Part, Place, Row, SECTIONS, rows};
+use flux_settings::{Has, Part, Place, Row, SECTIONS, Setting, rows};
 use flux_testscene::{Given, default_theme, given};
 use flux_theme::Themes;
 use flux_views::{
@@ -41,9 +42,9 @@ const MORE: Rect = Rect::new(944.0, 117.0, 26.0, 26.0);
 // "Font", the second, and "Bold", the fourth.
 const FONT_FIELD: Rect = Rect::new(800.0, 173.0, 170.0, 26.0);
 const BOLD_TRACK: Rect = Rect::new(930.0, 287.0, 40.0, 22.0);
-// The theme's, the first row of the second section: where the font's
-// field is, a row higher.
-const THEME_BOX: Rect = Rect::new(800.0, 117.0, 170.0, 26.0);
+// The theme's, the first row of the second section: against the row's
+// right end, and wider than a field.
+const THEME_BOX: Rect = Rect::new(740.0, 117.0, 230.0, 26.0);
 const LABEL: Font = Font::ui(13.0, Weight::Regular);
 const DETAIL: Font = Font::ui(11.5, Weight::Regular);
 
@@ -207,11 +208,12 @@ fn said(list: &DrawList, font: Font) -> Vec<&str> {
     texts.map(|text| text.content.as_str()).collect()
 }
 
-fn labels(section: usize) -> Vec<&'static str> {
+fn labels(section: usize) -> Vec<String> {
     let section = SECTIONS
         .get(section)
         .map_or(&[][..], |section| section.rows);
-    section.iter().map(|setting| setting.label()).collect()
+    let label = |setting: &Setting| setting.label().into_owned();
+    section.iter().map(label).collect()
 }
 
 fn outlines(list: &DrawList) -> Vec<(Rect, Option<Outline>)> {
@@ -311,7 +313,7 @@ fn a_number_is_in_the_middle_of_its_stepper_between_its_two_marks() {
 fn a_toggles_knob_is_at_the_far_end_when_it_is_on() {
     let given = given();
     let list = drawn(&Kept::at(Place::default()));
-    let white = flux_color::Color::new(1.0, 1.0, 1.0, 1.0);
+    let white = Color::new(1.0, 1.0, 1.0, 1.0);
     let knobs: Vec<Rect> = list
         .rects()
         .filter(|(_, color)| *color == white)
@@ -362,7 +364,7 @@ fn the_rows_in_view_are_drawn_and_the_rest_are_said() {
     let list = drawn(&Kept::at(Place::default()));
     let names: Vec<&str> = said(&list, LABEL)
         .into_iter()
-        .filter(|name| all.contains(name))
+        .filter(|name| all.iter().any(|label| label == name))
         .collect();
     assert_eq!(names, all.get(..8).unwrap_or_default());
     assert!(said(&list, DETAIL).contains(&"1 more below"));
@@ -372,7 +374,7 @@ fn the_rows_in_view_are_drawn_and_the_rest_are_said() {
     let after = drawn(&kept);
     let names_after: Vec<&str> = said(&after, LABEL)
         .into_iter()
-        .filter(|name| all.contains(name))
+        .filter(|name| all.iter().any(|label| label == name))
         .collect();
     assert_eq!(names_after, all.get(1..).unwrap_or_default());
     assert!(said(&after, DETAIL).contains(&"1 more above"));
@@ -431,12 +433,16 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
         said(&list, Font::ui(13.0, Weight::Semibold)),
         ["Theme and colors"]
     );
+    // The eight of its rows that fit, and the rest said.
     let names = said(&list, LABEL);
-    for name in labels(1) {
-        assert!(names.contains(&name), "{name} is not among {names:?}");
+    for name in labels(1).iter().take(8) {
+        assert!(
+            names.contains(&name.as_str()),
+            "{name} is not among {names:?}"
+        );
     }
     assert!(!names.contains(&"Text size"));
-    assert!(!said(&list, DETAIL).iter().any(|note| note.contains("more")));
+    assert!(said(&list, DETAIL).contains(&"49 more below"));
 
     assert_eq!(on_the_page(&kept, 300.0, 66.0), PageHit::Section(0));
     assert_eq!(on_the_page(&kept, 300.0, 96.0), PageHit::Section(1));
@@ -650,7 +656,7 @@ fn a_row_with_a_list_says_what_is_chosen_in_a_box_with_a_mark_at_its_right() {
         .find(|text| text.content == "Tokyo Night Storm");
     assert_eq!(
         chosen.map(|text| (text.origin.x, text.font)),
-        Some((809.0, LABEL))
+        Some((749.0, LABEL))
     );
     // 14 across, 9 in from the box's right, in the middle of its height.
     let mark = Rect::new(947.0, 123.0, 14.0, 14.0);
@@ -728,15 +734,130 @@ fn a_rows_list_hangs_under_its_control_and_is_the_menus_to_hit() {
 
 #[test]
 fn a_list_whose_row_is_not_in_view_is_not_shown() {
-    let kept = Kept {
-        list: Some((3, Menu::at(0), Titles::of_the_themes())),
-        ..Kept::listing(0)
-    };
+    let mut kept = Kept::listing(0);
+    kept.place.scroll_down(1, 8);
     let given = given();
     assert_eq!(
         ROOT.menu_rows_in_view(WINDOW, context(&given, &kept, None)),
         None,
-        "the section has one row"
+        "the theme's row is above the first in view"
     );
     assert!(!drawn(&kept).texts().any(|text| text.content == "Nord"));
+}
+
+// "Background", the second row of the second section: its code against
+// the row's right end, and the color itself 10 to the left of that.
+const CODE: Rect = Rect::new(874.0, 173.0, 96.0, 26.0);
+const SWATCH: Rect = Rect::new(842.0, 175.0, 22.0, 22.0);
+
+fn colors() -> Kept {
+    let mut place = Place::default();
+    place.show_section(1);
+    Kept::at(place)
+}
+
+#[test]
+fn a_colors_row_shows_the_color_in_a_square_beside_its_code() {
+    let kept = colors();
+    let given = given();
+    let list = drawn(&kept);
+    let edge = Some(Outline {
+        width: 1.0,
+        color: given.theme.ui.divider,
+    });
+    assert!(outlines(&list).contains(&(CODE, edge)));
+    assert!(outlines(&list).contains(&(SWATCH, edge)), "ringed");
+    let fills: Vec<Color> = list
+        .rects()
+        .filter(|(rect, _)| *rect == SWATCH)
+        .map(|(_, color)| color)
+        .collect();
+    assert_eq!(fills, [given.theme.background]);
+    let code = given.theme.background.to_hex();
+    let written = list.texts().find(|text| text.content == code);
+    assert_eq!(written.map(|text| text.origin.x), Some(883.0));
+
+    // The square is pressed as the code is, and what is left of it is
+    // the row's.
+    let pressed = PageHit::Row(1, Part::Control);
+    assert_eq!(on_the_page(&kept, 875.0, 174.0), pressed);
+    assert_eq!(on_the_page(&kept, 843.0, 176.0), pressed);
+    assert_eq!(
+        on_the_page(&kept, 868.0, 186.0),
+        PageHit::Row(1, Part::Body)
+    );
+    assert_eq!(
+        on_the_page(&kept, 840.0, 186.0),
+        PageHit::Row(1, Part::Body)
+    );
+}
+
+// A theme's file may say how much of a color shows through: the square
+// shows the color with nothing behind it.
+#[test]
+fn a_color_shown_through_is_drawn_whole_in_its_square() {
+    let glass = Color::hex(0x00_80_80).with_alpha(0.5);
+    let has = Has {
+        config: Config::default(),
+        theme: flux_theme::Theme {
+            background: glass,
+            ..default_theme()
+        },
+        themes: Themes::built_in().listed().into(),
+    };
+    let kept = Kept {
+        rows: rows(1, &has),
+        ..colors()
+    };
+    let list = drawn(&kept);
+    assert!(list.texts().any(|text| text.content == "#00808080"));
+    let fill = list.rects().find(|(rect, _)| *rect == SWATCH);
+    assert_eq!(fill.map(|(_, color)| color), Some(Color::hex(0x00_80_80)));
+}
+
+#[test]
+fn the_square_is_the_color_typed_as_soon_as_what_is_typed_is_one() {
+    let swatch = |typed: &str| {
+        let kept = Kept {
+            typing: typed_in(1, typed).typing,
+            ..colors()
+        };
+        let list = drawn(&kept);
+        let fill = list.rects().find(|(rect, _)| *rect == SWATCH);
+        fill.map(|(_, color)| color)
+    };
+    let had = given().theme.background;
+    assert_eq!(swatch("ff88"), Some(had), "no color yet");
+    assert_eq!(swatch("ff8800"), Some(Color::hex(0xff_88_00)));
+    assert_eq!(swatch("#ff8800"), Some(Color::hex(0xff_88_00)));
+    // Another row's field leaves it as it is.
+    let other = Kept {
+        typing: typed_in(2, "ff8800").typing,
+        ..colors()
+    };
+    let fill = drawn(&other).rects().find(|(rect, _)| *rect == SWATCH);
+    assert_eq!(fill.map(|(_, color)| color), Some(had));
+}
+
+// The sixteen numbered colors have one line each.
+#[test]
+fn a_row_with_no_second_line_has_its_name_in_the_middle() {
+    let kept = colors();
+    let list = drawn(&kept);
+    let given = given();
+    let measure = given.context(None).text;
+    let tall = measure.line_height(LABEL);
+    let top_of = |words: &str| {
+        let found = list.texts().find(|text| text.content == words);
+        found.map(|text| text.origin.y)
+    };
+    // "Black" is the fifth row, 4 times 56 under the first.
+    let row = Rect::new(424.0, 104.0 + 224.0, 558.0, 52.0);
+    assert_eq!(top_of("Black"), Some(row.origin.y + (52.0 - tall) / 2.0));
+    let under = measure.line_height(DETAIL);
+    assert_eq!(
+        top_of("Background"),
+        Some(160.0 + (52.0 - tall - under) / 2.0)
+    );
+    assert!(!list.texts().any(|text| text.content.is_empty()));
 }

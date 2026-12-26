@@ -15,7 +15,7 @@ use flux_drawlist::DrawList;
 use flux_engine::{
     BranchAsked, Clock, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
     EngineHistory, EnginePaths, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell,
-    PathsAsked, Sent, Settings, ShellStart, TestCards,
+    PathsAsked, Sent, Settings, ShellStart, TestCards, ThemeFiles, ThemeJob,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace};
 use flux_history::Entry;
@@ -258,6 +258,25 @@ impl FakeSettings {
 impl Settings for FakeSettings {
     fn save(&self, changes: Vec<Change>) -> bool {
         self.0.borrow_mut().extend(changes);
+        true
+    }
+}
+
+// Notes each thing asked of the themes folder, and does none: no word of
+// a color comes but what a test tells the engine.
+#[derive(Debug)]
+pub(crate) struct FakeThemes(Rc<RefCell<Vec<ThemeJob>>>);
+
+impl FakeThemes {
+    pub(crate) fn new() -> (Self, Rc<RefCell<Vec<ThemeJob>>>) {
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        (Self(Rc::clone(&asked)), asked)
+    }
+}
+
+impl ThemeFiles for FakeThemes {
+    fn ask(&self, job: ThemeJob) -> bool {
+        self.0.borrow_mut().push(job);
         true
     }
 }

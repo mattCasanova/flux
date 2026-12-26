@@ -1,3 +1,4 @@
+use crate::color;
 use crate::setting::{Section, Setting};
 
 // The old Flux's sections and rows, for every setting the new Flux uses.
@@ -19,7 +20,7 @@ pub const SECTIONS: &[Section] = &[
     },
     Section {
         name: "Theme and colors",
-        rows: &[Setting::Theme],
+        rows: &color::ROWS,
     },
     Section {
         name: "Sidebar",
@@ -65,6 +66,8 @@ pub(crate) const CURSOR_UNDERLINE_DETAIL: &str =
     "A bar under the character; off is a block over it";
 pub(crate) const THEME: &str = "Theme";
 pub(crate) const THEME_DETAIL: &str = "The colors of the terminal and of Flux's own screens";
+// The old Flux's words.
+pub(crate) const NOT_A_COLOR: &str = "a color is # and six or eight hex digits, like #7aa2f7";
 pub(crate) const SIDEBAR_SHOWN: &str = "Show sidebar";
 pub(crate) const SIDEBAR_SHOWN_DETAIL: &str = "The list of tabs down the left";
 pub(crate) const SIDEBAR_RAIL: &str = "Icons only";
