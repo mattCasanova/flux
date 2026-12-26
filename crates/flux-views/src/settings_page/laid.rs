@@ -55,6 +55,7 @@ pub(super) enum ControlPlace {
         more: Rect,
     },
     Text(Rect),
+    Choice(Rect),
 }
 
 impl ControlPlace {
@@ -82,13 +83,16 @@ impl ControlPlace {
                 Self::Stepper { less, number, more }
             }
             Control::Text(_) => Self::Text(boxed(right, PAGE_FIELD_WIDTH)),
+            Control::Choice(_) => Self::Choice(boxed(right, PAGE_FIELD_WIDTH)),
         }
     }
 
     // What of it can be pressed, and where.
     pub(super) fn parts(self) -> Vec<(Rect, Part)> {
         match self {
-            Self::Toggle(place) | Self::Text(place) => vec![(place, Part::Control)],
+            Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => {
+                vec![(place, Part::Control)]
+            }
             Self::Stepper { less, number, more } => vec![
                 (less, Part::Less),
                 (number, Part::Control),
@@ -100,7 +104,7 @@ impl ControlPlace {
     // What is beside it on the row ends before this.
     pub(super) const fn left(self) -> f32 {
         match self {
-            Self::Toggle(place) | Self::Text(place) => place.origin.x,
+            Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => place.origin.x,
             Self::Stepper { less, .. } => less.origin.x,
         }
     }
@@ -108,7 +112,7 @@ impl ControlPlace {
     // The part that is typed in, where it is.
     pub(super) const fn field(self) -> Rect {
         match self {
-            Self::Toggle(place) | Self::Text(place) => place,
+            Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => place,
             Self::Stepper { number, .. } => number,
         }
     }

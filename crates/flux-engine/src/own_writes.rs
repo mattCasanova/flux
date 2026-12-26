@@ -44,7 +44,8 @@ pub(crate) fn sift(saved: &mut Saved, watch: &mut SettingsWatch, told: News) -> 
         | News::Branch(_)
         | News::History(_)
         | News::Completion(_)
-        | News::Paths(_) => Some(told),
+        | News::Paths(_)
+        | News::Themes(_) => Some(told),
     }
 }
 
@@ -96,11 +97,19 @@ mod tests {
         saved.keep_sidebar_width(300.0);
         assert!(sift(&mut saved, &mut watch, a_read()).is_none(), "dropped");
         assert!(watch.look(Instant::now()).is_some());
-        assert_eq!(wakes.recv_timeout(NEVER_WOKEN), Ok(()));
-        let told = inbox.take();
-        assert!(
-            matches!(told[..], [News::Settings(SettingsRead::Taken { .. })]),
-            "{told:?}"
+        // The themes there are come first, and each is a wake of its own.
+        let mut kinds = Vec::new();
+        while !kinds.contains(&"the settings file, changed") {
+            assert_eq!(wakes.recv_timeout(NEVER_WOKEN), Ok(()), "{kinds:?}");
+            for told in inbox.take() {
+                let is_refused = matches!(told, News::Settings(SettingsRead::Refused(_)));
+                assert!(!is_refused, "the file reads");
+                kinds.push(told.kind());
+            }
+        }
+        assert_eq!(
+            kinds,
+            ["the themes there are", "the settings file, changed"]
         );
     }
 }

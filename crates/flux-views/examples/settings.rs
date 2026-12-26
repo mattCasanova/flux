@@ -18,8 +18,9 @@ use flux_math::{Padding, PixelSize, Point, Rect, Scale};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
 use flux_renderer::Renderer;
-use flux_settings::{Part, Place, Row, rows};
-use flux_testscene::{TERMINAL, TERMINAL_FONT, given};
+use flux_settings::{Has, Part, Place, Row, rows};
+use flux_testscene::{TERMINAL, TERMINAL_FONT, default_theme, given};
+use flux_theme::Themes;
 use flux_views::{
     BoxMenu, BoxShown, Context, FootSays, Frames, Hit, MainArea, PageHit, PageShown, Root, RowSays,
     Sidebar, SidebarForm, TerminalStyle, TextField, View as _,
@@ -44,11 +45,21 @@ struct Kept {
     typing: Option<(usize, TextField)>,
 }
 
+// A window on the settings file's defaults, with every built-in theme to
+// pick from.
+fn has() -> Has {
+    Has {
+        config: Config::default(),
+        theme: default_theme(),
+        themes: Themes::built_in().listed().into(),
+    }
+}
+
 impl Kept {
     fn at(place: Place) -> Self {
         Self {
             place,
-            rows: rows(place.section(), &Config::default()),
+            rows: rows(place.section(), &has()),
             typing: None,
         }
     }
@@ -85,6 +96,7 @@ impl Frames for Kept {
             rows: &self.rows,
             typing: self.typing.as_ref().map(|(row, field)| (*row, field)),
             file: Some(Path::new(FILE)),
+            list: None,
         })
     }
 }

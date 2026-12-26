@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use flux_config::{Change, WriteError};
 use flux_lookup::Found;
 use flux_mux::PaneId;
+use flux_theme::ThemeListed;
 
 use crate::branches::BranchRead;
 use crate::completion::CompletionFound;
@@ -33,6 +36,8 @@ pub enum News {
     // What of a line being typed is on the disk.
     Paths(PathsFound),
     Settings(SettingsRead),
+    // Every theme there is to pick from, each loaded.
+    Themes(Arc<[ThemeListed]>),
 }
 
 impl News {
@@ -46,6 +51,7 @@ impl News {
             Self::Completion(_) => "what a Tab asked for",
             Self::Paths(_) => "what is on the disk of a line typed",
             Self::Settings(_) => "the settings file, changed",
+            Self::Themes(_) => "the themes there are",
         }
     }
 }

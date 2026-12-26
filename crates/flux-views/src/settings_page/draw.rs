@@ -1,5 +1,5 @@
 use flux_color::Color;
-use flux_drawlist::{DrawList, Outline, Text};
+use flux_drawlist::{DrawList, Icon, Outline, Text};
 use flux_font::{Font, Weight};
 use flux_math::{Point, Rect};
 use flux_settings::{Control, Part, Row, SECTIONS};
@@ -7,9 +7,9 @@ use flux_settings::{Control, Part, Row, SECTIONS};
 use super::laid::{ControlPlace, HEADING, Laid, RowPlace, middle};
 use super::{PageShown, words_in};
 use crate::constants::{
-    FOCUS_RING, LINE, PAGE_CONTROL_GAP, PAGE_FOOT_BOTTOM, PAGE_NAV_PAD, PAGE_NO_FILE, PAGE_RADIUS,
-    SECOND_TEXT_SIZE, STEPPER_LESS, STEPPER_MARK_SIZE, STEPPER_MORE, TEXT_SIZE, TOGGLE_INSET,
-    TOGGLE_KNOB,
+    CHOICE_MARK, FOCUS_RING, LINE, PAGE_CONTROL_GAP, PAGE_FIELD_PAD, PAGE_FOOT_BOTTOM,
+    PAGE_NAV_PAD, PAGE_NO_FILE, PAGE_RADIUS, SECOND_TEXT_SIZE, STEPPER_LESS, STEPPER_MARK_SIZE,
+    STEPPER_MORE, TEXT_SIZE, TOGGLE_INSET, TOGGLE_KNOB,
 };
 use crate::fit;
 use crate::hit::PageHit;
@@ -231,10 +231,29 @@ impl Painter<'_, '_> {
                     self.write(shown, Point::new(words.origin.x, top), LABEL, ink);
                 }
             }
+            (ControlPlace::Choice(field), Control::Choice(value)) => {
+                self.choice(field, value, pointed_at == Some(Part::Control));
+            }
             (laid, _) => {
                 log::error!("a row's control, {control:?}, is laid out as {laid:?}: not drawn");
             }
         }
+    }
+
+    // What is chosen, and at its right the mark of a list that opens.
+    fn choice(&mut self, field: Rect, value: &str, pointed_at: bool) {
+        self.pressable(field, pointed_at);
+        let ui = &self.context.theme.ui;
+        let words = words_in(field);
+        let room = (words.size.width - CHOICE_MARK - PAGE_FIELD_PAD).max(0.0);
+        self.line(value, LABEL, ui.input_text, (words.origin.x, room, field));
+        let mark = Rect::new(
+            words.right() - CHOICE_MARK,
+            middle(field, CHOICE_MARK),
+            CHOICE_MARK,
+            CHOICE_MARK,
+        );
+        self.list.icon(Icon::ChevronDown, mark, ui.input_dim);
     }
 
     // The field of the row being typed in, ringed, in `place`. False where

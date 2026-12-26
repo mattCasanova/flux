@@ -268,3 +268,5 @@ pub(crate) const STEPPER_LESS: &str = "\u{2212}";
 pub(crate) const STEPPER_MORE: &str = "+";
 pub(crate) const PAGE_FIELD_WIDTH: f32 = 170.0;
 pub(crate) const PAGE_FIELD_PAD: f32 = 9.0;
+// The mark, at the right of a control that opens a list.
+pub(crate) const CHOICE_MARK: f32 = 14.0;

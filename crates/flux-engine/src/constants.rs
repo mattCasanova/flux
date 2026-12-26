@@ -143,3 +143,7 @@ pub(crate) const SEARCH_KEYS: &str =
     "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss";
 // In a command of several lines, which has one row there.
 pub(crate) const A_LINE_END: &str = "\u{21b5}";
+
+// Beside each thing a list on the settings page offers: there is the one
+// list, of themes.
+pub(crate) const CHOICE_ICON: flux_drawlist::Icon = flux_drawlist::Icon::Palette;

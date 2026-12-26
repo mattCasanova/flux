@@ -56,6 +56,7 @@ fn read(width: f32, strip: bool) -> News {
             ..at_the_start()
         },
         theme: Box::new(default_theme()),
+        theme_named: None,
         problems: Vec::new(),
         face: FaceNamed::of(&Config::default()),
     })

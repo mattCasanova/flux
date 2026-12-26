@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 flux-config = { workspace = true }
 flux-math = { workspace = true }
+flux-theme = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]

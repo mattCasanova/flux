@@ -4,7 +4,7 @@ use flux_file::{Change, NewValue, Writer, Written};
 use flux_math::num::whole_i64;
 
 use crate::constants::FORMAT;
-use crate::setting::{Choice, Number, OnOrOff, Setting, Text, Whole};
+use crate::setting::{Choice, Name, Number, OnOrOff, Setting, Text, Whole};
 
 // The settings file, as something to save a setting in: one line of
 // it, the rest left as the person wrote it. A save does not wait for
@@ -71,6 +71,13 @@ impl Setting<Text> {
     }
 }
 
+impl Setting<Name> {
+    #[must_use]
+    pub fn set_to(&self, name: &str) -> Change {
+        self.line(NewValue::Text(name.to_owned()))
+    }
+}
+
 impl<T: Copy + PartialEq + std::fmt::Debug> Setting<Choice<T>> {
     #[must_use]
     pub fn set_to(&self, value: T) -> Change {
@@ -102,7 +109,7 @@ mod tests {
     use crate::config::CursorStyle;
     use crate::constants::{
         CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, SCROLLBACK_LINES, SIDEBAR_VISIBLE,
-        SIDEBAR_WIDTH,
+        SIDEBAR_WIDTH, THEME_NAME,
     };
 
     #[test]
@@ -137,6 +144,10 @@ mod tests {
         assert_eq!(
             FONT_FAMILY.set_to("Menlo").to_string(),
             "[font] family = \"Menlo\""
+        );
+        assert_eq!(
+            THEME_NAME.set_to("nord").to_string(),
+            "[theme] name = \"nord\""
         );
         assert_eq!(
             CURSOR_STYLE.set_to(CursorStyle::Underline).to_string(),

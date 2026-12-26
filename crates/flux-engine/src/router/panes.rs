@@ -54,7 +54,8 @@ fn fit_the_menu(state: &mut State, handed: Handed<'_>) -> bool {
     if let Some(pane) = has_keys {
         menus::show_what_is_hidden(&mut state.contents, pane);
     }
-    let open = has_keys.filter(|pane| menus::is_open(&state.contents, *pane));
+    let has_the_menu = keys::has_the_menu(state);
+    let open = has_the_menu.filter(|pane| menus::is_open(&state.contents, *pane));
     if let Some(pane) = open {
         let in_view = scene::menu_rows_in_view(state, handed);
         menus::fit(&mut state.contents, pane, in_view);

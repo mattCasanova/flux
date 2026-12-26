@@ -1,6 +1,6 @@
-use flux_config::Config;
 use flux_input::Wheel;
 use flux_mux::{PaneId, TabId};
+use flux_settings::Has;
 use flux_views::PageHit;
 
 use super::Contents;
@@ -57,9 +57,9 @@ pub(crate) fn asked(contents: &mut Contents, has_the_keys: Option<PaneId>) -> Ve
 
 // Each page is told what the window has, and how many of its rows fit.
 // True when a row says another value.
-pub(crate) fn show(contents: &mut Contents, settings: &Config, rows_that_fit: usize) -> bool {
+pub(crate) fn show(contents: &mut Contents, has: &Has, rows_that_fit: usize) -> bool {
     let pages = contents.pages.values_mut();
-    let shown = pages.map(|page| page.show(settings.clone(), rows_that_fit));
+    let shown = pages.map(|page| page.show(has.clone(), rows_that_fit));
     shown.filter(|changed| *changed).count() > 0
 }
 

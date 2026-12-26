@@ -35,5 +35,10 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             false
         }
         News::Settings(read) => live::take(state, read, now),
+        // The page is told at the keep that follows.
+        News::Themes(listed) => {
+            state.themes = listed;
+            false
+        }
     }
 }

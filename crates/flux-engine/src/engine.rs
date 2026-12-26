@@ -139,6 +139,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 keyboard,
                 home,
                 theme: settings::theme(&settings::themes(folder), config.theme.name.as_deref())?,
+                theme_named: config.theme.name.clone(),
                 sidebar: config.sidebar,
                 padding: config.window.padding,
                 terminal: terminal_font::style(config),
@@ -444,7 +445,8 @@ mod tests {
                 | News::History(_)
                 | News::Completion(_)
                 | News::Paths(_)
-                | News::Settings(_) => None,
+                | News::Settings(_)
+                | News::Themes(_) => None,
             })
             .collect();
         assert_eq!(panes, [Some(second), Some(first), Some(second)]);

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use flux_config::{Change, Footer, Sidebar as SidebarSettings};
 use flux_input::Modifiers;
@@ -6,7 +7,7 @@ use flux_keys::{Keyboard, Keymap};
 use flux_math::{Padding, Point, Size};
 use flux_mux::Mux;
 use flux_notices::Notices;
-use flux_theme::Theme;
+use flux_theme::{Theme, ThemeListed};
 use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
 use super::selecting::Selects;
@@ -40,6 +41,8 @@ pub struct StateStart {
     pub keyboard: Keyboard,
     pub home: Option<PathBuf>,
     pub theme: Theme,
+    // As the settings name it. None is Flux's own.
+    pub theme_named: Option<String>,
     pub sidebar: SidebarSettings,
     // The room kept clear round the panes: `[window]`'s padding.
     pub padding: Padding,
@@ -84,6 +87,13 @@ pub(super) struct State {
     pub(super) home: Option<PathBuf>,
     pub(super) mux: Mux,
     pub(super) theme: Theme,
+    // The theme the window is on, by the name the settings file takes, and
+    // what the file last named: as `face` and `face_said` are.
+    pub(super) theme_named: Option<String>,
+    pub(super) theme_said: Option<String>,
+    // Every theme there is to pick from, as the thread that looks at the
+    // settings last listed them. None until it has.
+    pub(super) themes: Arc<[ThemeListed]>,
     pub(super) sidebar: Sidebar,
     pub(super) main_area: MainArea,
     pub(super) footer: Footer,
@@ -132,6 +142,9 @@ impl State {
             mux: Mux::new(start.home.clone()),
             home: start.home,
             theme: start.theme,
+            theme_said: start.theme_named.clone(),
+            theme_named: start.theme_named,
+            themes: Arc::from([]),
             sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width)
                 .with_animate(start.sidebar.animate),
             main_area: MainArea::new(start.padding),

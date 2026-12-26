@@ -23,6 +23,7 @@ use flux_math::{
 };
 use flux_mux::{Pane, PaneId, Tab};
 use flux_testscene::{CELL, CELL_PIXELS, WithCell, WithPixels, named, typed};
+use flux_theme::Themes;
 use flux_views::Dot;
 
 use crate::box_pane::menu_card;
@@ -182,7 +183,7 @@ const METHODS: [&str; 8] = [
     "asked_to_save",
 ];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 8;
+const NEWS_KINDS: usize = 9;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -253,6 +254,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::Completion(_) => "Completion",
         News::Paths(_) => "Paths",
         News::Settings(_) => "Settings",
+        News::Themes(_) => "Themes",
     }
 }
 
@@ -636,7 +638,8 @@ impl Walk {
             | News::History(_)
             | News::Completion(_)
             | News::Paths(_)
-            | News::Settings(_) => None,
+            | News::Settings(_)
+            | News::Themes(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -744,6 +747,10 @@ impl Walk {
         if self.heard.contains("Settings") && !self.heard.contains("Saved") {
             self.hear(News::Saved(width));
             return "news of a setting saved".to_owned();
+        }
+        if self.heard.contains("Saved") && !self.heard.contains("Themes") {
+            self.hear(News::Themes(Themes::built_in().listed().into()));
+            return "news of the themes there are".to_owned();
         }
         self.hear(News::NotSaved(NotSaved {
             changes: width,

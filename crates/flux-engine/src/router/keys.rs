@@ -96,6 +96,12 @@ pub(super) fn page_in_front(state: &State) -> Option<PaneId> {
     pages::holds(&state.contents, pane).then_some(pane)
 }
 
+// The pane whose menu the keys would go to, were one open: over its box, or
+// on the settings page it holds.
+pub(super) fn has_the_menu(state: &State) -> Option<PaneId> {
+    has_keyboard(state).or_else(|| page_with_the_keys(state))
+}
+
 pub(super) fn page_with_the_keys(state: &State) -> Option<PaneId> {
     match typist(state)? {
         Typist::Page(pane) => Some(pane),

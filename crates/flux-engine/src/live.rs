@@ -204,6 +204,8 @@ pub enum SettingsRead {
         live: Live,
         // Boxed: a theme is many colors.
         theme: Box<Theme>,
+        // As the file names it. None is Flux's own.
+        theme_named: Option<String>,
         // What the file says that Flux could not use, each in a few
         // words: the setting has Flux's own value.
         problems: Vec<String>,

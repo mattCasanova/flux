@@ -9,9 +9,11 @@ use flux_math::num::f32_from_u32;
 
 const fn svg(icon: Icon) -> &'static str {
     match icon {
+        Icon::ChevronDown => include_str!("../lucide/chevron-down.svg"),
         Icon::File => include_str!("../lucide/file.svg"),
         Icon::Folder => include_str!("../lucide/folder.svg"),
         Icon::GitBranch => include_str!("../lucide/git-branch.svg"),
+        Icon::Palette => include_str!("../lucide/palette.svg"),
         Icon::PanelLeft => include_str!("../lucide/panel-left.svg"),
         Icon::Plus => include_str!("../lucide/plus.svg"),
         Icon::Search => include_str!("../lucide/search.svg"),
@@ -75,7 +77,9 @@ mod tests {
 
     use super::rasterize;
 
-    const EVERY: [Icon; 8] = [
+    const EVERY: [Icon; 10] = [
+        Icon::ChevronDown,
+        Icon::Palette,
         Icon::PanelLeft,
         Icon::Plus,
         Icon::Search,

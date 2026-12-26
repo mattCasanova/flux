@@ -405,6 +405,20 @@ const fn settings_page() -> [Step; 3] {
     ]
 }
 
+// Its second section, with the list of themes open under the theme's row.
+fn settings_themes() -> Vec<Step> {
+    let key = |key| Step::Give(Input::Key(named(key)));
+    vec![
+        Step::Tell(News::Themes(Themes::built_in().listed().into())),
+        Step::Run(Action::OpenSettings),
+        key(NamedKey::Tab),
+        key(NamedKey::ArrowDown),
+        key(NamedKey::Enter),
+        key(NamedKey::ArrowDown),
+        key(NamedKey::ArrowDown),
+    ]
+}
+
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         (DEFAULT_SCENE, vec![]),
@@ -433,6 +447,7 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
             ],
         ),
         ("settings", settings_page().into()),
+        ("settings-themes", settings_themes()),
         // What the thread that writes the settings file tells when
         // the file is one it may not change.
         (
@@ -746,6 +761,7 @@ fn start(
         keyboard: KEYBOARD,
         home: Some(PathBuf::from(HOME)),
         theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
+        theme_named: None,
         sidebar: config.sidebar,
         padding: config.window.padding,
         face: FaceNamed::of(&Config::default()),

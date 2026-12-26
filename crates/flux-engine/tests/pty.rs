@@ -163,6 +163,7 @@ fn start(
         keyboard: KEYBOARD,
         home: Some(home.to_path_buf()),
         theme,
+        theme_named: None,
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),

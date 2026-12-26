@@ -5,13 +5,13 @@ use flux_math::num::floor_u16;
 use flux_math::{Point, Rect};
 use flux_theme::UiColors;
 
+use super::columns::Columns;
 use super::parted::parted;
 use super::{MenuKind, MenuRow, MenuTone, OpenMenu};
 use crate::constants::{
-    LINE, MENU_ICON, MENU_ICON_GAP, MENU_LABEL_GAP, MENU_LEAST_NAME, MENU_LEAST_WIDTH, MENU_MARGIN,
-    MENU_MOST_NAME, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING,
-    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE, TITLED_LEAST_NAME, TITLED_LINES,
-    TITLED_MOST_ROWS,
+    LINE, MENU_ICON, MENU_ICON_GAP, MENU_LABEL_GAP, MENU_MARGIN, MENU_MOST_ROWS, MENU_PADDING,
+    MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING, MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE,
+    TITLED_LINES, TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
@@ -29,7 +29,19 @@ const TYPED: Font = Font {
     weight: Weight::Bold,
     ..NAME
 };
-const SAYS: Font = Font::ui(TEXT_SIZE, Weight::Regular);
+pub(super) const SAYS: Font = Font::ui(TEXT_SIZE, Weight::Regular);
+// A thing to pick that is never typed is in the face of Flux's own words.
+const CHOICE: Font = Font::ui(TEXT_SIZE, Weight::Regular);
+
+impl MenuKind<'_> {
+    // The faces of a row's name: of what of it was typed, and of the rest.
+    const fn faces(self) -> (Font, Font) {
+        match self {
+            Self::Names | Self::Titled { .. } => (TYPED, NAME),
+            Self::Hung => (CHOICE, CHOICE),
+        }
+    }
+}
 
 // A menu over whatever is there, clear of what it is for: `anchor`, whose left
 // edge it starts at, or, with a title, the pane's. It keeps to its pane from side to side, and above or below
@@ -60,20 +72,11 @@ struct Layout {
     foot: Option<(String, Rect)>,
 }
 
-// How a row's width is shared out.
-struct Columns {
-    name: f32,
-    has_labels: bool,
-    // And not each after its name.
-    labels_are_at_the_right: bool,
-    width: f32,
-}
-
 impl MenuView<'_> {
     // The most rows, and the lines that are there whatever rows there are.
     const fn most_and_lines(self) -> (usize, usize) {
         match self.open.kind {
-            MenuKind::Names => (MENU_MOST_ROWS, 0),
+            MenuKind::Names | MenuKind::Hung => (MENU_MOST_ROWS, 0),
             MenuKind::Titled { .. } => (TITLED_MOST_ROWS, TITLED_LINES),
         }
     }
@@ -87,10 +90,18 @@ impl MenuView<'_> {
             let rows = |room: f32| rows_in(room).saturating_sub(lines);
             let above = rows(self.anchor.origin.y - within.origin.y);
             let below = rows(within.bottom() - self.anchor.bottom());
-            if above >= MENU_ROWS_ENOUGH || above >= below {
-                (Side::Above, above)
+            let first = match self.open.kind {
+                MenuKind::Names | MenuKind::Titled { .. } => (Side::Above, above),
+                MenuKind::Hung => (Side::Below, below),
+            };
+            let other = match first.0 {
+                Side::Above => (Side::Below, below),
+                Side::Below => (Side::Above, above),
+            };
+            if first.1 >= MENU_ROWS_ENOUGH || first.1 >= other.1 {
+                first
             } else {
-                (Side::Below, below)
+                other
             }
         };
         let (in_pane, over_others) = (of(self.pane), of(bounds));
@@ -128,10 +139,7 @@ impl MenuView<'_> {
             .filter_map(|index| Some((index, self.open.rows.row(index)?)))
             .collect();
         let most = self.pane.size.width - 2.0 * MENU_MARGIN;
-        let columns = match self.open.kind {
-            MenuKind::Names => Columns::of(&rows, most, text)?,
-            MenuKind::Titled { .. } => Columns::across(&rows, most, text)?,
-        };
+        let columns = self.columns(&rows, most, text)?;
         let (_, around) = self.most_and_lines();
         let lines = in_view + usize::from(is_counted) + around;
         let tall = number(lines) * MENU_ROW_HEIGHT + 2.0 * MENU_PADDING;
@@ -139,9 +147,7 @@ impl MenuView<'_> {
             Side::Above => self.anchor.origin.y - MENU_MARGIN - tall,
             Side::Below => self.anchor.bottom() + MENU_MARGIN,
         };
-        let last_left = self.pane.right() - MENU_MARGIN - columns.width;
-        let left = self.anchor.origin.x.min(last_left);
-        let left = left.max(self.pane.origin.x + MENU_MARGIN);
+        let left = self.left(columns.width);
         // On whole points, so that its parts land on the same pixels.
         let card = Rect::new(left.round(), up.round(), columns.width, tall);
         let line = |nth: usize| {
@@ -154,11 +160,11 @@ impl MenuView<'_> {
             )
         };
         let (title, foot) = match self.open.kind {
-            MenuKind::Names if is_counted => {
+            MenuKind::Names | MenuKind::Hung if is_counted => {
                 let its = format!("{} of {count}", self.open.menu.chosen + 1);
                 (None, Some((its, line(in_view))))
             }
-            MenuKind::Names => (None, None),
+            MenuKind::Names | MenuKind::Hung => (None, None),
             MenuKind::Titled { title, keys } => {
                 let title = self.counted(title, in_view);
                 let keys = (keys.to_owned(), line(in_view + 1));
@@ -176,6 +182,33 @@ impl MenuView<'_> {
             title,
             foot,
         })
+    }
+
+    fn columns(self, rows: &[(usize, MenuRow)], most: f32, text: &dyn Measure) -> Option<Columns> {
+        let (widest_face, _) = self.open.kind.faces();
+        match self.open.kind {
+            MenuKind::Names => Columns::of(rows, most, widest_face, text),
+            // No narrower than what it hangs from.
+            MenuKind::Hung => {
+                let columns = Columns::of(rows, most, widest_face, text)?;
+                Some(Columns {
+                    width: columns.width.max(self.anchor.size.width.min(most)),
+                    ..columns
+                })
+            }
+            MenuKind::Titled { .. } => Columns::across(rows, most, text),
+        }
+    }
+
+    // Where a card so wide starts, kept to its pane.
+    fn left(self, width: f32) -> f32 {
+        let starts = match self.open.kind {
+            MenuKind::Names | MenuKind::Titled { .. } => self.anchor.origin.x,
+            // Its right edge is its control's, which is at its row's end.
+            MenuKind::Hung => self.anchor.right() - width,
+        };
+        let last = self.pane.right() - MENU_MARGIN - width;
+        starts.min(last).max(self.pane.origin.x + MENU_MARGIN)
     }
 
     // Where not all are in view, how far up from the last the chosen one is: the
@@ -197,54 +230,8 @@ fn rows_in(room: f32) -> usize {
 }
 
 // Never more than a menu's rows, or a name's cells.
-fn number(count: usize) -> f32 {
+pub(super) fn number(count: usize) -> f32 {
     f32::from(u16::try_from(count).unwrap_or(u16::MAX))
-}
-
-impl Columns {
-    // The name gives way first, down to a few cells of it; then what the row
-    // says goes; and then the name gives way again. None where not a cell of it
-    // fits.
-    fn of(rows: &[(usize, MenuRow)], most: f32, text: &dyn Measure) -> Option<Self> {
-        let widest = |widths: &mut dyn Iterator<Item = f32>| widths.fold(0.0, f32::max);
-        let cell = text.cell(TEXT_SIZE).width;
-        let cells = |count: usize| number(count) * cell;
-        let names = rows.iter().map(|(_, row)| in_a_line(&row.name));
-        let longest = widest(&mut names.map(|name| text.width(&name, TYPED)));
-        let longest = longest.clamp(cell, cells(MENU_MOST_NAME));
-        let labels = rows.iter().map(|(_, row)| text.width(&row.says, SAYS));
-        let label = MENU_LABEL_GAP + widest(&mut { labels });
-        let fixed = 2.0 * (MENU_PADDING + MENU_ROW_PADDING) + MENU_ICON + MENU_ICON_GAP;
-        let beside = most - fixed - label;
-        let has_labels = beside >= longest.min(cells(MENU_LEAST_NAME));
-        let room = if has_labels { beside } else { most - fixed };
-        let name = longest.min(room);
-        let all = fixed + name + if has_labels { label } else { 0.0 };
-        (name >= cell).then(|| Self {
-            name,
-            has_labels,
-            labels_are_at_the_right: false,
-            width: all.max(MENU_LEAST_WIDTH).min(most).ceil(),
-        })
-    }
-
-    // All the width there is. What the rows say goes first, where a name would
-    // have too few cells beside it.
-    fn across(rows: &[(usize, MenuRow)], most: f32, text: &dyn Measure) -> Option<Self> {
-        let cell = text.cell(TEXT_SIZE).width;
-        let labels = rows.iter().map(|(_, row)| text.width(&row.says, SAYS));
-        let label = MENU_LABEL_GAP + labels.fold(0.0, f32::max);
-        let fixed = 2.0 * (MENU_PADDING + MENU_ROW_PADDING) + MENU_ICON + MENU_ICON_GAP;
-        let beside = most - fixed - label;
-        let has_labels = beside >= number(TITLED_LEAST_NAME) * cell;
-        let name = if has_labels { beside } else { most - fixed };
-        (name >= cell).then(|| Self {
-            name,
-            has_labels,
-            labels_are_at_the_right: true,
-            width: most.floor(),
-        })
-    }
 }
 
 impl MenuTone {
@@ -299,7 +286,14 @@ impl View for MenuView<'_> {
             } else {
                 // It lies on the card.
             }
-            draw_row((row, &layout.columns), *place, is_chosen, context, list);
+            let faces = self.open.kind.faces();
+            draw_row(
+                (row, &layout.columns, faces),
+                *place,
+                is_chosen,
+                context,
+                list,
+            );
         }
         if let Some(foot) = layout.foot {
             say(foot, context, list);
@@ -333,7 +327,7 @@ fn say((said, place): (String, Rect), context: Context<'_>, list: &mut DrawList)
 // On the row chosen all is in the one color made to be read there. A name is
 // cut here and not as it is laid out, as a hit needs none.
 fn draw_row(
-    (row, columns): (&MenuRow, &Columns),
+    (row, columns, (typed_face, face)): (&MenuRow, &Columns, (Font, Font)),
     place: Rect,
     is_chosen: bool,
     context: Context<'_>,
@@ -348,10 +342,10 @@ fn draw_row(
     let icon_left = place.origin.x + MENU_ROW_PADDING;
     let icon = Rect::new(icon_left, middle(place, MENU_ICON), MENU_ICON, MENU_ICON);
     list.icon(row.icon, icon, ink);
-    let name = fit::cut(&in_a_line(&row.name), NAME, columns.name, text).unwrap_or_default();
+    let name = fit::cut(&in_a_line(&row.name), face, columns.name, text).unwrap_or_default();
     let (typed, rest) = parted(&name, row.typed);
     let mut left = icon.right() + MENU_ICON_GAP;
-    for (part, font) in [(typed, TYPED), (rest, NAME)] {
+    for (part, font) in [(typed, typed_face), (rest, face)] {
         if !part.is_empty() {
             list.text(line(part.to_owned(), left, place, Ink(font, ink), text));
             left += text.width(part, font);

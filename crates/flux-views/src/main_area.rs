@@ -151,9 +151,12 @@ impl MainArea {
         view.box_byte(place, at, context)
     }
 
-    // The menu open over the pane that has the keyboard, for whoever draws what
-    // lies over all the panes.
+    // The menu open over the pane that has the keyboard, or the list open on
+    // the settings page, for whoever draws what lies over all the panes.
     pub(crate) fn menu<'a>(&self, bounds: Rect, context: Context<'a>) -> Option<MenuView<'a>> {
+        if let Some(page) = page(context) {
+            return page.list(bounds, context.text);
+        }
         let (id, pane) = self.typed_at(bounds, context)?;
         let BoxMenu { open, at } = context.frames.menu(id)?;
         let view = pane_view(id, context)?;

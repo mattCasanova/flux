@@ -20,6 +20,7 @@ fn interface(font_size: f32, family: &str) -> News {
     News::Settings(SettingsRead::Taken {
         live: at_the_start(),
         theme: Box::new(default_theme()),
+        theme_named: None,
         problems: Vec::new(),
         face: FaceNamed {
             interface: Ui {

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::constants::{BUILT_IN, FORMAT, NAME_CHARS, THEME_EXTENSION};
 use crate::error::ThemeError;
 use crate::parse::{Loaded, parse, theme_of, tidy};
+use crate::theme::Theme;
 
 // Where themes come from: the ones built in, and the person's folder
 // when there is one. A built-in name always means the built-in theme,
@@ -18,6 +19,15 @@ pub struct Themes {
     // a disk that does not tell letter case apart, `Miami.toml` and
     // `miami.toml` are one file.
     said_hidden: RefCell<BTreeSet<&'static str>>,
+}
+
+// One theme of a list to pick from: the name the settings file takes,
+// what a person reads, and its colors.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThemeListed {
+    pub name: String,
+    pub title: String,
+    pub theme: Theme,
 }
 
 impl Themes {
@@ -89,6 +99,26 @@ impl Themes {
         own.sort();
         names.extend(own);
         names
+    }
+
+    // Every theme that loads, in the order of `names`. One that does not
+    // is left out, and the log says why.
+    pub fn listed(&self) -> Vec<ThemeListed> {
+        let loaded = self
+            .names()
+            .into_iter()
+            .filter_map(|name| match self.load(&name) {
+                Ok(loaded) => Some(ThemeListed {
+                    name,
+                    title: loaded.title,
+                    theme: loaded.theme,
+                }),
+                Err(error) => {
+                    log::warn!("{error}: it is in no list of themes");
+                    None
+                }
+            });
+        loaded.collect()
     }
 
     // The person's file a built-in theme hides (`miami.toml`), if
@@ -333,6 +363,43 @@ mod tests {
         let (listed, listing_said) = warnings(|| themes.names());
         assert_eq!(listed.len(), BUILT_IN.len() + 1, "miami.toml is not listed");
         assert_eq!(listing_said, Vec::<String>::new(), "said already");
+    }
+
+    #[test]
+    fn the_themes_listed_are_those_that_load_each_with_its_title_and_colors() {
+        let scratch = Scratch::with_files(
+            "themes-listed-whole",
+            &[
+                (
+                    "paper.toml",
+                    "name = \"Paper White\"\nbackground = \"#fafafa\"\nforeground = \"#111111\"\n",
+                ),
+                ("plain.toml", PAPER),
+                (
+                    "broken.toml",
+                    "background = \"black\"\nforeground = \"#000000\"\n",
+                ),
+            ],
+        );
+        let themes = Themes::with_folder(scratch.path().to_path_buf());
+        let (listed, said) = warnings(|| themes.listed());
+        let names: Vec<&str> = listed.iter().map(|theme| theme.name.as_str()).collect();
+        let mut wanted = built_in_names();
+        wanted.extend(["paper", "plain"].map(String::from));
+        assert_eq!(names, wanted, "broken is left out");
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said[1].ends_with("it is in no list of themes"), "{said:?}");
+        let titled = |name: &str| {
+            let found = listed.iter().find(|theme| theme.name == name);
+            found.map(|theme| (theme.title.as_str(), theme.theme.background))
+        };
+        let paper = Color::hex(0xfa_fa_fa);
+        assert_eq!(titled("paper"), Some(("Paper White", paper)));
+        assert_eq!(titled("plain"), Some(("plain", paper)), "its file's name");
+        assert_eq!(
+            titled("tokyo-night").map(|(title, _)| title),
+            Some("Tokyo Night")
+        );
     }
 
     #[test]

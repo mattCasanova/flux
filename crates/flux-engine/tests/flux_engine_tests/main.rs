@@ -54,6 +54,7 @@ mod start;
 mod tab_rows;
 mod tabs;
 mod terminals;
+mod themes;
 mod typing;
 mod wheel;
 mod window;

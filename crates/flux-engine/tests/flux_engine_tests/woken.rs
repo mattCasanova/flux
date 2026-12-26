@@ -99,6 +99,7 @@ fn a_font_the_settings_file_names_is_the_renderers_and_the_same_again_is_no_chan
         News::Settings(SettingsRead::Taken {
             live: at_the_start(),
             theme: Box::new(default_theme()),
+            theme_named: None,
             problems: Vec::new(),
             face: FaceNamed {
                 family: "Courier".to_owned(),
@@ -142,6 +143,7 @@ fn each_shell_learns_its_size_in_a_new_fonts_cell_in_the_turn_the_font_is_named(
     running.messenger.tell(News::Settings(SettingsRead::Taken {
         live: at_the_start(),
         theme: Box::new(default_theme()),
+        theme_named: None,
         problems: Vec::new(),
         face: FaceNamed {
             family: WIDE_FAMILY.to_owned(),
@@ -161,6 +163,7 @@ fn the_font_flux_started_on_named_again_is_not_handed_to_the_renderer() {
     running.messenger.tell(News::Settings(SettingsRead::Taken {
         live: at_the_start(),
         theme: Box::new(default_theme()),
+        theme_named: None,
         problems: Vec::new(),
         face: FaceNamed::of(&Config::default()),
     }));

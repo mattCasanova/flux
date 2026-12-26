@@ -2,8 +2,10 @@ use flux_config::{Config, CursorStyle, FontStyle, FontWeight};
 
 use crate::change::Change;
 use crate::constants::SECTIONS;
+use crate::has::Has;
 use crate::number::Number;
 use crate::setting::Setting;
+use crate::theme;
 
 // What a row offers to change its value. The view draws it, and the
 // model says what a press on it means.
@@ -14,6 +16,16 @@ pub enum Control {
     Stepper(String),
     // A line to type over.
     Text(String),
+    // One of a list, which a press opens.
+    Choice(String),
+}
+
+// One of the things a row's list offers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub says: String,
+    // The one the window has.
+    pub is_current: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,9 +52,11 @@ pub enum Outcome {
     Refused(String),
     // Begin typing over the row's text, which is this now.
     Edit(String),
+    // Open the row's list (`choices`).
+    Choose,
 }
 
-// What kind of row a setting is: every setting is one of the three.
+// What kind of row a setting is: every setting is one of the four.
 enum Kind {
     Number(Number),
     Toggle {
@@ -50,6 +64,7 @@ enum Kind {
         set: fn(bool) -> Change,
     },
     Font,
+    Theme,
 }
 
 fn kind(setting: Setting) -> Kind {
@@ -63,6 +78,7 @@ fn kind(setting: Setting) -> Kind {
         Setting::Scrollback => Kind::Number(Number::scrollback()),
         Setting::InterfaceSize => Kind::Number(Number::interface_size()),
         Setting::Font => Kind::Font,
+        Setting::Theme => Kind::Theme,
         Setting::Bold => toggle(
             |config| config.font.weight == FontWeight::Bold,
             Change::Bold,
@@ -89,34 +105,38 @@ pub fn is_number(setting: Setting) -> bool {
     matches!(kind(setting), Kind::Number(_))
 }
 
-fn control(setting: Setting, config: &Config) -> Control {
+fn control(setting: Setting, has: &Has) -> Control {
+    let config = &has.config;
     match kind(setting) {
         Kind::Number(number) => Control::Stepper(number.shown(config)),
         Kind::Toggle { read, .. } => Control::Toggle(read(config)),
         Kind::Font => Control::Text(config.font.family.clone()),
+        Kind::Theme => Control::Choice(theme::shown(has)),
     }
 }
 
-// The rows of a section, each with its value in `config`: the settings
-// the window runs on, so a row says what the window has. A section the
-// page does not have is said in the log and has no rows.
+// The rows of a section, each with its value in what the window has, so
+// a row says what the window has. A section the page does not have is
+// said in the log and has no rows.
 #[must_use]
-pub fn rows(section: usize, config: &Config) -> Vec<Row> {
+pub fn rows(section: usize, has: &Has) -> Vec<Row> {
     let Some(section) = SECTIONS.get(section) else {
         log::error!("the settings page has no section {section}: no rows are shown");
         return Vec::new();
     };
     let row = |setting: &Setting| Row {
         setting: *setting,
-        control: control(*setting, config),
+        control: control(*setting, has),
     };
     section.rows.iter().map(row).collect()
 }
 
 // What a press on `part` of a setting's row asks for. The keys ask a
-// toggle for less and more too: off, and on.
+// toggle for less and more too: off, and on; and a list for the one
+// before and the one after.
 #[must_use]
-pub fn pressed(setting: Setting, part: Part, config: &Config) -> Outcome {
+pub fn pressed(setting: Setting, part: Part, has: &Has) -> Outcome {
+    let config = &has.config;
     match kind(setting) {
         Kind::Number(number) => number.pressed(part, config),
         Kind::Toggle { read, set } => {
@@ -134,6 +154,37 @@ pub fn pressed(setting: Setting, part: Part, config: &Config) -> Outcome {
         }
         Kind::Font if part == Part::Control => Outcome::Edit(config.font.family.clone()),
         Kind::Font => Outcome::Nothing,
+        Kind::Theme => match part {
+            Part::Control => Outcome::Choose,
+            Part::Less => theme::stepped(false, has),
+            Part::More => theme::stepped(true, has),
+            Part::Body => Outcome::Nothing,
+        },
+    }
+}
+
+// What the list of a setting's row offers, in order. None for a row with
+// no list.
+#[must_use]
+pub fn choices(setting: Setting, has: &Has) -> Vec<Choice> {
+    match kind(setting) {
+        Kind::Theme => theme::choices(has),
+        Kind::Number(_) | Kind::Toggle { .. } | Kind::Font => Vec::new(),
+    }
+}
+
+// What picking the one at `index` of a setting's list asks for.
+#[must_use]
+pub fn chosen(setting: Setting, index: usize, has: &Has) -> Outcome {
+    match kind(setting) {
+        Kind::Theme => theme::chosen(index, has),
+        Kind::Number(_) | Kind::Toggle { .. } | Kind::Font => {
+            log::error!(
+                "{} has no list to pick from: nothing is changed",
+                setting.label()
+            );
+            Outcome::Nothing
+        }
     }
 }
 
@@ -149,7 +200,7 @@ pub fn typed(setting: Setting, text: &str) -> Result<Change, String> {
             }
             Ok(Change::Font(family.to_owned()))
         }
-        Kind::Toggle { .. } => Err(format!("{} is not typed", setting.label())),
+        Kind::Toggle { .. } | Kind::Theme => Err(format!("{} is not typed", setting.label())),
     }
 }
 
@@ -160,6 +211,6 @@ pub fn takes(setting: Setting, typed: char) -> bool {
     match kind(setting) {
         Kind::Number(number) => number.takes(typed),
         Kind::Font => !typed.is_control(),
-        Kind::Toggle { .. } => false,
+        Kind::Toggle { .. } | Kind::Theme => false,
     }
 }

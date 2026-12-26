@@ -625,6 +625,7 @@ mod tests {
                 keyboard: KEYBOARD,
                 home: None,
                 theme: built_in(DEFAULT_THEME),
+                theme_named: None,
                 sidebar: Config::default().sidebar,
                 padding: Config::default().window.padding,
                 terminal: TerminalStyle::new(TERMINAL_FONT),

@@ -30,6 +30,7 @@ fn read(live: Live, theme: Theme) -> News {
     News::Settings(SettingsRead::Taken {
         live,
         theme: Box::new(theme),
+        theme_named: None,
         problems: Vec::new(),
         face: FaceNamed::of(&Config::default()),
     })
@@ -169,6 +170,7 @@ fn a_value_the_file_has_wrong_is_said_and_the_rest_is_taken() {
             ..at_the_start()
         },
         theme: Box::new(default_theme()),
+        theme_named: None,
         problems: vec![problem.to_owned()],
         face: FaceNamed::of(&Config::default()),
     });

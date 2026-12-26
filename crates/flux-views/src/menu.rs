@@ -7,6 +7,7 @@ use flux_math::RowsUp;
 
 use crate::constants::MENU_ROW_HEIGHT;
 
+mod columns;
 mod draw;
 mod parted;
 
@@ -80,6 +81,9 @@ pub enum MenuKind<'a> {
     // that says how many there are, and the keys under them. It is there with no
     // row too.
     Titled { title: &'a str, keys: &'static str },
+    // As the names are, but hung under what it is of where there is room:
+    // the list of a control that opens one.
+    Hung,
 }
 
 // What a key did at an open menu, for its owner to act on.

@@ -1,8 +1,11 @@
 use std::time::Instant;
 
+use std::sync::Arc;
+
 use flux_config::{Config, Sidebar as SidebarSettings};
 use flux_notices::Notice;
-use flux_settings::Change;
+use flux_settings::{Change, Has};
+use flux_theme::Theme;
 use flux_views::SidebarForm;
 
 use super::state::sidebar_form;
@@ -23,17 +26,18 @@ pub(super) fn take(state: &mut State, read: SettingsRead, now: Instant) -> bool 
         SettingsRead::Taken {
             live,
             theme,
+            theme_named,
             problems,
             face,
-        } => (live, theme, problems, face),
+        } => (live, (theme, theme_named), problems, face),
     };
     let had = has(state);
     let wanted = had.with_what_changed(state.live, says);
     // The engine hands the renderer a font it has not been told, and has
     // the panes kept again in the new cell.
     let face_wanted = state.face.with_what_changed(&state.face_said, &face);
-    let changed = *theme != state.theme || wanted != had || face_wanted != state.face;
-    state.theme = *theme;
+    let recolored = take_the_theme(state, theme);
+    let changed = recolored || wanted != had || face_wanted != state.face;
     put(state, had, wanted);
     state.face = face_wanted;
     state.live = says;
@@ -46,6 +50,24 @@ pub(super) fn take(state: &mut State, read: SettingsRead, now: Instant) -> bool 
         None => {}
     }
     changed || !problems.is_empty()
+}
+
+// The theme is taken as any setting is: where the file names another than
+// it did, the window is on that one; and where it names the same, the
+// window is on its colors as they now are, unless the window is on another
+// that the file has not come to name. True when the window's colors
+// changed.
+fn take_the_theme(state: &mut State, (theme, named): (Box<Theme>, Option<String>)) -> bool {
+    let is_the_files = state.theme_named == state.theme_said;
+    let names_another = named != state.theme_said;
+    state.theme_said.clone_from(&named);
+    if !(names_another || is_the_files) {
+        return false;
+    }
+    state.theme_named = named;
+    let recolored = *theme != state.theme;
+    state.theme = *theme;
+    recolored
 }
 
 // What the window has of the settings it takes as it runs, whatever the
@@ -70,10 +92,20 @@ pub(super) const fn has(state: &State) -> Live {
     }
 }
 
-// What the window runs on, as the settings file would say it: what the
-// settings page shows, and what a press on it works from.
-pub(super) fn settings(state: &State) -> Config {
-    has(state).settings(&state.face)
+// What the window runs on, as the settings file would say it.
+fn settings(state: &State) -> Config {
+    let mut settings = has(state).settings(&state.face);
+    settings.theme.name.clone_from(&state.theme_named);
+    settings
+}
+
+// What the settings page shows, and what a press on it works from.
+pub(super) fn shown(state: &State) -> Has {
+    Has {
+        config: settings(state),
+        theme: state.theme.clone(),
+        themes: Arc::clone(&state.themes),
+    }
 }
 
 // A setting changed on the page. The window has it at once, and its line
@@ -83,13 +115,33 @@ pub(super) fn settings(state: &State) -> Config {
 // is, when the window settles with it.
 pub(super) fn set(state: &mut State, change: &Change) {
     let had = has(state);
-    let mut settings = had.settings(&state.face);
+    let mut settings = settings(state);
     change.put_in(&mut settings);
     put(state, had, Live::of(&settings));
     state.face = FaceNamed::of(&settings);
+    if let Change::Theme(name) = change {
+        put_on_the_theme(state, name);
+    }
     if !matches!(change, Change::SidebarWidth(_)) {
         state.to_save.push(change.line());
     }
+}
+
+// The window is on a theme picked from the list, in the colors the list
+// has of it. The file's own colors of it come with the read that follows
+// the write.
+fn put_on_the_theme(state: &mut State, name: &str) {
+    let listed = state.themes.iter().find(|theme| theme.name == name);
+    let Some(listed) = listed else {
+        log::error!(
+            "the theme picked is in no list of {} themes: the window keeps its colors until the settings file is read",
+            state.themes.len()
+        );
+        state.theme_named = Some(name.to_owned());
+        return;
+    };
+    state.theme = listed.theme.clone();
+    state.theme_named = Some(name.to_owned());
 }
 
 // The one way a setting reaches a running window. The keep that follows

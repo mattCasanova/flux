@@ -138,6 +138,7 @@ pub(crate) fn start_with(
         keyboard: KEYBOARD,
         home: Some(PathBuf::from(HOME)),
         theme: default_theme(),
+        theme_named: None,
         sidebar,
         // None, so the panes' room is all of the main area: the
         // tests of the padding (`padding.rs`) set their own.

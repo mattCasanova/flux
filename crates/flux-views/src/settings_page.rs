@@ -7,6 +7,7 @@ use flux_settings::{Place, Row};
 
 use crate::constants::{PAGE_FIELD_PAD, PAGE_ROW};
 use crate::hit::{Hit, PageHit};
+use crate::menu::{MenuView, OpenMenu};
 use crate::text_field::TextField;
 use crate::view::{Context, View};
 
@@ -28,6 +29,8 @@ pub struct PageShown<'a> {
     pub typing: Option<(usize, &'a TextField)>,
     // Where the settings are saved. None where they are saved nowhere.
     pub file: Option<&'a Path>,
+    // The list open under a row's control, by the row's place.
+    pub list: Option<(usize, OpenMenu<'a>)>,
 }
 
 // The old Flux's page (`ui/page.rs`), in the whole main area: a column of
@@ -37,7 +40,7 @@ pub struct PageShown<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SettingsPage<'a>(pub(crate) PageShown<'a>);
 
-impl SettingsPage<'_> {
+impl<'a> SettingsPage<'a> {
     // What of the page is at a point of it.
     fn at(self, bounds: Rect, text: &dyn Measure, at: Point) -> PageHit {
         let laid = laid::out(bounds, &self.0, text);
@@ -65,6 +68,19 @@ impl SettingsPage<'_> {
         let laid = laid::out(bounds, &self.0, context.text);
         let row = laid.rows.iter().find(|row| row.index == typed_in)?;
         field.caret_area(words_in(row.control.field()), context)
+    }
+
+    // The list that is open, clear of its row's control, while that row
+    // is in view.
+    pub(crate) fn list(self, bounds: Rect, text: &dyn Measure) -> Option<MenuView<'a>> {
+        let (of, open) = self.0.list?;
+        let laid = laid::out(bounds, &self.0, text);
+        let row = laid.rows.iter().find(|row| row.index == of)?;
+        Some(MenuView {
+            open,
+            anchor: row.control.field(),
+            pane: bounds,
+        })
     }
 }
 

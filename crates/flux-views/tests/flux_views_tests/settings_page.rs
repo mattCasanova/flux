@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -7,11 +8,13 @@ use flux_font::{Font, Weight};
 use flux_math::{Padding, Point, Rect};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
-use flux_settings::{Part, Place, Row, SECTIONS, rows};
-use flux_testscene::{Given, given};
+use flux_settings::{Has, Part, Place, Row, SECTIONS, rows};
+use flux_testscene::{Given, default_theme, given};
+use flux_theme::Themes;
 use flux_views::{
-    BoxMenu, BoxShown, Context, FootSays, Frames, Hit, MainArea, PageHit, PageShown, Root, RowSays,
-    Sidebar, SidebarForm, TextField, View as _,
+    BoxMenu, BoxShown, Context, FootSays, Frames, Hit, MainArea, Menu, MenuHit, MenuKind, MenuRow,
+    MenuRows, MenuTone, OpenMenu, PageHit, PageShown, Root, RowSays, Sidebar, SidebarForm,
+    TextField, View as _,
 };
 
 use crate::helpers::AsContext as _;
@@ -38,8 +41,22 @@ const MORE: Rect = Rect::new(944.0, 117.0, 26.0, 26.0);
 // "Font", the second, and "Bold", the fourth.
 const FONT_FIELD: Rect = Rect::new(800.0, 173.0, 170.0, 26.0);
 const BOLD_TRACK: Rect = Rect::new(930.0, 287.0, 40.0, 22.0);
+// The theme's, the first row of the second section: where the font's
+// field is, a row higher.
+const THEME_BOX: Rect = Rect::new(800.0, 117.0, 170.0, 26.0);
 const LABEL: Font = Font::ui(13.0, Weight::Regular);
 const DETAIL: Font = Font::ui(11.5, Weight::Regular);
+
+// A section's rows in a window that runs on `config`, in Flux's own
+// theme, with every built-in theme to pick from.
+fn rows_of(section: usize, config: &Config) -> Vec<Row> {
+    let has = Has {
+        config: config.clone(),
+        theme: default_theme(),
+        themes: Themes::built_in().listed().into(),
+    };
+    rows(section, &has)
+}
 
 // Whoever keeps the panes, with a page in every one.
 #[derive(Debug)]
@@ -48,15 +65,64 @@ struct Kept {
     rows: Vec<Row>,
     typing: Option<(usize, TextField)>,
     file: Option<PathBuf>,
+    // The list open under a row's control.
+    list: Option<(usize, Menu, Titles)>,
+}
+
+// What a list offers: the title of each built-in theme, the first of them
+// the one in use.
+#[derive(Debug)]
+struct Titles(Vec<String>);
+
+impl Titles {
+    fn of_the_themes() -> Self {
+        let listed = Themes::built_in().listed();
+        Self(listed.into_iter().map(|theme| theme.title).collect())
+    }
+}
+
+impl MenuRows for Titles {
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    fn row(&self, index: usize) -> Option<MenuRow> {
+        Some(MenuRow {
+            icon: Icon::Palette,
+            name: self.0.get(index)?.clone(),
+            typed: 0,
+            says: Cow::Borrowed(""),
+            tone: if index == 0 {
+                MenuTone::Current
+            } else {
+                MenuTone::Plain
+            },
+        })
+    }
 }
 
 impl Kept {
     fn at(place: Place) -> Self {
         Self {
             place,
-            rows: rows(place.section(), &Config::default()),
+            rows: rows_of(place.section(), &Config::default()),
             typing: None,
             file: None,
+            list: None,
+        }
+    }
+
+    // The second section, whose first row is the theme's, with its list
+    // open and the keys on the row at `chosen`.
+    fn listing(chosen: usize) -> Self {
+        let mut place = Place::default();
+        place.show_section(1);
+        let titles = Titles::of_the_themes();
+        let mut menu = Menu::at(chosen);
+        menu.fit(12, titles.count());
+        Self {
+            list: Some((0, menu, titles)),
+            ..Self::at(place)
         }
     }
 }
@@ -92,6 +158,14 @@ impl Frames for Kept {
             rows: &self.rows,
             typing: self.typing.as_ref().map(|(row, field)| (*row, field)),
             file: self.file.as_deref(),
+            list: self.list.as_ref().map(|(row, menu, titles)| {
+                let open = OpenMenu {
+                    menu,
+                    rows: titles,
+                    kind: MenuKind::Hung,
+                };
+                (*row, open)
+            }),
         })
     }
 }
@@ -351,9 +425,12 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
         .find(|text| text.font == Font::ui(20.0, Weight::Semibold));
     assert_eq!(
         heading.map(|text| (text.content.as_str(), text.origin)),
-        Some(("Sidebar", Point::new(436.0, 60.0)))
+        Some(("Theme and colors", Point::new(436.0, 60.0)))
     );
-    assert_eq!(said(&list, Font::ui(13.0, Weight::Semibold)), ["Sidebar"]);
+    assert_eq!(
+        said(&list, Font::ui(13.0, Weight::Semibold)),
+        ["Theme and colors"]
+    );
     let names = said(&list, LABEL);
     for name in labels(1) {
         assert!(names.contains(&name), "{name} is not among {names:?}");
@@ -365,7 +442,8 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
     assert_eq!(on_the_page(&kept, 300.0, 96.0), PageHit::Section(1));
     assert_eq!(on_the_page(&kept, 300.0, 126.0), PageHit::Section(2));
     assert_eq!(on_the_page(&kept, 300.0, 156.0), PageHit::Section(3));
-    assert_eq!(on_the_page(&kept, 300.0, 186.0), PageHit::Ground);
+    assert_eq!(on_the_page(&kept, 300.0, 186.0), PageHit::Section(4));
+    assert_eq!(on_the_page(&kept, 300.0, 216.0), PageHit::Ground);
 }
 
 #[test]
@@ -469,7 +547,7 @@ fn a_font_at_rest_keeps_the_end_of_a_long_name_in_view() {
     let mut config = Config::default();
     config.font.family = "A Monospace Font With A Very Long Name".to_owned();
     let kept = Kept {
-        rows: rows(0, &config),
+        rows: rows_of(0, &config),
         ..Kept::at(Place::default())
     };
     // 152 points inside the field: 23 letters of 6.5.
@@ -552,4 +630,113 @@ fn the_row_of_a_tab_that_holds_the_page_says_settings_beside_its_own_icon() {
         .collect();
     assert_eq!(names.len(), icons.len(), "a name a row and no second line");
     assert!(names.iter().all(|name| *name == "Settings"), "{names:?}");
+}
+
+#[test]
+fn a_row_with_a_list_says_what_is_chosen_in_a_box_with_a_mark_at_its_right() {
+    let mut place = Place::default();
+    place.show_section(1);
+    let kept = Kept::at(place);
+    let given = given();
+    let list = drawn(&kept);
+    let edge = Some(Outline {
+        width: 1.0,
+        color: given.theme.ui.divider,
+    });
+    assert!(outlines(&list).contains(&(THEME_BOX, edge)));
+    // 9 in from the box's left, as a field's words are.
+    let chosen = list
+        .texts()
+        .find(|text| text.content == "Tokyo Night Storm");
+    assert_eq!(
+        chosen.map(|text| (text.origin.x, text.font)),
+        Some((809.0, LABEL))
+    );
+    // 14 across, 9 in from the box's right, in the middle of its height.
+    let mark = Rect::new(947.0, 123.0, 14.0, 14.0);
+    let marks: Vec<Rect> = list
+        .icons()
+        .filter(|(icon, ..)| *icon == Icon::ChevronDown)
+        .map(|(_, drawn_at, _)| drawn_at)
+        .collect();
+    assert_eq!(marks, [mark]);
+
+    let pressed = PageHit::Row(0, Part::Control);
+    assert_eq!(on_the_page(&kept, 801.0, 118.0), pressed);
+    assert_eq!(on_the_page(&kept, 969.0, 142.0), pressed, "the mark too");
+    assert_eq!(
+        on_the_page(&kept, 700.0, 130.0),
+        PageHit::Row(0, Part::Body)
+    );
+}
+
+#[test]
+fn a_rows_list_hangs_under_its_control_and_is_the_menus_to_hit() {
+    let kept = Kept::listing(2);
+    let given = given();
+    let list = drawn(&kept);
+    let ui = &given.theme.ui;
+    // Twelve rows of 25 and the line that counts them, 5 round them, 4
+    // under the box, and its right edge the box's.
+    let cards: Vec<Rect> = outlines(&list)
+        .into_iter()
+        .filter(|(rect, outline)| outline.is_some() && rect.size.height > 100.0)
+        .map(|(rect, _)| rect)
+        .collect();
+    let [card] = cards[..] else {
+        panic!("one card, not {cards:?}");
+    };
+    assert_eq!((card.origin.y, card.size.height), (147.0, 335.0));
+    assert!((card.right() - THEME_BOX.right()).abs() < f32::EPSILON);
+    assert!(card.size.width >= THEME_BOX.size.width, "{card:?}");
+
+    // What it offers is read, never typed: Flux's own face.
+    let named = |title: &str| list.texts().find(|text| text.content == title);
+    assert_eq!(named("Tokyo Night Day").map(|text| text.font), Some(LABEL));
+    assert_eq!(
+        named("Tokyo Night Day").map(|text| text.color),
+        Some(ui.popup_selected_text),
+        "the keys are on it"
+    );
+    assert_eq!(
+        named("Tokyo Night").map(|text| text.color),
+        Some(ui.popup_file)
+    );
+    let in_use = list
+        .texts()
+        .filter(|text| text.content == "Tokyo Night Storm")
+        .map(|text| text.color);
+    assert!(in_use.into_iter().any(|color| color == ui.accent));
+    assert!(named("3 of 35").is_some());
+    assert!(named("Everforest Dark").is_none(), "the thirteenth");
+    assert_eq!(
+        ROOT.menu_rows_in_view(WINDOW, context(&given, &kept, None)),
+        Some(12)
+    );
+
+    // Its rows are 25 apart from 5 under its top.
+    let at = |y: f32| hit_in(WINDOW, &kept, Point::new(card.origin.x + 20.0, y));
+    assert_eq!(at(153.0), Some(Hit::Menu(MenuHit::Row(0))));
+    assert_eq!(at(153.0 + 50.0), Some(Hit::Menu(MenuHit::Row(2))));
+    assert_eq!(at(148.0), Some(Hit::Menu(MenuHit::Ground)), "its edge");
+    assert_eq!(
+        on_the_page(&kept, 801.0, 118.0),
+        PageHit::Row(0, Part::Control),
+        "the control it hangs from is the page's still"
+    );
+}
+
+#[test]
+fn a_list_whose_row_is_not_in_view_is_not_shown() {
+    let kept = Kept {
+        list: Some((3, Menu::at(0), Titles::of_the_themes())),
+        ..Kept::listing(0)
+    };
+    let given = given();
+    assert_eq!(
+        ROOT.menu_rows_in_view(WINDOW, context(&given, &kept, None)),
+        None,
+        "the section has one row"
+    );
+    assert!(!drawn(&kept).texts().any(|text| text.content == "Nord"));
 }

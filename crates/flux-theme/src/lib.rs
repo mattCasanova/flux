@@ -10,5 +10,5 @@ pub use constants::DEFAULT_THEME;
 pub use error::{ColorError, Problem, ThemeError};
 pub use parse::Loaded;
 pub use theme::Theme;
-pub use themes::Themes;
+pub use themes::{ThemeListed, Themes};
 pub use ui::UiColors;

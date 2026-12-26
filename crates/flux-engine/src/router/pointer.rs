@@ -49,9 +49,11 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     // The release of the last may never have come.
     state.selects.let_go();
     let hit = under_the_pointer(state, handed);
-    // The menu that is open closes at a press on anything else.
-    let closed_a_menu = !matches!(hit, Some(Hit::Menu(_)))
-        && keys::has_keyboard(state).is_some_and(|pane| menus::close(&mut state.contents, pane));
+    // The menu that is open closes at a press on anything else. A press on
+    // the settings page is the page's to close its list at: one on the
+    // list's own control does no more.
+    let closed_a_menu = !matches!(hit, Some(Hit::Menu(_) | Hit::Page(_)))
+        && keys::has_the_menu(state).is_some_and(|pane| menus::close(&mut state.contents, pane));
     let left_search = !matches!(hit, Some(Hit::Sidebar(_))) && state.sidebar.leave_search();
     let changed = match hit {
         Some(Hit::Button(action)) => press_button(state, action, handed),
@@ -61,7 +63,7 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
             selecting::press(state, pane, handed) || focused
         }
         Some(Hit::Gap(gap)) => press_gap(state, gap),
-        Some(Hit::Menu(MenuHit::Row(index))) => keys::has_keyboard(state)
+        Some(Hit::Menu(MenuHit::Row(index))) => keys::has_the_menu(state)
             .is_some_and(|pane| menus::pick(&mut state.contents, pane, index)),
         Some(Hit::Page(hit)) => page::press(state, hit),
         // What a press on one of the strip's buttons does comes later.

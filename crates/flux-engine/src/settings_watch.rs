@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
 
 use flux_lookup::LookupWorker;
-use flux_theme::Themes;
+use flux_theme::{ThemeListed, Themes};
 
 use crate::constants::{SETTINGS_LOOKED_AT_EVERY, THEME_FILE_ENDS};
 use crate::inbox::Messenger;
@@ -45,11 +45,23 @@ struct Files {
 struct Watched {
     files: Files,
     seen: Option<Seen>,
+    // The themes folder's own stamp, which a file put in it or taken from
+    // it changes. None until the first look.
+    folder_seen: Option<Stamp>,
 }
 
+type Listed = Arc<[ThemeListed]>;
+
 impl Watched {
-    fn look(&mut self, whatever_the_stamps: bool) -> Option<SettingsRead> {
-        look(&self.files, &mut self.seen, whatever_the_stamps)
+    // What was read, and the themes there are where they may be others
+    // than were last told: at the first look, with every read (a theme's
+    // own file may say other colors) and when the folder has changed.
+    fn look(&mut self, whatever_the_stamps: bool) -> (Option<SettingsRead>, Option<Listed>) {
+        let read = look(&self.files, &mut self.seen, whatever_the_stamps);
+        let folder = stamp(&self.files.themes_folder);
+        let is_another = self.folder_seen.replace(folder) != Some(folder);
+        let listed = (is_another || read.is_some()).then(|| self.files.themes.listed().into());
+        (read, listed)
     }
 }
 
@@ -79,21 +91,29 @@ impl SettingsWatch {
         };
         // Behind a lock: what loads a theme keeps what it has said once, and
         // a question may be taken by any of the worker's threads.
-        let watched = Mutex::new(Watched { files, seen: None });
+        let watched = Mutex::new(Watched {
+            files,
+            seen: None,
+            folder_seen: None,
+        });
         let owed = Arc::new(AtomicBool::new(false));
         let asked_for = Arc::clone(&owed);
         let worker = LookupWorker::start(move |Look| {
             // Taken before the file is read: one owed after this is the
             // next look's.
             let is_owed = asked_for.swap(false, Ordering::SeqCst);
-            let read = if let Ok(mut watched) = watched.lock() {
+            let (read, listed) = if let Ok(mut watched) = watched.lock() {
                 watched.look(is_owed)
             } else {
                 log::error!(
                     "a panic left what was seen of the settings file half-changed: it is looked at no more"
                 );
-                None
+                (None, None)
             };
+            // The list first: a read may name a theme that is new to it.
+            if let Some(listed) = listed {
+                messenger.tell(News::Themes(listed));
+            }
             if let Some(read) = read {
                 messenger.tell(News::Settings(read));
             }
@@ -200,6 +220,7 @@ fn read(files: &Files, named_before: Option<String>) -> (Option<SettingsRead>, O
         Ok(theme) => SettingsRead::Taken {
             live: Live::of(&loaded.config),
             theme: Box::new(theme),
+            theme_named: name.clone(),
             problems: loaded.problems.iter().map(ToString::to_string).collect(),
             face: FaceNamed::of(&loaded.config),
         },
@@ -220,7 +241,7 @@ mod tests {
 
     use flux_testdir::Scratch;
 
-    use super::{Files, SettingsWatch, look};
+    use super::{Files, SettingsWatch, Watched, look};
     use crate::live::SettingsRead;
     use crate::settings;
 
@@ -334,6 +355,46 @@ mod tests {
             look(&files, &mut seen, true).is_none(),
             "gone: nothing to read"
         );
+    }
+
+    // The first look tells them all, as the engine starts with none; then
+    // they are told again with a read, and when the folder has another file.
+    #[test]
+    fn the_themes_are_listed_at_the_first_look_with_a_read_and_when_their_folder_changes() {
+        let scratch = Scratch::for_this_test(&[]);
+        let folder = scratch.path();
+        write(folder, "[theme]\nname = \"nord\"\n");
+        let mut watched = Watched {
+            files: files(folder),
+            seen: None,
+            folder_seen: None,
+        };
+        let (read, listed) = watched.look(false);
+        assert!(read.is_none(), "the engine started on the file");
+        let built_in = listed.map_or(0, |listed| listed.len());
+        assert!(built_in > 0, "and on no list");
+        assert!(matches!(watched.look(false), (None, None)), "all as it was");
+
+        write(folder, "[theme]\nname = \"dracula\"\n");
+        let (changed, with_it) = watched.look(false);
+        let Some(SettingsRead::Taken { theme_named, .. }) = changed else {
+            panic!("a changed file is read");
+        };
+        assert_eq!(theme_named.as_deref(), Some("dracula"));
+        assert_eq!(with_it.map(|themes| themes.len()), Some(built_in));
+
+        let themes = flux_config::themes_in(folder);
+        fs::create_dir_all(&themes).unwrap_or_else(|error| panic!("{error}"));
+        let paper = "background = \"#fafafa\"\nforeground = \"#111111\"\n";
+        fs::write(themes.join("paper.toml"), paper).unwrap_or_else(|error| panic!("{error}"));
+        let (unchanged, with_paper) = watched.look(false);
+        assert!(unchanged.is_none(), "the settings file is as it was");
+        let Some(with_paper) = with_paper else {
+            panic!("a theme put in the folder is told of");
+        };
+        assert_eq!(with_paper.len(), built_in + 1);
+        assert!(with_paper.iter().any(|theme| theme.name == "paper"));
+        assert!(matches!(watched.look(false), (None, None)));
     }
 
     #[test]

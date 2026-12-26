@@ -181,7 +181,9 @@ fn the_keys_move_the_row_in_focus_and_press_it() {
 
     // Tab shows the next section, with no row in focus.
     keys(&mut router, &[NamedKey::Tab]);
-    assert!(says(&router, "Show sidebar") && !says(&router, "Text size"));
+    assert!(says(&router, "Theme") && !says(&router, "Text size"));
+    keys(&mut router, &[NamedKey::Tab]);
+    assert!(says(&router, "Show sidebar") && !says(&router, "Theme"));
     keys(&mut router, &[NamedKey::ArrowUp, NamedKey::Space]);
     let slides = Config::default().sidebar.animate;
     assert_eq!(
@@ -194,7 +196,7 @@ fn the_keys_move_the_row_in_focus_and_press_it() {
         ..Modifiers::default()
     }));
     keys(&mut router, &[NamedKey::Tab]);
-    assert!(says(&router, "Text size"), "Shift+Tab goes back");
+    assert!(says(&router, "Theme"), "Shift+Tab goes back");
 }
 
 #[test]

@@ -8,13 +8,15 @@ use flux_config::{
 };
 use flux_math::Padding;
 use flux_settings::{
-    Change, Control, Outcome, Part, Place, SECTIONS, Setting, is_number, pressed, rows, takes,
-    typed,
+    Change, Control, Has, Outcome, Part, Place, Row, SECTIONS, Setting, is_number, takes, typed,
 };
 use flux_testlog::{at, logged};
+use flux_theme::{DEFAULT_THEME, ThemeListed, Themes};
 use log::Level;
 
-const ALL: [Setting; 15] = [
+mod theme;
+
+const ALL: [Setting; 16] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -24,6 +26,7 @@ const ALL: [Setting; 15] = [
     Setting::PaddingDown,
     Setting::BoldIsBright,
     Setting::CursorUnderline,
+    Setting::Theme,
     Setting::SidebarShown,
     Setting::SidebarRail,
     Setting::SidebarWidth,
@@ -31,6 +34,34 @@ const ALL: [Setting; 15] = [
     Setting::Scrollback,
     Setting::InterfaceSize,
 ];
+
+fn listed(name: &str) -> ThemeListed {
+    let loaded = Themes::built_in().load(name);
+    let loaded = loaded.unwrap_or_else(|error| panic!("{name}: {error}"));
+    ThemeListed {
+        name: name.to_owned(),
+        title: loaded.title,
+        theme: loaded.theme,
+    }
+}
+
+// A window that runs on `config`, drawn in Flux's own theme, with three
+// themes to pick from.
+fn has(config: &Config) -> Has {
+    Has {
+        config: config.clone(),
+        theme: listed(DEFAULT_THEME).theme,
+        themes: ["tokyo-night-storm", "nord", "dracula"].map(listed).into(),
+    }
+}
+
+fn rows(section: usize, config: &Config) -> Vec<Row> {
+    flux_settings::rows(section, &has(config))
+}
+
+fn pressed(setting: Setting, part: Part, config: &Config) -> Outcome {
+    flux_settings::pressed(setting, part, &has(config))
+}
 
 // No value is the default settings', and the two paddings differ: a row
 // that read the default, or the other padding, would show another.
@@ -223,12 +254,14 @@ fn toggles() -> Vec<Case> {
 }
 
 #[test]
-fn every_setting_but_the_font_shows_its_value_and_a_press_sets_it_in_the_window_and_the_file() {
+fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and_the_file() {
     let cases: Vec<Case> = numbers().into_iter().chain(toggles()).collect();
     let covered: Vec<Setting> = cases.iter().map(|case| case.setting).collect();
     for setting in ALL {
+        // Each of the two has tests of its own.
+        let is_another_kind = [Setting::Font, Setting::Theme].contains(&setting);
         assert!(
-            setting == Setting::Font || covered.contains(&setting),
+            is_another_kind || covered.contains(&setting),
             "{setting:?} has no case"
         );
     }
@@ -406,6 +439,7 @@ fn a_number_takes_digits_and_a_point_a_count_no_point_and_a_name_any_letter() {
     assert!(takes(Setting::Font, ' '));
     assert!(!takes(Setting::Font, '\n'));
     assert!(!takes(Setting::Bold, 'x'));
+    assert!(!takes(Setting::Theme, 'x'));
 }
 
 #[test]
@@ -420,10 +454,19 @@ fn the_numbers_are_the_seven_with_a_stepper() {
 #[test]
 fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_line() {
     let names: Vec<&str> = SECTIONS.iter().map(|section| section.name).collect();
-    assert_eq!(names, ["Appearance", "Sidebar", "Session", "Interface"]);
+    assert_eq!(
+        names,
+        [
+            "Appearance",
+            "Theme and colors",
+            "Sidebar",
+            "Session",
+            "Interface"
+        ]
+    );
     // The page changes size under the pointer as this one changes, so no
     // other row is beside it for the next press to land on.
-    assert_eq!(SECTIONS[3].rows, [Setting::InterfaceSize]);
+    assert_eq!(SECTIONS[4].rows, [Setting::InterfaceSize]);
     for setting in ALL {
         let sections = SECTIONS
             .iter()
@@ -452,7 +495,7 @@ fn a_sections_rows_are_its_settings_in_order_and_a_section_that_is_not_there_has
     assert_eq!(none, []);
     assert_eq!(
         at(&said, Level::Error),
-        ["the settings page has no section 4: no rows are shown"]
+        ["the settings page has no section 5: no rows are shown"]
     );
 }
 
@@ -529,13 +572,14 @@ fn a_section_is_shown_from_its_top_and_the_sections_go_round() {
     assert_eq!(place.rows(), SECTIONS[1].rows);
     place.next_section();
     place.next_section();
-    assert_eq!(place.section(), 3);
+    place.next_section();
+    assert_eq!(place.section(), 4);
     place.next_section();
     assert_eq!(place.section(), 0, "round to the first");
     place.previous_section();
-    assert_eq!(place.section(), 3, "and back to the last");
+    assert_eq!(place.section(), 4, "and back to the last");
     place.show_section(99);
-    assert_eq!(place.section(), 3, "no further than the last");
+    assert_eq!(place.section(), 4, "no further than the last");
 }
 
 #[test]

@@ -36,7 +36,7 @@ pub(super) fn open(state: &mut State, now: Instant) {
         );
         return;
     };
-    let shown = Page::new(live::settings(state), state.settings_file.clone(), from);
+    let shown = Page::new(live::shown(state), state.settings_file.clone(), from);
     pages::open(&mut state.contents, pane, shown);
 }
 
@@ -81,9 +81,9 @@ pub(super) fn show(state: &mut State, handed: Handed<'_>) -> bool {
     if pages::pane(&state.contents).is_none() {
         return false;
     }
-    let settings = live::settings(state);
+    let has = live::shown(state);
     let rows_that_fit = scene::page_rows_that_fit(state, handed);
-    pages::show(&mut state.contents, &settings, rows_that_fit)
+    pages::show(&mut state.contents, &has, rows_that_fit)
 }
 
 pub(super) fn press(state: &mut State, hit: PageHit) -> bool {

@@ -23,7 +23,7 @@ pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> boo
                 .is_some_and(|scrolling| state.contents.scroll(pane, scrolling))
         }
         // It is the menu's even where that has no more to scroll to.
-        Some(Hit::Menu(_)) => keys::has_keyboard(state)
+        Some(Hit::Menu(_)) => keys::has_the_menu(state)
             .is_some_and(|pane| menus::scroll(&mut state.contents, pane, wheel)),
         // Its rows, wherever on it the pointer is.
         Some(Hit::Page(_)) => page::turn(state, wheel),
