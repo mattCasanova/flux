@@ -340,6 +340,12 @@ impl Contents {
         panes.filter_map(|(pane, content)| Some((*pane, content.folder()?)))
     }
 
+    // Asked for again at the next keep, each of them.
+    pub(crate) fn branches_may_be_others(&mut self) {
+        let panes = self.panes.values_mut();
+        panes.for_each(PaneContent::branch_may_be_another);
+    }
+
     // Each pane's newest prompt, where it is another than the last.
     pub(crate) fn branches_to_ask(&mut self) -> Vec<BranchAsked> {
         let panes = self.panes.values_mut();

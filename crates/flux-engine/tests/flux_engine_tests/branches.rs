@@ -2,9 +2,11 @@
 // it up.
 
 use std::rc::Rc;
+use std::slice;
 
 use flux_config::Config;
 use flux_engine::{BranchAsked, BranchRead, News, Router, StateStart};
+use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_mux::PaneId;
 use flux_paneframe::{BranchTold, HiddenBytes};
@@ -252,6 +254,45 @@ fn a_prompt_in_a_tab_behind_is_asked_for_and_has_its_branch_when_the_tab_is_in_f
     assert!(!panes.answered(&asked, Some("main")), "and had it");
     panes.router.act(Action::PrevTab);
     assert_eq!(panes.headers(), ["/repo git:(main)"]);
+}
+
+fn gives(panes: &mut Panes, input: Input) {
+    let _drawn = panes.router.given(input);
+}
+
+// Another program may have changed it since the prompt was drawn.
+#[test]
+fn a_prompt_that_waits_is_asked_for_again_as_the_window_or_its_tab_comes_forward() {
+    let mut panes = Panes::new();
+    let pane = every_pane(&panes.router)[0];
+    let first = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
+    assert!(panes.answered(&first, Some("6919a10")));
+    gives(&mut panes, Input::FocusLost);
+    assert_eq!(panes.lookups.asked(), []);
+    gives(&mut panes, Input::FocusGained);
+    let again = panes.lookups.asked();
+    assert_eq!(again, slice::from_ref(&first), "the same prompt, once");
+    assert!(panes.answered(&first, Some("master")));
+    assert_eq!(panes.headers(), ["/repo git:(master)"]);
+    gives(&mut panes, Input::FocusGained);
+    assert_eq!(panes.lookups.asked(), [], "it had the keyboard already");
+
+    panes.router.act(Action::NewTab);
+    assert_eq!(panes.lookups.asked(), []);
+    panes.router.act(Action::PrevTab);
+    assert_eq!(panes.lookups.asked(), [first], "its tab is in front again");
+}
+
+#[test]
+fn a_prompt_whose_command_runs_keeps_the_branch_that_began_on() {
+    let mut panes = Panes::new();
+    let pane = every_pane(&panes.router)[0];
+    let asked = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
+    assert!(panes.answered(&asked, Some("main")));
+    panes.writes(pane, &["sleep 9\r\n", &mark_saying("C", "")].concat());
+    gives(&mut panes, Input::FocusLost);
+    gives(&mut panes, Input::FocusGained);
+    assert_eq!(panes.lookups.asked(), []);
 }
 
 #[test]

@@ -65,6 +65,12 @@ impl Fills {
         }
     }
 
+    pub(crate) fn branch_may_be_another(&mut self) {
+        if let Self::Shell(shell) = self {
+            shell.told_mut().branch_may_be_another();
+        }
+    }
+
     // A reason has no prompt.
     pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
         match self {

@@ -42,8 +42,21 @@ impl Told {
 
     pub(crate) fn show(&mut self, shown: bool) {
         let said = self.says();
+        if shown && self.watched != Watched::InFront {
+            self.branch_may_be_another();
+        }
         self.watched.show(shown);
         self.row_changed |= self.says() != said;
+    }
+
+    // Its tab or the window comes to the front: another program may have
+    // changed the branch since the prompt was drawn, so a prompt that waits
+    // is asked for again. One whose command runs keeps the branch that began
+    // on.
+    pub(crate) fn branch_may_be_another(&mut self) {
+        if self.facts.running.is_none() {
+            self.branch_asked = None;
+        }
     }
 
     pub(crate) fn learn(&mut self, facts: Facts) {

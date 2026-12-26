@@ -239,6 +239,10 @@ impl PaneContent {
         self.fills.folder()
     }
 
+    pub(crate) fn branch_may_be_another(&mut self) {
+        self.fills.branch_may_be_another();
+    }
+
     pub(crate) fn branch_to_ask(&mut self) -> Option<BranchAsked> {
         self.fills.branch_to_ask()
     }

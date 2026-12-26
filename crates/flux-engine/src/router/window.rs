@@ -5,12 +5,14 @@ use super::{State, pointer};
 // typed at only while the window has the keyboard, so it is drawn
 // again when that changes, and not when the window says the same
 // twice. Gained, the person may come from another terminal: what they ran
-// there is looked for, so that the first Up has it.
+// there is looked for, so that the first Up has it, and so is the branch of
+// each prompt, which they may have changed there.
 pub(super) fn gained_keyboard(state: &mut State) -> bool {
     let news = !state.window_has_keyboard;
     state.window_has_keyboard = true;
     if news {
         state.history.read_again();
+        state.contents.branches_may_be_others();
     }
     news
 }
