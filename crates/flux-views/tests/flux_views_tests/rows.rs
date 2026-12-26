@@ -58,6 +58,10 @@ impl Frames for Said {
         self.asked.borrow_mut().push(tab.id());
         self.rows.get(&tab.id()).cloned().unwrap_or_default()
     }
+
+    fn foot(&self, _: PaneId) -> flux_views::FootSays {
+        flux_views::FootSays::default()
+    }
 }
 
 fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>) -> RowSays {

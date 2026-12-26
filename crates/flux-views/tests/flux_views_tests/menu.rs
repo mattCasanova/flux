@@ -25,7 +25,7 @@ const ROW: f32 = 25.0;
 const PAD: f32 = 5.0;
 const MARGIN: f32 = 4.0;
 // A box's own, over its first row, and under its one.
-const HEADER: f32 = 29.0;
+const HEADER: f32 = 10.0;
 const FOOT: f32 = 9.0;
 const LEFT: f32 = 230.0;
 // Where its text starts, after the mark.
@@ -137,6 +137,7 @@ impl Scene {
             sidebar: &self.sidebar,
             main_area: &MainArea::new(Padding::NONE),
             window_buttons_width: 0.0,
+            has_foot: false,
         };
         let size = GridSize {
             columns: 96,

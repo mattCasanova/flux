@@ -4,7 +4,8 @@ use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 use flux_mux::PaneId;
 
-use crate::constants::TITLE_BAR_HEIGHT;
+use crate::constants::{FOOT_HEIGHT, FOOT_LEAST_ABOVE, TITLE_BAR_HEIGHT};
+use crate::foot::FootStrip;
 use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
@@ -20,6 +21,8 @@ pub struct Root<'a> {
     pub sidebar: &'a Sidebar,
     pub main_area: &'a MainArea,
     pub window_buttons_width: f32,
+    // Whether the settings ask for the strip at the window's foot.
+    pub has_foot: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +30,7 @@ struct Layout {
     title_bar: Rect,
     sidebar: Option<Rect>,
     main: Rect,
+    foot: Option<Rect>,
 }
 
 impl Root<'_> {
@@ -134,12 +138,13 @@ impl Root<'_> {
                 .shown()
                 .then(|| at_the_left(bounds, self.sidebar.drawn_width(now))),
             main: self.main(bounds),
+            foot: self.foot(bounds),
         }
     }
 
     // By the room the sidebar takes and no moment: an open rail lies
-    // over the main area, which stays where it is.
-    fn main(self, bounds: Rect) -> Rect {
+    // over the main area and the strip, which stay where they are.
+    fn beside_the_sidebar(self, bounds: Rect) -> Rect {
         let below = below_the_title_bar(bounds);
         let taken = self.sidebar.room().min(below.size.width);
         Rect::new(
@@ -147,6 +152,32 @@ impl Root<'_> {
             below.origin.y,
             below.size.width - taken,
             below.size.height,
+        )
+    }
+
+    // At the foot of that, where it leaves the panes room enough: a
+    // window dragged shorter has none.
+    fn foot(self, bounds: Rect) -> Option<Rect> {
+        let beside = self.beside_the_sidebar(bounds);
+        let above = beside.size.height - FOOT_HEIGHT;
+        (self.has_foot && above >= FOOT_LEAST_ABOVE).then(|| {
+            Rect::new(
+                beside.origin.x,
+                beside.origin.y + above,
+                beside.size.width,
+                FOOT_HEIGHT,
+            )
+        })
+    }
+
+    fn main(self, bounds: Rect) -> Rect {
+        let beside = self.beside_the_sidebar(bounds);
+        let foot = self.foot(bounds).map_or(0.0, |foot| foot.size.height);
+        Rect::new(
+            beside.origin.x,
+            beside.origin.y,
+            beside.size.width,
+            beside.size.height - foot,
         )
     }
 }
@@ -198,6 +229,9 @@ impl View for Root<'_> {
         let below = with_pointer(hit.is_none());
         self.title_bar().draw(layout.title_bar, below, list);
         self.main_area.draw(layout.main, below, list);
+        if let Some(foot) = layout.foot {
+            FootStrip.draw(foot, below, list);
+        }
         // After the main area, which a rail that is open lies over.
         if let Some(sidebar) = layout.sidebar {
             self.sidebar.draw(sidebar, below, list);
@@ -238,6 +272,11 @@ impl View for Root<'_> {
                 self.reach(bounds, context.now)
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
             })
+            .or_else(|| {
+                layout
+                    .foot
+                    .and_then(|foot| FootStrip.hit(foot, context, at))
+            })
             .or_else(|| self.main_area.hit(layout.main, context, at))
     }
 }
@@ -257,6 +296,7 @@ mod tests {
         sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
         main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
+        has_foot: false,
     };
     const HIDDEN: Root<'static> = Root {
         sidebar: &Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0),
@@ -271,6 +311,7 @@ mod tests {
                 title_bar: Rect::new(0.0, 0.0, 1000.0, 34.0),
                 sidebar: Some(Rect::new(0.0, 34.0, 230.0, 566.0)),
                 main: Rect::new(230.0, 34.0, 770.0, 566.0),
+                foot: None,
             }
         );
     }

@@ -7,7 +7,7 @@ use flux_history::History;
 use flux_keys::KeyboardReport;
 use flux_math::{RowsUp, TerminalSize};
 use flux_paneframe::{PaneFrame, Selecting, Spot};
-use flux_views::{BoxMenu, BoxShown, RowSays};
+use flux_views::{BoxMenu, BoxShown, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::completion::CompletionFound;
@@ -259,6 +259,10 @@ impl PaneContent {
 
     pub(crate) fn says(&self) -> RowSays {
         self.fills.says()
+    }
+
+    pub(crate) fn foot(&self) -> FootSays {
+        self.fills.foot()
     }
 
     pub(crate) const fn row_changed(&mut self) -> bool {

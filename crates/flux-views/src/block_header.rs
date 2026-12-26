@@ -1,5 +1,3 @@
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 use std::time::Instant;
 
@@ -8,7 +6,7 @@ use flux_color::Color;
 use flux_drawlist::{DrawList, Text};
 use flux_font::{Font, Measure, Weight};
 use flux_math::{Point, Rect};
-use flux_paneframe::{End, Headed, HiddenBytes, Run};
+use flux_paneframe::{End, Headed, Run};
 use flux_theme::Theme;
 
 use crate::constants::{
@@ -17,7 +15,7 @@ use crate::constants::{
 };
 use crate::fit;
 use crate::hit::Hit;
-use crate::one_line::{as_a_line, path_in_a_line};
+use crate::one_line::{as_a_line, folder_said};
 use crate::took;
 use crate::view::{Context, View};
 
@@ -35,8 +33,6 @@ pub(crate) struct BlockHeader<'a> {
     // When the command that runs was first seen to, by whoever reads
     // the clock.
     pub(crate) since: Option<Instant>,
-    // In a box nobody types in now.
-    pub(crate) is_dim: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,12 +63,6 @@ struct Went {
 }
 
 impl BlockHeader<'_> {
-    // All but the line at its top, which a box has its own of.
-    pub(crate) fn draw_words(self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let layout = self.layout(bounds, context);
-        draw_words(layout, &Colors::of(context.theme, self.is_dim), list);
-    }
-
     fn went(self, now: Instant) -> Went {
         let Some(command) = &self.heads.command else {
             return Went::default();
@@ -194,17 +184,6 @@ fn middle(bounds: Rect, tall: f32) -> f32 {
     bounds.origin.y + (bounds.size.height - tall) / 2.0
 }
 
-fn folder_said(folder: &HiddenBytes, home: Option<&Path>) -> String {
-    let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
-    let under_home = home.and_then(|home| folder.strip_prefix(home).ok());
-    let text = match under_home {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Some(rest) => format!("~/{}", rest.to_string_lossy()),
-        None => folder.to_string_lossy().into_owned(),
-    };
-    path_in_a_line(&text)
-}
-
 // The old Flux's colors, by the theme's names for what has one and else
 // by the terminal colors it took them from.
 struct Colors {
@@ -217,16 +196,11 @@ struct Colors {
 }
 
 impl Colors {
-    fn of(theme: &Theme, is_dim: bool) -> Self {
+    fn of(theme: &Theme) -> Self {
         let ansi = |color: Ansi| theme.indexed(color.number());
-        let (folder, branch) = if is_dim {
-            (theme.ui.input_dim, theme.ui.input_dim)
-        } else {
-            (ansi(Ansi::Blue), theme.foreground)
-        };
         Self {
-            folder,
-            branch,
+            folder: ansi(Ansi::Blue),
+            branch: theme.foreground,
             time: ansi(Ansi::Cyan),
             dot: theme.ui.sidebar_running,
             failed: theme.ui.sidebar_failed,
@@ -258,7 +232,7 @@ fn draw_words(layout: Layout, colors: &Colors, list: &mut DrawList) {
 
 impl View for BlockHeader<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let colors = Colors::of(context.theme, self.is_dim);
+        let colors = Colors::of(context.theme);
         let layout = self.layout(bounds, context);
         let line = if layout.has_failed {
             colors.failed
@@ -342,7 +316,6 @@ mod tests {
         BlockHeader {
             heads: &headed(folder, went),
             since: context.now.checked_sub(Duration::from_secs(ran)),
-            is_dim: false,
         }
         .draw(bounds, context, &mut list);
         list
@@ -476,7 +449,6 @@ mod tests {
         BlockHeader {
             heads: &headed_on(folder, Some(branch), ended(1, 3_000)),
             since: None,
-            is_dim: false,
         }
         .draw(
             Rect::new(240.0, 100.0, wide, 22.0),
@@ -494,7 +466,6 @@ mod tests {
         BlockHeader {
             heads: &headed_on(FOLDER, Some(b"main"), Went::NotRun),
             since: None,
-            is_dim: false,
         }
         .draw(STRIP, given.context(None), &mut list);
         assert_eq!(
@@ -556,7 +527,6 @@ mod tests {
         let header = BlockHeader {
             heads: &headed(FOLDER, Went::NotRun),
             since: Some(Instant::now()),
-            is_dim: false,
         };
         let on_it = Point::new(250.0, 110.0);
         assert_eq!(header.hit(STRIP, given.context(None), on_it), None);

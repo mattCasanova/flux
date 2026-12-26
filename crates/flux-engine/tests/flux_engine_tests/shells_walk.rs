@@ -1242,7 +1242,7 @@ impl Walk {
             let grid = holds(*place, self.screen.cell);
             let rows = place.size.height / self.screen.cell.height;
             let box_grows = self.box_grows(*pane);
-            let boxs_height = 38.0 + (1.0 + box_grows.get()) * self.screen.cell.height;
+            let boxs_height = 19.0 + (1.0 + box_grows.get()) * self.screen.cell.height;
             assert!(
                 box_grows.is_none()
                     || (box_grows.get() < 10.0 && boxs_height < place.size.height / 2.0 + 0.1),
@@ -1257,7 +1257,7 @@ impl Walk {
                         over: RowPart::new(rows - f32::from(grid.rows)),
                         strip: RowsTall::new(22.0 / self.screen.cell.height),
                         input_box: RowsTall::new(
-                            (38.0 + self.screen.cell.height) / self.screen.cell.height,
+                            (19.0 + self.screen.cell.height) / self.screen.cell.height,
                         ),
                         box_grows,
                     },
@@ -1345,7 +1345,7 @@ impl Walk {
     }
 
     // A card has something on every row: the row's number. A box is under
-    // them, a header's 22 points and then its line, with 8 under that.
+    // them: its line, and 8 points over what is typed and under it.
     fn check_the_grids(
         &self,
         grids: &[(Point, Option<Rect>, usize)],
@@ -1364,7 +1364,7 @@ impl Walk {
                 continue;
             }
             let its_rows = cell * (1.0 + self.box_grows(*pane).get());
-            let above = place.size.height - 38.0 - its_rows;
+            let above = place.size.height - 19.0 - its_rows;
             assert!(
                 (clip.size.height - above).abs() < 0.01,
                 "after {after}: {pane:?}"

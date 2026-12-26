@@ -4,7 +4,7 @@ use std::time::Instant;
 use flux_keys::KeyboardReport;
 use flux_math::TerminalSize;
 use flux_paneframe::PaneFrame;
-use flux_views::RowSays;
+use flux_views::{FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::history::ForHistory;
@@ -99,6 +99,14 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.told().says(),
             Self::Reason(_) => RowSays::default(),
+        }
+    }
+
+    // What the strip at the window's foot says of the pane.
+    pub(crate) fn foot(&self) -> FootSays {
+        match self {
+            Self::Shell(shell) => shell.told().foot(),
+            Self::Reason(_) => FootSays::default(),
         }
     }
 

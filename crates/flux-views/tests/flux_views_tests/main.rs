@@ -6,6 +6,7 @@ mod box_keys;
 mod box_rows;
 mod box_walk;
 mod cursor;
+mod foot;
 mod helpers;
 mod hit;
 mod input_box;

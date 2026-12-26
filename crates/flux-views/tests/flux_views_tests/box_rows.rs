@@ -88,6 +88,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
         sidebar: &sidebar,
         main_area: &main_area,
         window_buttons_width: 0.0,
+        has_foot: false,
     };
     let area = whole.caret_area(window, context);
     let (rows, clip) = grids(&list).pop().expect("the box's rows");
@@ -344,7 +345,7 @@ fn grows(text: &str, columns: u16, rows: u16, over: f32) -> f32 {
     holding(text).fit(GridSize { columns, rows }, heights).get()
 }
 
-// Of 38 points and cells of 16: a box of three rows is 5.375 rows tall.
+// Of 19 points and cells of 16: a box of four rows is 5.1875 rows tall.
 #[test]
 fn a_box_is_a_row_taller_for_each_of_its_rows_up_to_ten_or_half_its_pane() {
     let lines = |count: usize| "x\n".repeat(count - 1);
@@ -354,10 +355,10 @@ fn a_box_is_a_row_taller_for_each_of_its_rows_up_to_ten_or_half_its_pane() {
         (10, 40, 0.0, 9.0),
         (11, 40, 0.0, 9.0),
         (40, 40, 0.0, 9.0),
-        (3, 11, 0.0, 2.0),
-        (4, 11, 0.0, 2.0),
-        (3, 10, 0.0, 1.0),
-        (3, 10, 0.75, 2.0),
+        (4, 11, 0.0, 3.0),
+        (5, 11, 0.0, 3.0),
+        (4, 10, 0.0, 2.0),
+        (4, 10, 0.75, 3.0),
         (3, 5, 0.0, 0.0),
         (3, 2, 0.0, 0.0),
     ] {

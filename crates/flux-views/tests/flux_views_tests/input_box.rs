@@ -22,15 +22,12 @@ const SIZE: GridSize = GridSize {
     columns: 40,
     rows: 10,
 };
-// A point, a line's and 8 under that, 16 of the folder and the branch and 3 to
-// the row; a cell's 16; and 8 and a line's point.
-const TALL: f32 = 54.0;
-const BOX: Rect = Rect::new(230.0, 140.0, 320.0, TALL);
+// A point, a line's and 8 under that; a cell's 16; and 8 and a line's point.
+const TALL: f32 = 35.0;
 const LINES: [Rect; 2] = [
-    Rect::new(230.0, 141.0, 320.0, 1.0),
+    Rect::new(230.0, 160.0, 320.0, 1.0),
     Rect::new(230.0, 193.0, 320.0, 1.0),
 ];
-const HEAD: std::ops::Range<f32> = 150.0..151.0;
 const MARK: Rect = Rect::new(230.0, 169.0, 16.0, 16.0);
 const FOLDER: &[u8] = b"/Users/someone/src";
 
@@ -90,12 +87,12 @@ fn words(list: &DrawList) -> Vec<(&str, f32, f32)> {
 }
 
 #[test]
-fn a_box_is_two_lines_with_room_inside_each_the_folder_and_the_terminals_cell() {
+fn a_box_is_two_lines_with_room_inside_each_and_the_terminals_cell() {
     assert_eq!(input_box_height(CELL), RowsTall::new(TALL / CELL.height));
     assert_eq!(STRIP_HEIGHT, RowsTall::new(22.0 / CELL.height));
 }
 
-// The seventh of the ten rows is in the room above it, but for its foot.
+// The eighth of the ten rows is in the room above it, but for its foot.
 #[test]
 fn the_box_is_at_the_panes_foot_and_no_row_is_drawn_over_it() {
     let (given, _) = with_a_box(BoxStands::Open);
@@ -104,15 +101,16 @@ fn the_box_is_at_the_panes_foot_and_no_row_is_drawn_over_it() {
     let [(rows, above), (_, mark), (line, inside)] = grids.as_slice() else {
         panic!("{} grids", grids.len());
     };
-    assert_eq!(*above, Rect::new(230.0, 34.0, 320.0, 106.0));
-    assert_eq!(rows.rows.len(), 7);
+    assert_eq!(*above, Rect::new(230.0, 34.0, 320.0, 125.0));
+    assert_eq!(rows.rows.len(), 8);
     assert_eq!((*mark, *inside), (MARK, LINE));
     assert_eq!((line.origin, line.size), (inside.origin, rows.size));
     assert_eq!(line.rows, []);
 }
 
-// The old Flux's lines are of one color, whoever has the keys, and its mark and
-// all its words are dim but where a key typed now would go.
+// The old Flux's lines are of one color, whoever has the keys, and its mark is
+// dim but where a key typed now would go. It says no folder and no branch: the
+// strip at the window's foot does.
 #[test]
 fn it_has_a_line_over_it_and_one_under_and_is_dim_where_nobody_types() {
     let colors = |stands: BoxStands, has_keyboard: bool| {
@@ -128,38 +126,24 @@ fn it_has_a_line_over_it_and_one_under_and_is_dim_where_nobody_types() {
             .map(|(rect, _)| rect)
             .collect();
         assert_eq!(lines, LINES);
-        let words = words(&list);
-        let named: Vec<&str> = words.iter().map(|(text, ..)| *text).collect();
-        assert_eq!(named, ["~/src", "git:(main)"]);
-        assert!(words.iter().all(|(_, _, y)| HEAD.contains(y)));
-        assert_eq!(words[0].1.to_bits(), BOX.origin.x.to_bits());
-        let mut colors: Vec<_> = list
-            .items()
-            .iter()
-            .filter_map(|item| match item {
-                Item::Text(text) => Some(text.color),
-                Item::Rect { .. } | Item::CellGrid(_) | Item::Icon { .. } => None,
-            })
-            .collect();
+        assert_eq!(words(&list), []);
         let grids = grids(&list);
         let [row] = grids[1].0.rows.as_slice() else {
             panic!("a mark has one row");
         };
         assert_eq!(row.cells.len(), 1);
         assert_eq!(row.cells[0].text, CellText::Char('\u{276f}'));
-        colors.push(row.cells[0].color);
-        colors
+        row.cells[0].color
     };
     let ui = given().theme.ui;
     let open = colors(BoxStands::Open, true);
-    assert!(!open.contains(&ui.input_dim) && open[0] != open[1]);
-    assert_eq!(open[2].to_rgb(), ui.input_prompt.to_rgb());
+    assert_eq!(open.to_rgb(), ui.input_prompt.to_rgb());
     for dim in [
         colors(BoxStands::Dim, true),
         colors(BoxStands::Open, false),
         colors(BoxStands::Dim, false),
     ] {
-        assert!(dim.iter().all(|one| one.to_rgb() == ui.input_dim.to_rgb()));
+        assert_eq!(dim.to_rgb(), ui.input_dim.to_rgb());
     }
 }
 
@@ -225,14 +209,9 @@ fn in_a_pane_with_a_part_of_a_row_over_the_box_is_still_at_the_foot() {
     };
     MainArea::new(Padding::NONE).draw(taller, given.context(None), &mut list);
     let grids = grids(&list);
-    assert_eq!(grids[0].1, Rect::new(230.0, 34.0, 320.0, 118.0));
-    assert_eq!(grids[0].0.rows.len(), 8);
+    assert_eq!(grids[0].1, Rect::new(230.0, 34.0, 320.0, 137.0));
+    assert_eq!(grids[0].0.rows.len(), 9);
     assert_eq!(grids[2].1, Rect::new(246.0, 181.0, 304.0, CELL.height));
-    assert!(
-        words(&list)
-            .iter()
-            .all(|(_, _, y)| (162.0..163.0).contains(y))
-    );
 }
 
 // While a command runs the caret is its own.
@@ -340,6 +319,10 @@ impl Frames for Kept<'_> {
     fn row(&self, _: &Tab) -> RowSays {
         RowSays::default()
     }
+
+    fn foot(&self, _: PaneId) -> flux_views::FootSays {
+        flux_views::FootSays::default()
+    }
 }
 
 struct Seen {
@@ -366,6 +349,7 @@ impl Seen {
             sidebar: &sidebar,
             main_area: &MainArea::new(Padding::NONE),
             window_buttons_width: 0.0,
+            has_foot: false,
         };
         Self {
             list: drawn(context),

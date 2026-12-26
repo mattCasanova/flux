@@ -94,8 +94,8 @@ fn a_pane_s_grid_is_drawn_from_the_room_s_corner_and_ends_inside_the_room() {
 }
 
 // With the sidebar hidden the main area is the window less its
-// title bar's 34 points. The floor is 164 by 94 with the made-up
-// cell, so a room must be 342 wide or 202 high to be cut in two:
+// title bar's 34 points. The floor is 164 by 75 with the made-up
+// cell, so a room must be 342 wide or 164 high to be cut in two:
 // the padding's 10 at each side is over and above that.
 #[test]
 fn a_split_is_refused_where_a_half_of_the_room_inside_the_padding_would_be_under_the_floor() {
@@ -106,8 +106,8 @@ fn a_split_is_refused_where_a_half_of_the_room_inside_the_padding_would_be_under
     };
     assert_eq!(split(window(362.0, 600.0), Action::SplitRight), 2);
     assert_eq!(split(window(361.0, 600.0), Action::SplitRight), 1);
-    assert_eq!(split(window(1000.0, 256.0), Action::SplitDown), 2);
-    assert_eq!(split(window(1000.0, 255.0), Action::SplitDown), 1);
+    assert_eq!(split(window(1000.0, 218.0), Action::SplitDown), 2);
+    assert_eq!(split(window(1000.0, 217.0), Action::SplitDown), 1);
 }
 
 // The room is 750 wide from 240: two halves of 368 and the gap from

@@ -618,6 +618,7 @@ mod tests {
                 padding: Config::default().window.padding,
                 terminal: TerminalStyle::new(TERMINAL_FONT),
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
+                footer: Config::default().footer,
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),
                 branches: Box::new(NobodyLooks),

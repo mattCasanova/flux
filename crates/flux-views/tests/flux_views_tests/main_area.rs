@@ -257,8 +257,8 @@ fn a_split_that_would_leave_panes_under_the_floor_is_refused() {
 
 // A half is the room less the 14 points of the gap, halved, and the
 // floor is 20.5 cells across and 2.5 and the box down, which is a cell and
-// 30 points: with a cell 8 by 16, 164 by 86, and with one 10 by 22, 205 by
-// 107. Each room here leaves
+// 19 points: with a cell 8 by 16, 164 by 75, and with one 10 by 22, 205 by
+// 96. Each room here leaves
 // halves of exactly the floor one way; a tenth of a point less, and
 // they are under it.
 #[test]
@@ -267,7 +267,7 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
         width: 10.0,
         height: 22.0,
     };
-    for (cell, wide, tall) in [(CELL, 342.0, 202.0), (larger, 424.0, 244.0)] {
+    for (cell, wide, tall) in [(CELL, 342.0, 164.0), (larger, 424.0, 206.0)] {
         for (axis, at_the_floor, under_it) in [
             (
                 Axis::Across,
@@ -297,7 +297,7 @@ fn a_split_is_refused_exactly_where_a_half_would_be_under_the_floor_of_the_cell(
 // a large one: the floor is the cell's, not a number of points.
 #[test]
 fn the_floor_grows_with_the_cell() {
-    let room = Rect::new(0.0, 0.0, 400.0, 210.0);
+    let room = Rect::new(0.0, 0.0, 400.0, 200.0);
     let larger = CellSize {
         width: 10.0,
         height: 22.0,

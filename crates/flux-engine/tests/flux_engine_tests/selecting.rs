@@ -47,12 +47,12 @@ fn button(press: Press) -> Input {
 }
 
 // Where a column of the output's row is, counted up from the last, which is
-// nought. The box has 54 points under it.
+// nought. The box has 35 points under it.
 fn on_row(pane: &Pane, up: f32, column: f32) -> Point {
     let (_, place) = places(&pane.router, WINDOW.size)[0];
     Point::new(
         place.origin.x + column * CELL.width,
-        place.bottom() - 54.0 - (up + 0.5) * CELL.height,
+        place.bottom() - 35.0 - (up + 0.5) * CELL.height,
     )
 }
 

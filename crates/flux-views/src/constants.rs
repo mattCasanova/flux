@@ -110,10 +110,26 @@ pub(crate) const CTRL_L: u8 = 0x0c;
 // and between each of its two lines and what is typed.
 pub(crate) const INPUT_BOX_GAP: f32 = 1.0;
 pub(crate) const INPUT_BOX_PADDING: f32 = 8.0;
-// The folder and the branch over what is typed: a line of their text, and
-// as far from the row under them as in a command's header.
-pub(crate) const INPUT_BOX_HEAD: f32 = 16.0;
-pub(crate) const INPUT_BOX_HEAD_GAP: f32 = 3.0;
+// The old Flux's strip at the window's foot: how tall it is, and the least
+// it leaves the panes above it, short of which there is none. Then the
+// room in from each of its ends and between two buttons, between a button
+// and the strip's top and foot, inside each end of a button, its icon, the
+// room between that and its words, and its corners.
+pub(crate) const FOOT_HEIGHT: f32 = 46.0;
+pub(crate) const FOOT_LEAST_ABOVE: f32 = 120.0;
+pub(crate) const FOOT_PAD: f32 = 10.0;
+pub(crate) const FOOT_GAP: f32 = 8.0;
+pub(crate) const FOOT_INSET: f32 = 5.0;
+pub(crate) const FOOT_CHIP_PAD: f32 = 10.0;
+pub(crate) const FOOT_ICON: f32 = 13.0;
+pub(crate) const FOOT_ICON_GAP: f32 = 6.0;
+pub(crate) const FOOT_RADIUS: f32 = 5.0;
+pub(crate) const FOOT_TEXT_SIZE: f32 = 12.0;
+// How strong a button's ground is, of the text's color, and under the
+// pointer; and its edge there, of its own color.
+pub(crate) const FOOT_LIFT: f32 = 0.05;
+pub(crate) const FOOT_HOVER_LIFT: f32 = 0.1;
+pub(crate) const FOOT_HOVER_EDGE: f32 = 0.6;
 // The old Flux's, before the first row of what is typed; and how many columns
 // that takes, which are blank before the others.
 pub(crate) const PROMPT_MARK: char = '\u{276f}';

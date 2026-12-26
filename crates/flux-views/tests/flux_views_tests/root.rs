@@ -12,6 +12,7 @@ const SHOWN: Root<'static> = Root {
     sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
+    has_foot: false,
 };
 const PLACEHOLDER: &str = "Search tabs...";
 const ON_THE_PLUS: Point = Point::new(24.0, 51.0);

@@ -4,7 +4,7 @@
 use std::rc::Rc;
 use std::slice;
 
-use flux_config::Config;
+use flux_config::{Config, Footer};
 use flux_engine::{BranchAsked, BranchRead, News, Router, StateStart};
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
@@ -25,11 +25,24 @@ pub(crate) struct Panes {
 
 impl Panes {
     pub(crate) fn new() -> Self {
+        Self::started(false)
+    }
+
+    // With the strip at the window's foot, which says the folder and the
+    // branch of a prompt that waits.
+    pub(crate) fn with_the_strip() -> Self {
+        Self::started(true)
+    }
+
+    fn started(with_the_strip: bool) -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
         let lookups = Rc::<Lookups>::default();
         let sidebar = Config::default().sidebar;
         let start = StateStart {
             branches: lookups.stand_in(),
+            footer: Footer {
+                show: with_the_strip,
+            },
             ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
         };
         Self {
@@ -58,7 +71,7 @@ impl Panes {
         (self.router, self.desk)
     }
 
-    fn writes(&mut self, pane: PaneId, written: &str) {
+    pub(crate) fn writes(&mut self, pane: PaneId, written: &str) {
         let _drawn = self.wrote(pane, written);
     }
 
@@ -83,12 +96,18 @@ impl Panes {
         self.router.hear(News::Branch(read), any_moment())
     }
 
-    // Each header drawn, top first: its folder and its branch.
-    fn headers(&self) -> Vec<String> {
+    // Each header drawn, top first: its folder and its branch. Last, what
+    // the strip says of the prompt that waits, as a header would say it.
+    pub(crate) fn headers(&self) -> Vec<String> {
         let list = self.router.drawn();
         let mut headers: Vec<String> = Vec::new();
+        let mut strip: Vec<&str> = Vec::new();
         for text in list.texts() {
             if text.origin.x < self.router.sidebar().room() {
+                continue;
+            }
+            if text.origin.y >= WINDOW.size.height - STRIP {
+                strip.push(&text.content);
                 continue;
             }
             match headers.last_mut() {
@@ -99,9 +118,17 @@ impl Panes {
                 _ => {}
             }
         }
+        match strip[..] {
+            [folder] => headers.push(folder.to_owned()),
+            [folder, branch] => headers.push(format!("{folder} git:({branch})")),
+            _ => {}
+        }
         headers
     }
 }
+
+// How tall the strip at the window's foot is.
+const STRIP: f32 = 46.0;
 
 fn hidden(folder: &str) -> HiddenBytes {
     folder.as_bytes().to_vec().into()
@@ -123,7 +150,7 @@ fn ran(line: &str) -> String {
 
 #[test]
 fn a_block_keeps_the_branch_its_prompt_was_drawn_on_and_the_next_prompt_has_the_new_one() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let first = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
     assert_eq!((first.pane, &first.folder), (pane, &hidden("/repo")));
@@ -141,7 +168,7 @@ fn a_block_keeps_the_branch_its_prompt_was_drawn_on_and_the_next_prompt_has_the_
 
 #[test]
 fn a_branch_is_asked_for_once_a_prompt_whatever_else_is_written_and_typed() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let asked = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
     panes.writes(pane, "typed");
@@ -158,7 +185,7 @@ fn a_branch_is_asked_for_once_a_prompt_whatever_else_is_written_and_typed() {
 
 #[test]
 fn a_late_answer_goes_to_the_block_it_was_asked_for() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let first = panes.asked_by(pane, &[in_folder("/a"), prompt()].concat());
     let elsewhere = ["cd /b\r\n", &mark_saying("C", ""), &mark_saying("D;0", "")].concat();
@@ -174,7 +201,7 @@ const KNOWN: &str = "/repo git:(main)";
 
 // One pane, at a prompt that has been told it is on `main`.
 fn on_main() -> (Panes, PaneId) {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let first = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
     assert!(panes.answered(&first, Some("main")));
@@ -213,7 +240,7 @@ fn with_no_answer_coming_any_more_no_prompt_but_the_one_after_the_last_guesses()
 // With nothing written at it, it keeps its block.
 #[test]
 fn a_prompt_drawn_again_in_another_folder_is_asked_for_there_and_takes_that_answer_alone() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let of_a = panes.asked_by(pane, &[in_folder("/a"), prompt()].concat());
     let of_b = panes.asked_by(pane, &[in_folder("/b"), prompt()].concat());
@@ -231,7 +258,7 @@ fn a_prompt_drawn_again_in_another_folder_is_asked_for_there_and_takes_that_answ
 
 #[test]
 fn a_question_and_its_answer_print_neither_a_folder_nor_a_branch() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let asked = panes.asked_by(pane, &[in_folder("/SECRET"), prompt()].concat());
     let told = BranchTold {
@@ -245,7 +272,7 @@ fn a_question_and_its_answer_print_neither_a_folder_nor_a_branch() {
 
 #[test]
 fn a_prompt_in_a_tab_behind_is_asked_for_and_has_its_branch_when_the_tab_is_in_front() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let behind = every_pane(&panes.router)[0];
     panes.router.act(Action::NewTab);
     let asked = panes.asked_by(behind, &[in_folder("/repo"), prompt()].concat());
@@ -263,7 +290,7 @@ fn gives(panes: &mut Panes, input: Input) {
 // Another program may have changed it since the prompt was drawn.
 #[test]
 fn a_prompt_that_waits_is_asked_for_again_as_the_window_or_its_tab_comes_forward() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let first = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
     assert!(panes.answered(&first, Some("6919a10")));
@@ -285,7 +312,7 @@ fn a_prompt_that_waits_is_asked_for_again_as_the_window_or_its_tab_comes_forward
 
 #[test]
 fn a_prompt_whose_command_runs_keeps_the_branch_that_began_on() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let asked = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
     assert!(panes.answered(&asked, Some("main")));
@@ -297,21 +324,23 @@ fn a_prompt_whose_command_runs_keeps_the_branch_that_began_on() {
 
 #[test]
 fn two_panes_prompts_are_each_answered_for_their_own() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     panes.router.act(Action::SplitRight);
     let [left, right] = [0, 1].map(|index| every_pane(&panes.router)[index]);
     let at_a_prompt = [in_folder("/repo"), prompt()].concat();
     let of_the_left = panes.asked_by(left, &at_a_prompt);
     let of_the_right = panes.asked_by(right, &at_a_prompt);
     assert!(panes.answered(&of_the_right, Some("right")));
-    assert_eq!(panes.headers(), ["/repo", "/repo git:(right)"]);
-    assert!(panes.answered(&of_the_left, Some("left")));
-    assert_eq!(panes.headers(), ["/repo git:(left)", "/repo git:(right)"]);
+    assert_eq!(panes.headers(), ["/repo git:(right)"], "the pane in focus");
+    let _heard = panes.answered(&of_the_left, Some("left"));
+    assert_eq!(panes.headers(), ["/repo git:(right)"]);
+    panes.router.act(Action::FocusPaneLeft);
+    assert_eq!(panes.headers(), ["/repo git:(left)"]);
 }
 
 #[test]
 fn an_answer_for_a_pane_that_has_closed_or_a_block_that_has_gone_is_nothing() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let first = every_pane(&panes.router)[0];
     let wiped = panes.asked_by(first, &[in_folder("/repo"), prompt()].concat());
     panes.writes(first, &["x\r\n", &mark_saying("C", ""), "\x1bc"].concat());
@@ -331,7 +360,7 @@ fn an_answer_for_a_pane_that_has_closed_or_a_block_that_has_gone_is_nothing() {
 
 #[test]
 fn a_prompt_whose_shell_says_no_folder_is_not_asked_for() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     panes.writes(pane, &prompt());
     assert_eq!(panes.lookups.asked(), []);
@@ -339,7 +368,7 @@ fn a_prompt_whose_shell_says_no_folder_is_not_asked_for() {
 
 #[test]
 fn no_line_of_the_log_names_a_branch_or_the_folder_it_is_of() {
-    let mut panes = Panes::new();
+    let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     let ((), lines) = logged(|| {
         let asked = panes.asked_by(pane, &[in_folder("/SECRET"), prompt()].concat());

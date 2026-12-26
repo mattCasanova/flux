@@ -5,7 +5,7 @@ use std::path::Path;
 
 use flux_mux::PaneId;
 use flux_paneframe::{BlockId, CommandLine, Facts, HiddenBytes};
-use flux_views::{Dot, RowSays};
+use flux_views::{Dot, FootSays, RowSays};
 
 use crate::branches::BranchAsked;
 use crate::run_time::RunTime;
@@ -98,6 +98,14 @@ impl Told {
         }
     }
 
+    // Where the shell is now, and the branch its row says.
+    pub(crate) fn foot(&self) -> FootSays {
+        FootSays {
+            folder: self.facts.folder.clone().filter(is_from_the_root),
+            branch: self.says().branch,
+        }
+    }
+
     // True once for each time that changed, or for several at once.
     pub(crate) const fn row_changed(&mut self) -> bool {
         mem::replace(&mut self.row_changed, false)
@@ -129,6 +137,10 @@ impl Told {
             folder: folder.clone(),
         })
     }
+}
+
+fn is_from_the_root(folder: &HiddenBytes) -> bool {
+    from_the_root(folder).is_some()
 }
 
 fn from_the_root(folder: &HiddenBytes) -> Option<&Path> {

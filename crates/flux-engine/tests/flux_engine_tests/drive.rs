@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use flux_config::{Config, Sidebar};
+use flux_config::{Config, Footer, Sidebar};
 use flux_drawlist::DrawList;
 use flux_engine::{Handed, MakeShell, News, Router, StateStart, TestCards, WindowShape};
 use flux_font::{CellSize, Measure};
@@ -140,6 +140,9 @@ pub(crate) fn start_with(
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
         scrollback_lines: LINES_KEPT,
+        // None, so the panes' room is all of the main area: the tests
+        // of the strip (`foot.rs`) turn it on.
+        footer: Footer { show: false },
         shells,
         // Nothing on it: the tests of a paste (`paste.rs`) put
         // their own there.

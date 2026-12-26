@@ -11,10 +11,8 @@ use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 use super::beside::{Ink, offered_cells};
 use super::columns_before_the_text;
 use super::laid::{Laid, OnARow};
-use crate::block_header::BlockHeader;
 use crate::constants::{
-    COMPOSING_LINE, COMPOSING_MARKED_LINE, INPUT_BOX_GAP, INPUT_BOX_HEAD, INPUT_BOX_HEAD_GAP,
-    INPUT_BOX_PADDING, LINE, PROMPT_MARK,
+    COMPOSING_LINE, COMPOSING_MARKED_LINE, INPUT_BOX_GAP, INPUT_BOX_PADDING, LINE, PROMPT_MARK,
 };
 use crate::frames::BoxShown;
 use crate::hit::Hit;
@@ -22,9 +20,8 @@ use crate::pane::PaneView;
 use crate::view::{Context, View};
 
 // How tall the box at a pane's foot is while it shows one row, for whoever
-// tells a terminal: a line over it and one under it with room inside each, and
-// the folder and the branch over the row. `InputBox::fit` says how much more it
-// is.
+// tells a terminal: a line over it and one under it with room inside each.
+// `InputBox::fit` says how much more it is.
 #[must_use]
 pub fn input_box_height(cell: CellSize) -> RowsTall {
     RowsTall::new(points_tall(cell) / cell.height)
@@ -34,16 +31,13 @@ pub(crate) const fn points_tall(cell: CellSize) -> f32 {
     over_the_rows() + cell.height + INPUT_BOX_PADDING + LINE
 }
 
-const fn over_the_head() -> f32 {
+const fn over_the_rows() -> f32 {
     INPUT_BOX_GAP + LINE + INPUT_BOX_PADDING
 }
 
-const fn over_the_rows() -> f32 {
-    over_the_head() + INPUT_BOX_HEAD + INPUT_BOX_HEAD_GAP
-}
-
 // The box in the room a pane's frame says there is, which is its bounds: the
-// old Flux's, with the folder and the branch in it. It shows as many rows as
+// old Flux's. The folder and the branch are not said in it: the strip at the
+// window's foot says them (Matt, 2026-12-25). It shows as many rows as
 // that has room for, whatever it holds, two columns in from the pane's left,
 // with the old mark before the text's first.
 #[derive(Clone, Copy, Debug)]
@@ -58,7 +52,6 @@ pub(crate) struct BoxView<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Layout {
     lines: [Rect; 2],
-    head: Rect,
     // The columns before the text, and the text.
     before: Rect,
     rows: Rect,
@@ -89,12 +82,6 @@ impl BoxView<'_> {
         let left = origin.x + before;
         Layout {
             lines: [origin.y + INPUT_BOX_GAP, top + tall + INPUT_BOX_PADDING].map(line),
-            head: Rect::new(
-                origin.x,
-                origin.y + over_the_head(),
-                size.width,
-                INPUT_BOX_HEAD,
-            ),
             before: Rect::new(origin.x, top, before, cell.height),
             rows: Rect::new(left, top, size.width - before, tall),
             cell,
@@ -291,12 +278,6 @@ fn draw_composing(laid: &Laid, layout: &Layout, context: Context<'_>, list: &mut
 impl View for BoxView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let layout = self.layout(bounds, context);
-        BlockHeader {
-            heads: &self.room.heads,
-            since: None,
-            is_dim: self.is_dim(),
-        }
-        .draw_words(layout.head, context, list);
         for line in layout.lines {
             list.rect(line, context.theme.ui.input_rule);
         }

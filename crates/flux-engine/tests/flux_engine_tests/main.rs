@@ -18,6 +18,7 @@ mod engine;
 mod fakes;
 mod focus_reports;
 mod folders;
+mod foot;
 mod gaps;
 mod headers;
 mod history;

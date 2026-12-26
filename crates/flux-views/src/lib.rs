@@ -2,6 +2,7 @@ mod block_header;
 mod constants;
 mod cursor;
 mod fit;
+mod foot;
 mod frames;
 mod hit;
 mod icon_button;
@@ -25,8 +26,9 @@ mod tooltip;
 mod view;
 mod wide;
 
+pub use foot::FootSays;
 pub use frames::{BoxMenu, BoxShown, Frames, MenuStands};
-pub use hit::{Hit, MenuHit, SidebarHit};
+pub use hit::{FootHit, Hit, MenuHit, SidebarHit};
 pub use input_box::{BoxKey, BoxPaste, CellsOf, Ink, InputBox, Painted, input_box_height};
 pub use line_edit::{Answer, control_letter};
 pub use main_area::{MainArea, PaneSize};

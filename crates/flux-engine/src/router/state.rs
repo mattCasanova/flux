@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use flux_config::Sidebar as SidebarSettings;
+use flux_config::{Footer, Sidebar as SidebarSettings};
 use flux_input::Modifiers;
 use flux_keys::{Keyboard, Keymap};
 use flux_math::{Padding, Point, Size};
@@ -47,6 +47,8 @@ pub struct StateStart {
     // How many lines a pane keeps of what has left its screen:
     // `[scrollback] lines`.
     pub scrollback_lines: usize,
+    // The strip at the window's foot: `[footer]`.
+    pub footer: Footer,
     pub shells: Box<dyn MakeShell>,
     // What a paste reads: the system's clipboard, or what stands in
     // for it in a test.
@@ -77,6 +79,7 @@ pub(super) struct State {
     pub(super) theme: Theme,
     pub(super) sidebar: Sidebar,
     pub(super) main_area: MainArea,
+    pub(super) footer: Footer,
     pub(super) notices: Notices,
     pub(super) menu_bar: MenuLink,
     pub(super) quitting: bool,
@@ -114,6 +117,7 @@ impl State {
             sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width)
                 .with_animate(start.sidebar.animate),
             main_area: MainArea::new(start.padding),
+            footer: start.footer,
             notices: Notices::new(),
             menu_bar: MenuLink::new(),
             quitting: false,

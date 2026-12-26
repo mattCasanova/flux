@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
-use flux_views::{BoxMenu, BoxShown, Frames, RowSays};
+use flux_views::{BoxMenu, BoxShown, FootSays, Frames, RowSays};
 
 use super::Contents;
 use crate::pane_content::PaneContent;
@@ -45,5 +45,9 @@ impl Frames for Contents {
             dot: dots.max().flatten(),
             ..says(tab.focus())
         }
+    }
+
+    fn foot(&self, pane: PaneId) -> FootSays {
+        drawn(self, pane).map_or_default(PaneContent::foot)
     }
 }

@@ -42,6 +42,8 @@ pub(crate) const TERMINAL: &str = "terminal";
 pub(crate) const OPTION_AS_ALT: &str = "option_as_alt";
 pub(crate) const SCROLLBACK: &str = "scrollback";
 pub(crate) const LINES: &str = "lines";
+pub(crate) const FOOTER: &str = "footer";
+pub(crate) const SHOW: &str = "show";
 pub(crate) const KEYS: &str = "keys";
 
 // The old Flux's range for a side of the window: past it a window
@@ -113,12 +115,13 @@ settings! {
     SCROLLBACK_LINES = [SCROLLBACK] LINES: Whole {
         least: 0, most: SCROLLBACK_LINES_MOST, default: SCROLLBACK_LINES_DEFAULT
     };
+    FOOTER_SHOW = [FOOTER] SHOW: OnOrOff { default: true };
 }
 
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 12] = [
+pub(crate) const LATER: [(&str, &[&str]); 11] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
     ("session", &["restore"]),
@@ -129,7 +132,6 @@ pub(crate) const LATER: [(&str, &[&str]); 12] = [
     (TERMINAL, &["osc52_write"]),
     ("shell", &["login"]),
     ("blocks", &["enabled"]),
-    ("footer", &["show"]),
     ("accessibility", &["enabled"]),
 ];
 

@@ -34,8 +34,8 @@ use std::time::{Duration, Instant, SystemTime};
 use flux_clipboard::{ClipboardError, Held};
 use flux_color::Color;
 use flux_complete::Look;
-use flux_config::Config;
-use flux_drawlist::{CellText, DrawList, Item};
+use flux_config::{Config, Footer};
+use flux_drawlist::{CellText, DrawList, Item, Text};
 use flux_engine::{
     BranchAsked, BranchRead, CompletionAsked, CompletionFound, EngineBranches, EngineClipboard,
     EngineCompletions, EngineHistory, EnginePaths, EngineShell, Handed, MakeShell, MarkedShells,
@@ -166,6 +166,8 @@ fn start(
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
         scrollback_lines: LINES_KEPT,
+        // None: the tests that read it (`with_the_strip`) turn it on.
+        footer: Footer { show: false },
         shells,
         clipboard,
         branches: Box::new(NobodyLooks),
@@ -876,8 +878,10 @@ fn with_a_real_zsh_and(
     Some((router, news, said))
 }
 
-// The folder each says, from the home of the test. A tab's row, left of
-// them, says one too.
+// The folder each says, from the home of the test; and last, where the
+// strip at the window's foot is shown, the one it says, which is that of the
+// prompt that waits in the pane in focus. A tab's row, left of them, says
+// one too.
 fn headers(router: &Router) -> Vec<String> {
     let list = router.draw_list(handed());
     list.texts()
@@ -888,17 +892,40 @@ fn headers(router: &Router) -> Vec<String> {
 }
 
 // Whether the box of the last pane drawn has a caret: its prompt is open, and
-// no line is on its way.
+// no line is on its way. The box's mark is drawn before its line: a pane with
+// no box yet has a cursor too, and what is typed there the shell echoes.
 fn has_an_open_box(router: &Router) -> bool {
     let list = router.draw_list(handed());
-    let line_typed = list.items().iter().rev().find_map(|item| match item {
+    let mut grids = list.items().iter().rev().filter_map(|item| match item {
         Item::CellGrid(grid) => Some(grid),
         Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
     });
-    line_typed.is_some_and(|line| !line.fills.is_empty())
+    let has_a_caret = grids.next().is_some_and(|line| !line.fills.is_empty());
+    let is_the_mark = |cell: &flux_drawlist::Cell| match &cell.text {
+        CellText::Char(character) => MARK.chars().eq([*character]),
+        CellText::Cluster(cluster) => **cluster == *MARK,
+    };
+    let has_the_mark = grids.next().is_some_and(|mark| {
+        let cells: Vec<_> = mark.rows.iter().flat_map(|row| &row.cells).collect();
+        cells.len() == 1 && cells.iter().all(|cell| is_the_mark(cell))
+    });
+    has_a_caret && has_the_mark
 }
 
-// At an open prompt, with so many headers: the box's own is the last.
+// The strip at the window's foot, which says the folder and the branch of the
+// prompt that waits.
+fn with_the_strip(start: StateStart) -> StateStart {
+    StateStart {
+        footer: Footer { show: true },
+        ..start
+    }
+}
+
+// How tall it is.
+const STRIP: f32 = 46.0;
+
+// At an open prompt, with these headers over it; and where the strip is
+// shown, its own is the last.
 fn is_at_prompt(router: &Router, headers_said: &[&str]) -> bool {
     has_an_open_box(router) && headers(router) == headers_said
 }
@@ -911,12 +938,12 @@ fn logged_of_a_command_and_an_exit(
 ) -> Option<Vec<Line>> {
     let (lines, on_this_thread) = logged_by(|| {
         let (mut router, news, said) = with_a_real_zsh(test, after_the_scripts_are_written)?;
-        let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
-            is_at_prompt(router, &["~"])
+        let _at_the_prompt = until(&mut router, &news, handed(), "a prompt", |router| {
+            is_at_prompt(router, &[])
         });
         type_a_line(&mut router, COMMAND);
-        let _at_the_next = until(&mut router, &news, handed(), "the next header", |router| {
-            is_at_prompt(router, &["~", "~"])
+        let _at_the_next = until(&mut router, &news, handed(), "the next prompt", |router| {
+            is_at_prompt(router, &["~"])
         });
         let drawn = rows(&router.draw_list(handed()));
         assert_eq!(drawn, [COMMAND, PRINTED], "nothing of their prompt");
@@ -1001,7 +1028,7 @@ fn a_split_after_cd_through_a_link_in_a_real_zsh_starts_a_shell_that_says_the_li
     symlink("led-to", home.join("link")).expect("a link to it");
     // Its wake hands on what is logged, which must be caught by then.
     let (_ran, _lines) = logged_by(|| {
-        let (mut router, news, _said) = with_a_real_zsh(test.path(), |_| {})?;
+        let (mut router, news, _said) = with_a_real_zsh_and(test.path(), with_the_strip, |_| {})?;
         let _at_the_prompt = until(&mut router, &news, handed(), "a header", |router| {
             is_at_prompt(router, &["~"])
         });
@@ -1010,10 +1037,13 @@ fn a_split_after_cd_through_a_link_in_a_real_zsh_starts_a_shell_that_says_the_li
             is_at_prompt(router, &["~", "~/link"])
         });
         router.run(Action::SplitRight, handed());
+        // The new pane has the focus, and the strip says nothing of it
+        // until its shell says where it is.
+        assert_eq!(headers(&router), ["~"]);
         let _another = until(&mut router, &news, handed(), "the split's own", |router| {
-            headers(router).len() == 3
+            headers(router).len() == 2
         });
-        assert_eq!(headers(&router), ["~", "~/link", "~/link"]);
+        assert_eq!(headers(&router), ["~", "~/link"]);
         let folders: Vec<Option<PathBuf>> = router
             .tabs()
             .current_tab()
@@ -1050,13 +1080,23 @@ impl EngineBranches for ReadsAtOnce {
     }
 }
 
-// The branch each header says, where it says one.
+// The branch each header says, where it says one; and last the one the strip
+// says, as a header would say it.
 fn branches(router: &Router) -> Vec<String> {
     let list = router.draw_list(handed());
-    list.texts()
+    let in_the_strip = |text: &&Text| {
+        text.origin.x >= router.sidebar().room() && text.origin.y >= WINDOW.size.height - STRIP
+    };
+    let of_the_strip = list
+        .texts()
+        .filter(in_the_strip)
+        .filter(|text| !text.content.starts_with(['~', '/']))
+        .map(|text| format!("git:({})", text.content));
+    let of_headers = list
+        .texts()
         .map(|text| text.content.clone())
-        .filter(|text| text.starts_with("git:("))
-        .collect()
+        .filter(|text| text.starts_with("git:("));
+    of_headers.chain(of_the_strip).collect()
 }
 
 #[test]
@@ -1070,7 +1110,7 @@ fn a_command_that_changes_the_branch_in_a_real_zsh_keeps_its_own_and_the_next_pr
         let (tell, reads) = channel();
         let reading = |start| StateStart {
             branches: Box::new(ReadsAtOnce(tell)),
-            ..start
+            ..with_the_strip(start)
         };
         let (mut router, news, _said) = with_a_real_zsh_and(test.path(), reading, |_| {})?;
         for (prompts, typed, expected) in [

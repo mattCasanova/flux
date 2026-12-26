@@ -720,6 +720,7 @@ fn start(
                 CursorStyle::Underline => CursorShape::Underline,
             }),
         scrollback_lines: usize_from_u32(config.scrollback.lines),
+        footer: config.footer,
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),

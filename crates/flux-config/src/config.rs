@@ -3,8 +3,8 @@ use flux_math::{Padding, Size};
 use toml::{Table, Value};
 
 use crate::constants::{
-    CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, KEYS,
-    SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
+    CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW,
+    KEYS, SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
     TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
     WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
@@ -22,6 +22,7 @@ pub struct Config {
     pub cursor: Cursor,
     pub terminal: Terminal,
     pub scrollback: Scrollback,
+    pub footer: Footer,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
     pub keys: Vec<(String, String)>,
@@ -122,6 +123,13 @@ pub struct Scrollback {
     pub lines: u32,
 }
 
+// `[footer]`: the strip at the window's foot, which says the folder of
+// the pane in focus and its branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Footer {
+    pub show: bool,
+}
+
 impl Config {
     // The one place a `Config` is made, and the one list of what is
     // in it: each setting from its row, which says what it is when
@@ -164,6 +172,9 @@ impl Config {
             },
             scrollback: Scrollback {
                 lines: value::read(table, &SCROLLBACK_LINES, problems),
+            },
+            footer: Footer {
+                show: value::read(table, &FOOTER_SHOW, problems),
             },
             keys: keys(table, problems),
         }

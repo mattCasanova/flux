@@ -62,6 +62,7 @@ const fn root(state: &State) -> Root<'_> {
         sidebar: &state.sidebar,
         main_area: &state.main_area,
         window_buttons_width: state.window.buttons_width,
+        has_foot: state.footer.show,
     }
 }
 

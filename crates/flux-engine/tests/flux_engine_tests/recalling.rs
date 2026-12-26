@@ -46,7 +46,7 @@ fn up_opens_it_over_the_box_oldest_first_and_the_arrows_go_through_it() {
     );
     let card = pane.menu_card().expect("a list");
     let (_, line) = pane.boxes().pop().expect("a box");
-    assert!(card.bottom() < line.origin.y - 20.0, "clear of its header");
+    assert!(card.bottom() < line.origin.y - 9.0, "clear of its line");
     key(&mut pane, NamedKey::ArrowUp);
     assert_eq!(pane.text(), "git push origin");
     assert_eq!(list(&pane)[2], "*git push origin");

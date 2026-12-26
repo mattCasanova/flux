@@ -25,6 +25,6 @@ pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> boo
         // It is the menu's even where that has no more to scroll to.
         Some(Hit::Menu(_)) => keys::has_keyboard(state)
             .is_some_and(|pane| menus::scroll(&mut state.contents, pane, wheel)),
-        Some(Hit::Button(_) | Hit::Sidebar(_) | Hit::Gap(_)) | None => false,
+        Some(Hit::Button(_) | Hit::Sidebar(_) | Hit::Gap(_) | Hit::Foot(_)) | None => false,
     }
 }

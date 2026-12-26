@@ -6,6 +6,7 @@ use std::time::Instant;
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
 
+use crate::foot::FootSays;
 use crate::input_box::{InputBox, Painted};
 use crate::menu::OpenMenu;
 use crate::row_says::RowSays;
@@ -26,6 +27,8 @@ pub trait Frames: fmt::Debug {
     fn running_since(&self, pane: PaneId) -> Option<Instant>;
     // Asked once a row at each draw.
     fn row(&self, tab: &Tab) -> RowSays;
+    // What the strip at the window's foot says of a pane.
+    fn foot(&self, pane: PaneId) -> FootSays;
 }
 
 // A pane's box and how its keeper has it drawn.
@@ -81,5 +84,10 @@ impl<S: BuildHasher> Frames for HashMap<PaneId, PaneFrame, S> {
     // A frame says nothing of its tab.
     fn row(&self, _: &Tab) -> RowSays {
         RowSays::default()
+    }
+
+    // Nor of where its shell is.
+    fn foot(&self, _: PaneId) -> FootSays {
+        FootSays::default()
     }
 }

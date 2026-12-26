@@ -231,7 +231,6 @@ impl<'a> PaneView<'a> {
             BlockHeader {
                 heads: &strip.heads,
                 since: self.running_since,
-                is_dim: false,
             }
             .draw(
                 Rect::new(bounds.origin.x, top, bounds.size.width, tall),
@@ -459,12 +458,12 @@ mod tests {
 
     #[test]
     fn the_floor_is_twenty_columns_and_two_rows_and_half_a_cell_of_each_over_the_box() {
-        assert_eq!(floor(CELL), Size::new(164.0, 94.0));
+        assert_eq!(floor(CELL), Size::new(164.0, 75.0));
         let larger = CellSize {
             width: 10.0,
             height: 22.0,
         };
-        assert_eq!(floor(larger), Size::new(205.0, 115.0));
+        assert_eq!(floor(larger), Size::new(205.0, 96.0));
     }
 
     // The reason for the slack: a pane at its floor holds its least

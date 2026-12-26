@@ -139,6 +139,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 padding: config.window.padding,
                 terminal,
                 scrollback_lines: terminal_font::scrollback_lines(config),
+                footer: config.footer,
                 shells: Box::new(shells),
                 // Made and not yet opened: the system is asked for
                 // its clipboard at the first paste.

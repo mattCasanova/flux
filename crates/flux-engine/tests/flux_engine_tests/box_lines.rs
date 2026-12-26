@@ -29,8 +29,8 @@ const NONE: Modifiers = Modifiers {
 };
 // Those of the text, of the 96 of the window's one pane.
 const COLUMNS: usize = 94;
-// Its line, the folder and the branch, and the room around them.
-const OVER_ITS_ROWS: f32 = 29.0;
+// Its line and the room around that.
+const OVER_ITS_ROWS: f32 = 10.0;
 
 fn ends_a_line(pane: &mut Pane) {
     assert!(pane.presses(named(NamedKey::Enter), SHIFT));
@@ -196,12 +196,12 @@ fn the_output_ends_above_the_box_however_tall_that_is_and_still_scrolls() {
 fn a_small_pane_keeps_half_of_itself_and_the_smallest_shows_one_row() {
     let mut pane = Pane::at_a_prompt();
     pastes(&mut pane, "a\nb\nc\nd\ne\nf");
-    // 38 points and 16 a row, in no more than half.
+    // 19 points and 16 a row, in no more than half.
     for (tall, rows) in [
         (300.0, &["a", "b", "c", "d", "e", "f"][..]),
-        (172.0, &["d", "e", "f"]),
-        (140.0, &["e", "f"]),
-        (139.0, &["f"]),
+        (134.0, &["d", "e", "f"]),
+        (102.0, &["e", "f"]),
+        (101.0, &["f"]),
         (70.0, &["f"]),
     ] {
         pane.resizes(Size::new(WINDOW.size.width, 34.0 + tall));

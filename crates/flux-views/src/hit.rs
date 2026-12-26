@@ -17,6 +17,8 @@ pub enum Hit {
     Gap(Divider),
     // The menu that is open, over whatever is under it.
     Menu(MenuHit),
+    // The strip at the window's foot.
+    Foot(FootHit),
 }
 
 impl Hit {
@@ -26,13 +28,15 @@ impl Hit {
     #[must_use]
     pub const fn shows_the_pointer(self) -> bool {
         match self {
-            Self::Button(_) | Self::Sidebar(SidebarHit::Row(_)) | Self::Menu(MenuHit::Row(_)) => {
-                true
-            }
+            Self::Button(_)
+            | Self::Sidebar(SidebarHit::Row(_))
+            | Self::Menu(MenuHit::Row(_))
+            | Self::Foot(FootHit::Folder | FootHit::Branch) => true,
             Self::Sidebar(SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground)
             | Self::Pane(_)
             | Self::Gap(_)
-            | Self::Menu(MenuHit::Ground) => false,
+            | Self::Menu(MenuHit::Ground)
+            | Self::Foot(FootHit::Ground) => false,
         }
     }
 }
@@ -55,5 +59,14 @@ pub enum MenuHit {
     // By its number among all of the menu's, in view or not.
     Row(usize),
     // Its edge, and the line that says how many there are.
+    Ground,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FootHit {
+    // A button, by what it says.
+    Folder,
+    Branch,
+    // Between two of them, or beside the last.
     Ground,
 }
