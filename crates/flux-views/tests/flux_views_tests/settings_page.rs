@@ -1,0 +1,520 @@
+use std::time::Instant;
+
+use flux_config::Config;
+use flux_drawlist::{DrawList, Outline};
+use flux_font::{Font, Weight};
+use flux_math::{Padding, Point, Rect};
+use flux_mux::{PaneId, Tab};
+use flux_paneframe::PaneFrame;
+use flux_settings::{Part, Place, Row, SECTIONS, rows};
+use flux_testscene::{Given, given};
+use flux_views::{
+    BoxMenu, BoxShown, Context, FootSays, Frames, Hit, MainArea, PageHit, PageShown, Root, RowSays,
+    Sidebar, SidebarForm, TextField, View as _,
+};
+
+use crate::helpers::AsContext as _;
+
+const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
+// A padding the page is not inset by.
+const ROOT: Root<'static> = Root {
+    sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
+    main_area: &MainArea::new(Padding::new(10.0, 10.0)),
+    window_buttons_width: 78.0,
+    has_foot: false,
+};
+// The main area: beside the sidebar, below the title bar.
+const NAV: Rect = Rect::new(230.0, 34.0, 176.0, 566.0);
+const SECOND_NAME: Rect = Rect::new(240.0, 82.0, 156.0, 28.0);
+// A heading's line of 20 points is 26 tall: 26 over it and 18 under.
+const FIRST_ROW: Rect = Rect::new(424.0, 104.0, 558.0, 52.0);
+const THIRD_ROW: Rect = Rect::new(424.0, 216.0, 558.0, 52.0);
+// "Text size", the first row: its stepper against the row's right end.
+const LESS: Rect = Rect::new(830.0, 117.0, 26.0, 26.0);
+const NUMBER: Rect = Rect::new(856.0, 117.0, 88.0, 26.0);
+const MORE: Rect = Rect::new(944.0, 117.0, 26.0, 26.0);
+// "Font", the second, and "Bold", the fourth.
+const FONT_FIELD: Rect = Rect::new(800.0, 173.0, 170.0, 26.0);
+const BOLD_TRACK: Rect = Rect::new(930.0, 287.0, 40.0, 22.0);
+const LABEL: Font = Font::ui(13.0, Weight::Regular);
+const DETAIL: Font = Font::ui(11.5, Weight::Regular);
+
+// Whoever keeps the panes, with a page in every one.
+#[derive(Debug)]
+struct Kept {
+    place: Place,
+    rows: Vec<Row>,
+    typing: Option<(usize, TextField)>,
+    file: Option<&'static str>,
+}
+
+impl Kept {
+    fn at(place: Place) -> Self {
+        Self {
+            place,
+            rows: rows(place.section(), &Config::default()),
+            typing: None,
+            file: None,
+        }
+    }
+}
+
+impl Frames for Kept {
+    fn frame(&self, _: PaneId) -> Option<&PaneFrame> {
+        None
+    }
+
+    fn input_box(&self, _: PaneId) -> Option<BoxShown<'_>> {
+        None
+    }
+
+    fn menu(&self, _: PaneId) -> Option<BoxMenu<'_>> {
+        None
+    }
+
+    fn running_since(&self, _: PaneId) -> Option<Instant> {
+        None
+    }
+
+    fn row(&self, _: &Tab) -> RowSays {
+        RowSays::default()
+    }
+
+    fn foot(&self, _: PaneId) -> FootSays {
+        FootSays::default()
+    }
+
+    fn page(&self, _: PaneId) -> Option<PageShown<'_>> {
+        Some(PageShown {
+            place: self.place,
+            rows: &self.rows,
+            typing: self.typing.as_ref().map(|(row, field)| (*row, field)),
+            file: self.file,
+        })
+    }
+}
+
+fn context<'a>(given: &'a Given, kept: &'a Kept, pointer: Option<Point>) -> Context<'a> {
+    Context {
+        frames: kept,
+        // A page's pane is no pane with the keyboard.
+        has_keyboard: None,
+        ..given.context(pointer)
+    }
+}
+
+fn drawn_in(window: Rect, kept: &Kept, pointer: Option<Point>) -> DrawList {
+    let given = given();
+    let mut list = DrawList::new();
+    ROOT.draw(window, context(&given, kept, pointer), &mut list);
+    list
+}
+
+fn drawn(kept: &Kept) -> DrawList {
+    drawn_in(WINDOW, kept, None)
+}
+
+fn hit_in(window: Rect, kept: &Kept, at: Point) -> Option<Hit> {
+    let given = given();
+    ROOT.hit(window, context(&given, kept, None), at)
+}
+
+fn on_the_page(kept: &Kept, x: f32, y: f32) -> PageHit {
+    match hit_in(WINDOW, kept, Point::new(x, y)) {
+        Some(Hit::Page(hit)) => hit,
+        other => panic!("{other:?} is no place on the page"),
+    }
+}
+
+fn said(list: &DrawList, font: Font) -> Vec<&str> {
+    let texts = list.texts().filter(|text| text.font == font);
+    texts.map(|text| text.content.as_str()).collect()
+}
+
+fn labels(section: usize) -> Vec<&'static str> {
+    let section = SECTIONS
+        .get(section)
+        .map_or(&[][..], |section| section.rows);
+    section.iter().map(|setting| setting.label()).collect()
+}
+
+fn outlines(list: &DrawList) -> Vec<(Rect, Option<Outline>)> {
+    list.shaped()
+        .map(|(rect, _, outline)| (rect, outline))
+        .collect()
+}
+
+fn scrolled(by: usize, fits: usize) -> Place {
+    let mut place = Place::default();
+    place.scroll_down(by, fits);
+    place
+}
+
+fn typed_in(row: usize, text: &str) -> Kept {
+    let mut field = TextField::bare("", Hit::Page(PageHit::Row(row, Part::Control)));
+    let _focused = field.focus();
+    let _went_in = field.insert(text);
+    Kept {
+        typing: Some((row, field)),
+        ..Kept::at(Place::default())
+    }
+}
+
+#[test]
+fn the_page_has_the_whole_main_area_with_no_padding_and_no_pane_is_drawn_or_hit() {
+    let kept = Kept::at(Place::default());
+    let given = given();
+    let list = drawn(&kept);
+    assert!(
+        list.rects()
+            .any(|drawn| drawn == (NAV, given.theme.ui.tab_bg))
+    );
+    assert_eq!(list.cell_grids().count(), 0);
+    // In the main area's padding, clear of the sidebar's edge, and at its
+    // far corner.
+    assert_eq!(on_the_page(&kept, 240.0, 35.0), PageHit::Ground);
+    assert_eq!(on_the_page(&kept, 999.0, 599.0), PageHit::Ground);
+    // The sidebar and the title bar are their own.
+    assert!(!matches!(
+        hit_in(WINDOW, &kept, Point::new(100.0, 300.0)),
+        Some(Hit::Page(_))
+    ));
+    assert!(!matches!(
+        hit_in(WINDOW, &kept, Point::new(500.0, 10.0)),
+        Some(Hit::Page(_))
+    ));
+}
+
+#[test]
+fn a_tab_with_no_page_is_drawn_and_hit_as_its_panes() {
+    let given = given();
+    let hit = ROOT.hit(WINDOW, given.context(None), Point::new(500.0, 300.0));
+    assert!(matches!(hit, Some(Hit::Pane(_))), "{hit:?}");
+}
+
+#[test]
+fn each_part_of_a_row_is_where_it_is_drawn_and_is_what_a_point_there_hits() {
+    let kept = Kept::at(Place::default());
+    let list = drawn(&kept);
+    let boxes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
+    for part in [LESS, MORE, FONT_FIELD, BOLD_TRACK] {
+        assert!(boxes.contains(&part), "{part:?} is not among {boxes:?}");
+    }
+    let row = PageHit::Row;
+    assert_eq!(on_the_page(&kept, 843.0, 130.0), row(0, Part::Less));
+    assert_eq!(on_the_page(&kept, 900.0, 130.0), row(0, Part::Control));
+    assert_eq!(on_the_page(&kept, 957.0, 130.0), row(0, Part::More));
+    assert_eq!(on_the_page(&kept, 500.0, 130.0), row(0, Part::Body));
+    assert_eq!(on_the_page(&kept, 885.0, 186.0), row(1, Part::Control));
+    assert_eq!(on_the_page(&kept, 950.0, 298.0), row(3, Part::Control));
+    // A control's own edges, and a point just off it, which is its row's.
+    assert_eq!(on_the_page(&kept, 830.0, 117.0), row(0, Part::Less));
+    assert_eq!(on_the_page(&kept, 829.0, 117.0), row(0, Part::Body));
+    assert_eq!(on_the_page(&kept, 900.0, 116.0), row(0, Part::Body));
+    // Between two rows, and beside them.
+    assert_eq!(on_the_page(&kept, 500.0, 158.0), PageHit::Ground);
+    assert_eq!(on_the_page(&kept, 990.0, 130.0), PageHit::Ground);
+}
+
+#[test]
+fn a_number_is_in_the_middle_of_its_stepper_between_its_two_marks() {
+    let list = drawn(&Kept::at(Place::default()));
+    // "14" is 13 points wide in an 88-point box; a line of 13 points is
+    // 16.9 tall in a box of 26.
+    let number = list.texts().find(|text| text.content == "14");
+    assert_eq!(
+        number.map(|text| text.origin),
+        Some(Point::new(NUMBER.origin.x + 37.5, NUMBER.origin.y + 4.55))
+    );
+    let marks = said(&list, Font::ui(15.0, Weight::Regular));
+    assert_eq!(marks.iter().filter(|mark| **mark == "\u{2212}").count(), 4);
+    assert_eq!(marks.iter().filter(|mark| **mark == "+").count(), 4);
+}
+
+#[test]
+fn a_toggles_knob_is_at_the_far_end_when_it_is_on() {
+    let given = given();
+    let list = drawn(&Kept::at(Place::default()));
+    let white = flux_color::Color::new(1.0, 1.0, 1.0, 1.0);
+    let knobs: Vec<Rect> = list
+        .rects()
+        .filter(|(_, color)| *color == white)
+        .map(|(rect, _)| rect)
+        .collect();
+    // Bold is off and "Bright bold text", four rows below it, on.
+    assert!(
+        knobs.contains(&Rect::new(933.0, 290.0, 16.0, 16.0)),
+        "{knobs:?}"
+    );
+    assert!(
+        knobs.contains(&Rect::new(951.0, 514.0, 16.0, 16.0)),
+        "{knobs:?}"
+    );
+    let tracks: Vec<_> = list
+        .rects()
+        .filter(|(rect, _)| rect.size == BOLD_TRACK.size)
+        .collect();
+    assert!(tracks.contains(&(BOLD_TRACK, given.theme.ui.divider)));
+    assert!(tracks.contains(&(Rect::new(930.0, 511.0, 40.0, 22.0), given.theme.ui.accent)));
+}
+
+#[test]
+fn a_row_is_its_name_over_what_it_is() {
+    let list = drawn(&Kept::at(Place::default()));
+    let name = list.texts().find(|text| text.content == "Text size");
+    let detail = list
+        .texts()
+        .find(|text| text.content == "Terminal text, in points");
+    // A line of 16.9 over one of 14.95, the two in the middle of the row's
+    // 52.
+    let (first, second) = (13.0 * 1.3, 11.5 * 1.3);
+    let top = FIRST_ROW.origin.y + (FIRST_ROW.size.height - (first + second)) / 2.0;
+    assert_eq!(
+        name.map(|text| (text.origin, text.font)),
+        Some((Point::new(436.0, top), LABEL))
+    );
+    assert_eq!(
+        detail.map(|text| (text.origin, text.font)),
+        Some((Point::new(436.0, top + first), DETAIL))
+    );
+}
+
+// Eight rows fit under the heading, of the first section's nine.
+#[test]
+fn the_rows_in_view_are_drawn_and_the_rest_are_said() {
+    let all = labels(0);
+    let list = drawn(&Kept::at(Place::default()));
+    let names: Vec<&str> = said(&list, LABEL)
+        .into_iter()
+        .filter(|name| all.contains(name))
+        .collect();
+    assert_eq!(names, all.get(..8).unwrap_or_default());
+    assert!(said(&list, DETAIL).contains(&"1 more below"));
+    assert_eq!(ROOT.page_rows_that_fit(WINDOW, given().context(None)), 8);
+
+    let kept = Kept::at(scrolled(1, 8));
+    let after = drawn(&kept);
+    let names_after: Vec<&str> = said(&after, LABEL)
+        .into_iter()
+        .filter(|name| all.contains(name))
+        .collect();
+    assert_eq!(names_after, all.get(1..).unwrap_or_default());
+    assert!(said(&after, DETAIL).contains(&"1 more above"));
+    // The first in view is the section's second.
+    assert_eq!(
+        on_the_page(&kept, 500.0, 130.0),
+        PageHit::Row(1, Part::Body)
+    );
+}
+
+#[test]
+fn a_short_page_says_the_rows_off_both_its_ends() {
+    // Four rows' room under the heading, and a little over.
+    let short = Rect::new(0.0, 0.0, 1000.0, 34.0 + 70.0 + 4.0 * 56.0 + 10.0);
+    let given = given();
+    assert_eq!(ROOT.page_rows_that_fit(short, given.context(None)), 4);
+    let list = drawn_in(short, &Kept::at(scrolled(2, 4)), None);
+    let note = "2 more above \u{b7} 3 more below";
+    let drawn = list.texts().find(|text| text.content == note);
+    // Its end at the column's right, level with the heading.
+    let wide = 5.75 * 27.0;
+    assert_eq!(
+        drawn.map(|text| text.origin),
+        Some(Point::new(970.0 - wide, 60.0 + (26.0 - 14.95) / 2.0))
+    );
+    let names = said(&list, LABEL);
+    assert!(names.contains(&"Line height") && names.contains(&"Padding across"));
+    assert!(!names.contains(&"Font") && !names.contains(&"Padding down"));
+}
+
+#[test]
+fn a_page_too_short_for_a_row_still_moves_by_one() {
+    let short = Rect::new(0.0, 0.0, 1000.0, 80.0);
+    assert_eq!(ROOT.page_rows_that_fit(short, given().context(None)), 1);
+}
+
+#[test]
+fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
+    let mut place = Place::default();
+    place.show_section(1);
+    let kept = Kept::at(place);
+    let given = given();
+    let list = drawn(&kept);
+    assert!(
+        list.rects()
+            .any(|drawn| drawn == (SECOND_NAME, given.theme.ui.tab_focused_bg))
+    );
+    let heading = list
+        .texts()
+        .find(|text| text.font == Font::ui(20.0, Weight::Semibold));
+    assert_eq!(
+        heading.map(|text| (text.content.as_str(), text.origin)),
+        Some(("Sidebar", Point::new(436.0, 60.0)))
+    );
+    assert_eq!(said(&list, Font::ui(13.0, Weight::Semibold)), ["Sidebar"]);
+    let names = said(&list, LABEL);
+    for name in labels(1) {
+        assert!(names.contains(&name), "{name} is not among {names:?}");
+    }
+    assert!(!names.contains(&"Text size"));
+    assert!(!said(&list, DETAIL).iter().any(|note| note.contains("more")));
+
+    assert_eq!(on_the_page(&kept, 300.0, 66.0), PageHit::Section(0));
+    assert_eq!(on_the_page(&kept, 300.0, 96.0), PageHit::Section(1));
+    assert_eq!(on_the_page(&kept, 300.0, 126.0), PageHit::Section(2));
+    assert_eq!(on_the_page(&kept, 300.0, 156.0), PageHit::Ground);
+}
+
+#[test]
+fn the_row_the_keys_are_on_is_ringed_and_the_one_under_the_pointer_marked() {
+    let given = given();
+    let ring = Some(Outline {
+        width: 1.5,
+        color: given.theme.ui.accent,
+    });
+    let mut place = Place::default();
+    // From none to the first, and two on.
+    place.focus_down(1, 8);
+    place.focus_down(2, 8);
+    let kept = Kept::at(place);
+    let at_rest = outlines(&drawn(&kept));
+    assert!(at_rest.contains(&(THIRD_ROW, ring)));
+    assert!(!at_rest.iter().any(|(rect, _)| *rect == FIRST_ROW));
+
+    let over_less = Point::new(843.0, 130.0);
+    let pointed = outlines(&drawn_in(WINDOW, &kept, Some(over_less)));
+    assert!(pointed.contains(&(FIRST_ROW, None)));
+    assert!(pointed.contains(&(THIRD_ROW, ring)));
+
+    // A section's name under the pointer is marked, fainter than the one shown.
+    let list = drawn_in(WINDOW, &kept, Some(Point::new(300.0, 96.0)));
+    let ui = &given.theme.ui;
+    let faint = ui.tab_bg.between(ui.tab_focused_bg);
+    assert!(list.rects().any(|drawn| drawn == (SECOND_NAME, faint)));
+}
+
+#[test]
+fn a_control_under_the_pointer_is_lighter_and_no_other_is() {
+    let given = given();
+    let ui = &given.theme.ui;
+    let lighter = ui.popup_bg.between(ui.popup_selected_bg);
+    let kept = Kept::at(Place::default());
+    let list = drawn_in(WINDOW, &kept, Some(Point::new(843.0, 130.0)));
+    let lighter_ones: Vec<Rect> = list
+        .rects()
+        .filter(|(_, color)| *color == lighter)
+        .map(|(rect, _)| rect)
+        .collect();
+    assert_eq!(lighter_ones, [LESS]);
+    assert!(list.rects().any(|drawn| drawn == (MORE, ui.popup_bg)));
+}
+
+#[test]
+fn a_row_typed_in_shows_its_field_ringed_with_what_is_typed_and_a_caret() {
+    let given = given();
+    let kept = typed_in(0, "16");
+    let list = drawn(&kept);
+    let ring = Some(Outline {
+        width: 1.5,
+        color: given.theme.ui.accent,
+    });
+    assert!(outlines(&list).contains(&(NUMBER, ring)));
+    let texts = said(&list, LABEL);
+    assert!(texts.contains(&"16"));
+    assert!(!texts.contains(&"14"), "the value typed over is not drawn");
+    // Nine points inside the field, after two digits of 6.5.
+    let typed = list.texts().find(|text| text.content == "16");
+    assert_eq!(
+        typed.map(|text| text.origin),
+        Some(Point::new(865.0, NUMBER.origin.y + 4.55))
+    );
+    let caret = ROOT.caret_area(WINDOW, context(&given, &kept, None));
+    let caret = caret.unwrap_or_else(|| panic!("the field has no caret"));
+    assert!(caret.origin.x >= 878.0 && caret.right() <= NUMBER.right());
+    assert!(caret.origin.y >= NUMBER.origin.y && caret.bottom() <= NUMBER.bottom());
+}
+
+#[test]
+fn a_font_typed_in_is_in_its_own_field() {
+    let kept = typed_in(1, "SF Mono");
+    let list = drawn(&kept);
+    let typed = list.texts().find(|text| text.content == "SF Mono");
+    assert_eq!(
+        typed.map(|text| text.origin),
+        Some(Point::new(809.0, FONT_FIELD.origin.y + 4.55))
+    );
+    assert!(!said(&list, LABEL).contains(&"Menlo"));
+    assert!(
+        said(&list, LABEL).contains(&"14"),
+        "the other rows are as they were"
+    );
+}
+
+#[test]
+fn a_field_scrolled_off_the_page_has_no_caret() {
+    let given = given();
+    let kept = Kept {
+        place: scrolled(1, 8),
+        ..typed_in(0, "16")
+    };
+    assert_eq!(ROOT.caret_area(WINDOW, context(&given, &kept, None)), None);
+    assert!(!said(&drawn(&kept), LABEL).contains(&"16"));
+}
+
+#[test]
+fn a_font_at_rest_keeps_the_end_of_a_long_name_in_view() {
+    let mut config = Config::default();
+    config.font.family = "A Monospace Font With A Very Long Name".to_owned();
+    let kept = Kept {
+        rows: rows(0, &config),
+        ..Kept::at(Place::default())
+    };
+    // 152 points inside the field: 23 letters of 6.5.
+    let list = drawn(&kept);
+    let at = Point::new(809.0, FONT_FIELD.origin.y + 4.55);
+    let shown = list.texts().find(|text| text.origin == at);
+    assert_eq!(
+        shown.map(|text| text.content.as_str()),
+        Some("t With A Very Long Name")
+    );
+}
+
+#[test]
+fn the_foot_of_the_list_says_where_the_settings_are_saved_or_that_they_are_not() {
+    // 136 points for it: 23 letters of 5.75.
+    let at_the_foot = Point::new(250.0, 600.0 - 14.95 - 14.0);
+    let foot = |file| {
+        let kept = Kept {
+            file,
+            ..Kept::at(Place::default())
+        };
+        let list = drawn(&kept);
+        let said = list.texts().find(|text| text.origin == at_the_foot);
+        said.map(|text| text.content.clone())
+    };
+    assert_eq!(
+        foot(Some("~/.config/flux/config.toml")).as_deref(),
+        Some("\u{2026}/flux/config.toml")
+    );
+    assert_eq!(foot(Some("~/flux.toml")).as_deref(), Some("~/flux.toml"));
+    assert_eq!(foot(None).as_deref(), Some("No settings file"));
+}
+
+#[test]
+fn a_page_narrower_than_its_controls_draws_nothing_outside_itself() {
+    let narrow = Rect::new(0.0, 0.0, 420.0, 600.0);
+    let main = Rect::new(230.0, 34.0, 190.0, 566.0);
+    let list = drawn_in(narrow, &Kept::at(Place::default()), None);
+    let nav = Rect::new(230.0, 34.0, 76.0, 566.0);
+    assert!(
+        list.rects().any(|(rect, _)| rect == nav),
+        "two fifths of it"
+    );
+    for (item, clip) in list.clipped() {
+        let is_the_pages =
+            matches!(item, flux_drawlist::Item::Text(text) if text.content == "Text size");
+        if is_the_pages {
+            assert_eq!(clip, Some(main));
+        }
+    }
+}

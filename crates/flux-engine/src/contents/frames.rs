@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::PaneFrame;
-use flux_views::{BoxMenu, BoxShown, FootSays, Frames, RowSays};
+use flux_views::{BoxMenu, BoxShown, FootSays, Frames, PageShown, RowSays};
 
 use super::Contents;
 use crate::pane_content::PaneContent;
@@ -49,5 +49,10 @@ impl Frames for Contents {
 
     fn foot(&self, pane: PaneId) -> FootSays {
         drawn(self, pane).map_or_default(PaneContent::foot)
+    }
+
+    // No pane holds a page yet: every one has a shell.
+    fn page(&self, _: PaneId) -> Option<PageShown<'_>> {
+        None
     }
 }

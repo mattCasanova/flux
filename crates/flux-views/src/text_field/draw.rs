@@ -149,7 +149,7 @@ fn under(words: Rect, start: f32, end: f32, thick: f32) -> Rect {
 
 // The text being composed, as tall as the caret; else the caret.
 pub(super) fn caret_area(field: &TextField, bounds: Rect, context: Context<'_>) -> Rect {
-    let words = words_rect(bounds, context.text);
+    let words = words_rect(field, bounds, context.text);
     let line = line(field, words, context);
     let caret = caret_rect(words, line.caret);
     line.composing.map_or(caret, |span| {
@@ -175,8 +175,10 @@ fn draw_at_rest(field: &TextField, words: Rect, context: Context<'_>, list: &mut
 
 impl View for TextField {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        list.icon(self.icon, icon_rect(bounds), context.theme.ui.input_dim);
-        let words = words_rect(bounds, context.text);
+        if let Some(icon) = self.icon {
+            list.icon(icon, icon_rect(bounds), context.theme.ui.input_dim);
+        }
+        let words = words_rect(self, bounds, context.text);
         if self.focused {
             draw_typing(self, words, context, list);
         } else {
@@ -200,8 +202,9 @@ fn icon_rect(bounds: Rect) -> Rect {
 
 // One line's height, in the middle of the field, from after the icon
 // to the field's end.
-fn words_rect(bounds: Rect, text: &dyn Measure) -> Rect {
-    let left = (bounds.origin.x + ICON_SIZE + FIELD_GAP).min(bounds.right());
+fn words_rect(field: &TextField, bounds: Rect, text: &dyn Measure) -> Rect {
+    let icon = field.icon.map_or(0.0, |_| ICON_SIZE + FIELD_GAP);
+    let left = (bounds.origin.x + icon).min(bounds.right());
     let height = text.line_height(FONT);
     Rect::new(
         left,

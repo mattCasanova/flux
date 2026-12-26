@@ -59,6 +59,10 @@ impl Frames for Says {
     fn foot(&self, _: PaneId) -> FootSays {
         self.0.clone()
     }
+
+    fn page(&self, _: PaneId) -> Option<flux_views::PageShown<'_>> {
+        None
+    }
 }
 
 fn says(folder: Option<&str>, branch: Option<&str>) -> Says {

@@ -1,5 +1,6 @@
 use flux_keys::Action;
 use flux_mux::{Divider, PaneId};
+use flux_settings::Part;
 
 // What is under a point, as the views drew it. A view never says what
 // a press there does: the same place means one thing to a left press,
@@ -19,6 +20,8 @@ pub enum Hit {
     Menu(MenuHit),
     // The strip at the window's foot.
     Foot(FootHit),
+    // The settings page, where the tab in front is its.
+    Page(PageHit),
 }
 
 impl Hit {
@@ -31,12 +34,14 @@ impl Hit {
             Self::Button(_)
             | Self::Sidebar(SidebarHit::Row(_))
             | Self::Menu(MenuHit::Row(_))
-            | Self::Foot(FootHit::Folder | FootHit::Branch) => true,
+            | Self::Foot(FootHit::Folder | FootHit::Branch)
+            | Self::Page(PageHit::Section(_) | PageHit::Row(..)) => true,
             Self::Sidebar(SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground)
             | Self::Pane(_)
             | Self::Gap(_)
             | Self::Menu(MenuHit::Ground)
-            | Self::Foot(FootHit::Ground) => false,
+            | Self::Foot(FootHit::Ground)
+            | Self::Page(PageHit::Ground) => false,
         }
     }
 }
@@ -68,5 +73,16 @@ pub enum FootHit {
     Folder,
     Branch,
     // Between two of them, or beside the last.
+    Ground,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PageHit {
+    // A section's name in the list at the left, by its place there.
+    Section(usize),
+    // A row, by its place among the section's, in view or not, and the
+    // part of it.
+    Row(usize, Part),
+    // Anywhere else on it.
     Ground,
 }

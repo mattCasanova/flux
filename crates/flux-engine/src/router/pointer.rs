@@ -63,8 +63,9 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
         Some(Hit::Gap(gap)) => press_gap(state, gap),
         Some(Hit::Menu(MenuHit::Row(index))) => keys::has_keyboard(state)
             .is_some_and(|pane| menus::pick(&mut state.contents, pane, index)),
-        // What a press on one of the strip's buttons does comes later.
-        Some(Hit::Menu(MenuHit::Ground) | Hit::Foot(_)) | None => false,
+        // What a press on one of the strip's buttons does comes later, and
+        // one on the settings page with the page.
+        Some(Hit::Menu(MenuHit::Ground) | Hit::Foot(_) | Hit::Page(_)) | None => false,
     };
     changed || left_search || closed_a_menu
 }
@@ -146,6 +147,7 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
                 | Hit::Pane(_)
                 | Hit::Menu(_)
                 | Hit::Foot(_)
+                | Hit::Page(_)
                 | Hit::Sidebar(SidebarHit::Row(_) | SidebarHit::Search | SidebarHit::Ground),
             )
             | None => PointerShape::Arrow,

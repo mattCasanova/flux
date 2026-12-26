@@ -74,6 +74,7 @@ flux-lookup = { path = "crates/flux-lookup" }
 flux-mux = { path = "crates/flux-mux" }
 flux-notices = { path = "crates/flux-notices" }
 flux-paths = { path = "crates/flux-paths" }
+flux-settings = { path = "crates/flux-settings" }
 flux-views = { path = "crates/flux-views" }
 flux-cells = { path = "crates/flux-cells" }
 flux-blocks = { path = "crates/flux-blocks" }

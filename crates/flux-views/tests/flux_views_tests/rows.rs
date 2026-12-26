@@ -62,6 +62,10 @@ impl Frames for Said {
     fn foot(&self, _: PaneId) -> flux_views::FootSays {
         flux_views::FootSays::default()
     }
+
+    fn page(&self, _: PaneId) -> Option<flux_views::PageShown<'_>> {
+        None
+    }
 }
 
 fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>) -> RowSays {

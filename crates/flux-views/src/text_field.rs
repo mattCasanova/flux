@@ -16,7 +16,8 @@ mod draw;
 // its place. The editing is `line_edit.rs`'s.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextField {
-    icon: Icon,
+    // Before its words, where it has one.
+    icon: Option<Icon>,
     placeholder: &'static str,
     // What a point on it is: each field is a place of its own.
     hit: Hit,
@@ -29,6 +30,16 @@ pub struct TextField {
 impl TextField {
     #[must_use]
     pub const fn new(icon: Icon, placeholder: &'static str, hit: Hit) -> Self {
+        Self::with(Some(icon), placeholder, hit)
+    }
+
+    // Words alone, from its left edge.
+    #[must_use]
+    pub const fn bare(placeholder: &'static str, hit: Hit) -> Self {
+        Self::with(None, placeholder, hit)
+    }
+
+    const fn with(icon: Option<Icon>, placeholder: &'static str, hit: Hit) -> Self {
         Self {
             icon,
             placeholder,

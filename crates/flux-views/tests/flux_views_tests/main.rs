@@ -18,6 +18,7 @@ mod pane;
 mod root;
 mod rows;
 mod seam;
+mod settings_page;
 mod sidebar;
 mod sidebar_draw;
 mod sidebar_rail;

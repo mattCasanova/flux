@@ -1,0 +1,96 @@
+use flux_drawlist::DrawList;
+use flux_font::Measure;
+use flux_math::{Padding, Point, Rect};
+use flux_settings::{Place, Row};
+
+use crate::constants::PAGE_FIELD_PAD;
+use crate::hit::{Hit, PageHit};
+use crate::text_field::TextField;
+use crate::view::{Context, View};
+
+mod draw;
+mod laid;
+
+// The settings page as its keeper has it at this moment: where the person
+// is on it, the rows of the section shown, each saying what the window
+// has, and the field of the row being typed in.
+#[derive(Clone, Copy, Debug)]
+pub struct PageShown<'a> {
+    pub place: Place,
+    // All of the section's, in view or not.
+    pub rows: &'a [Row],
+    // By its place among them.
+    pub typing: Option<(usize, &'a TextField)>,
+    // Where the settings are saved, as it is to be said. None where they
+    // are saved nowhere.
+    pub file: Option<&'a str>,
+}
+
+// The old Flux's page (`ui/page.rs`), in the whole main area: a column of
+// sections at the left, and at the right the rows of the one shown, each a
+// name over a line of what it is, with its control at its right end. Built
+// for one draw or one hit.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SettingsPage<'a>(pub(crate) PageShown<'a>);
+
+impl SettingsPage<'_> {
+    // What of the page is at a point of it.
+    fn at(self, bounds: Rect, text: &dyn Measure, at: Point) -> PageHit {
+        let laid = laid::out(bounds, &self.0, text);
+        let on_a_row = laid.rows.iter().find_map(|row| {
+            let part = row
+                .control
+                .parts()
+                .into_iter()
+                .find(|(place, _)| place.contains(at));
+            part.map(|(_, part)| part)
+                .or_else(|| row.rect.contains(at).then_some(flux_settings::Part::Body))
+                .map(|part| PageHit::Row(row.index, part))
+        });
+        on_a_row
+            .or_else(|| {
+                let section = laid.sections.iter().position(|name| name.contains(at));
+                section.map(PageHit::Section)
+            })
+            .unwrap_or(PageHit::Ground)
+    }
+
+    // Where the caret of the field typed in is, while its row is in view.
+    pub(crate) fn caret_area(self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        let (typed_in, field) = self.0.typing?;
+        let laid = laid::out(bounds, &self.0, context.text);
+        let row = laid.rows.iter().find(|row| row.index == typed_in)?;
+        field.caret_area(words_in(row.control.field()), context)
+    }
+}
+
+// How many rows a page in `bounds` shows at once: what a key that moves a
+// screen of them moves by.
+pub(crate) fn rows_that_fit(bounds: Rect, text: &dyn Measure) -> usize {
+    laid::rows_that_fit(bounds, text)
+}
+
+// A field's words, inside its box.
+const fn words_in(field: Rect) -> Rect {
+    field.inset(Padding::new(PAGE_FIELD_PAD, 0.0))
+}
+
+impl View for SettingsPage<'_> {
+    fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
+        let laid = laid::out(bounds, &self.0, context.text);
+        let under = context
+            .pointer
+            .filter(|at| bounds.contains(*at))
+            .map(|at| self.at(bounds, context.text, at));
+        list.clip(bounds, |list| {
+            draw::page(&self.0, &laid, under, context, list);
+        });
+    }
+
+    // All of it is its own: there is no pane under it.
+    fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
+        bounds
+            .contains(at)
+            .then(|| Hit::Page(self.at(bounds, context.text, at)))
+    }
+}

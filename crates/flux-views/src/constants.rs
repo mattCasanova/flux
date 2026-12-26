@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use flux_color::Color;
+
 // The old Flux's title bar: its height, and its sidebar button's
 // 16-point icon with the room on each side of it.
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -220,3 +222,47 @@ pub(crate) const BRIGHT_AFTER: u8 = 8;
 // toward black where this goes toward the background, so dim text
 // is fainter on a light theme too.
 pub(crate) const DIM_STRENGTH: f32 = 0.66;
+// The old Flux's settings page (`ui/page.rs`): the list of sections down
+// its left, no wider than this share of a narrow page, with the room
+// inside it, a name's row, the room over the first and between two, and
+// under the line at its foot.
+pub(crate) const PAGE_NAV_WIDTH: f32 = 176.0;
+pub(crate) const PAGE_NAV_SHARE: f32 = 0.4;
+pub(crate) const PAGE_NAV_PAD: f32 = 10.0;
+pub(crate) const PAGE_NAV_ROW: f32 = 30.0;
+pub(crate) const PAGE_NAV_TOP: f32 = 18.0;
+pub(crate) const PAGE_NAV_GAP: f32 = 2.0;
+pub(crate) const PAGE_FOOT_BOTTOM: f32 = 14.0;
+pub(crate) const PAGE_NO_FILE: &str = "No settings file";
+// Then the rows' column: the room either side of it, the most it is wide,
+// its heading with the room over and under it, a row with the room inside
+// each end of its mark and between two, and between a row's words and its
+// control.
+pub(crate) const PAGE_PAD: f32 = 30.0;
+pub(crate) const PAGE_MOST_WIDTH: f32 = 680.0;
+pub(crate) const PAGE_HEADING_SIZE: f32 = 20.0;
+pub(crate) const PAGE_HEADING_TOP: f32 = 26.0;
+pub(crate) const PAGE_HEADING_GAP: f32 = 18.0;
+pub(crate) const PAGE_ROW: f32 = 56.0;
+pub(crate) const PAGE_ROW_PAD: f32 = 12.0;
+pub(crate) const PAGE_ROW_GAP: f32 = 4.0;
+pub(crate) const PAGE_CONTROL_GAP: f32 = 16.0;
+pub(crate) const PAGE_RADIUS: f32 = 7.0;
+// The line round the row the keys are on, and round a field typed in.
+pub(crate) const FOCUS_RING: f32 = 1.5;
+// The old Flux's controls (`ui/kit/controls.rs`): the height all but the
+// toggle share; the toggle, with the room round its knob; a stepper's
+// buttons, the number between them and their marks; and a field, with the
+// room inside each end of it.
+pub(crate) const CONTROL_HEIGHT: f32 = 26.0;
+pub(crate) const TOGGLE_WIDTH: f32 = 40.0;
+pub(crate) const TOGGLE_HEIGHT: f32 = 22.0;
+pub(crate) const TOGGLE_INSET: f32 = 3.0;
+pub(crate) const TOGGLE_KNOB: Color = Color::new(1.0, 1.0, 1.0, 1.0);
+pub(crate) const STEPPER_BUTTON: f32 = 26.0;
+pub(crate) const STEPPER_VALUE: f32 = 88.0;
+pub(crate) const STEPPER_MARK_SIZE: f32 = 15.0;
+pub(crate) const STEPPER_LESS: &str = "\u{2212}";
+pub(crate) const STEPPER_MORE: &str = "+";
+pub(crate) const PAGE_FIELD_WIDTH: f32 = 170.0;
+pub(crate) const PAGE_FIELD_PAD: f32 = 9.0;

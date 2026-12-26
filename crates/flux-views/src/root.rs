@@ -105,6 +105,13 @@ impl Root<'_> {
         self.main_area.box_byte(self.main(bounds), on, context)
     }
 
+    // How many rows a settings page shows at once: what a key that moves a
+    // screen of them moves by.
+    #[must_use]
+    pub fn page_rows_that_fit(self, bounds: Rect, context: Context<'_>) -> usize {
+        MainArea::page_rows_that_fit(self.main(bounds), context)
+    }
+
     // How many rows of the menu that is open are in view. None where there is
     // no menu, or no room for a row of it: then it is not drawn, and is to
     // close, as it would take keys unseen.

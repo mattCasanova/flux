@@ -9,6 +9,7 @@ use crate::hit::Hit;
 use crate::menu::MenuView;
 use crate::pane::{self, PaneView};
 use crate::pane_spot::{OutputSpot, PaneSpot};
+use crate::settings_page::{self, SettingsPage};
 use crate::view::{Context, View};
 
 // Beside the sidebar: the panes of the tab in front, as the old Flux
@@ -101,6 +102,9 @@ impl MainArea {
     // Where the caret of the pane that has the keyboard is, where that is in
     // its box: where a program has its own is not said.
     pub(crate) fn caret_area(&self, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+        if let Some(page) = page(context) {
+            return page.caret_area(bounds, context);
+        }
         let (id, place) = self.typed_at(bounds, context)?;
         pane_view(id, context)?.caret_area(place, context)
     }
@@ -160,6 +164,12 @@ impl MainArea {
         Some(MenuView { open, anchor, pane })
     }
 
+    // How many rows a settings page shows at once, the main area being
+    // `bounds`.
+    pub(crate) fn page_rows_that_fit(bounds: Rect, context: Context<'_>) -> usize {
+        settings_page::rows_that_fit(bounds, context.text)
+    }
+
     pub const fn take_hold(&mut self, gap: Divider) {
         self.held = Some(gap);
     }
@@ -203,6 +213,13 @@ impl MainArea {
     }
 }
 
+// The settings page, where the tab in front is its: it has the whole main
+// area, with no padding round it, and no pane is drawn or hit there.
+fn page(context: Context<'_>) -> Option<SettingsPage<'_>> {
+    let pane = context.tabs.current_tab()?.focus();
+    context.frames.page(pane).map(SettingsPage)
+}
+
 fn pane_view(id: PaneId, context: Context<'_>) -> Option<PaneView<'_>> {
     let frame = context.frames.frame(id)?;
     Some(PaneView {
@@ -216,6 +233,9 @@ fn pane_view(id: PaneId, context: Context<'_>) -> Option<PaneView<'_>> {
 impl View for MainArea {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         list.rect(bounds, context.theme.background);
+        if let Some(page) = page(context) {
+            return page.draw(bounds, context, list);
+        }
         let Some(tab) = context.tabs.current_tab() else {
             return;
         };
@@ -250,6 +270,9 @@ impl View for MainArea {
     // A gap, else a pane, anywhere inside it. No point is in both,
     // and one in the padding is in neither, as in the old Flux.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
+        if let Some(page) = page(context) {
+            return page.hit(bounds, context, at);
+        }
         let tab = context.tabs.current_tab()?;
         let room = self.panes_room(bounds);
         tab.divider_at(at, room).map(Hit::Gap).or_else(|| {

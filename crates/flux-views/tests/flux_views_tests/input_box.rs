@@ -323,6 +323,10 @@ impl Frames for Kept<'_> {
     fn foot(&self, _: PaneId) -> flux_views::FootSays {
         flux_views::FootSays::default()
     }
+
+    fn page(&self, _: PaneId) -> Option<flux_views::PageShown<'_>> {
+        None
+    }
 }
 
 struct Seen {
