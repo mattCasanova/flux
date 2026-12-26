@@ -31,6 +31,39 @@ impl Live {
         }
     }
 
+    // `of` backwards: what a window that has these runs on, as the settings
+    // file would say it, for the settings page. What a window does not take
+    // as it runs is Flux's own value, and no row of the page shows it.
+    #[must_use]
+    pub(crate) fn settings(self, face: &FaceNamed) -> Config {
+        let own = Config::default();
+        Config {
+            font: terminal_font::font_settings(
+                self.terminal.font(),
+                &face.family,
+                face.line_height,
+            ),
+            window: flux_config::Window {
+                padding: self.padding,
+                ..own.window
+            },
+            sidebar: self.sidebar,
+            theme: flux_config::Theme {
+                bold_is_bright: self.terminal.bold_is_bright(),
+                ..own.theme
+            },
+            cursor: flux_config::Cursor {
+                style: terminal_font::cursor_setting(self.terminal.cursor()),
+            },
+            terminal: own.terminal,
+            scrollback: flux_config::Scrollback {
+                lines: terminal_font::scrollback_setting(self.scrollback_lines),
+            },
+            footer: self.footer,
+            keys: own.keys,
+        }
+    }
+
     // What a window that has these has once the settings file, which said
     // `said`, says `says`. Each setting the file changed is the file's, and
     // each it did not stays as the window has it: a sidebar closed with its
@@ -218,5 +251,39 @@ mod tests {
             has.with_what_changed(&said, &face("Courier", 2.0)),
             face("Menlo", 2.0)
         );
+    }
+
+    // The settings page shows these and works from them, so nothing a
+    // window takes as it runs may be lost on the way there and back.
+    #[test]
+    fn the_settings_of_what_a_window_has_say_all_of_it() {
+        let has = Live {
+            sidebar: flux_config::Sidebar {
+                shown: false,
+                rail: true,
+                animate: false,
+                width: 311.0,
+            },
+            padding: Padding::new(3.0, 5.0),
+            terminal: TerminalStyle::new(Font {
+                size: 17.5,
+                weight: Weight::Bold,
+                slant: flux_font::Slant::Italic,
+                ..said().terminal.font()
+            })
+            .with_bold_is_bright(!said().terminal.bold_is_bright())
+            .with_cursor(CursorShape::Underline),
+            scrollback_lines: 7,
+            footer: flux_config::Footer {
+                show: !said().footer.show,
+            },
+        };
+        let face = FaceNamed {
+            family: "Menlo".to_owned(),
+            line_height: 1.55,
+        };
+        let settings = has.settings(&face);
+        assert_eq!(Live::of(&settings), has);
+        assert_eq!(FaceNamed::of(&settings.font), face);
     }
 }

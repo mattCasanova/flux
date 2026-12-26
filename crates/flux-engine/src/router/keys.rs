@@ -4,7 +4,7 @@ use flux_mux::PaneId;
 use flux_views::Sidebar;
 
 use super::{State, actions, editing};
-use crate::contents::Contents;
+use crate::contents::{Contents, pages};
 use crate::handed::Handed;
 use crate::typing::{Outcome, Pasted, Typed, Typing};
 
@@ -70,27 +70,45 @@ pub(super) fn pick(state: &mut State, action: Action, handed: Handed<'_>) -> boo
 // It is worked out each time and never kept, so it cannot say a pane
 // that has closed or a sidebar that has let the keys go.
 #[derive(Clone, Copy)]
-enum Typist {
+pub(super) enum Typist {
     Sidebar,
     Pane(PaneId),
+    // The settings page, in a pane's place.
+    Page(PaneId),
 }
 
 // The pane in focus has the keys whenever the sidebar has not. Whether
 // they are its box's or its program's is the pane's to say, as that turns
 // on its shell (`pane_box.rs`). Nobody has them once the last tab has
 // closed and Flux is on its way out.
-fn typist(state: &State) -> Option<Typist> {
+pub(super) fn typist(state: &State) -> Option<Typist> {
     if state.sidebar.has_keys() {
         return Some(Typist::Sidebar);
     }
-    state.mux.current_tab().map(|tab| Typist::Pane(tab.focus()))
+    page_in_front(state)
+        .map(Typist::Page)
+        .or_else(|| state.mux.current_tab().map(|tab| Typist::Pane(tab.focus())))
 }
 
-// None where the sidebar has them. Whether the window has the keyboard is no
-// matter: a line of the menu bar acts here too.
+// The pane of the tab in front, where it holds the settings page.
+pub(super) fn page_in_front(state: &State) -> Option<PaneId> {
+    let pane = state.mux.current_tab()?.focus();
+    pages::holds(&state.contents, pane).then_some(pane)
+}
+
+pub(super) fn page_with_the_keys(state: &State) -> Option<PaneId> {
+    match typist(state)? {
+        Typist::Page(pane) => Some(pane),
+        Typist::Sidebar | Typist::Pane(_) => None,
+    }
+}
+
+// None where the sidebar has them, or the settings page: a page's pane has
+// no shell. Whether the window has the keyboard is no matter: a line of the
+// menu bar acts here too.
 pub(super) fn pane_with_the_keys(state: &State) -> Option<PaneId> {
     match typist(state)? {
-        Typist::Sidebar => None,
+        Typist::Sidebar | Typist::Page(_) => None,
         Typist::Pane(pane) => Some(pane),
     }
 }
@@ -106,7 +124,7 @@ pub(super) fn pane_with_the_keys(state: &State) -> Option<PaneId> {
 // focus.
 pub(super) fn has_keyboard(state: &State) -> Option<PaneId> {
     match typist(state)? {
-        Typist::Sidebar => None,
+        Typist::Sidebar | Typist::Page(_) => None,
         Typist::Pane(pane) => state.window_has_keyboard.then_some(pane),
     }
 }
@@ -130,7 +148,8 @@ fn hand(
 ) -> Typed<bool> {
     match typist {
         Some(Typist::Sidebar) => in_the_sidebar(sidebar, typed),
-        Some(Typist::Pane(pane)) => contents.type_in(pane, typed),
+        // What fills the panes asks its pages first.
+        Some(Typist::Pane(pane) | Typist::Page(pane)) => contents.type_in(pane, typed),
         None => Typed::nothing(),
     }
 }

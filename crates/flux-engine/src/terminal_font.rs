@@ -51,6 +51,53 @@ const fn font(settings: &flux_config::Font) -> Font {
     }
 }
 
+// `style` and `scrollback_lines` backwards: the settings a window that
+// draws its text so runs on, for the settings page, which shows what the
+// window has. Each value the settings cannot say is one no setting made.
+pub(crate) fn font_settings(font: Font, family: &str, line_height: f32) -> flux_config::Font {
+    flux_config::Font {
+        family: family.to_owned(),
+        size: font.size,
+        weight: match font.weight {
+            Weight::Regular => FontWeight::Normal,
+            Weight::Bold => FontWeight::Bold,
+            Weight::Semibold => {
+                log::error!(
+                    "the terminal's text is semibold, which no setting says: the settings page says it is not bold"
+                );
+                FontWeight::Normal
+            }
+        },
+        style: match font.slant {
+            Slant::Upright => FontStyle::Normal,
+            Slant::Italic => FontStyle::Italic,
+        },
+        line_height,
+    }
+}
+
+pub(crate) fn cursor_setting(shape: CursorShape) -> CursorStyle {
+    match shape {
+        CursorShape::Block => CursorStyle::Block,
+        CursorShape::Underline => CursorStyle::Underline,
+        CursorShape::Bar => {
+            log::error!(
+                "the terminal's cursor is a bar, which no setting says: the settings page says it is a block"
+            );
+            CursorStyle::Block
+        }
+    }
+}
+
+pub(crate) fn scrollback_setting(lines: usize) -> u32 {
+    u32::try_from(lines).unwrap_or_else(|_| {
+        log::error!(
+            "a pane keeps {lines} lines, more than a setting can say: the settings page says the most it can"
+        );
+        u32::MAX
+    })
+}
+
 // The renderer's own line names the family really used and the cell
 // in pixels, when it measures it.
 pub(crate) fn say(font: Font, text: &dyn Measure) {
@@ -77,7 +124,9 @@ mod tests {
 
     use flux_views::TerminalStyle;
 
-    use super::{face, font, say, scrollback_lines, style};
+    use super::{
+        cursor_setting, face, font, font_settings, say, scrollback_lines, scrollback_setting, style,
+    };
 
     fn settings(weight: FontWeight, style: FontStyle) -> flux_config::Font {
         flux_config::Font {
@@ -212,5 +261,38 @@ mod tests {
                     .to_owned()
             )]
         );
+    }
+
+    // No setting makes any of these, so each is a slip somewhere else: it
+    // is said, and the page shows the nearest thing a setting says.
+    #[test]
+    fn a_semibold_font_is_logged_and_shown_as_not_bold() {
+        let semibold = Font {
+            weight: Weight::Semibold,
+            slant: Slant::Italic,
+            ..TERMINAL_FONT
+        };
+        let (settings, lines) = logged(|| font_settings(semibold, "Menlo", 1.5));
+        assert_eq!(
+            (settings.weight, settings.style, settings.line_height),
+            (FontWeight::Normal, FontStyle::Italic, 1.5)
+        );
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].0, Level::Error);
+    }
+
+    #[test]
+    fn a_bar_for_a_cursor_is_logged_and_shown_as_a_block() {
+        let (style, lines) = logged(|| cursor_setting(CursorShape::Bar));
+        assert_eq!(style, CursorStyle::Block);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!(lines[0].0, Level::Error);
+    }
+
+    #[test]
+    fn more_lines_than_a_setting_can_say_are_logged_and_shown_as_the_most() {
+        let (most, lines) = logged(|| scrollback_setting(usize::MAX));
+        assert_eq!((most, lines.len()), (u32::MAX, 1), "{lines:?}");
+        assert_eq!(logged(|| scrollback_setting(10_000)), (10_000, Vec::new()));
     }
 }

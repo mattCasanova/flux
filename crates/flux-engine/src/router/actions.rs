@@ -4,7 +4,7 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, editing, paste, refusal, scene, way_out};
+use super::{State, editing, page, paste, refusal, scene, way_out};
 use crate::handed::Handed;
 use crate::typing::Undoing;
 
@@ -33,6 +33,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::Cut => editing::cut(state, handed.now),
         Action::Copy => editing::copy(state, handed.now),
         Action::Paste => paste::paste(state, handed.now),
+        Action::OpenSettings => page::open(state, handed.now),
     }
 }
 
@@ -54,6 +55,9 @@ fn close_tab(state: &mut State) {
 }
 
 fn split(state: &mut State, axis: Axis, handed: Handed<'_>) {
+    if page::refuses_a_split(state, handed.now) {
+        return;
+    }
     let room = scene::panes_room(state);
     let cell = state.contents.cell(handed.text);
     if let Err(refused) = MainArea::split(axis, room, cell, &mut state.mux) {

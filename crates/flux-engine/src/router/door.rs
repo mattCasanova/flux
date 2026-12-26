@@ -1,4 +1,7 @@
+use std::mem;
 use std::time::Instant;
+
+use flux_config::Change;
 
 use super::state::{State, StateStart};
 use super::{clock, panes, rail};
@@ -52,6 +55,12 @@ impl Door {
         let changed = change(&mut self.state);
         let more_changed = make_it_hold(&mut self.state, handed);
         more_changed || changed
+    }
+
+    // The lines of the settings file the settings page asked for, taken
+    // once. No keep follows: taking them changes no tab and no room.
+    pub(super) fn asked_to_save(&mut self) -> Vec<Change> {
+        mem::take(&mut self.state.to_save)
     }
 
     // The clock's way in. It is handed a moment and no measurer, so

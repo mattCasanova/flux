@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use flux_config::{Footer, Sidebar as SidebarSettings};
+use flux_config::{Change, Footer, Sidebar as SidebarSettings};
 use flux_input::Modifiers;
 use flux_keys::{Keyboard, Keymap};
 use flux_math::{Padding, Point, Size};
@@ -53,6 +53,9 @@ pub struct StateStart {
     pub scrollback_lines: usize,
     // The strip at the window's foot: `[footer]`.
     pub footer: Footer,
+    // Where the settings are saved, for the settings page to say. None
+    // where nothing names their folder.
+    pub settings_file: Option<PathBuf>,
     pub shells: Box<dyn MakeShell>,
     // What a paste reads: the system's clipboard, or what stands in
     // for it in a test.
@@ -91,6 +94,10 @@ pub(super) struct State {
     // The terminal's font the window is to have, which is the renderer's:
     // the engine asks for it after every change.
     pub(super) face: FaceNamed,
+    pub(super) settings_file: Option<PathBuf>,
+    // The lines of the settings file a press on the settings page asked
+    // for, until the engine takes them for the writer.
+    pub(super) to_save: Vec<Change>,
     pub(super) notices: Notices,
     pub(super) menu_bar: MenuLink,
     pub(super) quitting: bool,
@@ -138,6 +145,8 @@ impl State {
             },
             face_said: start.face.clone(),
             face: start.face,
+            settings_file: start.settings_file,
+            to_save: Vec::new(),
             notices: Notices::new(),
             menu_bar: MenuLink::new(),
             quitting: false,

@@ -5,14 +5,16 @@ use flux_paneframe::PaneFrame;
 use flux_views::{BoxMenu, BoxShown, FootSays, Frames, PageShown, RowSays};
 
 use super::Contents;
+use crate::page::Page;
 use crate::pane_content::PaneContent;
 
 // `keep` gives every open pane its content before anything is drawn,
 // so a pane asked for with none is a way of changing the tabs that
-// did not end in `keep`.
+// did not end in `keep`. A page's pane has none, and that is no slip.
 fn drawn(contents: &Contents, pane: PaneId) -> Option<&PaneContent> {
     let content = contents.panes.get(&pane);
-    if content.is_none() && contents.missed.borrow_mut().insert(pane) {
+    let missed = content.is_none() && !contents.pages.contains_key(&pane);
+    if missed && contents.missed.borrow_mut().insert(pane) {
         log::error!(
             "{pane:?} is drawn and nothing fills it: it is drawn empty, and this is said once"
         );
@@ -51,8 +53,7 @@ impl Frames for Contents {
         drawn(self, pane).map_or_default(PaneContent::foot)
     }
 
-    // No pane holds a page yet: every one has a shell.
-    fn page(&self, _: PaneId) -> Option<PageShown<'_>> {
-        None
+    fn page(&self, pane: PaneId) -> Option<PageShown<'_>> {
+        self.pages.get(&pane).map(Page::shown)
     }
 }

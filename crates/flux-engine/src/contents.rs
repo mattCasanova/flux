@@ -16,6 +16,7 @@ use crate::branches::{BranchAsked, BranchRead};
 use crate::history::ForHistory;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Unfilled};
+use crate::page::Page;
 use crate::pane_content::{PaneContent, Telling};
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, ShellStart};
@@ -26,6 +27,7 @@ pub(crate) mod completions;
 mod frames;
 pub(crate) mod live;
 pub(crate) mod menus;
+pub(crate) mod pages;
 pub(crate) mod selected;
 
 // What fills each pane, kept by the pane's id, outside the mux. How
@@ -47,6 +49,8 @@ pub(crate) struct Contents {
     scrollback_lines: usize,
     maker: Box<dyn MakeShell>,
     panes: HashMap<PaneId, PaneContent>,
+    // The settings pages, each in a pane no shell fills (`pages.rs`).
+    pages: HashMap<PaneId, Page>,
     // The panes a frame was asked for and there was none, so that
     // each is said once and not at every draw. Asking only reads, so
     // this alone is changed behind a `&self`.
@@ -102,6 +106,7 @@ impl Contents {
             scrollback_lines,
             maker,
             panes: HashMap::new(),
+            pages: HashMap::new(),
             missed: RefCell::new(HashSet::new()),
             was: None,
             told_it_has_keyboard: None,
@@ -161,7 +166,7 @@ impl Contents {
             // Only a tab with a pane that has nothing yet is laid
             // out here. A tab behind is too: its pane's shell starts
             // at what the pane would hold in front.
-            if panes.iter().any(|pane| !self.panes.contains_key(pane)) {
+            if panes.iter().any(|pane| self.is_empty(*pane)) {
                 let on_screen = index == tabs.current();
                 let setup = TerminalSetup::new(with.theme.palette())
                     .with_scrollback_lines(self.scrollback_lines);
@@ -184,6 +189,7 @@ impl Contents {
             }
             stays
         });
+        self.pages.retain(|pane, _| open.contains(pane));
         self.missed.get_mut().retain(|pane| open.contains(pane));
         let a_pane_is_to_close = !kept.unfilled.is_empty() || !self.ended(tabs).is_empty();
         if !a_pane_is_to_close {
@@ -196,6 +202,11 @@ impl Contents {
             .for_each(|content| content.stamp(with.now));
         kept.ended = self.ended(tabs);
         kept
+    }
+
+    // Neither a content nor a page.
+    fn is_empty(&self, pane: PaneId) -> bool {
+        !self.panes.contains_key(&pane) && !self.pages.contains_key(&pane)
     }
 
     fn ended(&self, tabs: &Mux) -> Vec<PaneId> {
@@ -250,6 +261,10 @@ impl Contents {
 
     fn fill(&mut self, start: ShellStart<'_>, on_screen: bool, kept: &mut Kept) {
         let ShellStart { pane, size, .. } = start;
+        // A page's pane has no shell.
+        if self.pages.contains_key(&pane) {
+            return;
+        }
         let Entry::Vacant(empty) = self.panes.entry(pane) else {
             return;
         };
@@ -289,6 +304,9 @@ impl Contents {
     // once a pane, here or where its frame is asked for, and never
     // with what was typed.
     pub(crate) fn type_in(&mut self, pane: PaneId, typing: Typing<'_>) -> Typed<bool> {
+        if let Some(page) = self.pages.get_mut(&pane) {
+            return pages::type_in(page, typing);
+        }
         let Some(content) = self.panes.get_mut(&pane) else {
             if self.missed.get_mut().insert(pane) {
                 log::error!(

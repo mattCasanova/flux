@@ -53,3 +53,24 @@ fn with_no_settings_file_the_log_says_the_width_is_not_saved_once() {
     let ((), again) = logged(|| saved.keep_sidebar_width(300.0));
     assert_eq!(at(&again, Level::Info), Vec::<&str>::new());
 }
+
+// The page asks only for what a press changed, so each line it asks for is
+// written, the same value twice too.
+#[test]
+fn a_line_the_settings_page_asked_for_is_saved_as_it_was_asked() {
+    let (mut saved, asked) = saved();
+    let size = flux_config::rows::FONT_SIZE;
+    for points in [15.0, 16.0, 15.0] {
+        saved.keep(size.set_to(points));
+    }
+    assert_eq!(
+        *asked.borrow(),
+        [size.set_to(15.0), size.set_to(16.0), size.set_to(15.0)]
+    );
+    let mut nowhere = Saved::new(None, &Config::default());
+    let ((), said) = logged(|| nowhere.keep(size.set_to(15.0)));
+    assert_eq!(
+        at(&said, Level::Info),
+        ["[font] size = 15 is not saved: there is no settings file to save it in"]
+    );
+}

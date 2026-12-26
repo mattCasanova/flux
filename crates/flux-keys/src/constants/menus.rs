@@ -12,6 +12,8 @@ pub const MENUS: [Menu; 6] = [
         entries: &[
             Entry::System(SystemItem::About),
             Entry::Separator,
+            Entry::Action(Action::OpenSettings),
+            Entry::Separator,
             Entry::System(SystemItem::Services),
             Entry::Separator,
             Entry::System(SystemItem::Hide),

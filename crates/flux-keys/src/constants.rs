@@ -34,6 +34,7 @@ actions! {
     View: "View" {
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
         SidebarRail => "sidebar_rail", "Shrink sidebar to icons";
+        OpenSettings => "open_settings", "Settings";
         Quit => "quit", "Quit Flux";
     }
 }
@@ -41,7 +42,7 @@ actions! {
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 36] = [
+pub(crate) const LATER_ACTIONS: [&str; 35] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -75,7 +76,6 @@ pub(crate) const LATER_ACTIONS: [&str; 36] = [
     "font_bigger",
     "font_smaller",
     "font_reset",
-    "open_settings",
     "open_config",
     "pick_theme",
 ];
@@ -133,7 +133,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 19] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 20] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -146,6 +146,9 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 19] {
     } else {
         (CONTROL, LINUX_LEADER)
     };
+    // The old Flux's: Ctrl alone on Linux, where no shell reads a comma
+    // with it.
+    let settings = if mac { MAC_LEADER } else { CONTROL };
     [
         (Action::NewTab, Chord::new(leader, KeySpec::Char('t'))),
         (Action::CloseTab, Chord::new(sibling, KeySpec::Char('w'))),
@@ -186,6 +189,10 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 19] {
             Chord::new(leader, KeySpec::Char('b')),
         ),
         (Action::SidebarRail, Chord::new(sibling, KeySpec::Char('b'))),
+        (
+            Action::OpenSettings,
+            Chord::new(settings, KeySpec::Char(',')),
+        ),
         (Action::Quit, Chord::new(leader, KeySpec::Char('q'))),
     ]
 }

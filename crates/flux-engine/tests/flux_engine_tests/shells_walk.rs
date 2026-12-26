@@ -145,6 +145,10 @@ const ACTIONS: [Action; 18] = [
 // Those of a line being typed, all of them now and then.
 const EDITS: [Action; 4] = [Action::Copy, Action::Cut, Action::Undo, Action::Redo];
 const EDITS_EVERY: usize = 23;
+// The settings page is opened and closed again now and then, and not by the
+// dice: its pane has no shell, which every check after a step would take
+// for a pane left without one.
+const SETTINGS_EVERY: usize = 61;
 // What a walk's clipboard holds. Every shell of a walk is a test
 // card, whose program asks for no marks round a paste: a pane is
 // sent this with a return for its line break, and the search field
@@ -167,7 +171,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // that one which changes the tabs or the layout ends by keeping the
 // panes; only this walk checks that the keep then leaves every shell
 // right, whatever the call was.
-const METHODS: [&str; 7] = [
+const METHODS: [&str; 8] = [
     "resize",
     "input",
     "pick",
@@ -175,6 +179,7 @@ const METHODS: [&str; 7] = [
     "run",
     "tick",
     "cell_changed",
+    "asked_to_save",
 ];
 const INPUT_KINDS: usize = 14;
 const NEWS_KINDS: usize = 8;
@@ -1047,6 +1052,54 @@ impl Walk {
                 self.check(&format!("{when}, {action:?}"));
             }
         }
+        if step.is_multiple_of(SETTINGS_EVERY) {
+            self.the_settings_page_comes_and_goes(when);
+            self.check(&format!("{when}, the settings page come and gone"));
+        }
+    }
+
+    // The settings page opens in a tab of its own, whose pane gets no
+    // shell. It is closed again, and the pane that was in front brought
+    // back where it is still open, so the walk goes on from where it was.
+    // With no tab to be had nothing opens. A pane whose shell had ended
+    // may be closed by either call, as by any.
+    fn the_settings_page_comes_and_goes(&mut self, when: &str) {
+        let before = every_pane(&self.router);
+        let focus = self.router.tabs().current_tab().map(Tab::focus);
+        let made = self.shells.made().len();
+        self.run(Action::OpenSettings);
+        let open = every_pane(&self.router);
+        let new: Vec<PaneId> = open
+            .into_iter()
+            .filter(|pane| !before.contains(pane))
+            .collect();
+        assert!(new.len() <= 1, "{when}: the page is one pane");
+        assert_eq!(
+            self.shells.made().len(),
+            made,
+            "{when}: no shell is made for the page's pane"
+        );
+        self.called.insert("asked_to_save");
+        assert_eq!(
+            self.router.asked_to_save(),
+            [],
+            "{when}: an open page asks for nothing to be saved"
+        );
+        if new.is_empty() {
+            return;
+        }
+        self.run(Action::CloseTab);
+        let left = every_pane(&self.router);
+        assert!(
+            left.iter().all(|pane| before.contains(pane)),
+            "{when}: the page is gone, and no pane came of it: {left:?}"
+        );
+        for _ in 0..self.router.tabs().tabs().len() {
+            if self.router.tabs().current_tab().map(Tab::focus) == focus {
+                break;
+            }
+            self.run(Action::NextTab);
+        }
     }
 
     // An action, by one of the three ways there are to run one. The
@@ -1589,7 +1642,9 @@ impl Walk {
 fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() {
     for action in Action::ALL {
         assert!(
-            *action == Action::Quit || ACTIONS.contains(action) || EDITS.contains(action),
+            [Action::Quit, Action::OpenSettings].contains(action)
+                || ACTIONS.contains(action)
+                || EDITS.contains(action),
             "{action:?} is not in the walk"
         );
     }

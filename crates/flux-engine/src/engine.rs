@@ -118,8 +118,7 @@ impl Engine<Window, Renderer, SystemClock> {
             window.scale(),
             terminal_font::face(&config.font),
         )?;
-        let terminal = terminal_font::style(config);
-        terminal_font::say(terminal.font(), &renderer);
+        terminal_font::say(terminal_font::style(config).font(), &renderer);
         // Whatever a thread has to tell the engine wakes the window's
         // loop, and the thread never knows there is a window. A
         // `Wake` is `Clone`: what starts a thread is handed one made
@@ -143,10 +142,11 @@ impl Engine<Window, Renderer, SystemClock> {
                 theme: settings::theme(&settings::themes(folder), config.theme.name.as_deref())?,
                 sidebar: config.sidebar,
                 padding: config.window.padding,
-                terminal,
+                terminal: terminal_font::style(config),
                 face: FaceNamed::of(&config.font),
                 scrollback_lines: terminal_font::scrollback_lines(config),
                 footer: config.footer,
+                settings_file: folder.map(flux_config::file_in),
                 shells: Box::new(shells),
                 // Made and not yet opened: the system is asked for
                 // its clipboard at the first paste.
@@ -243,6 +243,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         let changed = self.hand_on_the_font(now) || changed;
         if changed {
             self.window.request_redraw();
+        }
+        for change in self.router.asked_to_save() {
+            self.saved.keep(change);
         }
         if let Some(width) = self.router.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);

@@ -631,6 +631,7 @@ mod tests {
                 face: FaceNamed::of(&Config::default().font),
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 footer: Config::default().footer,
+                settings_file: None,
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),
                 branches: Box::new(NobodyLooks),

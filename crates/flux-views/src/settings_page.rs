@@ -1,15 +1,20 @@
+use std::path::Path;
+
 use flux_drawlist::DrawList;
 use flux_font::Measure;
 use flux_math::{Padding, Point, Rect};
 use flux_settings::{Place, Row};
 
-use crate::constants::PAGE_FIELD_PAD;
+use crate::constants::{PAGE_FIELD_PAD, PAGE_ROW};
 use crate::hit::{Hit, PageHit};
 use crate::text_field::TextField;
 use crate::view::{Context, View};
 
 mod draw;
 mod laid;
+
+// How far apart two rows are: what a turn of the wheel is counted in.
+pub const PAGE_ROW_HEIGHT: f32 = PAGE_ROW;
 
 // The settings page as its keeper has it at this moment: where the person
 // is on it, the rows of the section shown, each saying what the window
@@ -21,9 +26,8 @@ pub struct PageShown<'a> {
     pub rows: &'a [Row],
     // By its place among them.
     pub typing: Option<(usize, &'a TextField)>,
-    // Where the settings are saved, as it is to be said. None where they
-    // are saved nowhere.
-    pub file: Option<&'a str>,
+    // Where the settings are saved. None where they are saved nowhere.
+    pub file: Option<&'a Path>,
 }
 
 // The old Flux's page (`ui/page.rs`), in the whole main area: a column of

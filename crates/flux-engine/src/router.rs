@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use flux_config::Change;
 use flux_drawlist::DrawList;
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::Action;
@@ -21,6 +22,7 @@ mod editing;
 mod keys;
 mod live;
 mod news;
+mod page;
 mod panes;
 mod paste;
 mod pointer;
@@ -129,6 +131,12 @@ impl Router {
     // size its pane has now. True when what is drawn has changed.
     pub fn cell_changed(&mut self, handed: Handed<'_>) -> bool {
         self.door.change(handed, |_| true)
+    }
+
+    // What a press on the settings page asked to have saved, each line of
+    // the file once: the engine hands them to whoever writes the file.
+    pub fn asked_to_save(&mut self) -> Vec<Change> {
+        self.door.asked_to_save()
     }
 
     #[must_use]

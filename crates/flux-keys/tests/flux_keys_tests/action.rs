@@ -58,6 +58,7 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::Paste, "paste"),
         (Action::ToggleSidebar, "toggle_sidebar"),
         (Action::SidebarRail, "sidebar_rail"),
+        (Action::OpenSettings, "open_settings"),
         (Action::Quit, "quit"),
     ];
     for (action, name) in names {

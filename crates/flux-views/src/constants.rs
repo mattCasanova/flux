@@ -234,6 +234,8 @@ pub(crate) const PAGE_NAV_TOP: f32 = 18.0;
 pub(crate) const PAGE_NAV_GAP: f32 = 2.0;
 pub(crate) const PAGE_FOOT_BOTTOM: f32 = 14.0;
 pub(crate) const PAGE_NO_FILE: &str = "No settings file";
+// What its tab's row says.
+pub(crate) const PAGE_NAME: &str = "Settings";
 // Then the rows' column: the room either side of it, the most it is wide,
 // its heading with the room over and under it, a row with the room inside
 // each end of its mark and between two, and between a row's words and its

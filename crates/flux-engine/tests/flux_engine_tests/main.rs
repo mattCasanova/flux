@@ -40,6 +40,8 @@ mod saved;
 mod seam;
 mod search;
 mod selecting;
+mod settings_page;
+mod settings_saved;
 mod shell_ends;
 mod shell_news;
 mod shells;

@@ -76,6 +76,11 @@ impl Place {
         self.focus_on(next, fits);
     }
 
+    // The keys go to a row that was pressed, which is in view where it is.
+    pub fn focus_on_row(&mut self, row: usize) {
+        self.focus = Some(row.min(self.last()));
+    }
+
     pub fn scroll_down(&mut self, by: usize, fits: usize) {
         let most = self.rows().len().saturating_sub(fits.max(1));
         self.first_row = self.first_row.saturating_add(by).min(most);

@@ -1,7 +1,8 @@
+use std::path::PathBuf;
 use std::time::Instant;
 
 use flux_config::Config;
-use flux_drawlist::{DrawList, Outline};
+use flux_drawlist::{DrawList, Icon, Outline};
 use flux_font::{Font, Weight};
 use flux_math::{Padding, Point, Rect};
 use flux_mux::{PaneId, Tab};
@@ -45,7 +46,7 @@ struct Kept {
     place: Place,
     rows: Vec<Row>,
     typing: Option<(usize, TextField)>,
-    file: Option<&'static str>,
+    file: Option<PathBuf>,
 }
 
 impl Kept {
@@ -89,7 +90,7 @@ impl Frames for Kept {
             place: self.place,
             rows: &self.rows,
             typing: self.typing.as_ref().map(|(row, field)| (*row, field)),
-            file: self.file,
+            file: self.file.as_deref(),
         })
     }
 }
@@ -483,9 +484,9 @@ fn a_font_at_rest_keeps_the_end_of_a_long_name_in_view() {
 fn the_foot_of_the_list_says_where_the_settings_are_saved_or_that_they_are_not() {
     // 136 points for it: 23 letters of 5.75.
     let at_the_foot = Point::new(250.0, 600.0 - 14.95 - 14.0);
-    let foot = |file| {
+    let foot = |file: Option<&str>| {
         let kept = Kept {
-            file,
+            file: file.map(PathBuf::from),
             ..Kept::at(Place::default())
         };
         let list = drawn(&kept);
@@ -493,10 +494,18 @@ fn the_foot_of_the_list_says_where_the_settings_are_saved_or_that_they_are_not()
         said.map(|text| text.content.clone())
     };
     assert_eq!(
-        foot(Some("~/.config/flux/config.toml")).as_deref(),
+        foot(Some("/Users/someone/.config/flux/config.toml")).as_deref(),
         Some("\u{2026}/flux/config.toml")
     );
-    assert_eq!(foot(Some("~/flux.toml")).as_deref(), Some("~/flux.toml"));
+    assert_eq!(
+        foot(Some("/Users/someone/flux.toml")).as_deref(),
+        Some("~/flux.toml"),
+        "from home"
+    );
+    assert_eq!(
+        foot(Some("/etc/flux.toml")).as_deref(),
+        Some("/etc/flux.toml")
+    );
     assert_eq!(foot(None).as_deref(), Some("No settings file"));
 }
 
@@ -517,4 +526,28 @@ fn a_page_narrower_than_its_controls_draws_nothing_outside_itself() {
             assert_eq!(clip, Some(main));
         }
     }
+}
+
+// Its folder is nothing the page is about, so the row names the page.
+#[test]
+fn the_row_of_a_tab_that_holds_the_page_says_settings_beside_its_own_icon() {
+    let list = drawn(&Kept::at(Place::default()));
+    let in_the_sidebar = |x: f32| x < NAV.origin.x;
+    let icons: Vec<Icon> = list
+        .icons()
+        .filter(|(_, rect, _)| in_the_sidebar(rect.origin.x) && rect.origin.y > 68.0)
+        .map(|(icon, _, _)| icon)
+        .collect();
+    assert_eq!(icons.len(), given().tabs.tabs().len(), "one a tab");
+    assert!(
+        icons.iter().all(|icon| *icon == Icon::Settings),
+        "{icons:?}"
+    );
+    let names: Vec<&str> = list
+        .texts()
+        .filter(|text| in_the_sidebar(text.origin.x) && text.origin.y > 68.0)
+        .map(|text| text.content.as_str())
+        .collect();
+    assert_eq!(names.len(), icons.len(), "a name a row and no second line");
+    assert!(names.iter().all(|name| *name == "Settings"), "{names:?}");
 }

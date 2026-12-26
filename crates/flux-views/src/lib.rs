@@ -37,7 +37,7 @@ pub use menu::{Menu, MenuAnswer, MenuKind, MenuRow, MenuRows, MenuTone, OpenMenu
 pub use pane_spot::{OutputSpot, PaneSpot};
 pub use root::Root;
 pub use row_says::{Dot, RowSays};
-pub use settings_page::PageShown;
+pub use settings_page::{PAGE_ROW_HEIGHT, PageShown};
 pub use sidebar::{Sidebar, SidebarForm};
 pub use terminal_style::TerminalStyle;
 pub use text_field::TextField;

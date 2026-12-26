@@ -13,6 +13,7 @@ use crate::constants::{
 };
 use crate::fit;
 use crate::hit::PageHit;
+use crate::one_line::path_said;
 use crate::view::{Context, View as _};
 
 const LABEL: Font = Font::ui(TEXT_SIZE, Weight::Regular);
@@ -114,7 +115,10 @@ impl Painter<'_, '_> {
         let text = self.context.text;
         let room = 4.0_f32.mul_add(-PAGE_NAV_PAD, nav.size.width);
         let said = match self.page.file {
-            Some(file) => fit::cut_path(file, DETAIL, room, text),
+            Some(file) => {
+                let file = path_said(file, self.context.home);
+                fit::cut_path(&file, DETAIL, room, text)
+            }
             None => fit::cut(PAGE_NO_FILE, DETAIL, room, text),
         };
         let Some(said) = said else {

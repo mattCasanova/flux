@@ -70,6 +70,7 @@ fn the_tab_and_rail_chords_are_the_old_flux_s_on_both_platforms() {
         (Action::NewTab, "cmd+t"),
         (Action::CloseTab, "cmd+shift+w"),
         (Action::SidebarRail, "cmd+shift+b"),
+        (Action::OpenSettings, "cmd+,"),
         (Action::NextTab, "cmd+]"),
         (Action::PrevTab, "cmd+["),
     ];
@@ -77,6 +78,7 @@ fn the_tab_and_rail_chords_are_the_old_flux_s_on_both_platforms() {
         (Action::NewTab, "ctrl+shift+t"),
         (Action::CloseTab, "ctrl+alt+w"),
         (Action::SidebarRail, "ctrl+alt+b"),
+        (Action::OpenSettings, "ctrl+,"),
         (Action::NextTab, "ctrl+pagedown"),
         (Action::PrevTab, "ctrl+pageup"),
     ];

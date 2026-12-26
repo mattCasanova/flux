@@ -747,6 +747,7 @@ dependencies = [
  "flux-paths",
  "flux-pty",
  "flux-renderer",
+ "flux-settings",
  "flux-shell",
  "flux-shellsession",
  "flux-terminal",

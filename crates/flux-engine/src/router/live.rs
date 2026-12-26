@@ -1,13 +1,14 @@
 use std::time::Instant;
 
-use flux_config::Sidebar as SidebarSettings;
+use flux_config::{Config, Sidebar as SidebarSettings};
 use flux_notices::Notice;
+use flux_settings::Change;
 use flux_views::SidebarForm;
 
 use super::state::sidebar_form;
 use super::{State, refusal};
 use crate::contents;
-use crate::live::{Live, SettingsRead};
+use crate::live::{FaceNamed, Live, SettingsRead};
 
 // The settings file changed while Flux runs. What it says now and did not
 // say before is taken, and the rest is left as the window has it
@@ -66,6 +67,28 @@ pub(super) const fn has(state: &State) -> Live {
         terminal: state.contents.terminal(),
         scrollback_lines: state.contents.scrollback_lines(),
         footer: state.footer,
+    }
+}
+
+// What the window runs on, as the settings file would say it: what the
+// settings page shows, and what a press on it works from.
+pub(super) fn settings(state: &State) -> Config {
+    has(state).settings(&state.face)
+}
+
+// A setting changed on the page. The window has it at once, and its line
+// of the file waits for the engine, which hands it to the writer. `live`
+// is what the file last said and stays so: the file has not said this yet.
+// The sidebar's width is not handed on: it is saved as a width dragged to
+// is, when the window settles with it.
+pub(super) fn set(state: &mut State, change: &Change) {
+    let had = has(state);
+    let mut settings = had.settings(&state.face);
+    change.put_in(&mut settings);
+    put(state, had, Live::of(&settings));
+    state.face = FaceNamed::of(&settings.font);
+    if !matches!(change, Change::SidebarWidth(_)) {
+        state.to_save.push(change.line());
     }
 }
 

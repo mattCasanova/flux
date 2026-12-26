@@ -16,10 +16,10 @@ impl Settings for SettingsFile {
     }
 }
 
-// What the settings file holds of the settings Flux itself changes,
-// so each is saved when it comes to differ and at no other time:
-// whatever changed it (a drag today, the settings page later) need
-// not say so. Nothing is asked twice.
+// What Flux itself saves in the settings file. The sidebar's width is
+// saved when it comes to differ from what the file holds and at no other
+// time, so whatever changed it (a drag, the settings page) need not say
+// so. Every other setting is saved as the settings page asks (`keep`).
 #[derive(Debug)]
 pub struct Saved {
     // None when there is no settings file to save in: nothing names
@@ -46,10 +46,11 @@ impl Saved {
             return;
         }
         self.sidebar_width = width;
-        self.save(flux_config::rows::SIDEBAR_WIDTH.set_to(width));
+        self.keep(flux_config::rows::SIDEBAR_WIDTH.set_to(width));
     }
 
-    fn save(&mut self, change: Change) {
+    // A line of the file the settings page asked for.
+    pub fn keep(&mut self, change: Change) {
         let Some(settings) = &self.settings else {
             log::info!("{change} is not saved: there is no settings file to save it in");
             return;

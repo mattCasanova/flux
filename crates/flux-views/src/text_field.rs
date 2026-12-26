@@ -3,6 +3,7 @@ use std::mem;
 use flux_drawlist::Icon;
 use flux_input::{Composing, KeyInput, Modifiers};
 use flux_math::Rect;
+use flux_paneframe::By;
 
 use crate::hit::Hit;
 use crate::line_edit::{Answer, Holds, LineEdit};
@@ -158,6 +159,12 @@ impl TextField {
 
     pub fn end(&mut self) {
         self.line.typed_mut().end();
+    }
+
+    // All of it, to be typed over.
+    pub fn select_all(&mut self) {
+        let end = self.text().len();
+        let _selected = self.line.typed_mut().select(0, end, By::Character);
     }
 
     pub fn clear(&mut self) {

@@ -19,6 +19,11 @@ The app: a library, and the `flux` binary whose `main` only calls `run`.
 - No place that opens or closes a pane makes or drops a shell:
   `Contents::keep` does. The only pane left is never closed for a shell
   that could not start.
+- A pane holds a shell's content or the settings page, never both
+  (`contents/pages.rs`). What reads a pane's content asks the pages
+  first. The page changes nothing itself: what it asks for is done at
+  the next keep (`router/page.rs`), and `State.live` stays what the
+  file last said. (Claude's, 2026-12-26; Matt has not read it.)
 - Errors are handled at the highest level that can. Then comes a
   switch, each arm one call into a file of its own (Matt, 2026-12-22).
   A rule lives in a part or a model crate, never in an arm.

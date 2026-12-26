@@ -35,6 +35,7 @@ flux-words = { workspace = true }
 flux-renderer = { workspace = true }
 flux-theme = { workspace = true }
 flux-config = { workspace = true }
+flux-settings = { workspace = true }
 flux-drawlist = { workspace = true }
 flux-font = { workspace = true }
 flux-log = { workspace = true }

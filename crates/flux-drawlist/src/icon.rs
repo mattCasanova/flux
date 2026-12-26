@@ -7,5 +7,6 @@ pub enum Icon {
     PanelLeft,
     Plus,
     Search,
+    Settings,
     SquareTerminal,
 }

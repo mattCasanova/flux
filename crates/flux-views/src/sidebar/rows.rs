@@ -6,8 +6,8 @@ use flux_theme::Theme;
 use super::Sidebar;
 use super::words::{FIRST_FONT, SECOND_FONT, Words};
 use crate::constants::{
-    DOT, DOT_REACH, DOT_RING, ICON_SIZE, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET, ROW_PADDING,
-    SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
+    DOT, DOT_REACH, DOT_RING, ICON_SIZE, PAGE_NAME, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET,
+    ROW_PADDING, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
 };
 use crate::row_says::Dot;
 use crate::view::Context;
@@ -42,7 +42,14 @@ pub(super) fn draw(
         }
         let says = context.frames.row(tab);
         let icon = icon_place(row);
-        list.icon(Icon::SquareTerminal, icon, look.ink);
+        // A tab that holds the settings page says so, and no folder.
+        let is_the_page = context.frames.page(tab.focus()).is_some();
+        let (drawn, name) = if is_the_page {
+            (Icon::Settings, PAGE_NAME.to_owned())
+        } else {
+            (Icon::SquareTerminal, tab.title(context.home))
+        };
+        list.icon(drawn, icon, look.ink);
         if let Some(dot) = says.dot {
             draw_dot(dot, icon, look.ground, context.theme, list);
         }
@@ -51,8 +58,7 @@ pub(super) fn draw(
         }
         let left = icon.right() + ROW_ICON_GAP;
         let room = words_room(open_row).right() - left;
-        let Words { first, second } =
-            Words::of(&says, &tab.title(context.home), room, context.text);
+        let Words { first, second } = Words::of(&says, &name, room, context.text);
         let [above, under] = lines(row, left, second.is_some(), context);
         // As a rail opens, its words stop where the row's room does.
         list.clip(words_room(row), |list| {

@@ -22,6 +22,7 @@ mod marked_shells;
 mod menu_link;
 mod news;
 mod own_writes;
+mod page;
 mod pane_box;
 mod pane_content;
 mod pane_shell;

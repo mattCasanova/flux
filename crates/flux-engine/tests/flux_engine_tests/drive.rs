@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
@@ -81,6 +81,8 @@ pub(crate) const fn handed(now: Instant) -> Handed<'static> {
 // How many lines a pane of these tests keeps of what has left its
 // screen: more than any of them writes.
 pub(crate) const LINES_KEPT: usize = 10_000;
+// Under the made-up home.
+pub(crate) const SETTINGS_FILE: &str = ".config/flux/config.toml";
 
 // A Mac's: its three buttons cover the title bar's first 78 points.
 pub(crate) const WINDOW: WindowShape = WindowShape {
@@ -144,6 +146,8 @@ pub(crate) fn start_with(
         // None, so the panes' room is all of the main area: the tests
         // of the strip (`foot.rs`) turn it on.
         footer: Footer { show: false },
+        // Where the settings page says they are saved: nothing is.
+        settings_file: Some(Path::new(HOME).join(SETTINGS_FILE)),
         shells,
         // Nothing on it: the tests of a paste (`paste.rs`) put
         // their own there.

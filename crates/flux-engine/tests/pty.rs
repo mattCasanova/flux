@@ -169,6 +169,7 @@ fn start(
         scrollback_lines: LINES_KEPT,
         // None: the tests that read it (`with_the_strip`) turn it on.
         footer: Footer { show: false },
+        settings_file: None,
         shells,
         clipboard,
         branches: Box::new(NobodyLooks),

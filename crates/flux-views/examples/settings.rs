@@ -29,7 +29,7 @@ const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 640.0);
 const SCALE: Scale = Scale(2.0);
 const BUTTONS_WIDTH: f32 = 78.0;
 const SIDEBAR_WIDTH: f32 = 230.0;
-const FILE: &str = "~/.config/flux/config.toml";
+const FILE: &str = "/Users/someone/.config/flux/config.toml";
 // On the "more" of the first row's stepper.
 const ON_MORE: Point = Point::new(957.0, 130.0);
 const ROWS_IN_VIEW: usize = 8;
@@ -84,7 +84,7 @@ impl Frames for Kept {
             place: self.place,
             rows: &self.rows,
             typing: self.typing.as_ref().map(|(row, field)| (*row, field)),
-            file: Some(FILE),
+            file: Some(Path::new(FILE)),
         })
     }
 }

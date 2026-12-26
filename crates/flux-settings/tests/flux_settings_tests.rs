@@ -520,3 +520,14 @@ fn a_section_is_shown_from_its_top_and_the_sections_go_round() {
     place.show_section(99);
     assert_eq!(place.section(), 2, "no further than the last");
 }
+
+#[test]
+fn a_row_pressed_has_the_keys_and_the_page_stays_where_it_is() {
+    let mut place = Place::default();
+    place.scroll_down(2, 4);
+    place.focus_on_row(4);
+    assert_eq!((place.focus(), place.first_row()), (Some(4), 2));
+    assert_eq!(place.setting_in_focus(), Some(Setting::Italic));
+    place.focus_on_row(99);
+    assert_eq!(place.focus(), Some(8), "no further than the last");
+}

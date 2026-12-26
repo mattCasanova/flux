@@ -77,12 +77,16 @@ const fn is_unseen(character: char) -> bool {
 // A folder as a header and the strip at the window's foot say it: under
 // the home folder, from `~`.
 pub(crate) fn folder_said(folder: &HiddenBytes, home: Option<&Path>) -> String {
-    let folder = Path::new(OsStr::from_bytes(folder.as_bytes()));
-    let under_home = home.and_then(|home| folder.strip_prefix(home).ok());
+    path_said(Path::new(OsStr::from_bytes(folder.as_bytes())), home)
+}
+
+// The same of a file.
+pub(crate) fn path_said(path: &Path, home: Option<&Path>) -> String {
+    let under_home = home.and_then(|home| path.strip_prefix(home).ok());
     let text = match under_home {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
         Some(rest) => format!("~/{}", rest.to_string_lossy()),
-        None => folder.to_string_lossy().into_owned(),
+        None => path.to_string_lossy().into_owned(),
     };
     path_in_a_line(&text)
 }

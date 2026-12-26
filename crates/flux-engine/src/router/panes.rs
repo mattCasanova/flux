@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_mux::PaneId;
 
-use super::{State, keys, refusal, scene, way_out};
+use super::{State, keys, page, refusal, scene, way_out};
 use crate::contents::{beside, completions, menus};
 use crate::handed::Handed;
 use crate::keep_with::KeepWith;
@@ -11,7 +11,9 @@ use crate::kept::{Kept, Round, Unfilled};
 
 // What fills the panes is brought back in step with the mux and the
 // layout, and where a pane's shell has ended, or could not be
-// started, the mux is brought back in step with that. Then each pane is
+// started, the mux is brought back in step with that. Before it, what the
+// settings page asked for is done, and after it the page is told what the
+// window then has (`page.rs`). Then each pane is
 // put in the folder its shell says it is in. True when what is drawn
 // changed, a tab's row among it.
 //
@@ -31,6 +33,7 @@ use crate::kept::{Kept, Round, Unfilled};
 // the mux, what fills the panes, the notices and the way out, and
 // no one of them knows the others.
 pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
+    let page_asked = page::answer(state, handed.now);
     let shows_another = in_rounds(state, handed);
     let moved = folders_follow(state);
     ask_for_branches(state);
@@ -38,7 +41,8 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let rows_changed = state.contents.rows_changed();
     let menu_changed = fit_the_menu(state, handed);
     let beside_changed = look_beside(state, handed.now);
-    moved || rows_changed || shows_another || menu_changed || beside_changed
+    let page_changed = page::show(state, handed) || page_asked;
+    moved || rows_changed || shows_another || menu_changed || beside_changed || page_changed
 }
 
 // Last, as any change may have opened the menu, closed it, given it other rows

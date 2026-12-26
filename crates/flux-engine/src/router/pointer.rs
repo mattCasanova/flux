@@ -4,7 +4,7 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, keys, scene, selecting};
+use super::{State, actions, keys, page, scene, selecting};
 use crate::contents::menus;
 use crate::handed::Handed;
 
@@ -63,9 +63,9 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
         Some(Hit::Gap(gap)) => press_gap(state, gap),
         Some(Hit::Menu(MenuHit::Row(index))) => keys::has_keyboard(state)
             .is_some_and(|pane| menus::pick(&mut state.contents, pane, index)),
-        // What a press on one of the strip's buttons does comes later, and
-        // one on the settings page with the page.
-        Some(Hit::Menu(MenuHit::Ground) | Hit::Foot(_) | Hit::Page(_)) | None => false,
+        Some(Hit::Page(hit)) => page::press(state, hit),
+        // What a press on one of the strip's buttons does comes later.
+        Some(Hit::Menu(MenuHit::Ground) | Hit::Foot(_)) | None => false,
     };
     changed || left_search || closed_a_menu
 }

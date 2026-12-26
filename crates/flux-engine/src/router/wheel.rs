@@ -1,15 +1,15 @@
 use flux_input::Wheel;
 use flux_views::Hit;
 
-use super::{State, keys, pointer};
+use super::{State, keys, page, pointer};
 use crate::contents::menus;
 use crate::handed::Handed;
 use crate::scrolling::Scrolling;
 
 // A turn of the wheel goes to what is under the pointer, by what
 // the views say is there: a pane takes it, whichever pane has the
-// focus, and the focus stays where it is. Nothing else scrolls
-// yet, and while a part holds the pointer nothing is under it. A
+// focus, and the focus stays where it is; so do a menu and the settings
+// page. Nothing else scrolls yet, and while a part holds the pointer nothing is under it. A
 // new thing to be under the pointer is a new arm here.
 //
 // How far a turn goes, and whether it is a scroll at all, is
@@ -25,7 +25,8 @@ pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> boo
         // It is the menu's even where that has no more to scroll to.
         Some(Hit::Menu(_)) => keys::has_keyboard(state)
             .is_some_and(|pane| menus::scroll(&mut state.contents, pane, wheel)),
-        Some(Hit::Button(_) | Hit::Sidebar(_) | Hit::Gap(_) | Hit::Foot(_) | Hit::Page(_))
-        | None => false,
+        // Its rows, wherever on it the pointer is.
+        Some(Hit::Page(_)) => page::turn(state, wheel),
+        Some(Hit::Button(_) | Hit::Sidebar(_) | Hit::Gap(_) | Hit::Foot(_)) | None => false,
     }
 }

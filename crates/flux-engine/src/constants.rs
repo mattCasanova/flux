@@ -76,6 +76,7 @@ pub(crate) const NAME_NOT_TYPED: &str = "that file's name cannot be typed";
 pub(crate) const PASTE_NOT_SENT: &str = "the program is not reading: the paste was not sent";
 pub(crate) const PASTE_TOO_LONG: &str = "too long to paste: a command holds 64 KB at most";
 pub(crate) const FILES_NOT_TAKEN: &str = "files cannot be pasted here";
+pub(crate) const SETTINGS_NOT_SPLIT: &str = "the settings page is not split";
 
 // The old Flux's: a notch of a wheel that counts in lines is one
 // row. (A wheel that says how far it moved, a trackpad, goes that

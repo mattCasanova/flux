@@ -50,6 +50,11 @@ pub(super) fn menu_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usi
     root(state).menu_rows_in_view(bounds(state), context(state, handed))
 }
 
+// How many rows the settings page shows at once.
+pub(super) fn page_rows_that_fit(state: &State, handed: Handed<'_>) -> usize {
+    root(state).page_rows_that_fit(bounds(state), context(state, handed))
+}
+
 // Where the caret of whatever has the keys is drawn, if anything
 // has them.
 pub(super) fn caret_area(state: &State, handed: Handed<'_>) -> Option<Rect> {

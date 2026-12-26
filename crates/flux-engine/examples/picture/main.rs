@@ -28,7 +28,7 @@ use flux_engine::{
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_history::Entry;
-use flux_input::{Button, Composing, Input, Press, Wheel};
+use flux_input::{Button, Composing, Input, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
@@ -36,7 +36,7 @@ use flux_mux::{PaneId, Tab};
 use flux_paneframe::{BranchTold, Latest, Selecting};
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
-use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, typed};
+use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, named, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
 use flux_views::TerminalStyle;
 
@@ -391,6 +391,15 @@ const fn three_tabs() -> [Step; 3] {
     ]
 }
 
+// The settings page in a tab of its own, its second row with the keys.
+const fn settings_page() -> [Step; 3] {
+    [
+        Step::Run(Action::OpenSettings),
+        Step::Give(Input::Key(named(NamedKey::ArrowDown))),
+        Step::Give(Input::Key(named(NamedKey::ArrowDown))),
+    ]
+}
+
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         (DEFAULT_SCENE, vec![]),
@@ -418,6 +427,7 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
                 Step::Run(Action::SplitRight),
             ],
         ),
+        ("settings", settings_page().into()),
         // What the thread that writes the settings file tells when
         // the file is one it may not change.
         (
@@ -722,6 +732,8 @@ fn start(
             }),
         scrollback_lines: usize_from_u32(config.scrollback.lines),
         footer: config.footer,
+        // Where the settings page says they are saved: nothing is.
+        settings_file: Some(Path::new(HOME).join(".config/flux/config.toml")),
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),

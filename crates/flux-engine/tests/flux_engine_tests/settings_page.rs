@@ -1,0 +1,385 @@
+use std::rc::Rc;
+
+use flux_clipboard::Held;
+use flux_config::rows::{CURSOR_STYLE, FONT_FAMILY, FONT_SIZE, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
+use flux_config::{Change, Config, CursorStyle};
+use flux_engine::Router;
+use flux_font::{CellSize, Font, Measure};
+use flux_input::{Input, Modifiers, NamedKey, Wheel};
+use flux_keys::Action;
+use flux_math::{Point, Size};
+use flux_testscene::{HalfItsSize, named, typed};
+
+use crate::drive::{
+    Drive as _, WINDOW, at_any_moment, chord_of, click, every_pane, noting, noting_with, press,
+    said,
+};
+use crate::fakes::{Board, ShellsRecord};
+
+// A cell that follows the text's size, as a real font's does: half its
+// size wide and all of it tall.
+#[derive(Debug)]
+struct BySize;
+
+impl Measure for BySize {
+    fn width(&self, content: &str, font: Font) -> f32 {
+        HalfItsSize.width(content, font)
+    }
+
+    fn cell(&self, size: f32) -> CellSize {
+        CellSize {
+            width: size / 2.0,
+            height: size,
+        }
+    }
+}
+
+fn flux() -> (Router, Rc<ShellsRecord>) {
+    noting(WINDOW, Config::default().sidebar, &HalfItsSize)
+}
+
+fn open(router: &mut Router) {
+    let _drawn = press(router, chord_of(Action::OpenSettings));
+    let _let_go = router.given(Input::Modifiers(Modifiers::default()));
+}
+
+fn key(router: &mut Router, key: NamedKey) -> bool {
+    router.given(Input::Key(named(key)))
+}
+
+fn keys(router: &mut Router, each: &[NamedKey]) {
+    for one in each {
+        let _drawn = key(router, *one);
+    }
+}
+
+fn types(router: &mut Router, text: &str) {
+    for character in text.chars() {
+        let _drawn = router.given(Input::Key(typed(&character.to_string())));
+    }
+}
+
+// On the first words of the page that read so: a row's name is on its
+// body, and a stepper's mark on its button.
+fn on(router: &Router, words: &str) -> Point {
+    let list = router.drawn();
+    let found = list.texts().find(|text| text.content == words);
+    let origin = found.map_or_else(
+        || panic!("nothing drawn says {words:?}"),
+        |text| text.origin,
+    );
+    Point::new(origin.x + 1.0, origin.y + 1.0)
+}
+
+fn click_on(router: &mut Router, words: &str) {
+    let at = on(router, words);
+    let _drawn = click(router, at);
+}
+
+// Which tab is in front, of how many: the rows' own marks are read by
+// tests of the rows.
+fn in_front(router: &Router) -> (usize, usize) {
+    (router.tabs().current(), router.tabs().tabs().len())
+}
+
+fn says(router: &Router, words: &str) -> bool {
+    said(router).iter().any(|text| text == words)
+}
+
+fn asked(router: &mut Router) -> Vec<Change> {
+    router.asked_to_save()
+}
+
+#[test]
+fn the_settings_key_opens_the_page_in_a_tab_of_its_own_and_no_shell_is_made_for_it() {
+    let (mut router, shells) = flux();
+    open(&mut router);
+    assert_eq!(in_front(&router), (1, 2));
+    assert_eq!(shells.made().len(), 1, "the first tab's, and no other");
+    for words in ["Settings", "Appearance", "Text size", "14", "Font"] {
+        assert!(says(&router, words), "{words:?} is drawn");
+    }
+    assert!(
+        says(&router, "\u{2026}/flux/config.toml"),
+        "where they are saved: {:?}",
+        said(&router)
+    );
+
+    router.act(Action::PrevTab);
+    assert_eq!(in_front(&router), (0, 2));
+    assert!(!says(&router, "Text size"));
+    open(&mut router);
+    assert_eq!(in_front(&router), (1, 2), "the page there is");
+    assert_eq!(every_pane(&router).len(), 2, "and no second");
+    assert_eq!(asked(&mut router), [], "opening it saves nothing");
+}
+
+// 770 points of main area: 110 cells of 7 at 14 points, and 102 of 7.5 at
+// 15.
+#[test]
+fn a_press_on_more_makes_the_text_larger_at_once_and_asks_for_that_line_alone() {
+    let (mut router, shells) = noting(WINDOW, Config::default().sidebar, &BySize);
+    let pane = every_pane(&router)[0];
+    let columns = || shells.told_last(pane).map(|size| size.grid.columns);
+    assert_eq!(columns(), Some(110));
+    let handed = at_any_moment(&BySize);
+    router.run(Action::OpenSettings, handed);
+    let more = on(&router, "+");
+    assert!(router.input(Input::PointerMoved(more), handed));
+    assert!(router.input(crate::engine::LEFT_PRESS, handed));
+    assert_eq!(asked(&mut router), [FONT_SIZE.set_to(15.0)]);
+    assert_eq!(asked(&mut router), [], "once");
+    let words: Vec<String> = router
+        .draw_list(handed)
+        .texts()
+        .map(|text| text.content.clone())
+        .collect();
+    assert!(
+        words.contains(&"15".to_owned()),
+        "the row says it: {words:?}"
+    );
+    assert!(
+        !words.contains(&"settings applied".to_owned()),
+        "and no notice does"
+    );
+
+    // Its tab was behind, so its shell learns the size as it comes in front.
+    assert!(router.input(Input::Key(named(NamedKey::Escape)), handed));
+    assert_eq!(in_front(&router), (0, 2), "back where the person was");
+    assert_eq!(columns(), Some(102));
+}
+
+#[test]
+fn the_keys_move_the_row_in_focus_and_press_it() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    assert!(
+        !key(&mut router, NamedKey::ArrowRight),
+        "no row has the keys yet"
+    );
+    keys(&mut router, &[NamedKey::ArrowDown, NamedKey::ArrowRight]);
+    assert_eq!(asked(&mut router), [FONT_SIZE.set_to(15.0)]);
+    keys(&mut router, &[NamedKey::ArrowLeft, NamedKey::ArrowLeft]);
+    assert_eq!(
+        asked(&mut router),
+        [FONT_SIZE.set_to(14.0), FONT_SIZE.set_to(13.0)]
+    );
+
+    // Eight rows fit, so a page down is the ninth and last, a toggle:
+    // Space turns it, Right asks for on and Left for off.
+    keys(&mut router, &[NamedKey::PageDown, NamedKey::Space]);
+    assert_eq!(
+        asked(&mut router),
+        [CURSOR_STYLE.set_to(CursorStyle::Underline)]
+    );
+    keys(&mut router, &[NamedKey::ArrowRight, NamedKey::ArrowLeft]);
+    assert_eq!(
+        asked(&mut router),
+        [CURSOR_STYLE.set_to(CursorStyle::Block)],
+        "on when it is on is nothing"
+    );
+
+    // Tab shows the next section, with no row in focus.
+    keys(&mut router, &[NamedKey::Tab]);
+    assert!(says(&router, "Show sidebar") && !says(&router, "Text size"));
+    keys(&mut router, &[NamedKey::ArrowUp, NamedKey::Space]);
+    let slides = Config::default().sidebar.animate;
+    assert_eq!(
+        asked(&mut router),
+        [SIDEBAR_ANIMATE.set_to(!slides)],
+        "its last"
+    );
+    let _held = router.given(Input::Modifiers(Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    }));
+    keys(&mut router, &[NamedKey::Tab]);
+    assert!(says(&router, "Text size"), "Shift+Tab goes back");
+}
+
+#[test]
+fn a_number_typed_on_its_row_is_taken_at_enter_and_dropped_at_escape() {
+    let (mut router, shells) = flux();
+    open(&mut router);
+    keys(&mut router, &[NamedKey::ArrowDown]);
+    types(&mut router, "x");
+    assert!(!says(&router, "x"), "a letter begins nothing");
+    types(&mut router, "2a0");
+    assert!(
+        says(&router, "20"),
+        "a digit does, and a number takes no letter"
+    );
+    assert_eq!(asked(&mut router), [], "nothing changes until Enter");
+    keys(&mut router, &[NamedKey::Enter]);
+    assert_eq!(asked(&mut router), [FONT_SIZE.set_to(20.0)]);
+
+    // Enter opens the number whole, to be typed over.
+    keys(&mut router, &[NamedKey::Enter]);
+    types(&mut router, "9");
+    assert!(says(&router, "9") && !says(&router, "20"));
+    keys(&mut router, &[NamedKey::Escape]);
+    assert!(says(&router, "20"), "dropped");
+    assert_eq!(in_front(&router), (1, 2), "and the page stays");
+
+    keys(&mut router, &[NamedKey::Enter]);
+    types(&mut router, "999");
+    keys(&mut router, &[NamedKey::Enter]);
+    assert!(
+        says(&router, "not changed: text size is 4 to 200"),
+        "{:?}",
+        said(&router)
+    );
+    assert_eq!(asked(&mut router), []);
+    assert_eq!(
+        shells.sent(),
+        [],
+        "nothing typed on the page reaches a shell"
+    );
+}
+
+#[test]
+fn a_number_half_typed_is_dropped_and_a_name_half_typed_is_kept_when_the_tab_goes_behind() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    keys(&mut router, &[NamedKey::ArrowDown]);
+    types(&mut router, "30");
+    router.act(Action::PrevTab);
+    assert_eq!(asked(&mut router), [], "only Enter says a number is meant");
+    open(&mut router);
+    assert!(says(&router, "14") && !says(&router, "30"));
+
+    keys(&mut router, &[NamedKey::ArrowDown, NamedKey::Enter]);
+    types(&mut router, " Two");
+    let family = format!("{} Two", Config::default().font.family);
+    assert!(says(&router, &family), "{:?}", said(&router));
+    router.act(Action::PrevTab);
+    assert_eq!(asked(&mut router), [FONT_FAMILY.set_to(&family)]);
+}
+
+// Closed with its key, which the file knows nothing of: the page says what
+// the window has, so a press on the row opens it.
+#[test]
+fn a_sidebar_closed_with_its_key_is_off_on_the_page_and_a_press_opens_it() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    click_on(&mut router, "Sidebar");
+    router.act(Action::ToggleSidebar);
+    assert!(!router.sidebar().shown());
+    assert_eq!(asked(&mut router), [], "its key saves nothing");
+    click_on(&mut router, "Show sidebar");
+    assert!(router.sidebar().shown());
+    assert_eq!(asked(&mut router), [SIDEBAR_VISIBLE.set_to(true)]);
+}
+
+// The engine saves a width when the window settles with it, dragged to or
+// set here.
+#[test]
+fn a_width_set_on_the_page_is_the_sidebars_and_is_not_handed_on_as_a_line() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    click_on(&mut router, "Sidebar");
+    let width = router.sidebar().width();
+    click_on(&mut router, "+");
+    assert!((router.sidebar().width() - (width + 10.0)).abs() < f32::EPSILON);
+    assert_eq!(router.sidebar_width_at_rest(), Some(width + 10.0));
+    assert_eq!(asked(&mut router), []);
+}
+
+#[test]
+fn a_split_is_refused_in_the_settings_tab_and_taken_in_a_shells() {
+    let (mut router, shells) = flux();
+    open(&mut router);
+    router.act(Action::SplitRight);
+    assert_eq!(every_pane(&router).len(), 2, "no pane beside the page");
+    assert!(says(&router, "the settings page is not split"));
+    router.act(Action::PrevTab);
+    router.act(Action::SplitRight);
+    assert_eq!(every_pane(&router).len(), 3);
+    assert_eq!(shells.made().len(), 2);
+}
+
+#[test]
+fn the_page_closed_leaves_the_shells_as_they_were_and_opens_again_at_its_start() {
+    let (mut router, shells) = flux();
+    open(&mut router);
+    click_on(&mut router, "Session");
+    assert!(says(&router, "Scrollback"));
+    router.act(Action::CloseTab);
+    assert_eq!(in_front(&router), (0, 1));
+    assert_eq!((shells.made().len(), shells.alive().len()), (1, 1));
+    open(&mut router);
+    assert!(says(&router, "Text size") && !says(&router, "Scrollback"));
+    router.act(Action::ClosePane);
+    assert_eq!(
+        in_front(&router),
+        (0, 1),
+        "its pane closed is its tab closed"
+    );
+    assert!(!router.quitting());
+}
+
+// The move to the pane below has nothing to act on in a tab of one pane,
+// so its key is typed: with a modifier held, which the page takes no key
+// with.
+#[test]
+fn a_chord_the_keymap_declines_moves_no_row() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    keys(&mut router, &[NamedKey::ArrowDown]);
+    let _drawn = press(&mut router, chord_of(Action::FocusPaneDown));
+    let _let_go = router.given(Input::Modifiers(Modifiers::default()));
+    keys(&mut router, &[NamedKey::ArrowRight]);
+    assert_eq!(
+        asked(&mut router),
+        [FONT_SIZE.set_to(15.0)],
+        "the first row has the keys yet"
+    );
+}
+
+// In a window 300 points tall the page has room for three rows of its
+// nine.
+#[test]
+fn the_wheel_moves_the_rows_and_stops_at_their_ends() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    router.resize(Size::new(1000.0, 300.0), at_any_moment(&HalfItsSize));
+    assert!(says(&router, "6 more below"), "{:?}", said(&router));
+    let _there = router.given(Input::PointerMoved(on(&router, "Text size")));
+    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -2.0 })));
+    assert!(says(&router, "2 more above \u{b7} 4 more below"));
+    assert!(!says(&router, "Text size"));
+    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -9.0 })));
+    assert!(says(&router, "6 more above"));
+    assert!(
+        !router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -1.0 })),
+        "its last row is in view"
+    );
+    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: 9.0 })));
+    assert!(says(&router, "Text size"));
+}
+
+// Copy, cut and paste are the field's while a row is typed in.
+#[test]
+fn what_is_copied_and_pasted_on_the_page_is_the_fields() {
+    let board = Board::empty();
+    let (mut router, _shells) =
+        noting_with(WINDOW, Config::default().sidebar, &HalfItsSize, &board);
+    open(&mut router);
+    keys(&mut router, &[NamedKey::ArrowDown, NamedKey::Enter]);
+    router.act(Action::Copy);
+    assert_eq!(
+        board.text().as_deref(),
+        Some("14"),
+        "a number is opened whole"
+    );
+    board.hold(Held::Text("1x".to_owned()));
+    router.act(Action::Paste);
+    assert!(
+        says(&router, "14"),
+        "a paste its row cannot hold goes nowhere"
+    );
+    board.hold(Held::Text("22".to_owned()));
+    router.act(Action::Paste);
+    keys(&mut router, &[NamedKey::Enter]);
+    assert_eq!(asked(&mut router), [FONT_SIZE.set_to(22.0)]);
+}
