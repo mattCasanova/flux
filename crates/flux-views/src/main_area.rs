@@ -53,6 +53,10 @@ impl MainArea {
     // The room the panes share, the main area being `bounds`: what
     // is drawn, what a press lands on and what each shell is told
     // all come from this, so they cannot disagree.
+    pub const fn set_padding(&mut self, padding: Padding) {
+        self.padding = padding;
+    }
+
     pub(crate) const fn panes_room(&self, bounds: Rect) -> Rect {
         bounds.inset(self.padding)
     }

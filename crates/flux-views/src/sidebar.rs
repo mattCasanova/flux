@@ -133,6 +133,20 @@ impl Sidebar {
         self.turn_into(self.form.toggled());
     }
 
+    // The settings were changed while Flux runs: it is as they say now,
+    // whatever it was toggled or dragged to.
+    pub fn set_form(&mut self, form: SidebarForm) {
+        self.turn_into(Form::of(form));
+    }
+
+    pub const fn set_width(&mut self, width: f32) {
+        self.width = width;
+    }
+
+    pub const fn set_animate(&mut self, animate: bool) {
+        self.animate = animate;
+    }
+
     pub fn toggle_rail(&mut self) {
         self.turn_into(self.form.rail_toggled());
     }

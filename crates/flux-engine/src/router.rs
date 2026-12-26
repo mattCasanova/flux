@@ -18,6 +18,7 @@ mod clock;
 mod door;
 mod editing;
 mod keys;
+mod live;
 mod news;
 mod panes;
 mod paste;

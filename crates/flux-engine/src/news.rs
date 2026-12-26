@@ -4,6 +4,7 @@ use flux_mux::PaneId;
 
 use crate::branches::BranchRead;
 use crate::completion::CompletionFound;
+use crate::live::SettingsRead;
 use crate::paths::PathsFound;
 
 // What a thread other than the one that draws has to tell the
@@ -28,6 +29,7 @@ pub enum News {
     Completion(CompletionFound),
     // What of a line being typed is on the disk.
     Paths(PathsFound),
+    Settings(SettingsRead),
 }
 
 impl News {
@@ -39,6 +41,7 @@ impl News {
             Self::History(_) => "history read",
             Self::Completion(_) => "what a Tab asked for",
             Self::Paths(_) => "what is on the disk of a line typed",
+            Self::Settings(_) => "the settings file, changed",
         }
     }
 }

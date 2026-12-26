@@ -15,6 +15,7 @@ use crate::clipboard::EngineClipboard;
 use crate::completion::EngineCompletions;
 use crate::contents::Contents;
 use crate::history::{EngineHistory, SharedHistory};
+use crate::live::Live;
 use crate::menu_link::MenuLink;
 use crate::paths::EnginePaths;
 use crate::shell::MakeShell;
@@ -80,6 +81,9 @@ pub(super) struct State {
     pub(super) sidebar: Sidebar,
     pub(super) main_area: MainArea,
     pub(super) footer: Footer,
+    // What the settings file last said of what a running window takes: a
+    // change to the file is told from it.
+    pub(super) live: Live,
     pub(super) notices: Notices,
     pub(super) menu_bar: MenuLink,
     pub(super) quitting: bool,
@@ -118,6 +122,13 @@ impl State {
                 .with_animate(start.sidebar.animate),
             main_area: MainArea::new(start.padding),
             footer: start.footer,
+            live: Live {
+                sidebar: start.sidebar,
+                padding: start.padding,
+                terminal: start.terminal,
+                scrollback_lines: start.scrollback_lines,
+                footer: start.footer,
+            },
             notices: Notices::new(),
             menu_bar: MenuLink::new(),
             quitting: false,
@@ -133,7 +144,7 @@ impl State {
     }
 }
 
-const fn sidebar_form(settings: SidebarSettings) -> SidebarForm {
+pub(super) const fn sidebar_form(settings: SidebarSettings) -> SidebarForm {
     match (settings.shown, settings.rail) {
         (false, as_rail) => SidebarForm::Hidden { as_rail },
         (true, true) => SidebarForm::Rail,

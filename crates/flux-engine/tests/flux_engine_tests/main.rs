@@ -24,6 +24,7 @@ mod headers;
 mod history;
 mod input_box;
 mod keyboard;
+mod live;
 mod menu;
 mod menu_of_names;
 mod no_shell;

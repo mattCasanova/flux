@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use super::{State, refusal};
+use super::{State, live, refusal};
 use crate::contents::{beside, completions};
 use crate::news::News;
 
@@ -32,5 +32,6 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             beside::hear(&mut state.contents, found);
             false
         }
+        News::Settings(read) => live::take(state, read, now),
     }
 }

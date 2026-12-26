@@ -38,6 +38,11 @@ pub(crate) const HISTFILE_VARIABLE: &str = "HISTFILE";
 // start.
 pub(crate) const SCRIPTS_FOLDER: &str = "shell";
 pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
+
+// How often the settings file is looked at for a change, the old Flux's;
+// and what a theme's file is named after its name.
+pub(crate) const SETTINGS_LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
+pub(crate) const THEME_FILE_ENDS: &str = "toml";
 pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
 // The old Flux's, where its settings say nothing: a shell is started
 // as the system's own terminals start one. On a Mac that is a login

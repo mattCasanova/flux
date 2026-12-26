@@ -22,6 +22,7 @@ use crate::paths;
 use crate::router::{Router, StateStart, WindowShape};
 use crate::saved::Saved;
 use crate::settings;
+use crate::settings_watch::SettingsWatch;
 use crate::shell_sessions::{ShellSessions, ShellToStart};
 use crate::terminal_font;
 use crate::wake::Wake;
@@ -42,6 +43,7 @@ pub struct Engine<W, R, C> {
     // The same of the caret's area: none until there is a caret.
     caret_area: Option<Rect>,
     saved: Saved,
+    watch: SettingsWatch,
     inbox: Inbox,
 }
 
@@ -151,13 +153,18 @@ impl Engine<Window, Renderer, SystemClock> {
             },
             handed(&renderer, &clock, clock.now()),
         );
+        let watch = folder.map_or_else(SettingsWatch::none, |folder| {
+            SettingsWatch::start(folder, messenger.clone())
+        });
         let saved = Saved::new(settings::file_to_save_in(folder, messenger), config);
         let parts = Parts {
             window,
             renderer,
             clock,
         };
-        Ok(Self::new(parts, router, saved, inbox))
+        let mut engine = Self::new(parts, router, saved, inbox);
+        engine.watch = watch;
+        Ok(engine)
     }
 }
 
@@ -173,6 +180,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             pointer_shape: PointerShape::default(),
             caret_area: None,
             saved,
+            watch: SettingsWatch::none(),
             inbox,
         }
     }
@@ -299,7 +307,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         if self.router.tick(now) {
             self.settle(true, now);
         }
-        self.router.next_wake(now)
+        let next_look = self.watch.look(now);
+        let wakes = [self.router.next_wake(now), next_look];
+        wakes.into_iter().flatten().min()
     }
 
     fn quitting(&self) -> bool {
@@ -361,7 +371,8 @@ mod tests {
                 | News::Branch(_)
                 | News::History(_)
                 | News::Completion(_)
-                | News::Paths(_) => None,
+                | News::Paths(_)
+                | News::Settings(_) => None,
             })
             .collect();
         assert_eq!(panes, [Some(second), Some(first), Some(second)]);

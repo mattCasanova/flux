@@ -24,6 +24,7 @@ use crate::typing::{Typed, Typing};
 pub(crate) mod beside;
 pub(crate) mod completions;
 mod frames;
+pub(crate) mod live;
 pub(crate) mod menus;
 pub(crate) mod selected;
 

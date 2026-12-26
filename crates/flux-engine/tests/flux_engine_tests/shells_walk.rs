@@ -10,7 +10,8 @@ use flux_complete::Look;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
 use flux_engine::{
-    BranchRead, CompletionAsked, Handed, News, NotSaved, PathsFound, Router, WindowShape,
+    BranchRead, CompletionAsked, Handed, News, NotSaved, PathsFound, Router, SettingsRead,
+    WindowShape,
 };
 use flux_font::CellSize;
 use flux_history::Entry;
@@ -168,7 +169,7 @@ const BUTTONS: [Button; 3] = [Button::Left, Button::Right, Button::Middle];
 // right, whatever the call was.
 const METHODS: [&str; 6] = ["resize", "input", "pick", "hear", "run", "tick"];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 6;
+const NEWS_KINDS: usize = 7;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -237,6 +238,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::History(_) => "History",
         News::Completion(_) => "Completion",
         News::Paths(_) => "Paths",
+        News::Settings(_) => "Settings",
     }
 }
 
@@ -614,7 +616,8 @@ impl Walk {
             | News::Branch(_)
             | News::History(_)
             | News::Completion(_)
-            | News::Paths(_) => None,
+            | News::Paths(_)
+            | News::Settings(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -711,6 +714,13 @@ impl Walk {
             14 => self.type_something(),
             15 => self.compose(),
             16 => self.come_and_go(),
+            // Once a walk, in place of the same news again, so that the
+            // dice are thrown as before.
+            17 if self.heard.contains("NotSaved") && !self.heard.contains("Settings") => {
+                let refused = "settings file: line 1 is not a setting".to_owned();
+                self.hear(News::Settings(SettingsRead::Refused(refused)));
+                "news of a settings file that cannot be read".to_owned()
+            }
             17 => {
                 self.hear(News::NotSaved(NotSaved {
                     changes: "[sidebar] width = 300".to_owned(),

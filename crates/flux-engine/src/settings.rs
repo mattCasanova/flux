@@ -128,7 +128,7 @@ fn say_saved(changes: &str, file: &Path, result: &Result<(), WriteError>) {
     }
 }
 
-fn say(loaded: &Loaded) {
+pub(crate) fn say(loaded: &Loaded) {
     for problem in &loaded.problems {
         log::warn!("settings: {problem}");
     }
