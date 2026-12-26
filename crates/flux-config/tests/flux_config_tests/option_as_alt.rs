@@ -85,12 +85,14 @@ fn true_is_not_a_word_and_is_named() {
     assert_eq!(loaded.config.terminal.option_as_alt, OptionAsAlt::Neither);
 }
 
-// `[terminal]` holds a setting Flux reads and one that waits: each
-// is told from the other.
+// `[terminal]` has another setting, which is on where the file does not
+// say: a program in a pane may put text on the clipboard.
 #[test]
-fn the_setting_beside_it_that_flux_does_not_read_yet_still_waits() {
+fn programs_may_write_the_clipboard_until_the_file_says_not() {
+    assert!(loaded("[terminal]\n").config.terminal.osc52_write);
     let loaded = loaded("[terminal]\nosc52_write = false\noption_as_alt = \"right\"\n");
     assert_eq!(loaded.problems, []);
-    assert_eq!(loaded.later, ["[terminal] osc52_write"]);
+    assert_eq!(loaded.later, Vec::<String>::new());
+    assert!(!loaded.config.terminal.osc52_write);
     assert_eq!(loaded.config.terminal.option_as_alt, OptionAsAlt::Right);
 }

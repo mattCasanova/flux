@@ -1,4 +1,5 @@
 mod answers;
+mod clipboard;
 mod color_question;
 mod constants;
 mod cuts;

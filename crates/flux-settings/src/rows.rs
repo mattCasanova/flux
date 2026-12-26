@@ -103,6 +103,7 @@ fn kind(setting: Setting) -> Kind {
             Change::CursorUnderline,
         ),
         Setting::CursorBlink => toggle(|config| config.cursor.blink, Change::CursorBlink),
+        Setting::ProgramsCopy => toggle(|config| config.terminal.osc52_write, Change::ProgramsCopy),
         Setting::SidebarShown => toggle(|config| config.sidebar.shown, Change::SidebarShown),
         Setting::SidebarRail => toggle(|config| config.sidebar.rail, Change::SidebarRail),
         Setting::SidebarAnimate => toggle(|config| config.sidebar.animate, Change::SidebarAnimate),

@@ -201,6 +201,7 @@ mod tests {
             let config = Config {
                 terminal: Terminal {
                     option_as_alt: setting,
+                    ..Config::default().terminal
                 },
                 ..Config::default()
             };

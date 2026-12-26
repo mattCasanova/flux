@@ -4,6 +4,7 @@ use flux_blocks::{Blank, HiddenBytes, Run, Strip};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
+use crate::copy::ClipboardAsk;
 use crate::facts::Facts;
 use crate::input_box::BoxRoom;
 use crate::modes::Modes;
@@ -275,4 +276,6 @@ pub struct Latest {
     // Every name its shell can run, with a blank between two, at the first take
     // after it has said them, which it does as they change.
     pub names: Option<HiddenBytes>,
+    // What programs asked of the clipboard, each once and oldest first.
+    pub copies: Vec<ClipboardAsk>,
 }

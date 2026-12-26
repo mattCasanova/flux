@@ -8,6 +8,7 @@ use crate::contents::{beside, completions, menus};
 use crate::handed::Handed;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Round, Unfilled};
+use crate::program_copies;
 use crate::typing::ReadBy;
 
 // What fills the panes is brought back in step with the mux and the
@@ -158,7 +159,16 @@ fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
     };
     let kept = state.contents.keep(&state.mux, room, with);
     tell_the_history(state, handed);
+    write_what_programs_copied(state, handed.now);
     kept
+}
+
+// After each keep too, and at each tick: a write that waited is carried
+// out when its time comes, with no input.
+pub(super) fn write_what_programs_copied(state: &mut State, now: Instant) {
+    for copy in state.contents.copies_due(&state.mux, now) {
+        program_copies::carry_out(copy, &mut *state.clipboard);
+    }
 }
 
 // After each keep, as the next drops a pane whose shell has ended, with the

@@ -52,6 +52,11 @@ pub(crate) const COLOR_NOT_CHANGED: &str = "color not changed: ";
 pub(crate) const NO_THEME_WRITER: &str = "nothing is writing themes";
 pub(crate) const NOW_ON_A_COPY: &str = "now editing a copy: ";
 pub(crate) const COPY_NOT_NAMED: &str = "color not changed: the settings file could not be written";
+// The old Flux's: after a program's write to the clipboard is carried out,
+// its pane's next ones wait this long, and of a refusal for one reason in
+// a pane the log says the first and each one of this many.
+pub(crate) const COPY_WINDOW: Duration = Duration::from_millis(100);
+pub(crate) const REFUSAL_SAID_EVERY: u64 = 1000;
 // The old Flux's: a blinking cursor is on for this long and off for as
 // long.
 pub(crate) const CURSOR_TURN: Duration = Duration::from_millis(530);

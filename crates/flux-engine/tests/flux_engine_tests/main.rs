@@ -36,6 +36,7 @@ mod padding;
 mod panes;
 mod paste;
 mod pixels;
+mod program_copies;
 mod quitting;
 mod recalling;
 mod saved;

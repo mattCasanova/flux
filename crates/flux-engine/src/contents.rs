@@ -19,6 +19,7 @@ use crate::kept::{Kept, Unfilled};
 use crate::live::PaneRules;
 use crate::page::Page;
 use crate::pane_content::{PaneContent, Telling};
+use crate::program_copies::ProgramCopy;
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, ShellStart};
 use crate::typing::{Typed, Typing};
@@ -392,6 +393,16 @@ impl Contents {
         asked
     }
 
+    // What the programs of each pane are to have written to the clipboard
+    // at `now`, in the panes' order: where two write at once, the last
+    // pane's stays.
+    pub(crate) fn copies_due(&mut self, tabs: &Mux, now: Instant) -> Vec<ProgramCopy> {
+        let allowed = self.rules.programs_copy;
+        let panes = tabs.tabs().iter().flat_map(Tab::pane_ids);
+        let due = |pane| self.panes.get_mut(&pane)?.copies_mut()?.due(allowed, now);
+        panes.filter_map(due).collect()
+    }
+
     // A branch that was asked for. True when what is drawn changed. The
     // pane may have closed since.
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> bool {
@@ -465,6 +476,7 @@ mod tests {
     const RULES: PaneRules = PaneRules {
         colors_the_line: true,
         offers_hidden: true,
+        programs_copy: true,
     };
     const SETTINGS: (TerminalStyle, usize, PaneRules) = (TERMINAL, LINES_KEPT, RULES);
 

@@ -19,7 +19,7 @@ mod theme;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 19] = [
+const ALL: [Setting; 20] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -38,6 +38,7 @@ const ALL: [Setting; 19] = [
     Setting::SidebarWidth,
     Setting::SidebarAnimate,
     Setting::Scrollback,
+    Setting::ProgramsCopy,
     Setting::InterfaceSize,
 ];
 
@@ -205,9 +206,9 @@ fn numbers() -> Vec<Case> {
     ]
 }
 
-// Those of a pane's box, which are on where the file does not say, and the
-// cursor's blink.
-fn more_toggles() -> [Case; 3] {
+// Those of a pane's box and of what its programs may do, which are on where
+// the file does not say, and the cursor's blink.
+fn more_toggles() -> [Case; 4] {
     let showing = [Control::Toggle(true), Control::Toggle(false)];
     [
         case(
@@ -230,6 +231,13 @@ fn more_toggles() -> [Case; 3] {
             Part::Less,
             Change::CursorBlink(false),
             "[cursor] blink = false",
+        ),
+        case(
+            Setting::ProgramsCopy,
+            [Control::Toggle(true), Control::Toggle(false)],
+            Part::Control,
+            Change::ProgramsCopy(false),
+            "[terminal] osc52_write = false",
         ),
     ]
 }

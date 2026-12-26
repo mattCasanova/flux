@@ -60,6 +60,7 @@ impl EngineShell for TestCard {
             replies: Vec::new(),
             started: Vec::new(),
             names: None,
+            copies: Vec::new(),
         }
     }
 

@@ -1,3 +1,4 @@
+mod copy;
 mod facts;
 mod frame;
 mod input_box;
@@ -7,6 +8,7 @@ mod selecting;
 
 // What a strip says is these, so whoever draws one names only this
 // crate.
+pub use copy::{ClipboardAsk, NotRead};
 pub use facts::Facts;
 pub use flux_blocks::{
     Blank, BlockId, BranchTold, By, Command, CommandLine, DrawnPrompt, End, Ended, Headed,

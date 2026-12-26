@@ -15,6 +15,7 @@ use crate::fills::Fills;
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
+use crate::program_copies::ProgramCopies;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
@@ -251,6 +252,10 @@ impl PaneContent {
         self.fills.for_history(asked);
     }
 
+    pub(crate) const fn copies_mut(&mut self) -> Option<&mut ProgramCopies> {
+        self.fills.copies_mut()
+    }
+
     // True when a header may say it.
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> bool {
         let frame = self.fills.branch_is(read);
@@ -306,6 +311,7 @@ impl PaneContent {
         let ticks = [
             run_time.and_then(RunTime::next_tick),
             pane_box.and_then(PaneBox::next_tick),
+            self.fills.copies().and_then(ProgramCopies::deadline),
         ];
         ticks.into_iter().flatten().min()
     }

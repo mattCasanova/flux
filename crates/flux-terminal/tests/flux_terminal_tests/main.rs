@@ -4,6 +4,7 @@
 
 mod blocks;
 mod box_rest;
+mod clipboard;
 mod colors;
 mod facts;
 mod generated;

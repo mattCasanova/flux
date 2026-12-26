@@ -26,6 +26,7 @@ const NOTHING_NEW: Latest = Latest {
     replies: Vec::new(),
     started: Vec::new(),
     names: None,
+    copies: Vec::new(),
 };
 
 // A shell with no thread and no lock: the terminal itself behind

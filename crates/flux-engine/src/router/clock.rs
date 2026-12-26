@@ -1,18 +1,20 @@
 use std::time::Instant;
 
-use super::{State, blink, selecting};
+use super::{State, blink, panes, selecting};
 
 // What the clock alone changes: a notice whose time is up comes down, a
 // rail that is opening or closing moves on, and the time of a command
 // that runs, where its header is in view, reads another, a pane whose
-// selection is dragged past its edge scrolls, and a cursor that blinks
-// turns over. The two functions
+// selection is dragged past its edge scrolls, a cursor that blinks turns
+// over, and a program's write to the clipboard that waited is carried out
+// (which draws nothing). The two functions
 // have a line for each, and one that is in the first and not in the
 // second is never woken for. None of them changes a tab or the
 // panes' room (`Door::tick` says why that matters).
 
 // True when what is drawn changed.
 pub(super) fn tick(state: &mut State, now: Instant) -> bool {
+    panes::write_what_programs_copied(state, now);
     let changed = [
         state.notices.expire(now),
         state.sidebar.tick(now),

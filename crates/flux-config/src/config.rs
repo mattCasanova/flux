@@ -6,8 +6,8 @@ use crate::constants::{
     COMPLETION_SHOW_HIDDEN, CURSOR_BLINK, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE,
     FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES, SHELL_LOGIN,
     SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT,
-    THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE, WINDOW_HEIGHT,
-    WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE,
+    WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -109,6 +109,9 @@ pub enum CursorStyle {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminal {
     pub option_as_alt: OptionAsAlt,
+    // A program in a pane may put text on the system's clipboard (OSC
+    // 52). None may read it, whatever this says.
+    pub osc52_write: bool,
 }
 
 // Which of a Mac's Option keys are sent to a program as Alt, and
@@ -249,6 +252,7 @@ impl Config {
             },
             terminal: Terminal {
                 option_as_alt: value::read(table, &TERMINAL_OPTION_AS_ALT, problems),
+                osc52_write: value::read(table, &TERMINAL_OSC52_WRITE, problems),
             },
             scrollback: Scrollback {
                 lines: value::read(table, &SCROLLBACK_LINES, problems),

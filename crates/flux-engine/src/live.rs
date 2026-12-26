@@ -30,6 +30,9 @@ pub struct PaneRules {
     // `[completion] show_hidden`: Tab offers names that start with a dot
     // before the dot is typed.
     pub offers_hidden: bool,
+    // `[terminal] osc52_write`: a program in a pane may put text on the
+    // clipboard.
+    pub programs_copy: bool,
 }
 
 // As `Live::with_what_changed`, of how the terminal's text is drawn.
@@ -65,6 +68,7 @@ impl PaneRules {
         Self {
             colors_the_line: config.input.color,
             offers_hidden: config.completion.show_hidden,
+            programs_copy: config.terminal.osc52_write,
         }
     }
 
@@ -77,6 +81,7 @@ impl PaneRules {
                 says.colors_the_line,
             ),
             offers_hidden: taken(self.offers_hidden, &said.offers_hidden, says.offers_hidden),
+            programs_copy: taken(self.programs_copy, &said.programs_copy, says.programs_copy),
         }
     }
 }
@@ -119,7 +124,10 @@ impl Live {
                 style: terminal_font::cursor_setting(self.terminal.cursor()),
                 blink: self.terminal.cursor_blinks(),
             },
-            terminal: own.terminal,
+            terminal: flux_config::Terminal {
+                osc52_write: self.rules.programs_copy,
+                ..own.terminal
+            },
             scrollback: flux_config::Scrollback {
                 lines: terminal_font::scrollback_setting(self.scrollback_lines),
             },
@@ -373,6 +381,7 @@ mod tests {
             rules: PaneRules {
                 colors_the_line: !said().rules.colors_the_line,
                 offers_hidden: !said().rules.offers_hidden,
+                programs_copy: !said().rules.programs_copy,
             },
         };
         let face = FaceNamed {

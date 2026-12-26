@@ -36,7 +36,7 @@ pub const SECTIONS: &[Section] = &[
     },
     Section {
         name: "Session",
-        rows: &[Setting::Scrollback],
+        rows: &[Setting::Scrollback, Setting::ProgramsCopy],
     },
     // Alone in its section, as in the old Flux: the page changes size
     // under the pointer, and no other row is there for the next press to
@@ -75,6 +75,9 @@ pub(crate) const CURSOR_UNDERLINE_DETAIL: &str =
     "A bar under the character; off is a block over it";
 pub(crate) const CURSOR_BLINK: &str = "Blinking cursor";
 pub(crate) const CURSOR_BLINK_DETAIL: &str = "On and off about once a second";
+pub(crate) const PROGRAMS_COPY: &str = "Programs may copy";
+pub(crate) const PROGRAMS_COPY_DETAIL: &str =
+    "A program in a pane may put text on the clipboard. None may read it";
 pub(crate) const THEME: &str = "Theme";
 pub(crate) const THEME_DETAIL: &str = "The colors of the terminal and of Flux's own screens";
 // The old Flux's words.

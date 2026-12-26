@@ -43,6 +43,7 @@ pub(crate) fn the_file_has(pane: &mut Pane, live: Live) -> bool {
 const BOTH: PaneRules = PaneRules {
     colors_the_line: true,
     offers_hidden: true,
+    programs_copy: true,
 };
 
 // The colors of the characters in the box, each once.

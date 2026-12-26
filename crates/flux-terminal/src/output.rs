@@ -1,9 +1,10 @@
 use flux_blocks::{Block, BranchTold, Column, HiddenBytes, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Modes, PaneFrame, Reply, Selecting};
+use flux_paneframe::{ClipboardAsk, Facts, Modes, PaneFrame, Reply, Selecting};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
+use crate::clipboard::Copies;
 use crate::cuts::{Prompt, follow_the_prompt};
 use crate::feed::{Fed, Marked, feed};
 use crate::frame::{Under, alternate_frame};
@@ -44,6 +45,8 @@ pub(crate) struct Output {
     selected: Option<Selected>,
     // None where the pane's shell sends no marks.
     marks: Option<Marks>,
+    // What programs asked of the clipboard since the last take.
+    copies: Copies,
     // As they were told: `heights` is what a view is laid out by.
     told: PaneHeights,
     // How many lines the settings ask for.
@@ -64,6 +67,7 @@ impl Output {
             scrolled: None,
             selected: None,
             marks,
+            copies: Copies::default(),
             told,
             scrollback_lines,
         };
@@ -132,7 +136,7 @@ impl Output {
 
     // What a take gives once, and none has yet.
     pub(crate) fn has_news(&self) -> bool {
-        self.marks.as_ref().is_some_and(Marks::has_news)
+        !self.copies.is_empty() || self.marks.as_ref().is_some_and(Marks::has_news)
     }
 
     pub(crate) fn take_replies(&mut self) -> Vec<Reply> {
@@ -141,6 +145,10 @@ impl Output {
 
     pub(crate) fn take_started(&mut self) -> Vec<HiddenBytes> {
         self.marks.as_mut().map_or_default(Marks::take_started)
+    }
+
+    pub(crate) fn take_copies(&mut self) -> Vec<ClipboardAsk> {
+        self.copies.take()
     }
 
     pub(crate) fn take_names(&mut self) -> Option<HiddenBytes> {
@@ -168,7 +176,11 @@ impl Output {
     pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
         let heights = self.heights();
         let marked = self.marks.as_mut().map(|marks| Marked { marks, heights });
-        let Fed { answers, wiped } = feed(
+        let Fed {
+            answers,
+            copies,
+            wiped,
+        } = feed(
             &mut self.screen,
             &mut self.scrollback,
             palette,
@@ -177,6 +189,9 @@ impl Output {
         );
         if wiped {
             self.scrolled = None;
+        }
+        for ask in copies {
+            self.copies.asked(ask);
         }
         self.settle();
         answers

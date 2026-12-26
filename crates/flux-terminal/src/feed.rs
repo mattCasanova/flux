@@ -1,11 +1,13 @@
 use flux_blocks::Scrollback;
 use flux_math::PaneHeights;
 use flux_palette::Palette;
+use flux_paneframe::ClipboardAsk;
 use flux_screenbuffer::{
     Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer, Title,
 };
 
 use crate::answers::Answers;
+use crate::clipboard;
 use crate::color_question::{self, Answer};
 use crate::frame::Under;
 use crate::input_box::Laid;
@@ -29,12 +31,14 @@ pub(crate) fn feed(
     bytes: &[u8],
 ) -> Fed {
     let mut answers = Answers::default();
+    let mut copies = Vec::new();
     let mut wiped = false;
     let mut feed = screen.feed(bytes);
     while let Some(happened) = feed.step() {
         match happened {
             Happened::Osc { payload, ended } => {
                 answers.colors_answered(osc(&payload, ended, palette));
+                copies.extend(clipboard::asked(&payload));
                 if let Some(Marked { marks, heights }) = &mut marked {
                     marks.osc(&payload, *heights, &mut feed, scrollback);
                 }
@@ -57,6 +61,7 @@ pub(crate) fn feed(
     }
     Fed {
         answers: answers.into_bytes(),
+        copies,
         wiped,
     }
 }
@@ -74,6 +79,9 @@ pub(crate) struct Marked<'a> {
 // put at rest for.
 pub(crate) struct Fed {
     pub(crate) answers: Vec<u8>,
+    // What it asked of the clipboard, which is no answer: it is told to
+    // whoever holds the terminal.
+    pub(crate) copies: Vec<ClipboardAsk>,
     pub(crate) wiped: bool,
 }
 
@@ -86,8 +94,8 @@ pub(crate) struct Fed {
 // This is handed the program's bytes, so it is not handed the
 // answers: it gives back `Answer`s, which hold none of them
 // (`answers.rs`). A shell's mark is read beside this (`marks.rs`),
-// and is answered nothing. No other OSC is read here yet: a copy to the
-// clipboard (T6d) is told to whoever holds the terminal, and is no answer.
+// and is answered nothing, and so is an ask of the clipboard
+// (`clipboard.rs`), which is told to whoever holds the terminal.
 fn osc(payload: &[u8], ended: OscEnd, palette: &Palette) -> Vec<Answer> {
     color_question::answers(payload, ended, palette)
 }

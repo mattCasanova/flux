@@ -10,6 +10,7 @@ use crate::branches::{BranchAsked, BranchRead};
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
+use crate::program_copies::ProgramCopies;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
@@ -128,6 +129,21 @@ impl Fills {
     pub(crate) const fn run_time_mut(&mut self) -> Option<&mut RunTime> {
         match self {
             Self::Shell(shell) => Some(&mut shell.told_mut().run_time),
+            Self::Reason(_) => None,
+        }
+    }
+
+    // A reason has no program to ask anything of the clipboard.
+    pub(crate) const fn copies(&self) -> Option<&ProgramCopies> {
+        match self {
+            Self::Shell(shell) => Some(shell.copies()),
+            Self::Reason(_) => None,
+        }
+    }
+
+    pub(crate) const fn copies_mut(&mut self) -> Option<&mut ProgramCopies> {
+        match self {
+            Self::Shell(shell) => Some(shell.copies_mut()),
             Self::Reason(_) => None,
         }
     }

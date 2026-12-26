@@ -211,6 +211,7 @@ impl Terminal {
             replies: self.output.take_replies(),
             started: self.output.take_started(),
             names: self.output.take_names(),
+            copies: self.output.take_copies(),
         }
     }
 }

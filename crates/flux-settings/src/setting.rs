@@ -19,6 +19,7 @@ pub enum Setting {
     CompletionHidden,
     CursorUnderline,
     CursorBlink,
+    ProgramsCopy,
     Theme,
     // One color of the theme in use.
     Color(Slot),
@@ -53,6 +54,7 @@ impl Setting {
             Self::CompletionHidden => constants::COMPLETION_HIDDEN,
             Self::CursorUnderline => constants::CURSOR_UNDERLINE,
             Self::CursorBlink => constants::CURSOR_BLINK,
+            Self::ProgramsCopy => constants::PROGRAMS_COPY,
             Self::Theme => constants::THEME,
             Self::SidebarShown => constants::SIDEBAR_SHOWN,
             Self::SidebarRail => constants::SIDEBAR_RAIL,
@@ -80,6 +82,7 @@ impl Setting {
             Self::CompletionHidden => constants::COMPLETION_HIDDEN_DETAIL,
             Self::CursorUnderline => constants::CURSOR_UNDERLINE_DETAIL,
             Self::CursorBlink => constants::CURSOR_BLINK_DETAIL,
+            Self::ProgramsCopy => constants::PROGRAMS_COPY_DETAIL,
             Self::Theme => constants::THEME_DETAIL,
             Self::SidebarShown => constants::SIDEBAR_SHOWN_DETAIL,
             Self::SidebarRail => constants::SIDEBAR_RAIL_DETAIL,

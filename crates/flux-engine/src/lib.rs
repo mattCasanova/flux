@@ -29,6 +29,7 @@ mod pane_content;
 mod pane_shell;
 mod parts;
 mod paths;
+mod program_copies;
 mod reason;
 mod recalling;
 mod router;

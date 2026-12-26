@@ -15,6 +15,7 @@ use crate::completion::CompletionFound;
 use crate::handover::Sending;
 use crate::history::ForHistory;
 use crate::pane_box::{PaneBox, Ticked};
+use crate::program_copies::ProgramCopies;
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
 use crate::told::Told;
@@ -55,6 +56,7 @@ pub(crate) struct PaneShell {
     pane_box: PaneBox,
     // Until it is asked for.
     for_history: ForHistory,
+    copies: ProgramCopies,
 }
 
 // A shell owes a frame at its first take and at the take after a
@@ -80,6 +82,7 @@ impl PaneShell {
             selects: false,
             pane_box: PaneBox::new(pane),
             for_history: ForHistory::default(),
+            copies: ProgramCopies::new(pane),
         };
         let first = started.take();
         if first.is_none() {
@@ -155,9 +158,11 @@ impl PaneShell {
             replies,
             started,
             names,
+            copies,
         } = self.shell.latest();
         if ended && !mem::replace(&mut self.ended, true) {
             self.shell_ended();
+            self.copies.shell_ended();
         }
         self.modes = modes;
         if let Some(names) = names {
@@ -166,6 +171,7 @@ impl PaneShell {
         self.pane_box.learn(&facts, replies);
         self.told.learn(facts);
         self.for_history.started.extend(started);
+        self.copies.asked(copies);
         frame
     }
 
@@ -186,6 +192,14 @@ impl PaneShell {
     // `ended` of every pane.
     fn shell_ended(&self) {
         log::info!("the shell of {:?} has ended", self.pane);
+    }
+
+    pub(crate) const fn copies(&self) -> &ProgramCopies {
+        &self.copies
+    }
+
+    pub(crate) const fn copies_mut(&mut self) -> &mut ProgramCopies {
+        &mut self.copies
     }
 
     pub(crate) const fn told(&self) -> &Told {

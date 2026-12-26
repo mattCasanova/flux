@@ -41,8 +41,9 @@ The app: a library, and the `flux` binary whose `main` only calls `run`.
 
 ## Paste
 
-A paste reads the clipboard on the thread that draws, and copy and cut
-write it there, against the rule. What is pasted must be what was held
+A paste reads the clipboard on the thread that draws, and copy, cut and
+a program's own copy (OSC 52, `program_copies.rs`) write it there,
+against the rule. What is pasted must be what was held
 at the press, and the old Flux read it so. On X11 a read can wait 12
 seconds with no frame drawn.
 
