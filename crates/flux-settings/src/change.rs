@@ -1,0 +1,111 @@
+use flux_config::{Config, CursorStyle, FontStyle, FontWeight, rows};
+
+use crate::setting::Setting;
+
+// One setting set to one value: what is put on the running window and
+// written to the settings file. Each holds a value of its setting's own
+// kind, so none can be made that its setting does not take.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    TextSize(f32),
+    Font(String),
+    LineHeight(f32),
+    Bold(bool),
+    Italic(bool),
+    PaddingAcross(f32),
+    PaddingDown(f32),
+    BoldIsBright(bool),
+    CursorUnderline(bool),
+    SidebarShown(bool),
+    SidebarRail(bool),
+    SidebarWidth(f32),
+    SidebarAnimate(bool),
+    Scrollback(u32),
+}
+
+impl Change {
+    #[must_use]
+    pub const fn setting(&self) -> Setting {
+        match self {
+            Self::TextSize(_) => Setting::TextSize,
+            Self::Font(_) => Setting::Font,
+            Self::LineHeight(_) => Setting::LineHeight,
+            Self::Bold(_) => Setting::Bold,
+            Self::Italic(_) => Setting::Italic,
+            Self::PaddingAcross(_) => Setting::PaddingAcross,
+            Self::PaddingDown(_) => Setting::PaddingDown,
+            Self::BoldIsBright(_) => Setting::BoldIsBright,
+            Self::CursorUnderline(_) => Setting::CursorUnderline,
+            Self::SidebarShown(_) => Setting::SidebarShown,
+            Self::SidebarRail(_) => Setting::SidebarRail,
+            Self::SidebarWidth(_) => Setting::SidebarWidth,
+            Self::SidebarAnimate(_) => Setting::SidebarAnimate,
+            Self::Scrollback(_) => Setting::Scrollback,
+        }
+    }
+
+    // The settings as they are once the change is made.
+    pub fn put_in(&self, config: &mut Config) {
+        match self {
+            Self::TextSize(size) => config.font.size = *size,
+            Self::Font(family) => config.font.family.clone_from(family),
+            Self::LineHeight(height) => config.font.line_height = *height,
+            Self::Bold(on) => config.font.weight = weight(*on),
+            Self::Italic(on) => config.font.style = style(*on),
+            Self::PaddingAcross(points) => config.window.padding.across = *points,
+            Self::PaddingDown(points) => config.window.padding.down = *points,
+            Self::BoldIsBright(on) => config.theme.bold_is_bright = *on,
+            Self::CursorUnderline(on) => config.cursor.style = cursor(*on),
+            Self::SidebarShown(on) => config.sidebar.shown = *on,
+            Self::SidebarRail(on) => config.sidebar.rail = *on,
+            Self::SidebarWidth(points) => config.sidebar.width = *points,
+            Self::SidebarAnimate(on) => config.sidebar.animate = *on,
+            Self::Scrollback(lines) => config.scrollback.lines = *lines,
+        }
+    }
+
+    // The line of the settings file the change is written as.
+    #[must_use]
+    pub fn line(&self) -> flux_config::Change {
+        match self {
+            Self::TextSize(size) => rows::FONT_SIZE.set_to(*size),
+            Self::Font(family) => rows::FONT_FAMILY.set_to(family),
+            Self::LineHeight(height) => rows::FONT_LINE_HEIGHT.set_to(*height),
+            Self::Bold(on) => rows::FONT_WEIGHT.set_to(weight(*on)),
+            Self::Italic(on) => rows::FONT_STYLE.set_to(style(*on)),
+            Self::PaddingAcross(points) => rows::WINDOW_PADDING_HORIZONTAL.set_to(*points),
+            Self::PaddingDown(points) => rows::WINDOW_PADDING_VERTICAL.set_to(*points),
+            Self::BoldIsBright(on) => rows::THEME_BOLD_IS_BRIGHT.set_to(*on),
+            Self::CursorUnderline(on) => rows::CURSOR_STYLE.set_to(cursor(*on)),
+            Self::SidebarShown(on) => rows::SIDEBAR_VISIBLE.set_to(*on),
+            Self::SidebarRail(on) => rows::SIDEBAR_RAIL.set_to(*on),
+            Self::SidebarWidth(points) => rows::SIDEBAR_WIDTH.set_to(*points),
+            Self::SidebarAnimate(on) => rows::SIDEBAR_ANIMATE.set_to(*on),
+            Self::Scrollback(lines) => rows::SCROLLBACK_LINES.set_to(*lines),
+        }
+    }
+}
+
+const fn weight(bold: bool) -> FontWeight {
+    if bold {
+        FontWeight::Bold
+    } else {
+        FontWeight::Normal
+    }
+}
+
+const fn style(italic: bool) -> FontStyle {
+    if italic {
+        FontStyle::Italic
+    } else {
+        FontStyle::Normal
+    }
+}
+
+const fn cursor(underline: bool) -> CursorStyle {
+    if underline {
+        CursorStyle::Underline
+    } else {
+        CursorStyle::Block
+    }
+}

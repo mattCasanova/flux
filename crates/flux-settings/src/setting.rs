@@ -1,0 +1,69 @@
+use crate::constants;
+
+// One row of the settings page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Setting {
+    TextSize,
+    Font,
+    LineHeight,
+    Bold,
+    Italic,
+    PaddingAcross,
+    PaddingDown,
+    BoldIsBright,
+    CursorUnderline,
+    SidebarShown,
+    SidebarRail,
+    SidebarWidth,
+    SidebarAnimate,
+    Scrollback,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Section {
+    pub name: &'static str,
+    pub rows: &'static [Setting],
+}
+
+impl Setting {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::TextSize => constants::TEXT_SIZE,
+            Self::Font => constants::FONT,
+            Self::LineHeight => constants::LINE_HEIGHT,
+            Self::Bold => constants::BOLD,
+            Self::Italic => constants::ITALIC,
+            Self::PaddingAcross => constants::PADDING_ACROSS,
+            Self::PaddingDown => constants::PADDING_DOWN,
+            Self::BoldIsBright => constants::BOLD_IS_BRIGHT,
+            Self::CursorUnderline => constants::CURSOR_UNDERLINE,
+            Self::SidebarShown => constants::SIDEBAR_SHOWN,
+            Self::SidebarRail => constants::SIDEBAR_RAIL,
+            Self::SidebarWidth => constants::SIDEBAR_WIDTH,
+            Self::SidebarAnimate => constants::SIDEBAR_ANIMATE,
+            Self::Scrollback => constants::SCROLLBACK,
+        }
+    }
+
+    // The row's second line: what the setting is, in a few words.
+    #[must_use]
+    pub const fn detail(self) -> &'static str {
+        match self {
+            Self::TextSize => constants::TEXT_SIZE_DETAIL,
+            Self::Font => constants::FONT_DETAIL,
+            Self::LineHeight => constants::LINE_HEIGHT_DETAIL,
+            Self::Bold => constants::BOLD_DETAIL,
+            Self::Italic => constants::ITALIC_DETAIL,
+            Self::PaddingAcross => constants::PADDING_ACROSS_DETAIL,
+            Self::PaddingDown => constants::PADDING_DOWN_DETAIL,
+            Self::BoldIsBright => constants::BOLD_IS_BRIGHT_DETAIL,
+            Self::CursorUnderline => constants::CURSOR_UNDERLINE_DETAIL,
+            Self::SidebarShown => constants::SIDEBAR_SHOWN_DETAIL,
+            Self::SidebarRail => constants::SIDEBAR_RAIL_DETAIL,
+            Self::SidebarWidth => constants::SIDEBAR_WIDTH_DETAIL,
+            Self::SidebarAnimate => constants::SIDEBAR_ANIMATE_DETAIL,
+            Self::Scrollback => constants::SCROLLBACK_DETAIL,
+        }
+    }
+}

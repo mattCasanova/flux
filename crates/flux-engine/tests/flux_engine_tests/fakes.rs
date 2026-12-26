@@ -251,7 +251,7 @@ impl Settings for FakeSettings {
 // The sidebar's width, saved at each of these in turn.
 pub(crate) fn widths(each: &[f32]) -> Vec<Change> {
     each.iter()
-        .map(|width| flux_config::sidebar_width(*width))
+        .map(|width| flux_config::rows::SIDEBAR_WIDTH.set_to(*width))
         .collect()
 }
 

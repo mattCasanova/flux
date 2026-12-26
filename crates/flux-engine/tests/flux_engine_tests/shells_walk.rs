@@ -719,6 +719,27 @@ impl Walk {
             .map_or(0.0, |(rect, _)| rect.size.width)
     }
 
+    // News of the settings file: of a write that failed, and once a walk
+    // each of a file that cannot be read and a write that was made, in
+    // place of the same news again, so that the dice are thrown as before.
+    fn settings_news(&mut self) -> String {
+        let width = vec![flux_config::rows::SIDEBAR_WIDTH.set_to(300.0)];
+        if self.heard.contains("NotSaved") && !self.heard.contains("Settings") {
+            let refused = "settings file: line 1 is not a setting".to_owned();
+            self.hear(News::Settings(SettingsRead::Refused(refused)));
+            return "news of a settings file that cannot be read".to_owned();
+        }
+        if self.heard.contains("Settings") && !self.heard.contains("Saved") {
+            self.hear(News::Saved(width));
+            return "news of a setting saved".to_owned();
+        }
+        self.hear(News::NotSaved(NotSaved {
+            changes: width,
+            cause: WriteError::Unread(FileError::NotAFile),
+        }));
+        "news of a setting not saved".to_owned()
+    }
+
     // One thing that can happen to Flux, picked by the dice, some
     // time after the last. What it was, for a failure to name.
     fn step(&mut self) -> String {
@@ -741,24 +762,7 @@ impl Walk {
             14 => self.type_something(),
             15 => self.compose(),
             16 => self.come_and_go(),
-            // Once a walk, in place of the same news again, so that the
-            // dice are thrown as before.
-            17 if self.heard.contains("NotSaved") && !self.heard.contains("Settings") => {
-                let refused = "settings file: line 1 is not a setting".to_owned();
-                self.hear(News::Settings(SettingsRead::Refused(refused)));
-                "news of a settings file that cannot be read".to_owned()
-            }
-            17 if self.heard.contains("Settings") && !self.heard.contains("Saved") => {
-                self.hear(News::Saved(vec![flux_config::sidebar_width(300.0)]));
-                "news of a setting saved".to_owned()
-            }
-            17 => {
-                self.hear(News::NotSaved(NotSaved {
-                    changes: vec![flux_config::sidebar_width(300.0)],
-                    cause: WriteError::Unread(FileError::NotAFile),
-                }));
-                "news of a setting not saved".to_owned()
-            }
+            17 => self.settings_news(),
             18 => {
                 self.tick();
                 "a tick".to_owned()

@@ -569,7 +569,7 @@ mod tests {
         }));
         let settings = file_to_save_in(Some(scratch.path()), messenger)
             .unwrap_or_else(|| panic!("no file to save in"));
-        assert!(settings.save(vec![flux_config::sidebar_width(300.0)]));
+        assert!(settings.save(vec![flux_config::rows::SIDEBAR_WIDTH.set_to(300.0)]));
         wakes
             .recv_timeout(NEVER_WOKEN)
             .unwrap_or_else(|error| panic!("the engine was not woken: {error}"));
@@ -596,7 +596,7 @@ mod tests {
         }));
         let settings = file_to_save_in(Some(scratch.path()), messenger)
             .unwrap_or_else(|| panic!("no file to save in"));
-        assert!(settings.save(vec![flux_config::sidebar_width(300.0)]));
+        assert!(settings.save(vec![flux_config::rows::SIDEBAR_WIDTH.set_to(300.0)]));
         drop(settings);
         let written = std::fs::read_to_string(scratch.path().join("config.toml"))
             .unwrap_or_else(|error| panic!("{error}"));
@@ -606,7 +606,7 @@ mod tests {
         let [News::Saved(changes)] = told.as_slice() else {
             panic!("{told:?}");
         };
-        assert_eq!(changes, &[flux_config::sidebar_width(300.0)]);
+        assert_eq!(changes, &[flux_config::rows::SIDEBAR_WIDTH.set_to(300.0)]);
     }
 
     // One failure, one judgement of it in the log: the report's,
@@ -660,7 +660,7 @@ mod tests {
             let _still_waiting = hand_over.send(written);
         })
         .unwrap_or_else(|error| panic!("{error}"));
-        assert!(settings.save(vec![flux_config::sidebar_width(300.0)]));
+        assert!(settings.save(vec![flux_config::rows::SIDEBAR_WIDTH.set_to(300.0)]));
         let written = handed_over
             .recv_timeout(NEVER_WOKEN)
             .unwrap_or_else(|error| panic!("nothing was written: {error}"));

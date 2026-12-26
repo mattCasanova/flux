@@ -423,7 +423,7 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         (
             "save-failed",
             vec![Step::Tell(News::NotSaved(NotSaved {
-                changes: vec![flux_config::sidebar_width(300.0)],
+                changes: vec![flux_config::rows::SIDEBAR_WIDTH.set_to(300.0)],
                 cause: WriteError::ReadOnly,
             }))],
         ),

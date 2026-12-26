@@ -69,6 +69,9 @@ there and cannot be seen in the code: read it before changing that crate.
   environment for them.
 - `flux-config`: the settings file, the old Flux's own. Which of a
   Mac's Option keys are Alt is a setting (Matt, 2026-12-22).
+- `flux-settings`: the settings page's model: its sections and rows,
+  and what a press or a typed value does to a setting (Matt's yes,
+  2026-12-26).
 - `flux-testgpu`, `flux-testpty`, `flux-testdir`, `flux-testscene`,
   `flux-testlog`: for tests only.
 - `flux-window`: the window and its event loop; the only one that names

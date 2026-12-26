@@ -16,5 +16,17 @@ pub use error::{Problem, Wanted};
 pub use flux_file::{Change, CreateError, FileError, NewValue, WriteError, Written};
 pub use folder::{file_in, themes_in};
 pub use read::{Loaded, create_default, read};
-pub use setting::{Kind, Name, Number, OnOrOff, Setting, Text, Whole, Words};
-pub use write::{SettingsFile, sidebar_width};
+pub use setting::{Choice, Kind, Name, Number, OnOrOff, Setting, Text, Whole, Words};
+pub use write::SettingsFile;
+
+// Each setting's own row, for whoever shows one or changes it: where it
+// is in the file, what it may be, and (`set_to`) its line with a new
+// value in it.
+pub mod rows {
+    pub use crate::constants::{
+        CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT,
+        FOOTER_SHOW, SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE,
+        SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
+        WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    };
+}

@@ -46,7 +46,7 @@ impl Saved {
             return;
         }
         self.sidebar_width = width;
-        self.save(flux_config::sidebar_width(width));
+        self.save(flux_config::rows::SIDEBAR_WIDTH.set_to(width));
     }
 
     fn save(&mut self, change: Change) {

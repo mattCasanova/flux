@@ -926,6 +926,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-settings"
+version = "0.7.0"
+dependencies = [
+ "flux-config",
+ "flux-math",
+ "flux-testlog",
+ "log",
+]
+
+[[package]]
 name = "flux-shell"
 version = "0.7.0"
 dependencies = [

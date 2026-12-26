@@ -1,0 +1,91 @@
+use crate::setting::{Section, Setting};
+
+// The old Flux's sections and rows, for every setting the new Flux uses.
+// The file has a padding for each way, so the page has a row for each.
+pub const SECTIONS: &[Section] = &[
+    Section {
+        name: "Appearance",
+        rows: &[
+            Setting::TextSize,
+            Setting::Font,
+            Setting::LineHeight,
+            Setting::Bold,
+            Setting::Italic,
+            Setting::PaddingAcross,
+            Setting::PaddingDown,
+            Setting::BoldIsBright,
+            Setting::CursorUnderline,
+        ],
+    },
+    Section {
+        name: "Sidebar",
+        rows: &[
+            Setting::SidebarShown,
+            Setting::SidebarRail,
+            Setting::SidebarWidth,
+            Setting::SidebarAnimate,
+        ],
+    },
+    Section {
+        name: "Session",
+        rows: &[Setting::Scrollback],
+    },
+];
+
+pub(crate) const TEXT_SIZE: &str = "Text size";
+pub(crate) const TEXT_SIZE_DETAIL: &str = "Terminal text, in points";
+pub(crate) const FONT: &str = "Font";
+pub(crate) const FONT_DETAIL: &str = "A monospace font installed on this computer";
+pub(crate) const LINE_HEIGHT: &str = "Line height";
+pub(crate) const LINE_HEIGHT_DETAIL: &str = "Row height as a multiple of the text size";
+pub(crate) const BOLD: &str = "Bold";
+pub(crate) const BOLD_DETAIL: &str = "Draw all of the terminal's text bold";
+pub(crate) const ITALIC: &str = "Italic";
+pub(crate) const ITALIC_DETAIL: &str = "Draw all of the terminal's text slanted";
+pub(crate) const PADDING_ACROSS: &str = "Padding across";
+pub(crate) const PADDING_ACROSS_DETAIL: &str = "Space left and right of the text, in points";
+pub(crate) const PADDING_DOWN: &str = "Padding down";
+pub(crate) const PADDING_DOWN_DETAIL: &str = "Space above and below the text, in points";
+pub(crate) const BOLD_IS_BRIGHT: &str = "Bright bold text";
+pub(crate) const BOLD_IS_BRIGHT_DETAIL: &str =
+    "Draw bold text in the bright variant of its color, as iTerm does";
+pub(crate) const CURSOR_UNDERLINE: &str = "Underline cursor";
+pub(crate) const CURSOR_UNDERLINE_DETAIL: &str =
+    "A bar under the character; off is a block over it";
+pub(crate) const SIDEBAR_SHOWN: &str = "Show sidebar";
+pub(crate) const SIDEBAR_SHOWN_DETAIL: &str = "The list of tabs down the left";
+pub(crate) const SIDEBAR_RAIL: &str = "Icons only";
+pub(crate) const SIDEBAR_RAIL_DETAIL: &str =
+    "A rail of icons that opens over the panes under the pointer";
+pub(crate) const SIDEBAR_WIDTH: &str = "Sidebar width";
+pub(crate) const SIDEBAR_WIDTH_DETAIL: &str = "Of the full panel, in points";
+pub(crate) const SIDEBAR_ANIMATE: &str = "Slide open";
+pub(crate) const SIDEBAR_ANIMATE_DETAIL: &str = "Off makes the rail jump open and closed";
+pub(crate) const SCROLLBACK: &str = "Scrollback";
+pub(crate) const SCROLLBACK_DETAIL: &str = "Lines kept per pane. Applies to new tabs and splits";
+
+// Where a number's less and more stop, and how far one press moves it:
+// the old Flux's. A typed number may go as far as the file takes.
+pub(crate) const TEXT_SIZE_BUTTONS: Buttons = Buttons::new(6.0, 48.0, 1.0);
+// Its buttons stop where the file does.
+pub(crate) const LINE_HEIGHT_STEP: f32 = 0.05;
+pub(crate) const PADDING_BUTTONS: Buttons = Buttons::new(0.0, 64.0, 2.0);
+pub(crate) const SIDEBAR_WIDTH_BUTTONS: Buttons = Buttons::new(120.0, 480.0, 10.0);
+pub(crate) const SCROLLBACK_BUTTONS: Buttons = Buttons::new(1_000.0, 1_000_000.0, 1_000.0);
+
+// Finer than any step, and it keeps 1.2500001 off the page and out of
+// the file.
+pub(crate) const DECIMALS_KEPT: f32 = 100.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Buttons {
+    pub(crate) least: f32,
+    pub(crate) most: f32,
+    pub(crate) by: f32,
+}
+
+impl Buttons {
+    pub(crate) const fn new(least: f32, most: f32, by: f32) -> Self {
+        Self { least, most, by }
+    }
+}

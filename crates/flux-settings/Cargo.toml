@@ -1,0 +1,19 @@
+[package]
+name = "flux-settings"
+description = "The settings page's model: its sections and rows, and what a press or a typed value does to a setting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flux-config = { workspace = true }
+flux-math = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { workspace = true }
+
+[lints]
+workspace = true

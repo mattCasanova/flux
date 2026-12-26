@@ -56,9 +56,26 @@ pub struct Name;
 // never the word. The default is a word of the list like the others,
 // so it cannot name one that is not there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Choice<T: 'static> {
+pub struct Choice<T: 'static> {
     pub(crate) default: (&'static str, T),
     pub(crate) others: &'static [(&'static str, T)],
+}
+
+impl<T: Copy + PartialEq + fmt::Debug> Choice<T> {
+    // The word the file has for a value. Every value of a choice's type is
+    // in its list, so one that is not is a row written wrong: said, and
+    // the default's word given.
+    pub(crate) fn word(&self, value: T) -> &'static str {
+        self.pairs()
+            .find(|&(_, listed)| listed == value)
+            .map_or_else(
+                || {
+                    log::error!("{value:?} is in no row of its choice: the default is written");
+                    self.default.0
+                },
+                |(word, _)| word,
+            )
+    }
 }
 
 impl<T: Copy> Choice<T> {
@@ -105,7 +122,7 @@ macro_rules! settings {
     };
     ($( $row:ident = [$section:ident] $key:ident: $kind:ident $(<$of:ty>)? { $($body:tt)* }; )*) => {
         $(
-            pub(crate) const $row: $crate::setting::Setting<$crate::setting::$kind $(<$of>)?> =
+            pub const $row: $crate::setting::Setting<$crate::setting::$kind $(<$of>)?> =
                 $crate::setting::Setting {
                     section: $section,
                     key: $key,
