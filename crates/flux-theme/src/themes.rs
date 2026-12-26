@@ -143,16 +143,17 @@ impl Themes {
     }
 
     // The person's file a built-in theme hides (`miami.toml`), if
-    // there is one: the caller tells them, at each start, so the
-    // folder's listing does not say it again.
+    // there is one that nothing has named yet: the caller tells them,
+    // and neither the folder's listing nor a later pick of the theme
+    // says it again in this run.
     pub fn hidden_file(&self, name: &str) -> Option<String> {
         let (built_in, _) = built_in_named(name)?;
         let file = format!("{built_in}.{THEME_EXTENSION}");
         if !self.folder.as_ref()?.join(&file).is_file() {
             return None;
         }
-        self.said_hidden.borrow_mut().insert(built_in);
-        Some(file)
+        let is_news = self.said_hidden.borrow_mut().insert(built_in);
+        is_news.then_some(file)
     }
 
     fn unknown(&self, name: &str) -> ThemeError {
@@ -362,9 +363,10 @@ mod tests {
         let (again, again_said) = warnings(|| themes.names());
         assert_eq!(again, names);
         assert_eq!(again_said, Vec::<String>::new());
+        assert_eq!(themes.hidden_file("miami"), None, "nor at a pick of it");
     }
 
-    // The caller says it, at each start; then the listing does not.
+    // The caller says it, once in a run; then the listing does not.
     #[test]
     fn a_file_a_built_in_name_hides_is_found_without_a_word_in_the_log() {
         let scratch = Scratch::with_files(
@@ -379,7 +381,7 @@ mod tests {
         let (hidden, finding_said) = warnings(|| themes.hidden_file("miami"));
         assert_eq!(hidden.as_deref(), Some("miami.toml"));
         assert_eq!(finding_said, Vec::<String>::new(), "the caller says it");
-        assert_eq!(themes.hidden_file("Miami").as_deref(), Some("miami.toml"));
+        assert_eq!(themes.hidden_file("Miami"), None, "said already");
         assert_eq!(themes.hidden_file("mine"), None, "no built-in has its name");
         let (listed, listing_said) = warnings(|| themes.names());
         assert_eq!(listed.len(), BUILT_IN.len() + 1, "miami.toml is not listed");
