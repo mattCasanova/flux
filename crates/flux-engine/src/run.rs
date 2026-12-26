@@ -38,7 +38,7 @@ pub fn run() -> ExitCode {
     // Made once: the menu bar shows the keys the state runs.
     let keymap = settings::keymap(&config.keys);
     // Chosen once: every pane starts the same shell.
-    let shell = shell_choice::from_environment();
+    let shell = shell_choice::from_environment(config.shell.login.on(ON_A_MAC));
     let marks = marked_shells(&shell, &state, |name| env::var_os(name));
     let home = env::home_dir();
     if home.is_none() {

@@ -7,6 +7,7 @@ mod folder;
 mod option_as_alt;
 mod read;
 mod scrollback;
+mod shell_and_box;
 mod table;
 mod ui;
 mod write;

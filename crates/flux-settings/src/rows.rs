@@ -93,6 +93,11 @@ fn kind(setting: Setting) -> Kind {
             Change::Italic,
         ),
         Setting::BoldIsBright => toggle(|config| config.theme.bold_is_bright, Change::BoldIsBright),
+        Setting::InputColor => toggle(|config| config.input.color, Change::InputColor),
+        Setting::CompletionHidden => toggle(
+            |config| config.completion.show_hidden,
+            Change::CompletionHidden,
+        ),
         Setting::CursorUnderline => toggle(
             |config| config.cursor.style == CursorStyle::Underline,
             Change::CursorUnderline,

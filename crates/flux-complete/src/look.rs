@@ -24,12 +24,15 @@ pub enum Look {
     Nowhere,
 }
 
-// The two folders a path may be named from.
+// What a word is completed by, besides the line: the two folders a path may
+// be named from, and whether names that start with a dot are offered before
+// the dot is typed (`[completion] show_hidden`).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Around {
     pub home: Option<PathBuf>,
     // Where the pane's shell last said it was.
     pub panes: Option<PathBuf>,
+    pub hidden_too: bool,
 }
 
 // What was found for one `Look`, which serves that one and no other. It is in

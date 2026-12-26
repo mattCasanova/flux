@@ -234,7 +234,7 @@ mod tests {
     use crate::handed::Handed;
     use crate::history::EngineHistory;
     use crate::inbox::{Inbox, Messenger};
-    use crate::live::FaceNamed;
+    use crate::live::{FaceNamed, PaneRules};
     use crate::news::News;
     use crate::paths::{EnginePaths, PathsAsked};
     use crate::router::{Router, StateStart, WindowShape};
@@ -650,6 +650,7 @@ mod tests {
                 terminal: TerminalStyle::new(TERMINAL_FONT),
                 face: FaceNamed::of(&Config::default()),
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
+                rules: PaneRules::of(&Config::default()),
                 footer: Config::default().footer,
                 settings_file: None,
                 shells: Box::new(TestCards),

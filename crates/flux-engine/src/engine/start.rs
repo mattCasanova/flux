@@ -12,7 +12,7 @@ use super::{Engine, handed};
 use crate::branch_worker::BranchWorker;
 use crate::completion;
 use crate::inbox::{Inbox, Messenger};
-use crate::live::FaceNamed;
+use crate::live::{FaceNamed, PaneRules};
 use crate::marked_shells::MarkedShells;
 use crate::news::News;
 use crate::parts::{self, Clock as _, Parts, SystemClock};
@@ -94,6 +94,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 terminal: terminal_font::style(config),
                 face: FaceNamed::of(config),
                 scrollback_lines: terminal_font::scrollback_lines(config),
+                rules: PaneRules::of(config),
                 footer: config.footer,
                 settings_file: folder.map(flux_config::file_in),
                 shells: Box::new(shells),

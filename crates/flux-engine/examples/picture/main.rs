@@ -29,7 +29,7 @@ use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
     BranchAsked, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
     EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, Lens, MakeShell, News, NoShell,
-    NotSaved, PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
+    NotSaved, PaneRules, PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_history::Entry;
@@ -795,6 +795,7 @@ fn start(
                 CursorStyle::Underline => CursorShape::Underline,
             }),
         scrollback_lines: usize_from_u32(config.scrollback.lines),
+        rules: PaneRules::of(config),
         footer: config.footer,
         // Where the settings page says they are saved: nothing is.
         settings_file: Some(Path::new(HOME).join(".config/flux/config.toml")),

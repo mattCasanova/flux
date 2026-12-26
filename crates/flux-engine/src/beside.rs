@@ -32,6 +32,8 @@ struct PaintedOf {
     text: String,
     caret: usize,
     around: Around,
+    // `[input] color`: off, nothing is painted.
+    colored: bool,
 }
 
 // All of it is what a person typed, or may.
@@ -86,19 +88,25 @@ impl Beside {
         input_box: &InputBox,
         around: &Around,
         history: Option<&History>,
+        colored: bool,
     ) -> bool {
-        let is_painted = self.paint(input_box, around);
+        let is_painted = self.paint(input_box, around, colored);
         self.offer(input_box, history) || is_painted
     }
 
-    fn paint(&mut self, input_box: &InputBox, around: &Around) -> bool {
+    fn paint(&mut self, input_box: &InputBox, around: &Around, colored: bool) -> bool {
         let (text, caret) = (input_box.text(), input_box.caret());
-        let is_the_same = self
-            .painted_of
-            .as_ref()
-            .is_some_and(|of| of.caret == caret && of.text == text && of.around == *around);
+        let is_the_same = self.painted_of.as_ref().is_some_and(|of| {
+            of.caret == caret && of.text == text && of.around == *around && of.colored == colored
+        });
         if is_the_same {
             return false;
+        }
+        if !colored {
+            // The disk is asked nothing for a line that is not colored.
+            self.to_ask.clear();
+            self.painted_of = None;
+            return !mem::take(&mut self.painted).is_empty();
         }
         // What was there may have gone by the next line.
         if text.is_empty() || self.there.len() > MOST_PATHS_KNOWN {
@@ -118,6 +126,7 @@ impl Beside {
             text: text.to_owned(),
             caret,
             around: around.clone(),
+            colored,
         });
         mem::replace(&mut self.painted, painted) != self.painted
     }

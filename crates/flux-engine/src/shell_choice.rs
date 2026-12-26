@@ -3,20 +3,19 @@ use std::path::{Path, PathBuf};
 
 use flux_shell::{Chosen, choose};
 
-use crate::constants::{LOGIN_SHELL, SEARCH_PATH_VARIABLE, SHELL_VARIABLE};
+use crate::constants::{SEARCH_PATH_VARIABLE, SHELL_VARIABLE};
 use crate::shell_sessions::ShellToStart;
 
 // Which shell every pane starts, from the environment Flux was
 // started in: read once, as the old Flux did, so that a `SHELL` that
 // cannot be used is warned of once, and every pane starts the same.
-pub(crate) fn from_environment() -> ShellToStart {
+// `login` is what `[shell] login` says of this system, and so is read
+// at the start alone.
+pub(crate) fn from_environment(login: bool) -> ShellToStart {
     let named = env::var_os(SHELL_VARIABLE);
     let search: Vec<PathBuf> = env::var_os(SEARCH_PATH_VARIABLE)
         .map_or_else(Vec::new, |folders| env::split_paths(&folders).collect());
-    shell_of(
-        choose(named.as_deref(), &search, Path::is_file),
-        LOGIN_SHELL,
-    )
+    shell_of(choose(named.as_deref(), &search, Path::is_file), login)
 }
 
 fn shell_of(chosen: Chosen, login: bool) -> ShellToStart {

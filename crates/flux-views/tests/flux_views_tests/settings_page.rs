@@ -357,7 +357,7 @@ fn a_row_is_its_name_over_what_it_is() {
     );
 }
 
-// Eight rows fit under the heading, of the first section's nine.
+// Eight rows fit under the heading, of the first section's.
 #[test]
 fn the_rows_in_view_are_drawn_and_the_rest_are_said() {
     let all = labels(0);
@@ -367,7 +367,8 @@ fn the_rows_in_view_are_drawn_and_the_rest_are_said() {
         .filter(|name| all.iter().any(|label| label == name))
         .collect();
     assert_eq!(names, all.get(..8).unwrap_or_default());
-    assert!(said(&list, DETAIL).contains(&"1 more below"));
+    let below = format!("{} more below", all.len() - 8);
+    assert!(said(&list, DETAIL).contains(&below.as_str()));
     assert_eq!(ROOT.page_rows_that_fit(WINDOW, given().context(None)), 8);
 
     let kept = Kept::at(scrolled(1, 8));
@@ -376,8 +377,9 @@ fn the_rows_in_view_are_drawn_and_the_rest_are_said() {
         .into_iter()
         .filter(|name| all.iter().any(|label| label == name))
         .collect();
-    assert_eq!(names_after, all.get(1..).unwrap_or_default());
-    assert!(said(&after, DETAIL).contains(&"1 more above"));
+    assert_eq!(names_after, all.get(1..9).unwrap_or_default());
+    let both = format!("1 more above \u{b7} {} more below", all.len() - 9);
+    assert!(said(&after, DETAIL).contains(&both.as_str()));
     // The first in view is the section's second.
     assert_eq!(
         on_the_page(&kept, 500.0, 130.0),
@@ -392,9 +394,10 @@ fn a_short_page_says_the_rows_off_both_its_ends() {
     let given = given();
     assert_eq!(ROOT.page_rows_that_fit(short, given.context(None)), 4);
     let list = drawn_in(short, &Kept::at(scrolled(2, 4)), None);
-    let note = "2 more above \u{b7} 3 more below";
+    let note = format!("2 more above \u{b7} {} more below", labels(0).len() - 6);
     let drawn = list.texts().find(|text| text.content == note);
-    // Its end at the column's right, level with the heading.
+    // Its end at the column's right, level with the heading: 27 letters,
+    // while fewer than ten rows are below.
     let wide = 5.75 * 27.0;
     assert_eq!(
         drawn.map(|text| text.origin),

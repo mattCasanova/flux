@@ -1,8 +1,9 @@
 use flux_math::num::f32_from_f64;
 use toml::{Table, Value};
 
+use crate::constants::AUTO;
 use crate::error::{Problem, Wanted};
-use crate::setting::{Choice, Name, Number, OnOrOff, Setting, Text, Whole};
+use crate::setting::{Choice, Name, Number, OnOffOrAuto, OnOrOff, Setting, Text, Whole};
 
 pub(crate) trait Reads {
     type Value;
@@ -182,6 +183,28 @@ impl Reads for Name {
             return Err(Mistake::Wrong(Wanted::Text));
         };
         Ok(Some(name.clone()))
+    }
+}
+
+// None for "auto".
+impl Reads for OnOffOrAuto {
+    type Value = Option<bool>;
+
+    fn unset(&self) -> Option<bool> {
+        None
+    }
+
+    fn usable(&self, written: &Value) -> Result<Option<bool>, Mistake> {
+        match written {
+            Value::Boolean(on) => Ok(Some(*on)),
+            Value::String(word) if word == AUTO => Ok(None),
+            Value::String(_)
+            | Value::Integer(_)
+            | Value::Float(_)
+            | Value::Datetime(_)
+            | Value::Array(_)
+            | Value::Table(_) => Err(Mistake::Wrong(Wanted::OnOffOrAuto)),
+        }
     }
 }
 

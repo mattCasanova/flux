@@ -3,10 +3,11 @@ use flux_math::{Padding, Size};
 use toml::{Table, Value};
 
 use crate::constants::{
-    CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW,
-    KEYS, SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
-    TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE,
-    WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    COMPLETION_SHOW_HIDDEN, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE,
+    FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES, SHELL_LOGIN, SIDEBAR_ANIMATE,
+    SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT,
+    THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
+    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -24,6 +25,9 @@ pub struct Config {
     pub scrollback: Scrollback,
     pub footer: Footer,
     pub ui: Ui,
+    pub input: Input,
+    pub completion: Completion,
+    pub shell: Shell,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
     pub keys: Vec<(String, String)>,
@@ -140,6 +144,50 @@ pub struct Ui {
     pub font_family: String,
 }
 
+// `[input]`: the line a command is typed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Input {
+    // The line is colored as it is typed: a command the shell can run in
+    // one color, and one it cannot in another.
+    pub color: bool,
+}
+
+// `[completion]`: what Tab offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Completion {
+    // Names that start with a dot are offered with the rest, after them.
+    // Off, they are offered once the dot is typed.
+    pub show_hidden: bool,
+}
+
+// `[shell]`: how a pane's shell is started. Read at the start alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shell {
+    pub login: Login,
+}
+
+// Whether a pane's shell is a login shell, which reads its login files
+// (`.zprofile`), where a Mac's search path is set up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Login {
+    // As the system's own terminals do: a login shell on a Mac, and not
+    // elsewhere, where the session read the login files already.
+    Auto,
+    Always,
+    Never,
+}
+
+impl Login {
+    #[must_use]
+    pub const fn on(self, a_mac: bool) -> bool {
+        match self {
+            Self::Auto => a_mac,
+            Self::Always => true,
+            Self::Never => false,
+        }
+    }
+}
+
 impl Ui {
     // How much larger than the size they are laid out at Flux's own
     // screens are drawn: everything on them grows with their text, as in
@@ -199,6 +247,19 @@ impl Config {
             ui: Ui {
                 font_size: value::read(table, &UI_FONT_SIZE, problems),
                 font_family: value::read(table, &UI_FONT_FAMILY, problems),
+            },
+            input: Input {
+                color: value::read(table, &INPUT_COLOR, problems),
+            },
+            completion: Completion {
+                show_hidden: value::read(table, &COMPLETION_SHOW_HIDDEN, problems),
+            },
+            shell: Shell {
+                login: match value::read(table, &SHELL_LOGIN, problems) {
+                    None => Login::Auto,
+                    Some(true) => Login::Always,
+                    Some(false) => Login::Never,
+                },
             },
             keys: keys(table, problems),
         }

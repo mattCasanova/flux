@@ -6,6 +6,7 @@ mod box_beside;
 mod box_handover;
 mod box_lines;
 mod box_pane;
+mod box_rules;
 mod box_walk;
 mod branches;
 mod colors;

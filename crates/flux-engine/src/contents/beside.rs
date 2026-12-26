@@ -1,10 +1,9 @@
-use std::path::Path;
-
 use flux_history::History;
 use flux_mux::PaneId;
 
 use super::Contents;
 use crate::paths::{PathsAsked, PathsFound};
+use crate::typing::ReadBy;
 
 // What the box of the pane that has the keyboard shows beside its text. True
 // when that is another.
@@ -12,10 +11,10 @@ pub(crate) fn look(
     contents: &mut Contents,
     pane: PaneId,
     history: &History,
-    home: Option<&Path>,
+    by: ReadBy<'_>,
 ) -> bool {
     let content = contents.panes.get_mut(&pane);
-    content.is_some_and(|content| content.looks_beside(history, home))
+    content.is_some_and(|content| content.looks_beside(history, by))
 }
 
 pub(crate) fn to_ask(contents: &mut Contents, pane: PaneId) -> Option<PathsAsked> {

@@ -92,6 +92,7 @@ pub enum Wanted {
     TrueOrFalse,
     WholeNumber,
     Number,
+    OnOffOrAuto,
 }
 
 impl fmt::Display for Wanted {
@@ -101,6 +102,7 @@ impl fmt::Display for Wanted {
             Self::TrueOrFalse => write!(f, "true or false"),
             Self::WholeNumber => write!(f, "a whole number"),
             Self::Number => write!(f, "a number"),
+            Self::OnOffOrAuto => write!(f, "true, false or \"auto\""),
         }
     }
 }

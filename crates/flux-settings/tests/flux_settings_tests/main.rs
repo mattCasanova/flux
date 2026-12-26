@@ -19,7 +19,7 @@ mod theme;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 16] = [
+const ALL: [Setting; 18] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -28,6 +28,8 @@ const ALL: [Setting; 16] = [
     Setting::PaddingAcross,
     Setting::PaddingDown,
     Setting::BoldIsBright,
+    Setting::InputColor,
+    Setting::CompletionHidden,
     Setting::CursorUnderline,
     Setting::Theme,
     Setting::SidebarShown,
@@ -201,6 +203,27 @@ fn numbers() -> Vec<Case> {
     ]
 }
 
+// Those of a pane's box, which are on where the file does not say.
+fn box_toggles() -> [Case; 2] {
+    let showing = [Control::Toggle(true), Control::Toggle(false)];
+    [
+        case(
+            Setting::InputColor,
+            showing.clone(),
+            Part::Control,
+            Change::InputColor(false),
+            "[input] color = false",
+        ),
+        case(
+            Setting::CompletionHidden,
+            showing,
+            Part::Less,
+            Change::CompletionHidden(false),
+            "[completion] show_hidden = false",
+        ),
+    ]
+}
+
 fn toggles() -> Vec<Case> {
     let (on, off) = (Control::Toggle(true), Control::Toggle(false));
     vec![
@@ -258,7 +281,8 @@ fn toggles() -> Vec<Case> {
 
 #[test]
 fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and_the_file() {
-    let cases: Vec<Case> = numbers().into_iter().chain(toggles()).collect();
+    let cases = numbers().into_iter().chain(toggles()).chain(box_toggles());
+    let cases: Vec<Case> = cases.collect();
     let covered: Vec<Setting> = cases.iter().map(|case| case.setting).collect();
     for setting in ALL {
         // Each of the two has tests of its own.
@@ -509,7 +533,11 @@ fn a_sections_rows_are_its_settings_in_order_and_a_section_that_is_not_there_has
     );
 }
 
-// "Appearance" has nine rows.
+// The last row of "Appearance", the section a page opens on.
+fn last() -> usize {
+    SECTIONS[0].rows.len() - 1
+}
+
 #[test]
 fn the_keys_row_moves_by_rows_stops_at_both_ends_and_stays_on_screen() {
     let mut place = Place::default();
@@ -530,15 +558,23 @@ fn the_keys_row_moves_by_rows_stops_at_both_ends_and_stays_on_screen() {
     assert_eq!((place.focus(), place.first_row()), (Some(4), 1), "scrolled");
     place.focus_down(4, 4);
     assert_eq!((place.focus(), place.first_row()), (Some(8), 5));
+    let last = last();
+    let at_the_foot = (Some(last), last - 3);
+    place.focus_down(99, 4);
+    assert_eq!((place.focus(), place.first_row()), at_the_foot);
     place.focus_down(4, 4);
-    assert_eq!((place.focus(), place.first_row()), (Some(8), 5), "the last");
-    assert_eq!(place.setting_in_focus(), Some(Setting::CursorUnderline));
+    assert_eq!((place.focus(), place.first_row()), at_the_foot, "the last");
+    assert_eq!(place.setting_in_focus(), SECTIONS[0].rows.last().copied());
 
     place.focus_up(1, 4);
-    assert_eq!((place.focus(), place.first_row()), (Some(7), 5));
+    assert_eq!(
+        (place.focus(), place.first_row()),
+        (Some(last - 1), last - 3)
+    );
     place.focus_up(4, 4);
-    assert_eq!((place.focus(), place.first_row()), (Some(3), 3), "scrolled");
-    place.focus_up(9, 4);
+    let scrolled = (Some(last - 5), last - 5);
+    assert_eq!((place.focus(), place.first_row()), scrolled, "scrolled");
+    place.focus_up(99, 4);
     assert_eq!(
         (place.focus(), place.first_row()),
         (Some(0), 0),
@@ -549,7 +585,7 @@ fn the_keys_row_moves_by_rows_stops_at_both_ends_and_stays_on_screen() {
     from_none.focus_up(1, 4);
     assert_eq!(
         (from_none.focus(), from_none.first_row()),
-        (Some(8), 5),
+        at_the_foot,
         "from none, the last"
     );
 }
@@ -559,11 +595,11 @@ fn the_page_scrolls_by_rows_and_stops_with_its_last_row_at_the_foot() {
     let mut place = Place::default();
     place.scroll_down(2, 4);
     assert_eq!(place.first_row(), 2);
-    place.scroll_down(9, 4);
-    assert_eq!(place.first_row(), 5);
+    place.scroll_down(99, 4);
+    assert_eq!(place.first_row(), last() - 3);
     place.scroll_up(1);
-    assert_eq!(place.first_row(), 4);
-    place.scroll_up(9);
+    assert_eq!(place.first_row(), last() - 4);
+    place.scroll_up(99);
     assert_eq!(place.first_row(), 0);
     place.scroll_down(1, 20);
     assert_eq!(place.first_row(), 0, "all of it fits");
@@ -600,5 +636,5 @@ fn a_row_pressed_has_the_keys_and_the_page_stays_where_it_is() {
     assert_eq!((place.focus(), place.first_row()), (Some(4), 2));
     assert_eq!(place.setting_in_focus(), Some(Setting::Italic));
     place.focus_on_row(99);
-    assert_eq!(place.focus(), Some(8), "no further than the last");
+    assert_eq!(place.focus(), Some(last()), "no further than the last");
 }

@@ -142,6 +142,7 @@ fn a_path_is_looked_for_from_no_folder_but_those_that_are_known() {
         let named_from_flux = Around {
             home: None,
             panes: Some(PathBuf::from("src")),
+            hidden_too: false,
         };
         assert_eq!(of(line, &named_from_flux), refused, "{line:?}");
     }

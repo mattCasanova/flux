@@ -33,7 +33,11 @@ fn range(row: &Setting) -> Option<([String; 3], [String; 2])> {
             [number.least, number.most, number.default].map(|number| number.to_string()),
             [number.least - 1.0, number.most + 1.0].map(|past| past.to_string()),
         )),
-        Kind::OnOrOff(_) | Kind::Text(_) | Kind::Name(_) | Kind::Choice(_) => None,
+        Kind::OnOrOff(_)
+        | Kind::Text(_)
+        | Kind::Name(_)
+        | Kind::OnOffOrAuto(_)
+        | Kind::Choice(_) => None,
     }
 }
 
@@ -49,7 +53,7 @@ fn every_row_s_default_lies_within_what_the_row_says_it_may_be() {
             Kind::Whole(whole) => whole.least <= whole.default && whole.default <= whole.most,
             Kind::Number(number) => number.least <= number.default && number.default <= number.most,
             Kind::Choice(choice) => choice.all().contains(&choice.default()),
-            Kind::OnOrOff(_) | Kind::Text(_) | Kind::Name(_) => true,
+            Kind::OnOrOff(_) | Kind::Text(_) | Kind::Name(_) | Kind::OnOffOrAuto(_) => true,
         };
         assert!(within, "{row:?}");
     }
@@ -179,6 +183,7 @@ fn a_value_of_the_wrong_type_is_named_as_its_row_s_kind_wants_and_the_default_st
             Kind::Whole(_) => Wanted::WholeNumber,
             Kind::Number(_) => Wanted::Number,
             Kind::Text(_) | Kind::Name(_) | Kind::Choice(_) => Wanted::Text,
+            Kind::OnOffOrAuto(_) => Wanted::OnOffOrAuto,
         };
         let loaded = with(&scratch, row, "[1]");
         assert_eq!(
@@ -217,6 +222,8 @@ fn the_default_file_states_the_table_s_default_for_each_setting_it_sets() {
             // A name has no default for the file to agree with.
             (Kind::Name(_), Value::String(_)) => true,
             (Kind::Choice(choice), Value::String(written)) => written == choice.default(),
+            // Unset, it is "auto".
+            (Kind::OnOffOrAuto(_), Value::String(written)) => written == "auto",
             _ => false,
         };
         assert!(agrees, "{row:?} is {value:?} in the default file");

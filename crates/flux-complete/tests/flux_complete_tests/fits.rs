@@ -1,6 +1,8 @@
-use flux_complete::{Candidate, Found, Kind, Look};
+use flux_complete::{Around, Candidate, Found, Kind, Look, asked};
 
-use crate::helpers::{BRANCH, LINK, LINK_TO_A_FOLDER, answer, at, found, offered, one, tabbed};
+use crate::helpers::{
+    BRANCH, LINK, LINK_TO_A_FOLDER, answer, around, at, found, offered, one, tabbed,
+};
 
 fn mixed() -> Vec<Candidate> {
     vec![
@@ -76,6 +78,27 @@ fn a_hidden_name_is_there_only_once_a_dot_is_typed() {
     assert_eq!(offered("ls .", &found), [".git/", ".env"]);
     assert_eq!(offered("ls sub/.e", &found), [".env"]);
     assert_eq!(offered("cd '.", &found), [".git/"]);
+}
+
+// The old Flux's `[completion] show_hidden`: with the rest, after them.
+#[test]
+fn where_hidden_names_are_offered_too_they_come_after_the_rest() {
+    let found = found(&[".git/", "src/", ".env", "a.txt"]);
+    let all = Around {
+        hidden_too: true,
+        ..around()
+    };
+    let offered = |line: &str| -> Vec<String> {
+        let word = asked(line, line.len(), &all).unwrap_or_else(|why| panic!("{line:?}: {why}"));
+        let answered = answer(&word, &found);
+        let fits = word.fits(&answered);
+        let fits = fits.unwrap_or_else(|| panic!("{line:?}: for another question"));
+        fits.those.iter().map(|one| word.row(one).name).collect()
+    };
+    assert_eq!(offered("ls "), ["src/", "a.txt", ".git/", ".env"]);
+    assert_eq!(offered("cd "), ["src/", ".git/"]);
+    assert_eq!(offered("ls ."), [".git/", ".env"], "as they are without it");
+    assert_eq!(offered("ls a"), ["a.txt"]);
 }
 
 #[test]

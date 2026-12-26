@@ -18,6 +18,7 @@ pub enum Kind {
     Number(Number),
     Text(Text),
     Name(Name),
+    OnOffOrAuto(OnOffOrAuto),
     Choice(&'static dyn Words),
 }
 
@@ -50,6 +51,11 @@ pub struct Text {
 // whoever uses the name picks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name;
+
+// `true`, `false`, or the word "auto" for what Flux picks itself: the
+// old Flux's `[shell] login`. Unset, it is "auto".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnOffOrAuto;
 
 // One of a few words, each with the value it reads as: whoever reads
 // the setting is handed that value, a type the compiler checks, and

@@ -53,12 +53,6 @@ pub(crate) const NO_THEME_WRITER: &str = "nothing is writing themes";
 pub(crate) const NOW_ON_A_COPY: &str = "now editing a copy: ";
 pub(crate) const COPY_NOT_NAMED: &str = "color not changed: the settings file could not be written";
 pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
-// The old Flux's, where its settings say nothing: a shell is started
-// as the system's own terminals start one. On a Mac that is a login
-// shell, as its login files are where the search path is set up; on
-// Linux the session logged in already, and it is not. The setting
-// that says otherwise (`[shell] login`) is not read yet.
-pub(crate) const LOGIN_SHELL: bool = cfg!(target_os = "macos");
 // The one place the engine says which platform's keyboard a key
 // typed to a shell is read as. What the keyboard is, the platform
 // and the settings together, is a value made from this at start

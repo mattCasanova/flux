@@ -15,6 +15,8 @@ pub const SECTIONS: &[Section] = &[
             Setting::PaddingAcross,
             Setting::PaddingDown,
             Setting::BoldIsBright,
+            Setting::InputColor,
+            Setting::CompletionHidden,
             Setting::CursorUnderline,
         ],
     },
@@ -61,6 +63,12 @@ pub(crate) const PADDING_DOWN_DETAIL: &str = "Space above and below the text, in
 pub(crate) const BOLD_IS_BRIGHT: &str = "Bright bold text";
 pub(crate) const BOLD_IS_BRIGHT_DETAIL: &str =
     "Draw bold text in the bright variant of its color, as iTerm does";
+pub(crate) const INPUT_COLOR: &str = "Color the command line";
+pub(crate) const INPUT_COLOR_DETAIL: &str =
+    "As you type: green for a command that exists, red for one that does not";
+pub(crate) const COMPLETION_HIDDEN: &str = "Complete hidden names";
+pub(crate) const COMPLETION_HIDDEN_DETAIL: &str =
+    "Tab offers names that start with a dot; off, only once you type the dot";
 pub(crate) const CURSOR_UNDERLINE: &str = "Underline cursor";
 pub(crate) const CURSOR_UNDERLINE_DETAIL: &str =
     "A bar under the character; off is a block over it";

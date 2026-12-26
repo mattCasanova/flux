@@ -4,7 +4,9 @@ use std::time::{Instant, SystemTime};
 
 use flux_config::{Config, Footer, Sidebar};
 use flux_drawlist::DrawList;
-use flux_engine::{FaceNamed, Handed, MakeShell, News, Router, StateStart, TestCards, WindowShape};
+use flux_engine::{
+    FaceNamed, Handed, MakeShell, News, PaneRules, Router, StateStart, TestCards, WindowShape,
+};
 use flux_font::{CellSize, Measure};
 use flux_input::{Button, Input, Key, KeyInput, PointerShape, Press};
 use flux_keys::{Action, Chord, KeySpec, Keymap};
@@ -146,6 +148,7 @@ pub(crate) fn start_with(
         terminal: TerminalStyle::new(TERMINAL_FONT),
         face: FaceNamed::of(&Config::default()),
         scrollback_lines: LINES_KEPT,
+        rules: PaneRules::of(&Config::default()),
         // None, so the panes' room is all of the main area: the tests
         // of the strip (`foot.rs`) turn it on.
         footer: Footer { show: false },

@@ -18,6 +18,40 @@ pub struct Live {
     pub terminal: TerminalStyle,
     pub scrollback_lines: usize,
     pub footer: Footer,
+    pub rules: PaneRules,
+}
+
+// What of the settings a pane's content goes by, besides how its text is
+// drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaneRules {
+    // `[input] color`: the line in a pane's box is colored as it is typed.
+    pub colors_the_line: bool,
+    // `[completion] show_hidden`: Tab offers names that start with a dot
+    // before the dot is typed.
+    pub offers_hidden: bool,
+}
+
+impl PaneRules {
+    #[must_use]
+    pub const fn of(config: &Config) -> Self {
+        Self {
+            colors_the_line: config.input.color,
+            offers_hidden: config.completion.show_hidden,
+        }
+    }
+
+    // As `Live::with_what_changed`, of these.
+    fn with_what_changed(self, said: Self, says: Self) -> Self {
+        Self {
+            colors_the_line: taken(
+                self.colors_the_line,
+                &said.colors_the_line,
+                says.colors_the_line,
+            ),
+            offers_hidden: taken(self.offers_hidden, &said.offers_hidden, says.offers_hidden),
+        }
+    }
 }
 
 impl Live {
@@ -29,6 +63,7 @@ impl Live {
             terminal: terminal_font::style(config),
             scrollback_lines: terminal_font::scrollback_lines(config),
             footer: config.footer,
+            rules: PaneRules::of(config),
         }
     }
 
@@ -62,6 +97,13 @@ impl Live {
             },
             footer: self.footer,
             ui: face.interface.clone(),
+            input: flux_config::Input {
+                color: self.rules.colors_the_line,
+            },
+            completion: flux_config::Completion {
+                show_hidden: self.rules.offers_hidden,
+            },
+            shell: own.shell,
             keys: own.keys,
         }
     }
@@ -130,6 +172,7 @@ impl Live {
             footer: Footer {
                 show: taken(self.footer.show, &said.footer.show, says.footer.show),
             },
+            rules: self.rules.with_what_changed(said.rules, says.rules),
         }
     }
 }
@@ -223,7 +266,7 @@ mod tests {
     use flux_math::Padding;
     use flux_views::TerminalStyle;
 
-    use super::{FaceNamed, Live};
+    use super::{FaceNamed, Live, PaneRules};
 
     fn said() -> Live {
         Live::of(&Config::default())
@@ -319,6 +362,10 @@ mod tests {
             scrollback_lines: 7,
             footer: flux_config::Footer {
                 show: !said().footer.show,
+            },
+            rules: PaneRules {
+                colors_the_line: !said().rules.colors_the_line,
+                offers_hidden: !said().rules.offers_hidden,
             },
         };
         let face = FaceNamed {

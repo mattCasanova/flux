@@ -35,6 +35,7 @@ pub(crate) fn around() -> Around {
     Around {
         home: Some(PathBuf::from("/home/me")),
         panes: Some(PathBuf::from("/pane")),
+        hidden_too: false,
     }
 }
 

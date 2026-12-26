@@ -6,7 +6,7 @@ use flux_views::Sidebar;
 use super::{State, actions, editing};
 use crate::contents::{Contents, pages};
 use crate::handed::Handed;
-use crate::typing::{Outcome, Pasted, Typed, Typing};
+use crate::typing::{Outcome, Pasted, ReadBy, Typed, Typing};
 
 // A chord's action comes first, whatever has the keys: only a key
 // that is no chord's is typing.
@@ -33,7 +33,10 @@ pub(super) fn key(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool
                 keyboard: state.keyboard,
                 history: state.history.known(),
                 date: handed.date,
-                home: state.home.as_deref(),
+                by: ReadBy {
+                    home: state.home.as_deref(),
+                    rules: state.contents.rules(),
+                },
             };
             hand(typist, &mut state.sidebar, &mut state.contents, typed).new
         }

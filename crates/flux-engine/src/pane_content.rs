@@ -19,7 +19,7 @@ use crate::reason::Reason;
 use crate::run_time::RunTime;
 use crate::scrolling::Scrolling;
 use crate::shell::{MakeShell, NoShell, ShellStart};
-use crate::typing::{NewInPane, Typed, Typing};
+use crate::typing::{NewInPane, ReadBy, Typed, Typing};
 
 // What fills one pane: what it holds (a shell, or why it has none),
 // the size that was last told, its cells and a cell's pixels,
@@ -129,9 +129,9 @@ impl PaneContent {
     }
 
     // Beside the text in its box.
-    pub(crate) fn looks_beside(&mut self, history: &History, home: Option<&Path>) -> bool {
+    pub(crate) fn looks_beside(&mut self, history: &History, by: ReadBy<'_>) -> bool {
         match &mut self.fills {
-            Fills::Shell(shell) => shell.looks_beside(history, home) && self.shown,
+            Fills::Shell(shell) => shell.looks_beside(history, by) && self.shown,
             Fills::Reason(_) => false,
         }
     }
@@ -204,9 +204,9 @@ impl PaneContent {
         }
     }
 
-    pub(crate) fn completion_is(&mut self, found: &CompletionFound, home: Option<&Path>) -> bool {
+    pub(crate) fn completion_is(&mut self, found: &CompletionFound, by: ReadBy<'_>) -> bool {
         let new = match &mut self.fills {
-            Fills::Shell(shell) => shell.completion_is(found, home),
+            Fills::Shell(shell) => shell.completion_is(found, by),
             Fills::Reason(_) => NewInPane::default(),
         };
         self.keep_new(new)

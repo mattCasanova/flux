@@ -195,9 +195,9 @@ impl PaneBox {
 
     // While it has the keys: else what it shows is as it was. True when that
     // is another.
-    pub(crate) fn looks_beside(&mut self, around: &Around, history: &History) -> bool {
+    pub(crate) fn looks_beside(&mut self, by: &Around, history: &History, colored: bool) -> bool {
         let history = self.completing.menu().is_none().then_some(history);
-        self.has_keys() && self.beside.look(&self.input_box, around, history)
+        self.has_keys() && self.beside.look(&self.input_box, by, history, colored)
     }
 
     pub(crate) fn paths_to_ask(&mut self) -> Vec<PathBuf> {

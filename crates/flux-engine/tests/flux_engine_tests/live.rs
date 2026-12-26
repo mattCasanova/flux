@@ -1,7 +1,7 @@
 use flux_color::Color;
 use flux_config::{Config, Footer, Sidebar};
 use flux_drawlist::Item;
-use flux_engine::{FaceNamed, Live, News, Router, SettingsRead};
+use flux_engine::{FaceNamed, Live, News, PaneRules, Router, SettingsRead};
 use flux_font::{Font, Weight};
 use flux_keys::Action;
 use flux_math::{GridSize, Padding};
@@ -22,6 +22,7 @@ pub(crate) fn at_the_start() -> Live {
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
         scrollback_lines: LINES_KEPT,
+        rules: PaneRules::of(&Config::default()),
         footer: Footer { show: false },
     }
 }

@@ -83,7 +83,7 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
             held,
             history,
             date,
-            home,
+            by,
             ..
         } => match pane
             .pane_box
@@ -97,7 +97,7 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
             }
             BoxKey::Submit => return submit(pane),
             BoxKey::Completes => {
-                let around = pane.around(home);
+                let around = pane.around(by);
                 pane.pane_box.completes(&around)
             }
             BoxKey::ToTheShell(byte) => {

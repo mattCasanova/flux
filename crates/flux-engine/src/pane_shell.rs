@@ -18,7 +18,7 @@ use crate::pane_box::{PaneBox, Ticked};
 use crate::scrolling::Scrolling;
 use crate::shell::{EngineShell, Sent};
 use crate::told::Told;
-use crate::typing::{NewInPane, Typed, Typing};
+use crate::typing::{NewInPane, ReadBy, Typed, Typing};
 use crate::wheel_arrows::WheelArrows;
 
 mod typed;
@@ -224,17 +224,19 @@ impl PaneShell {
         typed::type_in(self, typing)
     }
 
-    // Where a path in the box may be named from.
-    fn around(&self, home: Option<&Path>) -> Around {
+    // Where a path in the box may be named from, and what Tab offers of it.
+    fn around(&self, by: ReadBy<'_>) -> Around {
         Around {
-            home: home.map(Path::to_path_buf),
+            home: by.home.map(Path::to_path_buf),
             panes: self.told.folder().map(Path::to_path_buf),
+            hidden_too: by.rules.offers_hidden,
         }
     }
 
-    pub(crate) fn looks_beside(&mut self, history: &History, home: Option<&Path>) -> bool {
-        let around = self.around(home);
-        self.pane_box.looks_beside(&around, history)
+    pub(crate) fn looks_beside(&mut self, history: &History, by: ReadBy<'_>) -> bool {
+        let around = self.around(by);
+        let colored = by.rules.colors_the_line;
+        self.pane_box.looks_beside(&around, history, colored)
     }
 
     pub(crate) const fn pane_box_mut(&mut self) -> &mut PaneBox {
@@ -297,13 +299,9 @@ impl PaneShell {
     // The shell is asked first what it has, with a take, as a paste asks it: a
     // `cd` typed ahead, with news of it still on its way, has it in another
     // folder than the one that was looked at.
-    pub(crate) fn completion_is(
-        &mut self,
-        found: &CompletionFound,
-        home: Option<&Path>,
-    ) -> NewInPane {
+    pub(crate) fn completion_is(&mut self, found: &CompletionFound, by: ReadBy<'_>) -> NewInPane {
         let written = self.take();
-        let around = self.around(home);
+        let around = self.around(by);
         let edited = self.pane_box.completion_is(found, &around);
         let NewInPane { frame, in_the_box } = typed::completed(self, edited);
         NewInPane {

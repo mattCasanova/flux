@@ -18,6 +18,8 @@ pub struct Asked {
     folders_only: bool,
     // What the names offered begin with, folded.
     typed: String,
+    // Names of files that start with a dot are offered with no dot typed.
+    hidden_too: bool,
     place: Place,
 }
 
@@ -75,6 +77,8 @@ fn name((line, caret): (&str, usize), word: &AtCaret, look: Look) -> Result<Aske
         look,
         folders_only: false,
         typed: fold(&typed),
+        // No name here is a file's.
+        hidden_too: true,
         place: Place::of(line, caret, word, starts, false),
     })
 }
@@ -167,6 +171,7 @@ fn path(
         },
         folders_only,
         typed: fold(&typed),
+        hidden_too: around.hidden_too,
         place: Place::of(line, caret, word, starts, true),
     })
 }
@@ -184,23 +189,30 @@ impl Asked {
         self.place.starts.at
     }
 
-    // Those of what was found that fit what is typed, in its order. A name
-    // that starts with a dot is there once a dot is typed. None where that
-    // was found for another question.
+    // Those of what was found that fit what is typed, in its order. A file's
+    // name that starts with a dot is there once a dot is typed; before that
+    // it is after the others, or not there at all (the old Flux's
+    // `show_hidden`). None where that was found for another question.
     #[must_use]
     pub fn fits<'found>(&self, found: &'found Found) -> Option<Fits<'found>> {
         if *found.look() != self.look {
             return None;
         }
-        let is_hidden = |name: &str| name.starts_with(HIDES) && !self.typed.starts_with(HIDES);
         let is_a_path = matches!(self.look, Look::Folder(_));
-        let candidates = found.candidates().iter();
+        let dot_is_typed = self.typed.starts_with(HIDES);
+        let is_hidden =
+            |one: &&Candidate| is_a_path && !dot_is_typed && one.name().starts_with(HIDES);
+        let fitting = found
+            .candidates()
+            .iter()
+            .filter(|one| !self.folders_only || one.kind().is_a_folder())
+            .filter(|one| one.folded().starts_with(&self.typed));
+        let (hidden, mut those): (Vec<_>, Vec<_>) = fitting.partition(is_hidden);
+        if self.hidden_too {
+            those.extend(hidden);
+        }
         Some(Fits {
-            those: candidates
-                .filter(|one| !self.folders_only || one.kind().is_a_folder())
-                .filter(|one| !(is_a_path && is_hidden(one.name())))
-                .filter(|one| one.folded().starts_with(&self.typed))
-                .collect(),
+            those,
             is_cut: found.is_cut(),
         })
     }

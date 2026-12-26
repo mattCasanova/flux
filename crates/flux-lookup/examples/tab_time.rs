@@ -31,6 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let around = Around {
         home: None,
         panes: Some(folder.path().to_path_buf()),
+        hidden_too: false,
     };
     let (tell, told) = channel();
     let mut worker = LookupWorker::start(move |place: PathBuf| {

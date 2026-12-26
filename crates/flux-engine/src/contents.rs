@@ -16,6 +16,7 @@ use crate::branches::{BranchAsked, BranchRead};
 use crate::history::ForHistory;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Unfilled};
+use crate::live::PaneRules;
 use crate::page::Page;
 use crate::pane_content::{PaneContent, Telling};
 use crate::scrolling::Scrolling;
@@ -47,6 +48,7 @@ pub(crate) struct Contents {
     // as the settings say: put in what each shell's terminal is
     // made with as it is started.
     scrollback_lines: usize,
+    rules: PaneRules,
     maker: Box<dyn MakeShell>,
     panes: HashMap<PaneId, PaneContent>,
     // The settings pages, each in a pane no shell fills (`pages.rs`).
@@ -97,13 +99,13 @@ impl ScreenCell {
 
 impl Contents {
     pub(crate) fn new(
-        terminal: TerminalStyle,
-        scrollback_lines: usize,
+        (terminal, scrollback_lines, rules): (TerminalStyle, usize, PaneRules),
         maker: Box<dyn MakeShell>,
     ) -> Self {
         Self {
             terminal,
             scrollback_lines,
+            rules,
             maker,
             panes: HashMap::new(),
             pages: HashMap::new(),
@@ -119,6 +121,10 @@ impl Contents {
 
     pub(crate) const fn scrollback_lines(&self) -> usize {
         self.scrollback_lines
+    }
+
+    pub(crate) const fn rules(&self) -> PaneRules {
+        self.rules
     }
 
     pub(crate) fn cell(&self, text: &dyn Measure) -> CellSize {
@@ -449,18 +455,24 @@ mod tests {
     use super::Contents;
     use crate::keep_with::KeepWith;
     use crate::kept::Kept;
+    use crate::live::PaneRules;
     use crate::shell::{EngineShell, MakeShell, NoShell, ShellStart};
     use crate::test_card::TestCards;
-    use crate::typing::{Typed, Typing};
+    use crate::typing::{ReadBy, Typed, Typing};
 
     const TERMINAL: TerminalStyle = TerminalStyle::new(TERMINAL_FONT);
     const LINES_KEPT: usize = 100;
+    const RULES: PaneRules = PaneRules {
+        colors_the_line: true,
+        offers_hidden: true,
+    };
+    const SETTINGS: (TerminalStyle, usize, PaneRules) = (TERMINAL, LINES_KEPT, RULES);
 
     // 96 columns of 8 points and 35 rows of 16.
     const ROOM: Rect = Rect::new(230.0, 34.0, 770.0, 566.0);
 
     fn contents() -> Contents {
-        Contents::new(TERMINAL, LINES_KEPT, Box::new(TestCards))
+        Contents::new(SETTINGS, Box::new(TestCards))
     }
 
     // On the made-up plain screen, in the default theme.
@@ -542,7 +554,10 @@ mod tests {
                     keyboard: KEYBOARD,
                     history: &flux_history::History::new(),
                     date: std::time::SystemTime::UNIX_EPOCH,
-                    home: None,
+                    by: ReadBy {
+                        home: None,
+                        rules: RULES,
+                    },
                 },
             );
             let text = contents.type_in(stranger, Typing::Composed(&composed));
@@ -633,11 +648,7 @@ mod tests {
     #[test]
     fn a_shell_is_started_with_the_colors_of_the_theme_its_keep_was_handed_and_the_count() {
         let started = Rc::new(RefCell::new(Vec::new()));
-        let mut contents = Contents::new(
-            TERMINAL,
-            LINES_KEPT,
-            Box::new(NotesSetups(Rc::clone(&started))),
-        );
+        let mut contents = Contents::new(SETTINGS, Box::new(NotesSetups(Rc::clone(&started))));
         let mut mux = Mux::new(None);
         let first = default_theme();
         let mut second = default_theme();
@@ -674,7 +685,7 @@ mod tests {
     #[test]
     fn where_the_person_was_is_where_they_were_when_every_pane_was_last_filled() {
         let mut mux = Mux::new(None);
-        let mut contents = Contents::new(TERMINAL, LINES_KEPT, Box::new(StartsOnly(2)));
+        let mut contents = Contents::new(SETTINGS, Box::new(StartsOnly(2)));
         assert_eq!(contents.was(), None, "nothing is kept yet");
         let _second = mux
             .split(Axis::Across, ROOM, Size::new(0.0, 0.0))

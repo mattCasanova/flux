@@ -3,6 +3,7 @@ use std::time::Instant;
 use super::{State, colors, live};
 use crate::contents::{beside, completions};
 use crate::news::News;
+use crate::typing::ReadBy;
 
 // What another thread told the engine. Each kind goes on to the part
 // it is about. What failed out there is said on screen as an action
@@ -26,8 +27,11 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             false
         }
         News::Completion(found) => {
-            let home = state.home.as_deref();
-            completions::hear(&mut state.contents, &found, home)
+            let by = ReadBy {
+                home: state.home.as_deref(),
+                rules: state.contents.rules(),
+            };
+            completions::hear(&mut state.contents, &found, by)
         }
         // The colors are looked at after every change.
         News::Paths(found) => {

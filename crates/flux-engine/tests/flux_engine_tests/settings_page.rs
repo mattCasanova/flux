@@ -1,13 +1,14 @@
 use std::rc::Rc;
 
 use flux_clipboard::Held;
-use flux_config::rows::{CURSOR_STYLE, FONT_FAMILY, FONT_SIZE, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
-use flux_config::{Change, Config, CursorStyle};
+use flux_config::rows::{FONT_FAMILY, FONT_SIZE, INPUT_COLOR, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
+use flux_config::{Change, Config};
 use flux_engine::Router;
 use flux_font::{CellSize, Font, Measure};
 use flux_input::{Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
 use flux_math::{Point, Size};
+use flux_settings::SECTIONS;
 use flux_testscene::{HalfItsSize, named, typed};
 
 use crate::drive::{
@@ -165,18 +166,15 @@ fn the_keys_move_the_row_in_focus_and_press_it() {
         [FONT_SIZE.set_to(14.0), FONT_SIZE.set_to(13.0)]
     );
 
-    // Eight rows fit, so a page down is the ninth and last, a toggle:
+    // Eight rows fit, so a page down is the ninth, a toggle that is on:
     // Space turns it, Right asks for on and Left for off.
     keys(&mut router, &[NamedKey::PageDown, NamedKey::Space]);
+    assert_eq!(asked(&mut router), [INPUT_COLOR.set_to(false)]);
+    keys(&mut router, &[NamedKey::ArrowLeft, NamedKey::ArrowRight]);
     assert_eq!(
         asked(&mut router),
-        [CURSOR_STYLE.set_to(CursorStyle::Underline)]
-    );
-    keys(&mut router, &[NamedKey::ArrowRight, NamedKey::ArrowLeft]);
-    assert_eq!(
-        asked(&mut router),
-        [CURSOR_STYLE.set_to(CursorStyle::Block)],
-        "on when it is on is nothing"
+        [INPUT_COLOR.set_to(true)],
+        "off when it is off is nothing"
     );
 
     // Tab shows the next section, with no row in focus.
@@ -338,25 +336,27 @@ fn a_chord_the_keymap_declines_moves_no_row() {
     );
 }
 
-// In a window 300 points tall the page has room for three rows of its
-// nine.
+// In a window 300 points tall the page has room for three of its rows.
 #[test]
 fn the_wheel_moves_the_rows_and_stops_at_their_ends() {
     let (mut router, _shells) = flux();
     open(&mut router);
     router.resize(Size::new(1000.0, 300.0), at_any_moment(&HalfItsSize));
-    assert!(says(&router, "6 more below"), "{:?}", said(&router));
+    let hidden = SECTIONS[0].rows.len() - 3;
+    let below = format!("{hidden} more below");
+    assert!(says(&router, &below), "{:?}", said(&router));
     let _there = router.given(Input::PointerMoved(on(&router, "Text size")));
     assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -2.0 })));
-    assert!(says(&router, "2 more above \u{b7} 4 more below"));
+    let both = format!("2 more above \u{b7} {} more below", hidden - 2);
+    assert!(says(&router, &both));
     assert!(!says(&router, "Text size"));
-    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -9.0 })));
-    assert!(says(&router, "6 more above"));
+    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -99.0 })));
+    assert!(says(&router, &format!("{hidden} more above")));
     assert!(
         !router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: -1.0 })),
         "its last row is in view"
     );
-    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: 9.0 })));
+    assert!(router.given(Input::Wheel(Wheel::Lines { x: 0.0, y: 99.0 })));
     assert!(says(&router, "Text size"));
 }
 

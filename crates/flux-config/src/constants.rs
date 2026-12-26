@@ -48,6 +48,14 @@ pub(crate) const KEYS: &str = "keys";
 pub(crate) const UI: &str = "ui";
 pub(crate) const UI_SIZE: &str = "font_size";
 pub(crate) const UI_FAMILY: &str = "font_family";
+pub(crate) const INPUT: &str = "input";
+pub(crate) const COLOR: &str = "color";
+pub(crate) const COMPLETION: &str = "completion";
+pub(crate) const SHOW_HIDDEN: &str = "show_hidden";
+pub(crate) const SHELL: &str = "shell";
+pub(crate) const LOGIN: &str = "login";
+// The word for "as the system's own terminals do".
+pub(crate) const AUTO: &str = "auto";
 
 // The old Flux's range for a side of the window: past it a window
 // cannot be drawn well, or at all.
@@ -124,20 +132,20 @@ settings! {
     FOOTER_SHOW = [FOOTER] SHOW: OnOrOff { default: true };
     UI_FONT_SIZE = [UI] UI_SIZE: Number { least: 9.0, most: 24.0, default: 13.0 };
     UI_FONT_FAMILY = [UI] UI_FAMILY: Text { default: "" };
+    INPUT_COLOR = [INPUT] COLOR: OnOrOff { default: true };
+    COMPLETION_SHOW_HIDDEN = [COMPLETION] SHOW_HIDDEN: OnOrOff { default: true };
+    SHELL_LOGIN = [SHELL] LOGIN: OnOffOrAuto {};
 }
 
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 10] = [
+pub(crate) const LATER: [(&str, &[&str]); 7] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
     ("session", &["restore"]),
     (CURSOR, &["blink"]),
-    ("input", &["color"]),
-    ("completion", &["show_hidden"]),
     (TERMINAL, &["osc52_write"]),
-    ("shell", &["login"]),
     ("blocks", &["enabled"]),
     ("accessibility", &["enabled"]),
 ];

@@ -8,6 +8,7 @@ use crate::contents::{beside, completions, menus};
 use crate::handed::Handed;
 use crate::keep_with::KeepWith;
 use crate::kept::{Kept, Round, Unfilled};
+use crate::typing::ReadBy;
 
 // What fills the panes is brought back in step with the mux and the
 // layout, and where a pane's shell has ended, or could not be
@@ -70,8 +71,12 @@ fn look_beside(state: &mut State, now: Instant) -> bool {
     let Some(pane) = keys::has_keyboard(state) else {
         return false;
     };
-    let (history, home) = (state.history.known(), state.home.as_deref());
-    let changed = beside::look(&mut state.contents, pane, history, home);
+    let history = state.history.known();
+    let by = ReadBy {
+        home: state.home.as_deref(),
+        rules: state.contents.rules(),
+    };
+    let changed = beside::look(&mut state.contents, pane, history, by);
     if let Some(asked) = beside::to_ask(&mut state.contents, pane) {
         state.paths.look_at(asked, now);
     }

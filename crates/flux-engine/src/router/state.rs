@@ -17,7 +17,7 @@ use crate::clipboard::EngineClipboard;
 use crate::completion::EngineCompletions;
 use crate::contents::Contents;
 use crate::history::{EngineHistory, SharedHistory};
-use crate::live::{FaceNamed, Live};
+use crate::live::{FaceNamed, Live, PaneRules};
 use crate::menu_link::MenuLink;
 use crate::paths::EnginePaths;
 use crate::shell::MakeShell;
@@ -55,6 +55,8 @@ pub struct StateStart {
     // How many lines a pane keeps of what has left its screen:
     // `[scrollback] lines`.
     pub scrollback_lines: usize,
+    // `[input] color` and `[completion] show_hidden`.
+    pub rules: PaneRules,
     // The strip at the window's foot: `[footer]`.
     pub footer: Footer,
     // Where the settings are saved, for the settings page to say. None
@@ -156,6 +158,7 @@ impl State {
                 padding: start.padding,
                 terminal: start.terminal,
                 scrollback_lines: start.scrollback_lines,
+                rules: start.rules,
                 footer: start.footer,
             },
             face_said: start.face.clone(),
@@ -168,7 +171,10 @@ impl State {
             quitting: false,
             menu_is_open: false,
             selects: Selects::default(),
-            contents: Contents::new(start.terminal, start.scrollback_lines, start.shells),
+            contents: Contents::new(
+                (start.terminal, start.scrollback_lines, start.rules),
+                start.shells,
+            ),
             clipboard: start.clipboard,
             branches: start.branches,
             completions: start.completions,

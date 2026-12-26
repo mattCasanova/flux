@@ -270,6 +270,7 @@ mod tests {
         let around = Around {
             home: Some(PathBuf::from("/home/me")),
             panes: Some(PathBuf::from("/w")),
+            hidden_too: false,
         };
         let mut there: HashMap<PathBuf, bool> =
             THERE.map(|path| (PathBuf::from(path), true)).into();

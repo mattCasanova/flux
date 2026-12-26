@@ -7,6 +7,8 @@ use flux_input::{Composed, Composing, KeyInput, Modifiers};
 use flux_keys::Keyboard;
 use flux_paneframe::PaneFrame;
 
+use crate::live::PaneRules;
+
 // What is typed to a pane, as one message: it is handed down, a
 // method a layer, to whatever fills the pane, which alone knows
 // what becomes of each kind and whether what is drawn changed. A
@@ -33,11 +35,20 @@ pub(crate) enum Typing<'a> {
         history: &'a History,
         // By the calendar, for when each of them ran.
         date: SystemTime,
-        home: Option<&'a Path>,
+        by: ReadBy<'a>,
     },
     Composed(&'a Composed),
     Composing(&'a Composing),
     Paste(Pasted<'a>),
+}
+
+// What a line in a pane's box is read by, besides the line: the home
+// folder, for a word there to be completed and colored, and what the
+// settings say of both.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ReadBy<'a> {
+    pub(crate) home: Option<&'a Path>,
+    pub(crate) rules: PaneRules,
 }
 
 // Which way through the edits of a line.

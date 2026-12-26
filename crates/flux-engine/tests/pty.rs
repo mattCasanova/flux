@@ -39,8 +39,8 @@ use flux_drawlist::{CellText, DrawList, Item, Text};
 use flux_engine::{
     BranchAsked, BranchRead, CompletionAsked, CompletionFound, EngineBranches, EngineClipboard,
     EngineCompletions, EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, MakeShell,
-    MarkedShells, News, NoShell, PathsAsked, Router, ShellSessions, ShellStart, ShellToStart,
-    StateStart, Wake, WindowShape,
+    MarkedShells, News, NoShell, PaneRules, PathsAsked, Router, ShellSessions, ShellStart,
+    ShellToStart, StateStart, Wake, WindowShape,
 };
 use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
@@ -169,6 +169,7 @@ fn start(
         terminal: TerminalStyle::new(TERMINAL_FONT),
         face: FaceNamed::of(&Config::default()),
         scrollback_lines: LINES_KEPT,
+        rules: PaneRules::of(&Config::default()),
         // None: the tests that read it (`with_the_strip`) turn it on.
         footer: Footer { show: false },
         settings_file: None,
