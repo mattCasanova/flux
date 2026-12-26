@@ -1,15 +1,17 @@
 use std::time::Duration;
 
 use flux_config::WriteError;
-use flux_engine::{News, NotSaved};
+use flux_engine::{NewFace, News, NotSaved, SettingsRead};
 use flux_math::PixelSize;
 use flux_notices::SHOWN_FOR;
 use flux_testlog::logged;
+use flux_testscene::default_theme;
 use flux_window::App as _;
 use log::Level;
 
 use crate::engine::{Running, running};
 use crate::fakes::Asked;
+use crate::live::at_the_start;
 
 const WIDTH_NOT_SAVED: &str = "[sidebar] width = 300 is not saved: the file is read-only";
 const THEME_NOT_SAVED: &str = "[theme] name = \"nord\" is not saved: there is no file to change";
@@ -36,7 +38,10 @@ fn said(running: &mut Running) -> Vec<String> {
         .iter()
         .flat_map(|asked| match asked {
             Asked::Draw { list, .. } => list.texts().map(|text| text.content.clone()).collect(),
-            Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) => Vec::new(),
+            Asked::Resize(_)
+            | Asked::EndResize
+            | Asked::SetScale(_)
+            | Asked::SetTerminalFace(_) => Vec::new(),
         })
         .collect()
 }
@@ -59,6 +64,44 @@ fn a_setting_not_saved_is_said_on_screen_once_the_engine_is_woken() {
         Some(woken_at + SHOWN_FOR),
         "said at the moment the engine took it"
     );
+}
+
+// The families the renderer was told since the last look.
+fn named(of: &Running) -> Vec<String> {
+    let asked = of.asked();
+    let families = asked.iter().filter_map(|asked| match asked {
+        Asked::SetTerminalFace(family) => Some(family.clone()),
+        Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) | Asked::Draw { .. } => None,
+    });
+    families.collect()
+}
+
+// The renderer's own, which the router never sees: the engine hands the
+// font on, and tells the router of it only where it was a change.
+#[test]
+fn a_font_the_settings_file_names_is_the_renderers_and_the_same_again_is_no_change() {
+    let mut running = running();
+    let read = || {
+        News::Settings(SettingsRead::Taken {
+            live: at_the_start(),
+            theme: Box::new(default_theme()),
+            problems: Vec::new(),
+            face: Some(NewFace {
+                family: "Courier".to_owned(),
+                line_height: 1.5,
+            }),
+        })
+    };
+    running.messenger.tell(read());
+    running.engine.woken();
+    assert_eq!(named(&running), ["Courier"]);
+    assert_eq!(running.window.redraws_asked.get(), 2, "a frame in it");
+    assert!(said(&mut running).contains(&"settings applied".to_owned()));
+
+    running.messenger.tell(read());
+    running.engine.woken();
+    assert_eq!(named(&running), ["Courier"], "the renderer is asked");
+    assert_eq!(running.window.redraws_asked.get(), 2, "and has it already");
 }
 
 #[test]

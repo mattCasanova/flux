@@ -52,6 +52,8 @@ pub(crate) struct Glyphs {
     rasterizer: SwashCache,
     family: Option<String>,
     mono_family: String,
+    // The name the settings gave: another may stand in for it.
+    mono_asked: String,
     mono_line_spacing: f32,
     // The last asked for, with the text's size in pixels as its bits.
     mono_baseline: Option<(u32, f32)>,
@@ -85,6 +87,7 @@ impl Glyphs {
             rasterizer: SwashCache::new(),
             family,
             mono_family,
+            mono_asked: terminal.family.to_owned(),
             mono_line_spacing: terminal.line_spacing,
             mono_baseline: None,
             regions: HashMap::new(),
@@ -150,11 +153,28 @@ impl Glyphs {
         self.cells.keep(look, text, glyphs)
     }
 
+    // The settings name another family or another height of a line, while
+    // Flux runs. True where either is not what it was. A cell's glyphs are
+    // kept by its text and its size, so those of the font before go; a
+    // glyph's place in the atlas is kept by its own font, and stays.
+    pub(crate) fn set_terminal(&mut self, terminal: TerminalFace<'_>) -> bool {
+        let same_spacing = self.mono_line_spacing.to_bits() == terminal.line_spacing.to_bits();
+        if self.mono_asked == terminal.family && same_spacing {
+            return false;
+        }
+        self.mono_family = mono::family(self.fonts.db(), terminal.family);
+        terminal.family.clone_into(&mut self.mono_asked);
+        self.mono_line_spacing = terminal.line_spacing;
+        self.cells.clear();
+        self.mono_baseline = None;
+        true
+    }
+
     #[cfg_attr(
         not(test),
         expect(
             dead_code,
-            reason = "nothing changes the terminal's font yet: the step that does empties the atlas, and with it what is kept of it here"
+            reason = "nothing empties the atlas yet: the step that does empties what is kept of it here with it"
         )
     )]
     pub(crate) fn clear(&mut self) {
@@ -580,6 +600,31 @@ mod tests {
         glyphs.clear();
         assert!(glyphs.regions.is_empty());
         assert!(glyphs.cells.is_empty());
+    }
+
+    #[test]
+    fn another_family_or_line_height_is_taken_and_the_same_again_is_no_change() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let font = mono(14.0, Weight::Regular, Slant::Upright);
+        let look = Look { font, scale: ONE };
+        let _kept = glyphs.cells.keep(look, &CellText::from('M'), Vec::new());
+        assert!(!glyphs.set_terminal(MENLO), "what it has already");
+        assert!(!glyphs.cells.is_empty());
+
+        let taller = TerminalFace {
+            line_spacing: MENLO.line_spacing + 1.0,
+            ..MENLO
+        };
+        assert!(glyphs.set_terminal(taller));
+        assert!(glyphs.cells.is_empty(), "shaped in the font before");
+        assert!((glyphs.mono_line_spacing() - taller.line_spacing).abs() < f32::EPSILON);
+
+        let courier = TerminalFace {
+            family: "Courier",
+            ..taller
+        };
+        assert!(glyphs.set_terminal(courier));
+        assert!(!glyphs.set_terminal(courier));
     }
 
     #[test]

@@ -16,7 +16,7 @@ use flux_engine::{
     EngineHistory, EnginePaths, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell,
     PathsAsked, Sent, Settings, ShellStart, TestCards,
 };
-use flux_font::{CellPixels, CellSize, Font, Measure};
+use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace};
 use flux_history::Entry;
 use flux_input::PointerShape;
 use flux_marks::Nonce;
@@ -82,6 +82,8 @@ pub(crate) enum Asked {
     Resize(PixelSize),
     EndResize,
     SetScale(Scale),
+    // The family named.
+    SetTerminalFace(String),
     Draw { background: Color, list: DrawList },
 }
 
@@ -93,6 +95,8 @@ pub(crate) struct FakeRenderer {
     asked: Rc<RefCell<Vec<Asked>>>,
     cell: CellSize,
     pixels: PixelSize,
+    // The family last named and its line's height, as bits.
+    face: Option<(String, u32)>,
 }
 
 fn is(scale: Scale, this: f32) -> bool {
@@ -139,6 +143,7 @@ impl FakeRenderer {
             asked: Rc::clone(&asked),
             cell: CELL,
             pixels: CELL_PIXELS,
+            face: None,
         };
         (renderer, asked)
     }
@@ -173,6 +178,17 @@ impl EngineRenderer for FakeRenderer {
         self.cell = cell_at(scale);
         self.pixels = pixels_at(scale);
         self.asked.borrow_mut().push(Asked::SetScale(scale));
+    }
+
+    // Another font than the last named is a change, as the renderer's own.
+    fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool {
+        let named = (terminal.family.to_owned(), terminal.line_spacing.to_bits());
+        let changed = self.face.as_ref() != Some(&named);
+        self.face = Some(named);
+        self.asked
+            .borrow_mut()
+            .push(Asked::SetTerminalFace(terminal.family.to_owned()));
+        changed
     }
 
     fn draw(&mut self, background: Color, list: &DrawList) {

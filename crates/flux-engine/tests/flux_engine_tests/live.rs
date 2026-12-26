@@ -16,7 +16,7 @@ use crate::fakes::ShellsRecord;
 const APPLIED: &str = "settings applied";
 
 // What every router of these tests starts with (`start_with`).
-fn at_the_start() -> Live {
+pub(crate) fn at_the_start() -> Live {
     Live {
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
@@ -31,6 +31,7 @@ fn read(live: Live, theme: Theme) -> News {
         live,
         theme: Box::new(theme),
         problems: Vec::new(),
+        face: None,
     })
 }
 
@@ -169,6 +170,7 @@ fn a_value_the_file_has_wrong_is_said_and_the_rest_is_taken() {
         },
         theme: Box::new(default_theme()),
         problems: vec![problem.to_owned()],
+        face: None,
     });
     assert!(hears(&mut router, news));
     assert!(says(&router, problem));

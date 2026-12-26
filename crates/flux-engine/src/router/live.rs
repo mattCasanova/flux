@@ -12,7 +12,7 @@ use crate::live::{Live, SettingsRead};
 // say before is taken, and the rest is left as the window has it: a sidebar
 // closed with its key stays closed while another setting is changed.
 pub(super) fn take(state: &mut State, read: SettingsRead, now: Instant) -> bool {
-    let (live, theme, problems) = match read {
+    let (live, theme, problems, face) = match read {
         SettingsRead::Refused(why) => {
             refusal::show(state, &why, now);
             return true;
@@ -21,7 +21,8 @@ pub(super) fn take(state: &mut State, read: SettingsRead, now: Instant) -> bool 
             live,
             theme,
             problems,
-        } => (live, theme, problems),
+            face,
+        } => (live, theme, problems, face),
     };
     // A width dragged to is saved in the file, and read back here.
     let was = Live {
@@ -31,7 +32,9 @@ pub(super) fn take(state: &mut State, read: SettingsRead, now: Instant) -> bool 
         },
         ..state.live
     };
-    let changed = *theme != state.theme || live != was;
+    // The renderer has the font named already, and the keep that follows
+    // tells each shell its size in the new cell.
+    let changed = *theme != state.theme || live != was || face.is_some();
     state.theme = *theme;
     sidebar(state, was.sidebar, live.sidebar);
     state.main_area.set_padding(live.padding);

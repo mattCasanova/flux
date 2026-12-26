@@ -148,6 +148,16 @@ impl Renderer {
         self.scale = scale;
     }
 
+    // The settings changed while Flux runs. True where the terminal's
+    // text is drawn another way from now on: its cell is measured again.
+    pub fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool {
+        let changed = self.glyphs.get_mut().set_terminal(terminal);
+        if changed {
+            self.cells = Cells::default();
+        }
+        changed
+    }
+
     pub fn draw(&mut self, background: Color, list: &DrawList) {
         let Some(frame) = self.next_frame() else {
             return;

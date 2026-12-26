@@ -55,7 +55,7 @@ pub use engine::Engine;
 pub use handed::Handed;
 pub use history::EngineHistory;
 pub use inbox::{Inbox, Messenger};
-pub use live::{Live, SettingsRead};
+pub use live::{Live, NewFace, SettingsRead};
 pub use marked_shells::MarkedShells;
 pub use news::{News, NotSaved};
 pub use parts::{Clock, EngineRenderer, EngineWindow, Parts};

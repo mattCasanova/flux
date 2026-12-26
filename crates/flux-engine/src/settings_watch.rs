@@ -8,7 +8,7 @@ use flux_theme::Themes;
 
 use crate::constants::{SETTINGS_LOOKED_AT_EVERY, THEME_FILE_ENDS};
 use crate::inbox::Messenger;
-use crate::live::{Live, SettingsRead};
+use crate::live::{Live, NewFace, SettingsRead};
 use crate::news::News;
 use crate::settings;
 
@@ -175,6 +175,10 @@ fn read(files: &Files, named_before: Option<String>) -> (Option<SettingsRead>, O
             live: Live::of(&loaded.config),
             theme: Box::new(theme),
             problems: loaded.problems.iter().map(ToString::to_string).collect(),
+            face: Some(NewFace {
+                family: loaded.config.font.family.clone(),
+                line_height: loaded.config.font.line_height,
+            }),
         },
         Err(error) => {
             let why = flux_log::chain(&error);
@@ -223,10 +227,22 @@ mod tests {
         );
         assert!(look(&files, &mut seen).is_none(), "nothing has changed");
 
-        write(folder, "[font]\nsize = 20.0\n[footer]\nshow = false\n");
-        let Some(SettingsRead::Taken { live, problems, .. }) = look(&files, &mut seen) else {
+        write(
+            folder,
+            "[font]\nsize = 20.0\nfamily = \"Courier\"\nline_height = 1.5\n[footer]\nshow = false\n",
+        );
+        let Some(SettingsRead::Taken {
+            live,
+            problems,
+            face,
+            ..
+        }) = look(&files, &mut seen)
+        else {
             panic!("a changed file is read");
         };
+        let face = face.unwrap_or_else(|| panic!("the font is always said"));
+        assert_eq!(face.family, "Courier");
+        assert!((face.line_height - 1.5).abs() < f32::EPSILON);
         assert!((live.terminal.font().size - 20.0).abs() < f32::EPSILON);
         assert!(!live.footer.show);
         assert_eq!(problems, [""; 0]);

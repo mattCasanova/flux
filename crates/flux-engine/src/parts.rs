@@ -2,7 +2,7 @@ use std::time::{Instant, SystemTime};
 
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::{CellPixels, Measure};
+use flux_font::{CellPixels, Measure, TerminalFace};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
@@ -27,6 +27,8 @@ pub trait EngineRenderer: Measure + CellPixels {
     fn resize(&mut self, size: PixelSize);
     fn end_resize(&mut self);
     fn set_scale(&mut self, scale: Scale);
+    // True where the terminal's text is drawn another way from now on.
+    fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool;
     fn draw(&mut self, background: Color, list: &DrawList);
 }
 
@@ -89,6 +91,10 @@ impl EngineRenderer for Renderer {
 
     fn set_scale(&mut self, scale: Scale) {
         Self::set_scale(self, scale);
+    }
+
+    fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool {
+        Self::set_terminal_face(self, terminal)
     }
 
     fn draw(&mut self, background: Color, list: &DrawList) {

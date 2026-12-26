@@ -281,7 +281,9 @@ fn draws_the_notice(running: &mut Running) -> bool {
     running.engine.draw();
     running.asked().iter().any(|asked| match asked {
         Asked::Draw { list, .. } => list.texts().any(|text| text.content == TOO_SMALL),
-        Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) => false,
+        Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) | Asked::SetTerminalFace(_) => {
+            false
+        }
     })
 }
 
@@ -345,7 +347,10 @@ fn rows_drawn(running: &mut Running) -> usize {
         .iter()
         .map(|asked| match asked {
             Asked::Draw { list, .. } => list.texts().filter(|text| text.content == "~").count(),
-            Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) => 0,
+            Asked::Resize(_)
+            | Asked::EndResize
+            | Asked::SetScale(_)
+            | Asked::SetTerminalFace(_) => 0,
         })
         .sum()
 }

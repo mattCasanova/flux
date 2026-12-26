@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use flux_clipboard::Clipboard;
 use flux_config::Config;
+use flux_font::TerminalFace;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keyboard, Keymap};
 use flux_lookup::{HistoryFiles, HistoryWorker};
@@ -15,6 +16,7 @@ use crate::branch_worker::BranchWorker;
 use crate::completion;
 use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
+use crate::live::SettingsRead;
 use crate::marked_shells::MarkedShells;
 use crate::news::News;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
@@ -196,13 +198,32 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         }
         let now = self.clock.now();
         let mut changed = false;
-        for told in news {
+        for mut told in news {
             log::debug!("told of {}", told.kind());
+            self.take_the_font(&mut told);
             changed |= self
                 .router
                 .hear(told, handed(&self.renderer, &self.clock, now));
         }
         self.settle(changed, now);
+    }
+
+    // The settings file read again names the terminal's font, which is
+    // the renderer's. Where the renderer has that one already the news goes
+    // on with none, so the router takes it for no change.
+    fn take_the_font(&mut self, told: &mut News) {
+        let News::Settings(SettingsRead::Taken { face, .. }) = told else {
+            return;
+        };
+        let has_it_already = face.as_ref().is_some_and(|new| {
+            !self.renderer.set_terminal_face(TerminalFace {
+                family: &new.family,
+                line_spacing: new.line_height,
+            })
+        });
+        if has_it_already {
+            *face = None;
+        }
     }
 
     // After the router has taken an input, a pick, news or a tick: a
