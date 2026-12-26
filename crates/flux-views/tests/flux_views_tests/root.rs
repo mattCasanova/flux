@@ -13,6 +13,7 @@ const SHOWN: Root<'static> = Root {
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
     has_foot: false,
+    zoom: 1.0,
 };
 const PLACEHOLDER: &str = "Search tabs...";
 const ON_THE_PLUS: Point = Point::new(24.0, 51.0);
@@ -232,4 +233,84 @@ fn with_the_pointer_on_the_plus_its_tooltip_is_drawn_last() {
         [PLACEHOLDER, "flux", "New tab"],
         "no key is bound in this keymap"
     );
+}
+
+// A window of 1000 by 600 at twice the size: all of it is laid out in 500
+// by 300, and drawn twice as large by whoever draws it.
+const HALF_THE_WINDOW: Rect = Rect::new(0.0, 0.0, 500.0, 300.0);
+const TWICE: Root<'static> = Root { zoom: 2.0, ..SHOWN };
+
+#[test]
+fn the_title_bar_keeps_its_size_on_screen_and_the_rest_starts_below_it() {
+    let given = given();
+    let mut list = DrawList::new();
+    TWICE.draw(HALF_THE_WINDOW, given.context(None), &mut list);
+    let rects: Vec<Rect> = list.rects().map(|(rect, _)| rect).take(5).collect();
+    assert_eq!(
+        rects,
+        [
+            Rect::new(0.0, 0.0, 500.0, 17.0),
+            Rect::new(0.0, 16.5, 500.0, 0.5),
+            Rect::new(39.0, 1.5, 14.0, 14.0),
+            Rect::new(230.0, 17.0, 270.0, 283.0),
+            Rect::new(0.0, 17.0, 230.0, 283.0),
+        ],
+        "the bar, its line, its button's mark, the main area, the sidebar"
+    );
+    let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).take(1).collect();
+    assert_eq!(icons, [Rect::new(42.0, 4.5, 8.0, 8.0)]);
+}
+
+#[test]
+fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
+    let given = given();
+    let context = given.context(None);
+    for on_it in [Point::new(39.0, 0.0), Point::new(52.5, 16.5)] {
+        assert_eq!(
+            TWICE.hit(HALF_THE_WINDOW, context, on_it),
+            Some(Hit::Button(Action::ToggleSidebar)),
+            "{on_it:?}"
+        );
+    }
+    for beside in [Point::new(38.0, 8.0), Point::new(53.5, 8.0)] {
+        assert_eq!(
+            TWICE.hit(HALF_THE_WINDOW, context, beside),
+            None,
+            "{beside:?}"
+        );
+    }
+    // Where the button would be were it twice as large.
+    let below = Point::new(45.0, 20.0);
+    assert_ne!(
+        TWICE.hit(HALF_THE_WINDOW, context, below),
+        Some(Hit::Button(Action::ToggleSidebar))
+    );
+    let marked = |root: Root<'_>, at: Point| {
+        let mut list = DrawList::new();
+        root.draw(HALF_THE_WINDOW, given.context(Some(at)), &mut list);
+        list.shaped()
+            .any(|(rect, _, _)| rect == Rect::new(39.0, 1.5, 14.0, 14.0))
+    };
+    let hidden = Root {
+        zoom: 2.0,
+        ..HIDDEN
+    };
+    assert!(marked(hidden, Point::new(45.0, 8.0)));
+    assert!(!marked(hidden, Point::new(90.0, 17.0)));
+}
+
+#[test]
+fn the_title_bars_tooltip_hangs_from_the_button_as_it_is_drawn() {
+    let given = given();
+    let mut list = DrawList::new();
+    TWICE.draw(
+        HALF_THE_WINDOW,
+        given.context(Some(Point::new(45.0, 8.0))),
+        &mut list,
+    );
+    let Some((frame, color)) = list.rects().last() else {
+        panic!("nothing was drawn");
+    };
+    assert_eq!(color, given.theme.ui.popup_bg);
+    assert_eq!(frame.origin.y, 21.0, "under the title bar, 17 tall here");
 }

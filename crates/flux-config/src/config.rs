@@ -5,8 +5,8 @@ use toml::{Table, Value};
 use crate::constants::{
     CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW,
     KEYS, SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
-    TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
-    WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE,
+    WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -23,6 +23,7 @@ pub struct Config {
     pub terminal: Terminal,
     pub scrollback: Scrollback,
     pub footer: Footer,
+    pub ui: Ui,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
     pub keys: Vec<(String, String)>,
@@ -130,6 +131,25 @@ pub struct Footer {
     pub show: bool,
 }
 
+// `[ui]`: the text of Flux's own screens, apart from the terminal's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ui {
+    // The size of their main text, in points.
+    pub font_size: f32,
+    // Empty for the system's own.
+    pub font_family: String,
+}
+
+impl Ui {
+    // How much larger than the size they are laid out at Flux's own
+    // screens are drawn: everything on them grows with their text, as in
+    // the old Flux.
+    #[must_use]
+    pub fn zoom(&self) -> f32 {
+        self.font_size / UI_FONT_SIZE.kind.default
+    }
+}
+
 impl Config {
     // The one place a `Config` is made, and the one list of what is
     // in it: each setting from its row, which says what it is when
@@ -175,6 +195,10 @@ impl Config {
             },
             footer: Footer {
                 show: value::read(table, &FOOTER_SHOW, problems),
+            },
+            ui: Ui {
+                font_size: value::read(table, &UI_FONT_SIZE, problems),
+                font_family: value::read(table, &UI_FONT_FAMILY, problems),
             },
             keys: keys(table, problems),
         }

@@ -12,8 +12,8 @@ use flux_math::num::f32_from_u32;
 
 use crate::atlas::{Atlas, Uv};
 use crate::cell_glyphs::{CellGlyphs, Look};
-use crate::constants::{MAC_UI_FAMILY, MEASURED_LETTER};
-use crate::{cell, mono, pixels};
+use crate::constants::MEASURED_LETTER;
+use crate::{cell, interface, mono, pixels};
 
 // A glyph of a shaped line, in pixels from the line's top left.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +51,8 @@ pub(crate) struct Glyphs {
     fonts: FontSystem,
     rasterizer: SwashCache,
     family: Option<String>,
+    // The name the settings gave, or none: the system's own.
+    family_asked: String,
     mono_family: String,
     // The name the settings gave: another may stand in for it.
     mono_asked: String,
@@ -80,12 +82,13 @@ impl Glyphs {
     // stands in where it is not installed (`mono.rs`).
     pub(crate) fn new(terminal: TerminalFace<'_>) -> Self {
         let fonts = FontSystem::new();
-        let family = interface_family(&fonts);
+        let family = interface::family(fonts.db(), "");
         let mono_family = mono::family(fonts.db(), terminal.family);
         Self {
             fonts,
             rasterizer: SwashCache::new(),
             family,
+            family_asked: String::new(),
             mono_family,
             mono_asked: terminal.family.to_owned(),
             mono_line_spacing: terminal.line_spacing,
@@ -168,6 +171,20 @@ impl Glyphs {
         self.cells.clear();
         self.mono_baseline = None;
         true
+    }
+
+    // The settings name another family for Flux's own screens, or none.
+    // True where their text is drawn in another font from now on. A
+    // glyph's place in the atlas is kept by its own font, and stays.
+    pub(crate) fn set_interface(&mut self, asked: &str) -> bool {
+        if self.family_asked == asked {
+            return false;
+        }
+        asked.clone_into(&mut self.family_asked);
+        let family = interface::family(self.fonts.db(), asked);
+        let changed = family != self.family;
+        self.family = family;
+        changed
     }
 
     #[cfg_attr(
@@ -319,20 +336,6 @@ fn has_size(font: Font, scale: Scale) -> bool {
 // One line only: a line break or a tab in a name is drawn as a space.
 fn one_line(content: &str) -> String {
     content.replace(char::is_control, " ")
-}
-
-fn interface_family(fonts: &FontSystem) -> Option<String> {
-    let installed = fonts
-        .db()
-        .faces()
-        .any(|face| face.families.iter().any(|(name, _)| name == MAC_UI_FAMILY));
-    if installed {
-        log::info!("interface font: {MAC_UI_FAMILY}");
-        Some(MAC_UI_FAMILY.to_owned())
-    } else {
-        log::info!("interface font: {MAC_UI_FAMILY} is not installed; the system's sans-serif");
-        None
-    }
 }
 
 fn rasterize(
@@ -625,6 +628,34 @@ mod tests {
         };
         assert!(glyphs.set_terminal(courier));
         assert!(!glyphs.set_terminal(courier));
+    }
+
+    #[test]
+    fn a_family_named_for_fluxs_own_text_is_taken_and_one_not_installed_is_the_systems() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let systems = glyphs.width("Wide words", ui(13.0), ONE);
+        assert!(!glyphs.set_interface(""), "what it has already");
+        assert!(glyphs.set_interface("Menlo"));
+        assert!(!glyphs.set_interface("Menlo"));
+        let named = glyphs.width("Wide words", ui(13.0), ONE);
+        assert!(
+            named > systems,
+            "{named} and {systems}: a monospace is wider"
+        );
+
+        let (changed, lines) = logged(|| glyphs.set_interface("No Such Font Flux"));
+        assert!(changed, "back to the system's");
+        assert_eq!(
+            flux_testlog::at(&lines, Level::Warn),
+            [
+                "no font named \"No Such Font Flux\" is installed: Flux's own text is in the system's font"
+            ]
+        );
+        assert!((glyphs.width("Wide words", ui(13.0), ONE) - systems).abs() < f32::EPSILON);
+        assert!(
+            !glyphs.set_interface(""),
+            "the system's, asked for by no name"
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@ use flux_color::Color;
 use flux_drawlist::{
     Cell, CellGrid, CellRow, CellText, DrawList, Fill, FillKind, Icon, Item, Outline, Text,
 };
-use flux_font::{Font, Slant, Weight};
+use flux_font::{Face, Font, Slant, Weight};
 use flux_math::{Point, Rect};
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -355,4 +355,124 @@ fn two_lists_of_the_same_items_differ_when_one_is_clipped() {
     });
     assert_eq!(plain.items(), clipped.items());
     assert_ne!(plain, clipped);
+}
+
+fn mono(content: &str) -> Text {
+    Text {
+        font: Font {
+            face: Face::Mono,
+            ..Font::ui(14.0, Weight::Regular)
+        },
+        ..label(content)
+    }
+}
+
+// A list of one of each, some of it inside a clip.
+fn one_of_each() -> DrawList {
+    let mut list = DrawList::new();
+    let outline = Outline {
+        width: 1.0,
+        color: BLUE,
+    };
+    list.outlined(Rect::new(10.0, 20.0, 30.0, 40.0), 4.0, RED, Some(outline));
+    list.text(label("Flux's own"));
+    list.text(mono("the terminal's"));
+    list.clip(Rect::new(0.0, 0.0, 50.0, 60.0), |list| {
+        list.icon(Icon::Plus, Rect::new(2.0, 4.0, 16.0, 16.0), BLUE);
+        list.cell_grid(CellGrid {
+            origin: Point::new(6.0, 8.0),
+            fills: vec![Fill::new(0, 0..1, RED).of_kind(FillKind::Foot { thickness: 2.0 })],
+            ..grid(vec![row(0, "ab")])
+        });
+    });
+    list
+}
+
+#[test]
+fn a_list_zoomed_is_as_many_times_as_large_and_a_grid_of_cells_keeps_its_texts_size() {
+    let zoomed = one_of_each().zoomed(1.5);
+    let outline = Outline {
+        width: 1.5,
+        color: BLUE,
+    };
+    assert_eq!(
+        zoomed.shaped().collect::<Vec<_>>(),
+        [(Rect::new(15.0, 30.0, 45.0, 60.0), 6.0, Some(outline))]
+    );
+    let texts: Vec<(Point, f32)> = zoomed
+        .texts()
+        .map(|text| (text.origin, text.font.size))
+        .collect();
+    assert_eq!(
+        texts,
+        [(Point::new(6.0, 12.0), 19.5), (Point::new(6.0, 12.0), 21.0)],
+        "a line in either face"
+    );
+    assert_eq!(
+        zoomed.icons().collect::<Vec<_>>(),
+        [(Icon::Plus, Rect::new(3.0, 6.0, 24.0, 24.0), BLUE)]
+    );
+    let grids: Vec<&CellGrid> = zoomed.cell_grids().collect();
+    let [cells] = grids[..] else {
+        panic!("one grid, not {}", grids.len());
+    };
+    assert_eq!(cells.origin, Point::new(9.0, 12.0));
+    assert_eq!(cells.size, 14.0, "a cell is the measurer's");
+    assert_eq!(
+        cells.fills,
+        one_of_each()
+            .cell_grids()
+            .next()
+            .map_or_else(Vec::new, |grid| grid.fills.clone()),
+        "and so is a line on it"
+    );
+    let clip = Some(Rect::new(0.0, 0.0, 75.0, 90.0));
+    assert_eq!(clips(&zoomed), [None, None, None, clip, clip]);
+}
+
+#[test]
+fn a_list_zoomed_by_one_is_the_list() {
+    assert_eq!(one_of_each().zoomed(1.0), one_of_each());
+}
+
+// A clip that is open when the list is zoomed is zoomed with it. None is,
+// as a clip ends with its closure, but nothing here turns on that.
+#[test]
+fn what_is_added_to_a_zoomed_list_is_not_zoomed_again() {
+    let mut list = one_of_each().zoomed(2.0);
+    list.rect(Rect::new(1.0, 1.0, 1.0, 1.0), RED);
+    assert_eq!(
+        list.rects().last(),
+        Some((Rect::new(1.0, 1.0, 1.0, 1.0), RED))
+    );
+}
+
+#[test]
+fn a_list_appended_comes_after_and_keeps_its_clips_inside_the_one_open() {
+    let inner = Rect::new(0.0, 0.0, 50.0, 60.0);
+    let outer = Rect::new(25.0, 0.0, 100.0, 100.0);
+    let mut list = DrawList::new();
+    list.rect(Rect::new(1.0, 1.0, 1.0, 1.0), BLUE);
+    list.append(one_of_each());
+    list.clip(outer, |list| list.append(one_of_each()));
+    assert_eq!(list.items().len(), 11);
+    assert_eq!(list.items()[1..6], *one_of_each().items());
+    assert_eq!(list.items()[6..], *one_of_each().items());
+    let both = Some(Rect::new(25.0, 0.0, 25.0, 60.0));
+    assert_eq!(
+        clips(&list),
+        [
+            None,
+            None,
+            None,
+            None,
+            Some(inner),
+            Some(inner),
+            Some(outer),
+            Some(outer),
+            Some(outer),
+            both,
+            both
+        ]
+    );
 }

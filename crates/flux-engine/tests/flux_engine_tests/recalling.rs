@@ -67,6 +67,7 @@ fn each_row_says_when_it_ran_and_the_title_how_far_back_the_walk_is() {
     let _nothing_drawn = pane.router.hear(News::History(before), handed(pane.now));
     let two_hours = Handed {
         date: SystemTime::UNIX_EPOCH + Duration::from_secs(8_200),
+        zoom: 1.0,
         ..any_moment()
     };
     let up = Input::Key(named(NamedKey::ArrowUp));

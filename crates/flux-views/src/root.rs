@@ -12,6 +12,7 @@ use crate::notice_pill::NoticePill;
 use crate::pane_spot::{OutputSpot, PaneSpot};
 use crate::sidebar::{self, Sidebar};
 use crate::title_bar::TitleBar;
+use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
 // The whole window, built for a draw or a hit and dropped: it holds
@@ -23,6 +24,11 @@ pub struct Root<'a> {
     pub window_buttons_width: f32,
     // Whether the settings ask for the strip at the window's foot.
     pub has_foot: bool,
+    // How many of the window's points one of Flux's is: all Flux shows is
+    // drawn that many times as large as it is laid out. But for the title
+    // bar, which holds the window's own buttons: it keeps its size, so it
+    // is laid out in the window's points and brought back (`TitleBar`).
+    pub zoom: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +45,31 @@ impl Root<'_> {
             window_buttons_width: self.window_buttons_width,
             sidebar_shown: self.sidebar.shown(),
         }
+    }
+
+    // What the title bar is handed, in the window's points.
+    fn of_the_window<'c>(&self, context: Context<'c>) -> Context<'c> {
+        Context {
+            pointer: context.pointer.map(|at| at.scaled(self.zoom)),
+            ..context
+        }
+    }
+
+    fn draw_title_bar(&self, bar: Rect, context: Context<'_>, list: &mut DrawList) {
+        let mut own = DrawList::new();
+        self.title_bar()
+            .draw(bar.scaled(self.zoom), self.of_the_window(context), &mut own);
+        list.append(own.zoomed(self.zoom.recip()));
+    }
+
+    fn title_bar_tooltip(&self, bar: Rect, context: Context<'_>) -> Option<Tooltip> {
+        let tooltip = self
+            .title_bar()
+            .tooltip(bar.scaled(self.zoom), self.of_the_window(context))?;
+        Some(Tooltip {
+            anchor: tooltip.anchor.scaled(self.zoom.recip()),
+            ..tooltip
+        })
     }
 
     // Where the panes of the tab in front lie, as they are drawn,
@@ -63,7 +94,7 @@ impl Root<'_> {
     fn reach(self, bounds: Rect, now: Instant) -> Option<Rect> {
         self.sidebar
             .shown()
-            .then(|| at_the_left(bounds, self.sidebar.reach(now)))
+            .then(|| self.at_the_left(bounds, self.sidebar.reach(now)))
     }
 
     // Where the caret of whatever has the keys is, for the system's
@@ -139,11 +170,11 @@ impl Root<'_> {
 
     fn layout(self, bounds: Rect, now: Instant) -> Layout {
         Layout {
-            title_bar: title_bar_rect(bounds),
+            title_bar: self.title_bar_rect(bounds),
             sidebar: self
                 .sidebar
                 .shown()
-                .then(|| at_the_left(bounds, self.sidebar.drawn_width(now))),
+                .then(|| self.at_the_left(bounds, self.sidebar.drawn_width(now))),
             main: self.main(bounds),
             foot: self.foot(bounds),
         }
@@ -152,7 +183,7 @@ impl Root<'_> {
     // By the room the sidebar takes and no moment: an open rail lies
     // over the main area and the strip, which stay where they are.
     fn beside_the_sidebar(self, bounds: Rect) -> Rect {
-        let below = below_the_title_bar(bounds);
+        let below = self.below_the_title_bar(bounds);
         let taken = self.sidebar.room().min(below.size.width);
         Rect::new(
             below.origin.x + taken,
@@ -187,38 +218,39 @@ impl Root<'_> {
             beside.size.height - foot,
         )
     }
-}
 
-// Across the whole window, so its button stays put when the sidebar
-// hides, and a press shows it again.
-const fn title_bar_rect(bounds: Rect) -> Rect {
-    let Rect { origin, size } = bounds;
-    Rect::new(
-        origin.x,
-        origin.y,
-        size.width,
-        TITLE_BAR_HEIGHT.min(size.height),
-    )
-}
+    // Across the whole window, so its button stays put when the sidebar
+    // hides, and a press shows it again. As tall on screen whatever the
+    // zoom.
+    fn title_bar_rect(self, bounds: Rect) -> Rect {
+        let Rect { origin, size } = bounds;
+        Rect::new(
+            origin.x,
+            origin.y,
+            size.width,
+            (TITLE_BAR_HEIGHT / self.zoom).min(size.height),
+        )
+    }
 
-fn below_the_title_bar(bounds: Rect) -> Rect {
-    let bar = title_bar_rect(bounds);
-    Rect::new(
-        bounds.origin.x,
-        bar.bottom(),
-        bounds.size.width,
-        bounds.size.height - bar.size.height,
-    )
-}
+    fn below_the_title_bar(self, bounds: Rect) -> Rect {
+        let bar = self.title_bar_rect(bounds);
+        Rect::new(
+            bounds.origin.x,
+            bar.bottom(),
+            bounds.size.width,
+            bounds.size.height - bar.size.height,
+        )
+    }
 
-fn at_the_left(bounds: Rect, width: f32) -> Rect {
-    let below = below_the_title_bar(bounds);
-    Rect::new(
-        below.origin.x,
-        below.origin.y,
-        width.min(below.size.width),
-        below.size.height,
-    )
+    fn at_the_left(self, bounds: Rect, width: f32) -> Rect {
+        let below = self.below_the_title_bar(bounds);
+        Rect::new(
+            below.origin.x,
+            below.origin.y,
+            width.min(below.size.width),
+            below.size.height,
+        )
+    }
 }
 
 impl View for Root<'_> {
@@ -234,7 +266,7 @@ impl View for Root<'_> {
             ..context
         };
         let below = with_pointer(hit.is_none());
-        self.title_bar().draw(layout.title_bar, below, list);
+        self.draw_title_bar(layout.title_bar, below, list);
         self.main_area.draw(layout.main, below, list);
         if let Some(foot) = layout.foot {
             FootStrip.draw(foot, below, list);
@@ -252,14 +284,11 @@ impl View for Root<'_> {
         }
         // Last, so it lies over whatever is under its button. The
         // pointer is on one button at most, so there is one at most.
-        let tooltip = self
-            .title_bar()
-            .tooltip(layout.title_bar, below)
-            .or_else(|| {
-                layout
-                    .sidebar
-                    .and_then(|sidebar| sidebar::tooltip(sidebar, below))
-            });
+        let tooltip = self.title_bar_tooltip(layout.title_bar, below).or_else(|| {
+            layout
+                .sidebar
+                .and_then(|sidebar| sidebar::tooltip(sidebar, below))
+        });
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
         }
@@ -274,7 +303,13 @@ impl View for Root<'_> {
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
         let layout = self.layout(bounds, context.now);
         self.on_the_menu(layout.main, context, at)
-            .or_else(|| self.title_bar().hit(layout.title_bar, context, at))
+            .or_else(|| {
+                self.title_bar().hit(
+                    layout.title_bar.scaled(self.zoom),
+                    self.of_the_window(context),
+                    at.scaled(self.zoom),
+                )
+            })
             .or_else(|| {
                 self.reach(bounds, context.now)
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
@@ -304,6 +339,7 @@ mod tests {
         main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
         has_foot: false,
+        zoom: 1.0,
     };
     const HIDDEN: Root<'static> = Root {
         sidebar: &Sidebar::new(SidebarForm::Hidden { as_rail: false }, 230.0),

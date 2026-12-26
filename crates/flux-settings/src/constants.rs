@@ -30,6 +30,13 @@ pub const SECTIONS: &[Section] = &[
         name: "Session",
         rows: &[Setting::Scrollback],
     },
+    // Alone in its section, as in the old Flux: the page changes size
+    // under the pointer, and no other row is there for the next press to
+    // land on.
+    Section {
+        name: "Interface",
+        rows: &[Setting::InterfaceSize],
+    },
 ];
 
 pub(crate) const TEXT_SIZE: &str = "Text size";
@@ -63,6 +70,9 @@ pub(crate) const SIDEBAR_ANIMATE: &str = "Slide open";
 pub(crate) const SIDEBAR_ANIMATE_DETAIL: &str = "Off makes the rail jump open and closed";
 pub(crate) const SCROLLBACK: &str = "Scrollback";
 pub(crate) const SCROLLBACK_DETAIL: &str = "Lines kept per pane. Applies to new tabs and splits";
+pub(crate) const INTERFACE_SIZE: &str = "Interface text size";
+pub(crate) const INTERFACE_SIZE_DETAIL: &str =
+    "The sidebar, menus and this page, in points. The page moves as it changes";
 
 // Where a number's less and more stop, and how far one press moves it:
 // the old Flux's. A typed number may go as far as the file takes.
@@ -72,6 +82,7 @@ pub(crate) const LINE_HEIGHT_STEP: f32 = 0.05;
 pub(crate) const PADDING_BUTTONS: Buttons = Buttons::new(0.0, 64.0, 2.0);
 pub(crate) const SIDEBAR_WIDTH_BUTTONS: Buttons = Buttons::new(120.0, 480.0, 10.0);
 pub(crate) const SCROLLBACK_BUTTONS: Buttons = Buttons::new(1_000.0, 1_000_000.0, 1_000.0);
+pub(crate) const INTERFACE_SIZE_BUTTONS: Buttons = Buttons::new(10.0, 20.0, 1.0);
 
 // Finer than any step, and it keeps 1.2500001 off the page and out of
 // the file.

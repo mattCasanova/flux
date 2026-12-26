@@ -48,6 +48,7 @@ fn said(running: &mut Running) -> Vec<String> {
             Asked::Draw { list, .. } => list.texts().map(|text| text.content.clone()).collect(),
             Asked::Resize(_)
             | Asked::EndResize
+            | Asked::SetInterfaceFamily(_)
             | Asked::SetScale(_)
             | Asked::SetTerminalFace(_) => Vec::new(),
         })
@@ -79,7 +80,11 @@ fn named(of: &Running) -> Vec<String> {
     let asked = of.asked();
     let families = asked.iter().filter_map(|asked| match asked {
         Asked::SetTerminalFace(family) => Some(family.clone()),
-        Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) | Asked::Draw { .. } => None,
+        Asked::Resize(_)
+        | Asked::EndResize
+        | Asked::SetScale(_)
+        | Asked::SetInterfaceFamily(_)
+        | Asked::Draw { .. } => None,
     });
     families.collect()
 }
@@ -98,6 +103,7 @@ fn a_font_the_settings_file_names_is_the_renderers_and_the_same_again_is_no_chan
             face: FaceNamed {
                 family: "Courier".to_owned(),
                 line_height: 1.5,
+                ..FaceNamed::of(&Config::default())
             },
         })
     };
@@ -139,7 +145,7 @@ fn each_shell_learns_its_size_in_a_new_fonts_cell_in_the_turn_the_font_is_named(
         problems: Vec::new(),
         face: FaceNamed {
             family: WIDE_FAMILY.to_owned(),
-            ..FaceNamed::of(&Config::default().font)
+            ..FaceNamed::of(&Config::default())
         },
     }));
     running.engine.woken();
@@ -156,7 +162,7 @@ fn the_font_flux_started_on_named_again_is_not_handed_to_the_renderer() {
         live: at_the_start(),
         theme: Box::new(default_theme()),
         problems: Vec::new(),
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
     }));
     running.engine.woken();
     assert_eq!(running.asked(), []);

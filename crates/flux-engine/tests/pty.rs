@@ -147,6 +147,7 @@ fn handed() -> Handed<'static> {
         pixels: &HalfItsSize,
         now: Instant::now(),
         date: SystemTime::now(),
+        zoom: 1.0,
     }
 }
 
@@ -165,7 +166,7 @@ fn start(
         sidebar: Config::default().sidebar,
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
         scrollback_lines: LINES_KEPT,
         // None: the tests that read it (`with_the_strip`) turn it on.
         footer: Footer { show: false },
@@ -663,6 +664,7 @@ fn on(cell: &WithPixels) -> Handed<'_> {
         pixels: cell,
         now: Instant::now(),
         date: SystemTime::now(),
+        zoom: 1.0,
     }
 }
 

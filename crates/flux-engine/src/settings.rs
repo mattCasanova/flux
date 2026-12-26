@@ -628,7 +628,7 @@ mod tests {
                 sidebar: Config::default().sidebar,
                 padding: Config::default().window.padding,
                 terminal: TerminalStyle::new(TERMINAL_FONT),
-                face: FaceNamed::of(&Config::default().font),
+                face: FaceNamed::of(&Config::default()),
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 footer: Config::default().footer,
                 settings_file: None,
@@ -644,6 +644,7 @@ mod tests {
                 pixels: &HalfItsSize,
                 now: Instant::now(),
                 date: SystemTime::UNIX_EPOCH,
+                zoom: 1.0,
             },
         )
     }
@@ -673,6 +674,7 @@ mod tests {
             pixels: &HalfItsSize,
             now: Instant::now(),
             date: SystemTime::UNIX_EPOCH,
+            zoom: 1.0,
         };
         let ((), lines) = logged(|| {
             report(written, &messenger);

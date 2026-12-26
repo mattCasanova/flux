@@ -354,6 +354,7 @@ impl Seen {
             main_area: &MainArea::new(Padding::NONE),
             window_buttons_width: 0.0,
             has_foot: false,
+            zoom: 1.0,
         };
         Self {
             list: drawn(context),

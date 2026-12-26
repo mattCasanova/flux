@@ -21,6 +21,7 @@ pub enum Change {
     SidebarWidth(f32),
     SidebarAnimate(bool),
     Scrollback(u32),
+    InterfaceSize(f32),
 }
 
 impl Change {
@@ -41,6 +42,7 @@ impl Change {
             Self::SidebarWidth(_) => Setting::SidebarWidth,
             Self::SidebarAnimate(_) => Setting::SidebarAnimate,
             Self::Scrollback(_) => Setting::Scrollback,
+            Self::InterfaceSize(_) => Setting::InterfaceSize,
         }
     }
 
@@ -61,6 +63,7 @@ impl Change {
             Self::SidebarWidth(points) => config.sidebar.width = *points,
             Self::SidebarAnimate(on) => config.sidebar.animate = *on,
             Self::Scrollback(lines) => config.scrollback.lines = *lines,
+            Self::InterfaceSize(points) => config.ui.font_size = *points,
         }
     }
 
@@ -82,6 +85,7 @@ impl Change {
             Self::SidebarWidth(points) => rows::SIDEBAR_WIDTH.set_to(*points),
             Self::SidebarAnimate(on) => rows::SIDEBAR_ANIMATE.set_to(*on),
             Self::Scrollback(lines) => rows::SCROLLBACK_LINES.set_to(*lines),
+            Self::InterfaceSize(points) => rows::UI_FONT_SIZE.set_to(*points),
         }
     }
 }

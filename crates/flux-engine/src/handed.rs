@@ -19,4 +19,8 @@ pub struct Handed<'a> {
     pub now: Instant,
     // The same moment by the calendar, for what is kept once Flux has closed.
     pub date: SystemTime,
+    // How many of the window's points one of Flux's is at this call.
+    // `text` measures in Flux's and all is laid out in them; the title
+    // bar alone is the window's (`Root`).
+    pub zoom: f32,
 }

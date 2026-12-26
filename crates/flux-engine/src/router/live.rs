@@ -86,7 +86,7 @@ pub(super) fn set(state: &mut State, change: &Change) {
     let mut settings = had.settings(&state.face);
     change.put_in(&mut settings);
     put(state, had, Live::of(&settings));
-    state.face = FaceNamed::of(&settings.font);
+    state.face = FaceNamed::of(&settings);
     if !matches!(change, Change::SidebarWidth(_)) {
         state.to_save.push(change.line());
     }

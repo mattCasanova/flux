@@ -45,6 +45,9 @@ pub(crate) const LINES: &str = "lines";
 pub(crate) const FOOTER: &str = "footer";
 pub(crate) const SHOW: &str = "show";
 pub(crate) const KEYS: &str = "keys";
+pub(crate) const UI: &str = "ui";
+pub(crate) const UI_SIZE: &str = "font_size";
+pub(crate) const UI_FAMILY: &str = "font_family";
 
 // The old Flux's range for a side of the window: past it a window
 // cannot be drawn well, or at all.
@@ -71,7 +74,10 @@ const SCROLLBACK_LINES_DEFAULT: u32 = 10_000;
 // file, and so is the sidebar's range: past it a window cannot be
 // drawn well. The terminal's text may be from 4 to 200 points, its
 // lines from half to four times that apart: the old Flux's ranges
-// (`FONT_SIZE`, `LINE_HEIGHT`), outside which it would not draw.
+// (`FONT_SIZE`, `LINE_HEIGHT`), outside which it would not draw. The
+// text of Flux's own screens may be from 9 to 24 points, the old Flux's
+// range again (`UI_FONT_SIZE_RANGE`); its family is the system's own
+// where none is named.
 settings! {
     FONT_FAMILY = [FONT] FAMILY: Text { default: "Menlo" };
     FONT_SIZE = [FONT] SIZE: Number { least: 4.0, most: 200.0, default: 14.0 };
@@ -116,17 +122,18 @@ settings! {
         least: 0, most: SCROLLBACK_LINES_MOST, default: SCROLLBACK_LINES_DEFAULT
     };
     FOOTER_SHOW = [FOOTER] SHOW: OnOrOff { default: true };
+    UI_FONT_SIZE = [UI] UI_SIZE: Number { least: 9.0, most: 24.0, default: 13.0 };
+    UI_FONT_FAMILY = [UI] UI_FAMILY: Text { default: "" };
 }
 
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 11] = [
+pub(crate) const LATER: [(&str, &[&str]); 10] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
     ("session", &["restore"]),
     (CURSOR, &["blink"]),
-    ("ui", &["font_size", "font_family"]),
     ("input", &["color"]),
     ("completion", &["show_hidden"]),
     (TERMINAL, &["osc52_write"]),

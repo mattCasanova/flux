@@ -8,4 +8,5 @@ mod option_as_alt;
 mod read;
 mod scrollback;
 mod table;
+mod ui;
 mod write;

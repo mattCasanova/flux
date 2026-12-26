@@ -2,6 +2,7 @@ mod asks;
 mod beside;
 mod branch_worker;
 mod branches;
+mod camera;
 mod clipboard;
 mod coloring;
 mod completing;
@@ -50,6 +51,7 @@ mod wheel_arrows;
 
 pub use branch_worker::BranchWorker;
 pub use branches::{BranchAsked, BranchRead, EngineBranches};
+pub use camera::{Camera, Lens};
 pub use clipboard::EngineClipboard;
 pub use completion::{CompletionAsked, CompletionFound, EngineCompletions};
 pub use constants::SAME_PRESS;

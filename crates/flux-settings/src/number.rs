@@ -3,8 +3,8 @@ use flux_math::num::{f32_from_u32, whole_i64};
 
 use crate::change::Change;
 use crate::constants::{
-    Buttons, DECIMALS_KEPT, LINE_HEIGHT_STEP, PADDING_BUTTONS, SCROLLBACK_BUTTONS,
-    SIDEBAR_WIDTH_BUTTONS, TEXT_SIZE_BUTTONS,
+    Buttons, DECIMALS_KEPT, INTERFACE_SIZE_BUTTONS, LINE_HEIGHT_STEP, PADDING_BUTTONS,
+    SCROLLBACK_BUTTONS, SIDEBAR_WIDTH_BUTTONS, TEXT_SIZE_BUTTONS,
 };
 use crate::rows::{Outcome, Part};
 use crate::setting::Setting;
@@ -75,6 +75,16 @@ impl Number {
             file::SIDEBAR_WIDTH.kind,
             |config| config.sidebar.width,
             |points| Some(Change::SidebarWidth(points)),
+        )
+    }
+
+    pub(crate) fn interface_size() -> Self {
+        Self::in_file(
+            Setting::InterfaceSize,
+            INTERFACE_SIZE_BUTTONS,
+            file::UI_FONT_SIZE.kind,
+            |config| config.ui.font_size,
+            |points| Some(Change::InterfaceSize(points)),
         )
     }
 

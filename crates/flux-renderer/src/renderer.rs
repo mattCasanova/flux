@@ -158,6 +158,13 @@ impl Renderer {
         changed
     }
 
+    // The family of Flux's own screens, as the settings name it: none is
+    // the system's own, and so is one that is not installed. True where
+    // their text is another width from now on.
+    pub fn set_interface_family(&mut self, family: &str) -> bool {
+        self.glyphs.get_mut().set_interface(family)
+    }
+
     pub fn draw(&mut self, background: Color, list: &DrawList) {
         let Some(frame) = self.next_frame() else {
             return;

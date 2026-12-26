@@ -174,6 +174,7 @@ fn panes_room(sidebar: &Sidebar, padding: Padding, window: Rect) -> Rect {
         main_area: &MainArea::new(padding),
         window_buttons_width: 78.0,
         has_foot: false,
+        zoom: 1.0,
     }
     .panes_room(window)
 }
@@ -215,6 +216,7 @@ fn each_pane_holds_the_whole_cells_of_the_room_inside_the_padding_and_is_drawn_t
             main_area: &area,
             window_buttons_width: 78.0,
             has_foot: false,
+            zoom: 1.0,
         };
         let room = window.panes_room(WINDOW);
         let sizes = given

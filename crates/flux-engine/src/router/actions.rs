@@ -24,10 +24,10 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::SplitRight => split(state, Axis::Across, handed),
         Action::SplitDown => split(state, Axis::Down, handed),
         Action::ClosePane => close_pane(state),
-        Action::FocusPaneLeft => focus_toward(state, Toward::Left),
-        Action::FocusPaneRight => focus_toward(state, Toward::Right),
-        Action::FocusPaneUp => focus_toward(state, Toward::Up),
-        Action::FocusPaneDown => focus_toward(state, Toward::Down),
+        Action::FocusPaneLeft => focus_toward(state, Toward::Left, handed),
+        Action::FocusPaneRight => focus_toward(state, Toward::Right, handed),
+        Action::FocusPaneUp => focus_toward(state, Toward::Up, handed),
+        Action::FocusPaneDown => focus_toward(state, Toward::Down, handed),
         Action::Undo => editing::undo(state, Undoing::Undo),
         Action::Redo => editing::undo(state, Undoing::Redo),
         Action::Cut => editing::cut(state, handed.now),
@@ -58,7 +58,7 @@ fn split(state: &mut State, axis: Axis, handed: Handed<'_>) {
     if page::refuses_a_split(state, handed.now) {
         return;
     }
-    let room = scene::panes_room(state);
+    let room = scene::panes_room(state, handed);
     let cell = state.contents.cell(handed.text);
     if let Err(refused) = MainArea::split(axis, room, cell, &mut state.mux) {
         refusal::refuse(state, "no split", &refused, handed.now);
@@ -72,6 +72,8 @@ fn close_pane(state: &mut State) {
     }
 }
 
-fn focus_toward(state: &mut State, toward: Toward) {
-    state.mux.focus_toward(toward, scene::panes_room(state));
+fn focus_toward(state: &mut State, toward: Toward, handed: Handed<'_>) {
+    state
+        .mux
+        .focus_toward(toward, scene::panes_room(state, handed));
 }

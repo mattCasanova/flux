@@ -55,6 +55,7 @@ fn on(cell: &WithPixels) -> Handed<'_> {
         pixels: cell,
         now: Instant::now(),
         date: DATE,
+        zoom: 1.0,
     }
 }
 
@@ -161,6 +162,7 @@ fn a_new_scale_that_changes_the_cells_too_tells_each_shell_both_at_once() {
         pixels: &WithPixels(cell),
         now: Instant::now(),
         date: DATE,
+        zoom: 1.0,
     };
     assert!(router.input(Input::Scale(Scale(2.0)), on_the_new_screen));
     let told = TerminalSize {
@@ -355,6 +357,7 @@ fn a_telling_of_new_pixels_alone_changes_nothing_drawn() {
         pixels: &retina,
         now: Instant::now(),
         date: DATE,
+        zoom: 1.0,
     };
     assert!(
         router.hear(News::Shell(pane), other_cells),

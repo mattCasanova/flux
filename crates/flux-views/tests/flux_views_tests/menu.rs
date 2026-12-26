@@ -138,6 +138,7 @@ impl Scene {
             main_area: &MainArea::new(Padding::NONE),
             window_buttons_width: 0.0,
             has_foot: false,
+            zoom: 1.0,
         };
         let size = GridSize {
             columns: 96,

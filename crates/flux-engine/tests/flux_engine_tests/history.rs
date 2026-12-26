@@ -214,6 +214,7 @@ fn each_command_a_shell_starts_is_kept_as_it_ran_with_when_two_between_two_takes
     let mut pane = Pane::at_a_prompt();
     let at = |seconds| Handed {
         date: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
+        zoom: 1.0,
         ..any_moment()
     };
     let two = [ran("echo aheadls"), runs_line("printf %25s%0A 1")].concat();

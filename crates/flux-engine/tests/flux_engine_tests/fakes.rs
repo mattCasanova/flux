@@ -85,6 +85,7 @@ pub(crate) enum Asked {
     SetScale(Scale),
     // The family named.
     SetTerminalFace(String),
+    SetInterfaceFamily(String),
     Draw { background: Color, list: DrawList },
 }
 
@@ -98,6 +99,7 @@ pub(crate) struct FakeRenderer {
     pixels: PixelSize,
     // The family last named and its line's height, as bits.
     face: Option<(String, u32)>,
+    interface: String,
 }
 
 pub(crate) const WIDE_FAMILY: &str = "Wide";
@@ -147,6 +149,7 @@ impl FakeRenderer {
             cell: CELL,
             pixels: CELL_PIXELS,
             face: None,
+            interface: String::new(),
         };
         (renderer, asked)
     }
@@ -196,6 +199,17 @@ impl EngineRenderer for FakeRenderer {
         self.asked
             .borrow_mut()
             .push(Asked::SetTerminalFace(terminal.family.to_owned()));
+        changed
+    }
+
+    // Another family than the last named is a change. None was named at
+    // the start: the system's own.
+    fn set_interface_family(&mut self, family: &str) -> bool {
+        let changed = self.interface != family;
+        family.clone_into(&mut self.interface);
+        self.asked
+            .borrow_mut()
+            .push(Asked::SetInterfaceFamily(family.to_owned()));
         changed
     }
 

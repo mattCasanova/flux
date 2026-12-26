@@ -3,7 +3,8 @@
 #![cfg(test)]
 
 use flux_config::{
-    Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, Scrollback, Sidebar, Theme, Window,
+    Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, Scrollback, Sidebar, Theme, Ui,
+    Window,
 };
 use flux_math::Padding;
 use flux_settings::{
@@ -13,7 +14,7 @@ use flux_settings::{
 use flux_testlog::{at, logged};
 use log::Level;
 
-const ALL: [Setting; 14] = [
+const ALL: [Setting; 15] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -28,6 +29,7 @@ const ALL: [Setting; 14] = [
     Setting::SidebarWidth,
     Setting::SidebarAnimate,
     Setting::Scrollback,
+    Setting::InterfaceSize,
 ];
 
 // No value is the default settings', and the two paddings differ: a row
@@ -60,6 +62,10 @@ fn settings() -> Config {
             style: CursorStyle::Underline,
         },
         scrollback: Scrollback { lines: 5_000 },
+        ui: Ui {
+            font_size: 16.0,
+            ..defaults.ui
+        },
         ..defaults
     }
 }
@@ -150,6 +156,13 @@ fn numbers() -> Vec<Case> {
             Part::More,
             Change::Scrollback(6_000),
             "[scrollback] lines = 6000",
+        ),
+        case(
+            Setting::InterfaceSize,
+            [stepper("16"), stepper("15")],
+            Part::Less,
+            Change::InterfaceSize(15.0),
+            "[ui] font_size = 15",
         ),
     ]
 }
@@ -396,18 +409,21 @@ fn a_number_takes_digits_and_a_point_a_count_no_point_and_a_name_any_letter() {
 }
 
 #[test]
-fn the_numbers_are_the_six_with_a_stepper() {
+fn the_numbers_are_the_seven_with_a_stepper() {
     for setting in ALL {
         let has_a_stepper = matches!(control_of(setting, &settings()), Control::Stepper(_));
         assert_eq!(is_number(setting), has_a_stepper, "{setting:?}");
     }
-    assert_eq!(ALL.into_iter().filter(|one| is_number(*one)).count(), 6);
+    assert_eq!(ALL.into_iter().filter(|one| is_number(*one)).count(), 7);
 }
 
 #[test]
 fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_line() {
     let names: Vec<&str> = SECTIONS.iter().map(|section| section.name).collect();
-    assert_eq!(names, ["Appearance", "Sidebar", "Session"]);
+    assert_eq!(names, ["Appearance", "Sidebar", "Session", "Interface"]);
+    // The page changes size under the pointer as this one changes, so no
+    // other row is beside it for the next press to land on.
+    assert_eq!(SECTIONS[3].rows, [Setting::InterfaceSize]);
     for setting in ALL {
         let sections = SECTIONS
             .iter()
@@ -436,7 +452,7 @@ fn a_sections_rows_are_its_settings_in_order_and_a_section_that_is_not_there_has
     assert_eq!(none, []);
     assert_eq!(
         at(&said, Level::Error),
-        ["the settings page has no section 3: no rows are shown"]
+        ["the settings page has no section 4: no rows are shown"]
     );
 }
 
@@ -512,13 +528,14 @@ fn a_section_is_shown_from_its_top_and_the_sections_go_round() {
     );
     assert_eq!(place.rows(), SECTIONS[1].rows);
     place.next_section();
-    assert_eq!(place.section(), 2);
+    place.next_section();
+    assert_eq!(place.section(), 3);
     place.next_section();
     assert_eq!(place.section(), 0, "round to the first");
     place.previous_section();
-    assert_eq!(place.section(), 2, "and back to the last");
+    assert_eq!(place.section(), 3, "and back to the last");
     place.show_section(99);
-    assert_eq!(place.section(), 2, "no further than the last");
+    assert_eq!(place.section(), 3, "no further than the last");
 }
 
 #[test]

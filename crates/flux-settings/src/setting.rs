@@ -17,6 +17,7 @@ pub enum Setting {
     SidebarWidth,
     SidebarAnimate,
     Scrollback,
+    InterfaceSize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +44,7 @@ impl Setting {
             Self::SidebarWidth => constants::SIDEBAR_WIDTH,
             Self::SidebarAnimate => constants::SIDEBAR_ANIMATE,
             Self::Scrollback => constants::SCROLLBACK,
+            Self::InterfaceSize => constants::INTERFACE_SIZE,
         }
     }
 
@@ -64,6 +66,7 @@ impl Setting {
             Self::SidebarWidth => constants::SIDEBAR_WIDTH_DETAIL,
             Self::SidebarAnimate => constants::SIDEBAR_ANIMATE_DETAIL,
             Self::Scrollback => constants::SCROLLBACK_DETAIL,
+            Self::InterfaceSize => constants::INTERFACE_SIZE_DETAIL,
         }
     }
 }

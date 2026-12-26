@@ -20,6 +20,7 @@ const ROOT: Root<'static> = Root {
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
     has_foot: true,
+    zoom: 1.0,
 };
 // 46 points at the window's foot, beside the sidebar.
 const STRIP: Rect = Rect::new(230.0, 554.0, 770.0, 46.0);
@@ -114,6 +115,7 @@ fn the_strip_is_at_the_windows_foot_beside_the_sidebar_and_the_panes_end_over_it
     );
     let without = Root {
         has_foot: false,
+        zoom: 1.0,
         ..ROOT
     };
     assert_eq!(

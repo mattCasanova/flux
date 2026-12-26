@@ -107,6 +107,56 @@ impl DrawList {
         self.add(Item::CellGrid(grid));
     }
 
+    // The same list `by` times as large: what was laid out at one size,
+    // drawn at another. Every place and length grows, and so does a line
+    // of text, in either face. A grid of the terminal's cells keeps its
+    // text's size, and its cells stay as large as the measurer says: only
+    // where it is moves.
+    #[must_use]
+    pub fn zoomed(mut self, by: f32) -> Self {
+        for item in &mut self.items {
+            match item {
+                Item::Rect {
+                    rect,
+                    radius,
+                    outline,
+                    ..
+                } => {
+                    *rect = rect.scaled(by);
+                    *radius *= by;
+                    if let Some(outline) = outline {
+                        outline.width *= by;
+                    }
+                }
+                Item::Text(text) => {
+                    text.origin = text.origin.scaled(by);
+                    text.font.size *= by;
+                }
+                Item::Icon { rect, .. } => *rect = rect.scaled(by),
+                Item::CellGrid(grid) => grid.origin = grid.origin.scaled(by),
+            }
+        }
+        for clip in self.clips.iter_mut().flatten() {
+            *clip = clip.scaled(by);
+        }
+        self.clip = self.clip.map(|clip| clip.scaled(by));
+        self
+    }
+
+    // Everything of another list, after everything of this one. Each item
+    // shows inside the clip it was added in there, and inside the one that
+    // is open here.
+    pub fn append(&mut self, other: Self) {
+        for (item, clip) in other.items.into_iter().zip(other.clips) {
+            let within = match (self.clip, clip) {
+                (Some(outer), Some(inner)) => Some(outer.intersection(inner)),
+                (outer, inner) => outer.or(inner),
+            };
+            self.items.push(item);
+            self.clips.push(within);
+        }
+    }
+
     fn add(&mut self, item: Item) {
         self.items.push(item);
         self.clips.push(self.clip);

@@ -675,6 +675,7 @@ fn inside_a_resize_the_shells_are_told_before_the_frame_is_drawn() {
             Asked::Draw { list, .. } => Some(grids(list)[0].0.rows.len()),
             Asked::Resize(_)
             | Asked::EndResize
+            | Asked::SetInterfaceFamily(_)
             | Asked::SetScale(_)
             | Asked::SetTerminalFace(_) => None,
         })

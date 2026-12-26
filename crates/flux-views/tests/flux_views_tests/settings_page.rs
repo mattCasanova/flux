@@ -23,6 +23,7 @@ const ROOT: Root<'static> = Root {
     main_area: &MainArea::new(Padding::new(10.0, 10.0)),
     window_buttons_width: 78.0,
     has_foot: false,
+    zoom: 1.0,
 };
 // The main area: beside the sidebar, below the title bar.
 const NAV: Rect = Rect::new(230.0, 34.0, 176.0, 566.0);
@@ -363,7 +364,8 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
     assert_eq!(on_the_page(&kept, 300.0, 66.0), PageHit::Section(0));
     assert_eq!(on_the_page(&kept, 300.0, 96.0), PageHit::Section(1));
     assert_eq!(on_the_page(&kept, 300.0, 126.0), PageHit::Section(2));
-    assert_eq!(on_the_page(&kept, 300.0, 156.0), PageHit::Ground);
+    assert_eq!(on_the_page(&kept, 300.0, 156.0), PageHit::Section(3));
+    assert_eq!(on_the_page(&kept, 300.0, 186.0), PageHit::Ground);
 }
 
 #[test]

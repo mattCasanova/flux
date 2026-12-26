@@ -58,3 +58,4 @@ mod typing;
 mod wheel;
 mod window;
 mod woken;
+mod zoom;

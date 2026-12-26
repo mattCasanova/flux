@@ -89,6 +89,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
         main_area: &main_area,
         window_buttons_width: 0.0,
         has_foot: false,
+        zoom: 1.0,
     };
     let area = whole.caret_area(window, context);
     let (rows, clip) = grids(&list).pop().expect("the box's rows");

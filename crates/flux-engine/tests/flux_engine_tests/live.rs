@@ -31,7 +31,7 @@ fn read(live: Live, theme: Theme) -> News {
         live,
         theme: Box::new(theme),
         problems: Vec::new(),
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
     })
 }
 
@@ -170,7 +170,7 @@ fn a_value_the_file_has_wrong_is_said_and_the_rest_is_taken() {
         },
         theme: Box::new(default_theme()),
         problems: vec![problem.to_owned()],
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
     });
     assert!(hears(&mut router, news));
     assert!(says(&router, problem));

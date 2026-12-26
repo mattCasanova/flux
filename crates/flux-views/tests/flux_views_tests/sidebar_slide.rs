@@ -30,6 +30,7 @@ const fn root(sidebar: &Sidebar) -> Root<'_> {
         main_area: &MAIN_AREA,
         window_buttons_width: 78.0,
         has_foot: false,
+        zoom: 1.0,
     }
 }
 

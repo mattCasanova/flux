@@ -76,7 +76,7 @@ fn read(size: f32, strip: bool) -> News {
         },
         theme: Box::new(default_theme()),
         problems: Vec::new(),
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
     })
 }
 
@@ -193,7 +193,11 @@ fn a_font_named_on_the_page_is_the_renderers_and_the_shells_follow() {
         .into_iter()
         .filter_map(|asked| match asked {
             Asked::SetTerminalFace(family) => Some(family),
-            Asked::Resize(_) | Asked::EndResize | Asked::SetScale(_) | Asked::Draw { .. } => None,
+            Asked::Resize(_)
+            | Asked::EndResize
+            | Asked::SetScale(_)
+            | Asked::SetInterfaceFamily(_)
+            | Asked::Draw { .. } => None,
         })
         .collect();
     assert_eq!(families, [WIDE_FAMILY]);

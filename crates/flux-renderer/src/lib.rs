@@ -12,6 +12,7 @@ mod frame;
 mod glyphs;
 mod gpu;
 mod icons;
+mod interface;
 #[cfg(target_os = "macos")]
 mod metal;
 mod mono;

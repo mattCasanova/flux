@@ -61,6 +61,7 @@ pub(crate) fn at_any_moment(text: &dyn Measure) -> Handed<'_> {
         pixels: &HalfItsSize,
         now: Instant::now(),
         date: DATE,
+        zoom: 1.0,
     }
 }
 
@@ -75,6 +76,7 @@ pub(crate) const fn handed(now: Instant) -> Handed<'static> {
         pixels: &HalfItsSize,
         now,
         date: DATE,
+        zoom: 1.0,
     }
 }
 
@@ -141,7 +143,7 @@ pub(crate) fn start_with(
         // tests of the padding (`padding.rs`) set their own.
         padding: Padding::NONE,
         terminal: TerminalStyle::new(TERMINAL_FONT),
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
         scrollback_lines: LINES_KEPT,
         // None, so the panes' room is all of the main area: the tests
         // of the strip (`foot.rs`) turn it on.

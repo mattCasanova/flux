@@ -61,6 +61,7 @@ fn kind(setting: Setting) -> Kind {
         Setting::PaddingDown => Kind::Number(Number::padding_down()),
         Setting::SidebarWidth => Kind::Number(Number::sidebar_width()),
         Setting::Scrollback => Kind::Number(Number::scrollback()),
+        Setting::InterfaceSize => Kind::Number(Number::interface_size()),
         Setting::Font => Kind::Font,
         Setting::Bold => toggle(
             |config| config.font.weight == FontWeight::Bold,

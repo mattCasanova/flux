@@ -9,7 +9,7 @@ mod write;
 
 pub use config::{
     Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, Footer, OptionAsAlt, Scrollback,
-    Sidebar, Terminal, Theme, Window,
+    Sidebar, Terminal, Theme, Ui, Window,
 };
 pub use constants::USED;
 pub use error::{Problem, Wanted};
@@ -26,7 +26,8 @@ pub mod rows {
     pub use crate::constants::{
         CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE, FONT_STYLE, FONT_WEIGHT,
         FOOTER_SHOW, SCROLLBACK_LINES, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE,
-        SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, WINDOW_HEIGHT,
-        WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+        SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY,
+        UI_FONT_SIZE, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL,
+        WINDOW_TITLE, WINDOW_WIDTH,
     };
 }

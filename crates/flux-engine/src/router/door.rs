@@ -78,7 +78,7 @@ impl Door {
 // as aiming it reads no pane. True when what is drawn changed: the
 // rail set off, or the keep changed what a pane shows.
 fn make_it_hold(state: &mut State, handed: Handed<'_>) -> bool {
-    let set_off = rail::aim(state, handed.now);
+    let set_off = rail::aim(state, handed);
     let shows_another = panes::keep(state, handed);
     set_off || shows_another
 }

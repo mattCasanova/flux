@@ -24,6 +24,12 @@ The app: a library, and the `flux` binary whose `main` only calls `run`.
   first. The page changes nothing itself: what it asks for is done at
   the next keep (`router/page.rs`), and `State.live` stays what the
   file last said. (Claude's, 2026-12-26; Matt has not read it.)
+- The router and the views lay all out in Flux's own points, which the
+  engine's camera makes of the window's (`camera.rs`, `[ui] font_size`).
+  A new kind of `Input` that holds a place or a length, and a new place
+  the router hands back for the window, go through it. Only the title
+  bar is the window's (`Root`). (Claude's, 2026-12-26; Matt has not
+  read it.)
 - Errors are handled at the highest level that can. Then comes a
   switch, each arm one call into a file of its own (Matt, 2026-12-22).
   A rule lives in a part or a model crate, never in an arm.

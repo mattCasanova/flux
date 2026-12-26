@@ -52,6 +52,16 @@ impl Rect {
 
     // The left and top edges are inside, the right and bottom are not,
     // so a point between two rects that touch is in exactly one.
+    // The same rect where every place and length is `by` times as far
+    // from the origin.
+    #[must_use]
+    pub fn scaled(self, by: f32) -> Self {
+        Self {
+            origin: self.origin.scaled(by),
+            size: Size::new(self.size.width * by, self.size.height * by),
+        }
+    }
+
     #[must_use]
     pub const fn contains(self, point: Point) -> bool {
         point.x >= self.origin.x

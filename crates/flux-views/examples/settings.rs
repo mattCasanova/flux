@@ -141,6 +141,7 @@ fn draw(folder: &Path) -> Result<(), Box<dyn Error>> {
         main_area: &main_area,
         window_buttons_width: BUTTONS_WIDTH,
         has_foot: true,
+        zoom: 1.0,
     };
     let given = given();
     let pictures = [

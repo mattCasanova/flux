@@ -133,6 +133,7 @@ fn the_plus_over_the_icons_is_hit_marked_and_has_its_tooltip() {
         main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
         has_foot: false,
+        zoom: 1.0,
     }
     .draw(WINDOW, given.context(Some(ON_THE_PLUS)), &mut window);
     let said: Vec<&str> = window.texts().map(|text| text.content.as_str()).collect();

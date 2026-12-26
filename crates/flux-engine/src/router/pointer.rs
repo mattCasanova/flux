@@ -35,7 +35,7 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
 // the pointer, free again, onto a thing that shows it. While the gap
 // is held nothing is under it.
 fn drag_gap(state: &mut State, to: Point, handed: Handed<'_>) -> bool {
-    let room = scene::panes_room(state);
+    let room = scene::panes_room(state, handed);
     let cell = state.contents.cell(handed.text);
     let moved = state.main_area.drag(to, room, cell, &mut state.mux);
     moved || shown_under_the_pointer(state, handed).is_some()

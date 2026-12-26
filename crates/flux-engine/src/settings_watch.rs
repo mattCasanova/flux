@@ -201,7 +201,7 @@ fn read(files: &Files, named_before: Option<String>) -> (Option<SettingsRead>, O
             live: Live::of(&loaded.config),
             theme: Box::new(theme),
             problems: loaded.problems.iter().map(ToString::to_string).collect(),
-            face: FaceNamed::of(&loaded.config.font),
+            face: FaceNamed::of(&loaded.config),
         },
         Err(error) => {
             let why = flux_log::chain(&error);

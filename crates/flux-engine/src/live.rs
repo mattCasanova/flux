@@ -4,6 +4,7 @@ use flux_math::Padding;
 use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
+use crate::camera::Camera;
 use crate::terminal_font;
 
 // What of the settings the router takes while a window runs: the old
@@ -60,6 +61,7 @@ impl Live {
                 lines: terminal_font::scrollback_setting(self.scrollback_lines),
             },
             footer: self.footer,
+            ui: face.interface.clone(),
             keys: own.keys,
         }
     }
@@ -137,23 +139,33 @@ fn taken<T: PartialEq>(has: T, said: &T, says: T) -> T {
     if says == *said { has } else { says }
 }
 
-// The terminal's font as the settings name it, which is the renderer's to
-// load: the router says which it wants, and the engine hands the renderer
-// one it has not been told.
+// What of the settings is the engine's to put in place and not the
+// router's: the router says what it wants, and the engine acts on what
+// it has not yet. The terminal's font as the settings name it, which is
+// the renderer's to load. And the text of Flux's own screens: its family
+// is the renderer's too, and its size says how large all Flux shows is
+// drawn, which is the engine's camera's (`camera.rs`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceNamed {
     pub family: String,
     // A line's height, as a multiple of the font's size.
     pub line_height: f32,
+    pub interface: flux_config::Ui,
 }
 
 impl FaceNamed {
     #[must_use]
-    pub fn of(font: &flux_config::Font) -> Self {
+    pub fn of(config: &Config) -> Self {
         Self {
-            family: font.family.clone(),
-            line_height: font.line_height,
+            family: config.font.family.clone(),
+            line_height: config.font.line_height,
+            interface: config.ui.clone(),
         }
+    }
+
+    #[must_use]
+    pub fn camera(&self) -> Camera {
+        Camera::new(self.interface.zoom())
     }
 
     pub(crate) fn asked(&self) -> TerminalFace<'_> {
@@ -168,6 +180,19 @@ impl FaceNamed {
         Self {
             family: taken(&self.family, &&said.family, &says.family).clone(),
             line_height: taken(self.line_height, &said.line_height, says.line_height),
+            interface: flux_config::Ui {
+                font_size: taken(
+                    self.interface.font_size,
+                    &said.interface.font_size,
+                    says.interface.font_size,
+                ),
+                font_family: taken(
+                    &self.interface.font_family,
+                    &&said.interface.font_family,
+                    &says.interface.font_family,
+                )
+                .clone(),
+            },
         }
     }
 }
@@ -239,6 +264,7 @@ mod tests {
         let face = |family: &str, line_height| FaceNamed {
             family: family.to_owned(),
             line_height,
+            ..FaceNamed::of(&Config::default())
         };
         let has = face("Menlo", 1.5);
         let said = face("Courier", 1.2);
@@ -246,6 +272,21 @@ mod tests {
         assert_eq!(
             has.with_what_changed(&said, &face("Monaco", 1.2)),
             face("Monaco", 1.5)
+        );
+        let sized = |font_size| FaceNamed {
+            interface: flux_config::Ui {
+                font_size,
+                font_family: String::new(),
+            },
+            ..face("Menlo", 1.5)
+        };
+        assert_eq!(
+            sized(16.0).with_what_changed(&sized(13.0), &sized(13.0)),
+            sized(16.0)
+        );
+        assert_eq!(
+            sized(16.0).with_what_changed(&sized(13.0), &sized(11.0)),
+            sized(11.0)
         );
         assert_eq!(
             has.with_what_changed(&said, &face("Courier", 2.0)),
@@ -281,9 +322,13 @@ mod tests {
         let face = FaceNamed {
             family: "Menlo".to_owned(),
             line_height: 1.55,
+            interface: flux_config::Ui {
+                font_size: 16.0,
+                font_family: "Helvetica".to_owned(),
+            },
         };
         let settings = has.settings(&face);
         assert_eq!(Live::of(&settings), has);
-        assert_eq!(FaceNamed::of(&settings.font), face);
+        assert_eq!(FaceNamed::of(&settings), face);
     }
 }

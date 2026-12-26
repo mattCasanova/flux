@@ -430,6 +430,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         };
         let focus = self.router.tabs().current_tab().map(Tab::focus);
         let composed = matches!(input, Input::Composed(_));
@@ -590,6 +591,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         };
         let before = (action == Action::Paste).then(|| self.before_a_paste());
         self.router.run(action, handed);
@@ -605,6 +607,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         };
         let before = (action == Action::Paste).then(|| self.before_a_paste());
         let _changed = self.router.pick(action, handed);
@@ -622,6 +625,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         };
         let asked = match news {
             News::Shell(pane) if !self.shells.said_ended(pane) => Some(pane),
@@ -652,6 +656,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         })
     }
 
@@ -663,6 +668,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         };
         self.router.resize(size, handed);
     }
@@ -698,6 +704,7 @@ impl Walk {
             pixels: &WithPixels(self.screen.pixels),
             now: self.now,
             date: DATE,
+            zoom: 1.0,
         };
         let _changed = self.router.cell_changed(handed);
     }

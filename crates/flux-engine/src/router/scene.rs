@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 use flux_mux::PaneId;
@@ -10,27 +8,27 @@ use crate::handed::Handed;
 
 pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
     let mut list = DrawList::new();
-    root(state).draw(bounds(state), context(state, handed), &mut list);
+    root(state, handed).draw(bounds(state), context(state, handed), &mut list);
     list
 }
 
 // From the layout a draw uses, so a click lands on what is drawn.
 pub(super) fn hit(state: &State, handed: Handed<'_>, at: Point) -> Option<Hit> {
-    root(state).hit(bounds(state), context(state, handed), at)
+    root(state, handed).hit(bounds(state), context(state, handed), at)
 }
 
-pub(super) fn on_the_sidebar(state: &State, at: Point, now: Instant) -> bool {
-    root(state).sidebar_reaches(bounds(state), at, now)
+pub(super) fn on_the_sidebar(state: &State, handed: Handed<'_>, at: Point) -> bool {
+    root(state, handed).sidebar_reaches(bounds(state), at, handed.now)
 }
 
 // Where the panes lie on screen, which is the views' to say.
-pub(super) fn panes_room(state: &State) -> Rect {
-    root(state).panes_room(bounds(state))
+pub(super) fn panes_room(state: &State, handed: Handed<'_>) -> Rect {
+    root(state, handed).panes_room(bounds(state))
 }
 
 // Where in a pane of the tab in front a point is.
 pub(super) fn spot(state: &State, handed: Handed<'_>, on: (PaneId, Point)) -> Option<PaneSpot> {
-    root(state).spot(bounds(state), on, context(state, handed))
+    root(state, handed).spot(bounds(state), on, context(state, handed))
 }
 
 pub(super) fn output_spot(
@@ -38,36 +36,37 @@ pub(super) fn output_spot(
     handed: Handed<'_>,
     on: (PaneId, Point),
 ) -> Option<OutputSpot> {
-    root(state).output_spot(bounds(state), on, context(state, handed))
+    root(state, handed).output_spot(bounds(state), on, context(state, handed))
 }
 
 pub(super) fn box_byte(state: &State, handed: Handed<'_>, on: (PaneId, Point)) -> Option<usize> {
-    root(state).box_byte(bounds(state), on, context(state, handed))
+    root(state, handed).box_byte(bounds(state), on, context(state, handed))
 }
 
 // Of the menu that is open, if one is, with room for it.
 pub(super) fn menu_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usize> {
-    root(state).menu_rows_in_view(bounds(state), context(state, handed))
+    root(state, handed).menu_rows_in_view(bounds(state), context(state, handed))
 }
 
 // How many rows the settings page shows at once.
 pub(super) fn page_rows_that_fit(state: &State, handed: Handed<'_>) -> usize {
-    root(state).page_rows_that_fit(bounds(state), context(state, handed))
+    root(state, handed).page_rows_that_fit(bounds(state), context(state, handed))
 }
 
 // Where the caret of whatever has the keys is drawn, if anything
 // has them.
 pub(super) fn caret_area(state: &State, handed: Handed<'_>) -> Option<Rect> {
-    root(state).caret_area(bounds(state), context(state, handed))
+    root(state, handed).caret_area(bounds(state), context(state, handed))
 }
 
 // Built for one draw or one hit: it holds nothing of its own.
-const fn root(state: &State) -> Root<'_> {
+const fn root<'a>(state: &'a State, handed: Handed<'_>) -> Root<'a> {
     Root {
         sidebar: &state.sidebar,
         main_area: &state.main_area,
         window_buttons_width: state.window.buttons_width,
         has_foot: state.footer.show,
+        zoom: handed.zoom,
     }
 }
 

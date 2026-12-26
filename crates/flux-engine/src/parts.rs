@@ -1,12 +1,15 @@
 use std::time::{Instant, SystemTime};
 
 use flux_color::Color;
+use flux_config::Config;
 use flux_drawlist::DrawList;
 use flux_font::{CellPixels, Measure, TerminalFace};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
-use flux_window::Window;
+use flux_window::{StartError, Window};
+
+use crate::terminal_font;
 
 // What the engine asks of the window and of the renderer: traits, so
 // the engine's own rules are tested with stand-ins that note what
@@ -29,6 +32,9 @@ pub trait EngineRenderer: Measure + CellPixels {
     fn set_scale(&mut self, scale: Scale);
     // True where the terminal's text is drawn another way from now on.
     fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool;
+    // The family of Flux's own text, none for the system's. True where
+    // that text is another width from now on.
+    fn set_interface_family(&mut self, family: &str) -> bool;
     fn draw(&mut self, background: Color, list: &DrawList);
 }
 
@@ -97,7 +103,24 @@ impl EngineRenderer for Renderer {
         Self::set_terminal_face(self, terminal)
     }
 
+    fn set_interface_family(&mut self, family: &str) -> bool {
+        Self::set_interface_family(self, family)
+    }
+
     fn draw(&mut self, background: Color, list: &DrawList) {
         Self::draw(self, background, list);
     }
+}
+
+// The real renderer, told all the settings say of the fonts.
+pub(crate) fn renderer(window: &Window, config: &Config) -> Result<Renderer, StartError> {
+    let mut renderer = Renderer::new(
+        window.clone(),
+        window.pixel_size(),
+        window.scale(),
+        terminal_font::face(&config.font),
+    )?;
+    let _another = renderer.set_interface_family(&config.ui.font_family);
+    terminal_font::say(terminal_font::style(config).font(), &renderer);
+    Ok(renderer)
 }

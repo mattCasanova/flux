@@ -6,6 +6,11 @@
 // folder a made-up one.
 //
 //     cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
+//
+// A number after the scene is the size of Flux's own text (`[ui]
+// font_size`), which all Flux shows but the terminal's text grows with:
+//
+//     cargo run -p flux-engine --example picture -- target/pictures/large.png tabs 19.5
 
 mod headers;
 mod menus;
@@ -23,8 +28,8 @@ use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
     BranchAsked, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
-    EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, MakeShell, News, NoShell, NotSaved,
-    PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
+    EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, Lens, MakeShell, News, NoShell,
+    NotSaved, PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_history::Entry;
@@ -554,14 +559,15 @@ fn config_of(scene: &str) -> Config {
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let Some(path) = args.next().map(PathBuf::from) else {
-        say("usage: cargo run -p flux-engine --example picture -- <file.png> [scene]");
+        say("usage: cargo run -p flux-engine --example picture -- <file.png> [scene] [ui size]");
         return ExitCode::FAILURE;
     };
     let scene = args.next().map_or_else(
         || DEFAULT_SCENE.to_owned(),
         |name| name.to_string_lossy().into_owned(),
     );
-    match picture(&path, &scene) {
+    let ui_size = args.next().map(|size| size.to_string_lossy().into_owned());
+    match picture(&path, &scene, ui_size.as_deref()) {
         Ok(()) => {
             say(&format!("wrote {}", path.display()));
             ExitCode::SUCCESS
@@ -580,14 +586,27 @@ fn main() -> ExitCode {
 }
 
 // What the engine hands with each call: the renderer as both who
-// measures and who says the cell in pixels, and the one moment.
-fn handed(renderer: &Renderer, now: Instant) -> Handed<'_> {
+// measures, through the camera's lens, and who says the cell in pixels,
+// and the one moment.
+fn handed<'a>(lens: &'a Lens<'_>, renderer: &'a Renderer, now: Instant) -> Handed<'a> {
     Handed {
-        text: renderer,
+        text: lens,
         pixels: renderer,
         now,
         date: SystemTime::UNIX_EPOCH + Duration::from_secs(TODAY),
+        zoom: lens.zoom(),
     }
+}
+
+// The settings of a scene, with Flux's own text at the size asked for.
+fn settings_of(scene: &str, ui_size: Option<&str>) -> Result<Config, Box<dyn Error>> {
+    let mut config = config_of(scene);
+    if let Some(size) = ui_size {
+        config.ui.font_size = size
+            .parse()
+            .map_err(|error| format!("\"{size}\" is no size for Flux's own text: {error}"))?;
+    }
+    Ok(config)
 }
 
 // The command of one scene has run for a while by then, and the rail of
@@ -600,9 +619,10 @@ fn drawn_at(scene: &str, now: Instant) -> Instant {
     }
 }
 
-fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
+fn picture(path: &Path, scene: &str, ui_size: Option<&str>) -> Result<(), Box<dyn Error>> {
     let fills = fills_of(scene)?;
-    let config = config_of(scene);
+    let config = settings_of(scene, ui_size)?;
+    let camera = FaceNamed::of(&config).camera();
     let terminal = TerminalFace {
         family: &config.font.family,
         line_spacing: config.font.line_height,
@@ -615,9 +635,10 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     let now = Instant::now();
     let written_for = fills.written_for();
     let size = match written_for {
-        None => config.window.size,
+        None => camera.size(config.window.size),
         Some(wanted) => {
-            let size = window_holding(wanted, &config, handed(&renderer, now))?;
+            let lens = camera.lens(&renderer);
+            let size = window_holding(wanted, &config, handed(&lens, &renderer, now))?;
             renderer.resize(pixels_of(size));
             size
         }
@@ -629,7 +650,7 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
     };
     let mut router = Router::new(
         start(&config, size, shells, tabs.clone())?,
-        handed(&renderer, now),
+        handed(&camera.lens(&renderer), &renderer, now),
     );
     if let Some(wanted) = written_for
         && made_at.get() != Some(wanted)
@@ -648,8 +669,9 @@ fn picture(path: &Path, scene: &str) -> Result<(), Box<dyn Error>> {
         &config,
     )?;
     let _changed = router.tick(drawn_at(scene, now));
-    let handed = handed(&renderer, drawn_at(scene, now));
-    let list = router.draw_list(handed);
+    let lens = camera.lens(&renderer);
+    let handed = handed(&lens, &renderer, drawn_at(scene, now));
+    let list = router.draw_list(handed).zoomed(camera.zoom());
     let frame = renderer.capture(router.theme().background, &list)?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
@@ -666,24 +688,28 @@ fn take_steps(
     (tabs, scene): (&Wanted, &str),
     config: &Config,
 ) -> Result<(), Box<dyn Error>> {
+    let camera = FaceNamed::of(config).camera();
     for step in steps {
+        let lens = camera.lens(&*renderer);
+        let handed = handed(&lens, renderer, now);
         match step {
-            Step::Run(action) => router.run(action, handed(renderer, now)),
+            Step::Run(action) => router.run(action, handed),
             Step::Give(input) => {
-                let _changed = router.input(input, handed(renderer, now));
+                let _changed = router.input(camera.input(input), handed);
             }
             Step::Tell(news) => {
-                let _changed = router.hear(news, handed(renderer, now));
+                let _changed = router.hear(news, handed);
             }
             Step::Answer => {
                 let asked = tabs.0.take().pop().ok_or("no Tab asked anything")?;
-                let _changed = router.hear(menus::answer(scene, &asked), handed(renderer, now));
+                let _changed = router.hear(menus::answer(scene, &asked), handed);
             }
-            Step::HearOfAll => hear_of_all(router, handed(renderer, now)),
+            Step::HearOfAll => hear_of_all(router, handed),
             Step::Hold(wanted) => {
-                let holding = window_holding(wanted, config, handed(renderer, now))?;
+                let holding = window_holding(wanted, config, handed)?;
                 renderer.resize(pixels_of(holding));
-                router.resize(holding, handed(renderer, now));
+                let resized = camera.lens(&*renderer);
+                router.resize(holding, self::handed(&resized, renderer, now));
             }
         }
     }
@@ -722,7 +748,7 @@ fn start(
         theme: Themes::built_in().load(DEFAULT_THEME)?.theme,
         sidebar: config.sidebar,
         padding: config.window.padding,
-        face: FaceNamed::of(&Config::default().font),
+        face: FaceNamed::of(&Config::default()),
         // The default settings' text, as the renderer's face is.
         terminal: TerminalStyle::new(TERMINAL_FONT)
             .with_bold_is_bright(config.theme.bold_is_bright)

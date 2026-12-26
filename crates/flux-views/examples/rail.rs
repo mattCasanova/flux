@@ -70,6 +70,7 @@ fn draw(folder: &Path) -> Result<(), Box<dyn Error>> {
         main_area: &main_area,
         window_buttons_width: BUTTONS_WIDTH,
         has_foot: false,
+        zoom: 1.0,
     };
     let given = full_of_text(root, renderer.cell(TERMINAL_FONT.size));
     for (name, after) in PICTURES {

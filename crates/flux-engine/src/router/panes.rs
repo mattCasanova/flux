@@ -142,7 +142,7 @@ fn close(state: &mut State, ended: &[PaneId]) {
 }
 
 fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
-    let room = scene::panes_room(state);
+    let room = scene::panes_room(state, handed);
     let with = KeepWith {
         text: handed.text,
         pixels: handed.pixels,

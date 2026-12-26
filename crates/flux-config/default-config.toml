@@ -154,8 +154,8 @@ blink = false
 # The size of their main text, in points, from 9 to 24. Titles, small
 # print, rows and icons all grow and shrink with it.
 font_size = 13.0
-# The font. Empty means the system's own. A font that is not installed
-# is refused, with a notice.
+# The font. Empty means the system's own, and so does a font that is not
+# installed.
 font_family = ""
 
 [input]

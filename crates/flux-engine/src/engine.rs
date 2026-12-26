@@ -1,3 +1,4 @@
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -6,12 +7,13 @@ use flux_config::Config;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keyboard, Keymap};
 use flux_lookup::{HistoryFiles, HistoryWorker};
-use flux_math::{PixelSize, Rect};
+use flux_math::{PixelSize, Point, Rect};
 use flux_mux::PaneId;
 use flux_renderer::Renderer;
 use flux_window::{App, StartError, Waker, Window};
 
 use crate::branch_worker::BranchWorker;
+use crate::camera::Lens;
 use crate::completion;
 use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
@@ -19,7 +21,7 @@ use crate::live::FaceNamed;
 use crate::marked_shells::MarkedShells;
 use crate::news::News;
 use crate::own_writes;
-use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
+use crate::parts::{self, Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::paths;
 use crate::router::{Router, StateStart, WindowShape};
 use crate::saved::Saved;
@@ -44,8 +46,12 @@ pub struct Engine<W, R, C> {
     pointer_shape: PointerShape,
     // The same of the caret's area: none until there is a caret.
     caret_area: Option<Rect>,
-    // The same of the renderer and the terminal's font.
+    // The same of the fonts and the zoom, which the renderer and the
+    // engine's own camera have.
     face: FaceNamed,
+    // Where the pointer is, in the window's points: it is another place
+    // of Flux's at another zoom, which the router is then told.
+    pointer: Option<Point>,
     saved: Saved,
     watch: SettingsWatch,
     inbox: Inbox,
@@ -66,24 +72,22 @@ pub(crate) struct Settled<'a> {
     pub(crate) history: HistoryFiles,
 }
 
-// The wake a pane's shell is handed: it tells the engine which pane
-// has something new, and so wakes the loop. The shell's side calls a
-// plain function and names neither the engine nor its news, and the
-// messenger knows no kind of news.
 // What the router is handed with each call, made here and nowhere
 // else: the one renderer is both who measures and who says the cell
 // in pixels, so the cell in points and the cell in pixels a keep
-// reads are of one scale and one font.
-fn handed<'a, R, C>(renderer: &'a R, clock: &C, now: Instant) -> Handed<'a>
+// reads are of one scale and one font. It measures through the
+// camera's lens, so the layout and the zoom are one camera's.
+fn handed<'a, R, C>(lens: &'a Lens<'_>, renderer: &'a R, clock: &C, now: Instant) -> Handed<'a>
 where
     R: EngineRenderer,
     C: Clock,
 {
     Handed {
-        text: renderer,
+        text: lens,
         pixels: renderer,
         now,
         date: clock.date(),
+        zoom: lens.zoom(),
     }
 }
 
@@ -112,13 +116,8 @@ impl Engine<Window, Renderer, SystemClock> {
             marks,
             history,
         } = settled;
-        let renderer = Renderer::new(
-            window.clone(),
-            window.pixel_size(),
-            window.scale(),
-            terminal_font::face(&config.font),
-        )?;
-        terminal_font::say(terminal_font::style(config).font(), &renderer);
+        let renderer = parts::renderer(&window, config)?;
+        let camera = FaceNamed::of(config).camera();
         // Whatever a thread has to tell the engine wakes the window's
         // loop, and the thread never knows there is a window. A
         // `Wake` is `Clone`: what starts a thread is handed one made
@@ -133,7 +132,7 @@ impl Engine<Window, Renderer, SystemClock> {
         let router = Router::new(
             StateStart {
                 window: WindowShape {
-                    size: window.size(),
+                    size: camera.size(window.size()),
                     buttons_width: window.buttons_width(),
                 },
                 keymap,
@@ -143,7 +142,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 sidebar: config.sidebar,
                 padding: config.window.padding,
                 terminal: terminal_font::style(config),
-                face: FaceNamed::of(&config.font),
+                face: FaceNamed::of(config),
                 scrollback_lines: terminal_font::scrollback_lines(config),
                 footer: config.footer,
                 settings_file: folder.map(flux_config::file_in),
@@ -156,7 +155,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 paths: Box::new(paths::worker(messenger.clone())),
                 history: Box::new(history_worker(history, messenger.clone())),
             },
-            handed(&renderer, &clock, clock.now()),
+            handed(&camera.lens(&renderer), &renderer, &clock, clock.now()),
         );
         let saved = Saved::new(settings::file_to_save_in(folder, messenger.clone()), config);
         let parts = Parts {
@@ -184,6 +183,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             caret_area: None,
             // The renderer was made with the font the router starts on.
             face: router.face().clone(),
+            pointer: None,
             router,
             saved,
             watch: SettingsWatch::none(),
@@ -201,6 +201,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             return;
         }
         let now = self.clock.now();
+        let lens = self.face.camera().lens(&self.renderer);
         let mut changed = false;
         for told in news {
             log::debug!("told of {}", told.kind());
@@ -209,28 +210,47 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             };
             changed |= self
                 .router
-                .hear(told, handed(&self.renderer, &self.clock, now));
+                .hear(told, handed(&lens, &self.renderer, &self.clock, now));
         }
         self.settle(changed, now);
     }
 
-    // The terminal's font is the renderer's, and the router says which
-    // the window is to have. One the renderer has not been told is handed
-    // on, and the router has the panes kept again, so each shell learns its
-    // size in the new cell before the frame is drawn. True when a cell is
-    // another size.
+    // The fonts are the renderer's and the zoom the camera's, and the
+    // router says which the window is to have. What has not been put in
+    // place is, and the router has the panes kept again, so each shell
+    // learns its size in the new cell, or in the room there is at the new
+    // zoom, before the frame is drawn. True when anything is drawn another
+    // way.
     fn hand_on_the_font(&mut self, now: Instant) -> bool {
         let wanted = self.router.face();
         if *wanted == self.face {
             return false;
         }
-        self.face = wanted.clone();
-        if !self.renderer.set_terminal_face(self.face.asked()) {
+        let had = mem::replace(&mut self.face, wanted.clone());
+        let new_cell =
+            had.asked() != self.face.asked() && self.renderer.set_terminal_face(self.face.asked());
+        let family = &self.face.interface.font_family;
+        let new_width =
+            had.interface.font_family != *family && self.renderer.set_interface_family(family);
+        let camera = self.face.camera();
+        let zoomed = had.camera() != camera;
+        if !(new_cell || new_width || zoomed) {
             return false;
         }
-        let _kept = self
-            .router
-            .cell_changed(handed(&self.renderer, &self.clock, now));
+        let lens = camera.lens(&self.renderer);
+        let handed = handed(&lens, &self.renderer, &self.clock, now);
+        if !zoomed {
+            let _kept = self.router.cell_changed(handed);
+            return true;
+        }
+        // In one call, so the router never lays out with the zoom of one
+        // moment in the room of another.
+        self.router.resize(camera.size(self.window.size()), handed);
+        if let Some(at) = self.pointer {
+            let _drawn_anyway = self
+                .router
+                .input(camera.input(Input::PointerMoved(at)), handed);
+        }
         true
     }
 
@@ -250,7 +270,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         if let Some(width) = self.router.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);
         }
-        let handed = handed(&self.renderer, &self.clock, now);
+        let camera = self.face.camera();
+        let lens = camera.lens(&self.renderer);
+        let handed = handed(&lens, &self.renderer, &self.clock, now);
         let shape = self.router.pointer_shape(handed);
         if shape != self.pointer_shape {
             self.window.set_pointer(shape);
@@ -259,7 +281,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         // With no caret the window keeps the last: an input method
         // has nothing to compose into, and a caret that comes back
         // where it was need not be told again.
-        let caret = self.router.caret_area(handed);
+        let caret = self
+            .router
+            .caret_area(handed)
+            .map(|area| camera.on_the_window(area));
         if let Some(area) = caret
             && caret != self.caret_area
         {
@@ -277,8 +302,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     // window's size.
     fn resized(&mut self, size: PixelSize) {
         self.renderer.resize(size);
-        let handed = handed(&self.renderer, &self.clock, self.clock.now());
-        self.router.resize(self.window.size(), handed);
+        let camera = self.face.camera();
+        let lens = camera.lens(&self.renderer);
+        let handed = handed(&lens, &self.renderer, &self.clock, self.clock.now());
+        self.router.resize(camera.size(self.window.size()), handed);
         self.draw();
     }
 
@@ -296,10 +323,18 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
+        match input {
+            Input::PointerMoved(at) => self.pointer = Some(at),
+            Input::PointerLeft => self.pointer = None,
+            _ => {}
+        }
         let now = self.clock.now();
-        let changed = self
-            .router
-            .input(input, handed(&self.renderer, &self.clock, now));
+        let camera = self.face.camera();
+        let lens = camera.lens(&self.renderer);
+        let changed = self.router.input(
+            camera.input(input),
+            handed(&lens, &self.renderer, &self.clock, now),
+        );
         self.settle(changed, now);
     }
 
@@ -309,9 +344,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
         let now = self.clock.now();
+        let lens = self.face.camera().lens(&self.renderer);
         let changed = self
             .router
-            .pick(action, handed(&self.renderer, &self.clock, now));
+            .pick(action, handed(&lens, &self.renderer, &self.clock, now));
         self.settle(changed, now);
     }
 
@@ -323,9 +359,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     }
 
     fn draw(&mut self) {
-        let list = self
-            .router
-            .draw_list(handed(&self.renderer, &self.clock, self.clock.now()));
+        let camera = self.face.camera();
+        let lens = camera.lens(&self.renderer);
+        let handed = handed(&lens, &self.renderer, &self.clock, self.clock.now());
+        let list = self.router.draw_list(handed).zoomed(camera.zoom());
         self.renderer.draw(self.router.theme().background, &list);
     }
 

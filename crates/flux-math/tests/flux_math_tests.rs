@@ -350,3 +350,11 @@ fn one_way_and_another_after_it_is_the_two_together() {
     assert_eq!(RowsUp::new(0.75).and(RowsUp::new(-1.0)), RowsUp::new(-0.25));
     assert_eq!(RowsUp::NONE.and(RowsUp::new(2.0)), RowsUp::new(2.0));
 }
+
+#[test]
+fn a_rect_scaled_is_as_many_times_as_far_from_the_origin_and_as_large() {
+    let rect = Rect::new(10.0, 20.0, 30.0, 40.0);
+    assert_eq!(rect.scaled(1.5), Rect::new(15.0, 30.0, 45.0, 60.0));
+    assert_eq!(rect.scaled(1.0), rect);
+    assert_eq!(Point::new(3.0, 4.0).scaled(0.5), Point::new(1.5, 2.0));
+}
