@@ -89,7 +89,7 @@ pub(crate) fn answer(scene: &str, asked: &CompletionAsked) -> News {
     };
     let candidates = match asked.look {
         Look::Branches(_) => of(&NAMES),
-        Look::Folder(_) | Look::Nowhere => of(&FILES),
+        Look::Folder(_) | Look::Nowhere | Look::Names => of(&FILES),
     };
     News::Completion(CompletionFound {
         asked: asked.clone(),

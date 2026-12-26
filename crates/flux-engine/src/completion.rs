@@ -109,8 +109,9 @@ fn look_up(look: &Look) -> Result<Option<Found>, Fault> {
                 Found::new(look.clone(), those, all.is_cut)
             }))
         }
-        // Whoever asks fills that in by itself.
-        Look::Nowhere => Ok(None),
+        // Whoever asks fills that in by itself, and a pane knows the names
+        // its own shell said.
+        Look::Nowhere | Look::Names => Ok(None),
     }
 }
 

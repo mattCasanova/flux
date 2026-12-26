@@ -19,6 +19,8 @@ pub(crate) const LINK: &str = "Link";
 pub(crate) const OTHER: &str = "Special";
 pub(crate) const BRANCH: &str = "Branch";
 pub(crate) const CURRENT_BRANCH: &str = "Checked out";
+// The old Flux completed no command's name: this word is Claude's.
+pub(crate) const COMMAND: &str = "Command";
 
 // A letter with its accent as one character, which is what a keyboard types,
 // and as two, which is how many a Mac's file is named: each row has an

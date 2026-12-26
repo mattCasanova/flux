@@ -43,25 +43,47 @@ pub fn asked(line: &str, caret: usize, around: &Around) -> Result<Asked, Unoffer
         Takes::Paths => path((line, caret), &word, around, false),
         Takes::Folders => path((line, caret), &word, around, true),
         Takes::Branches => {
-            let typed = literal(&word.word.pieces).ok_or(Unoffered::HoldsAnExpansion)?;
-            let starts = Spot {
-                at: word.starts,
-                quote: Quote::None,
-            };
-            Ok(Asked {
-                look: Look::Branches(around.panes()?.to_path_buf()),
-                folders_only: false,
-                typed: fold(&typed),
-                place: Place::of(line, caret, &word, starts, false),
-            })
+            let look = Look::Branches(around.panes()?.to_path_buf());
+            name((line, caret), &word, look)
         }
+        Takes::Names => commands_name((line, caret), &word),
     }
+}
+
+// With none of it typed every name there is would fit. With more of the word
+// past the caret a name put before that may make another thing of it: `f|=x`
+// would be a variable set.
+fn commands_name(at: (&str, usize), word: &AtCaret) -> Result<Asked, Unoffered> {
+    if !word.rest.is_empty() {
+        return Err(Unoffered::NotSure);
+    }
+    let asked = name(at, word, Look::Names)?;
+    if asked.typed.is_empty() {
+        return Err(Unoffered::CommandsName);
+    }
+    Ok(asked)
+}
+
+// A whole word that is a name and no path.
+fn name((line, caret): (&str, usize), word: &AtCaret, look: Look) -> Result<Asked, Unoffered> {
+    let typed = literal(&word.word.pieces).ok_or(Unoffered::HoldsAnExpansion)?;
+    let starts = Spot {
+        at: word.starts,
+        quote: Quote::None,
+    };
+    Ok(Asked {
+        look,
+        folders_only: false,
+        typed: fold(&typed),
+        place: Place::of(line, caret, word, starts, false),
+    })
 }
 
 enum Takes {
     Paths,
     Folders,
     Branches,
+    Names,
 }
 
 fn takes(word: &AtCaret) -> Result<Takes, Unoffered> {
@@ -70,7 +92,9 @@ fn takes(word: &AtCaret) -> Result<Takes, Unoffered> {
         Role::Target | Role::Value => Ok(Takes::Paths),
         // A command named by its path.
         Role::Command if word.word.pieces.iter().any(is_a_slash) => Ok(Takes::Paths),
-        Role::Command | Role::Keyword | Role::Runner => Err(Unoffered::CommandsName),
+        // As it is typed a keyword or a runner may yet be a longer name: `if`
+        // begins `ifconfig`.
+        Role::Command | Role::Keyword | Role::Runner => Ok(Takes::Names),
         Role::Assignment | Role::OfARunner | Role::EndsHereText => Err(Unoffered::NoPathGoesThere),
     }
 }

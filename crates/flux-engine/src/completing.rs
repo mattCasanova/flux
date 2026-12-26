@@ -98,6 +98,25 @@ impl Completing {
         None
     }
 
+    // A Tab at a command's name is answered at once, as the names its shell
+    // said are held already: nothing is asked of anyone. None are known until
+    // the shell has said them.
+    pub(crate) fn hears_its_names<'name, N>(&mut self, names: Option<N>, at: BoxAtTab<'_>) -> Came
+    where
+        N: IntoIterator<Item = &'name str>,
+    {
+        let Now::Waiting(waits) = &mut self.now else {
+            return Came::Nothing;
+        };
+        if waits.look != Look::Names {
+            return Came::Nothing;
+        }
+        waits.is_to_ask = false;
+        let number = waits.number;
+        let found = names.map(Found::of_names);
+        self.hears(number, found.as_ref(), at)
+    }
+
     // Once a Tab.
     pub(crate) fn question(&mut self) -> Option<(u64, Look)> {
         let Now::Waiting(waits) = &mut self.now else {
@@ -256,6 +275,7 @@ impl MenuRows for Offer {
             Kind::Link { .. } => (Icon::File, MenuTone::Link),
             Kind::Branch { is_current: false } => (Icon::GitBranch, MenuTone::Plain),
             Kind::Branch { is_current: true } => (Icon::GitBranch, MenuTone::Current),
+            Kind::Command => (Icon::SquareTerminal, MenuTone::Plain),
         };
         Some(MenuRow {
             icon,

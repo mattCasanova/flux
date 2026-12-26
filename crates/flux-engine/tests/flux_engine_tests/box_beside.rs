@@ -94,7 +94,7 @@ fn a_line_has_its_colors_as_it_is_typed_by_the_names_its_shell_said() {
     let [red, green, yellow, cyan] = [1, 2, 3, 6].map(|color| theme.indexed(color).to_rgb());
     let plain = theme.ui.input_text.to_rgb();
     pane.types("gi");
-    assert_eq!(color_of(&pane, "gi"), plain, "it may be git yet");
+    assert_eq!(color_of(&pane, "gi"), green, "it may be git yet");
     pane.types("t -x 'a' b");
     for (text, color) in [("git", green), ("-x", cyan), ("'a'", yellow), ("b", plain)] {
         assert_eq!(color_of(&pane, text), color, "{text}");
@@ -207,4 +207,51 @@ fn none_of_it_is_in_the_log() {
         !lines.iter().any(|(_, line)| line.contains("secret")),
         "{lines:?}"
     );
+}
+
+fn tabs(pane: &mut Pane) -> bool {
+    pane.presses(named(NamedKey::Tab), NONE)
+}
+
+#[test]
+fn a_tab_at_a_commands_name_fills_it_in_from_what_the_shell_said_and_asks_no_disk() {
+    let mut pane = knowing("git gs grep zshconfig zsh", &[]);
+    pane.types("zshc");
+    assert!(tabs(&mut pane));
+    assert_eq!(pane.text(), "zshconfig");
+    assert_eq!(pane.menu(), None, "the only one that fits needs no menu");
+    assert_eq!(pane.wanted.asked().len(), 0, "the names are held already");
+    pane.types("; gr");
+    assert!(tabs(&mut pane));
+    assert_eq!(pane.text(), "zshconfig; grep", "after a `;` too");
+}
+
+#[test]
+fn several_names_that_fit_open_the_menu_and_the_one_picked_is_put_in() {
+    let mut pane = knowing("git gs grep ls", &[]);
+    pane.types("g");
+    assert!(tabs(&mut pane));
+    assert_eq!(pane.text(), "g", "they share no more than that");
+    let menu = pane.menu().expect("a menu of the three");
+    assert_eq!(menu, ["*git", "grep", "gs"]);
+    assert!(pane.menu_says().iter().any(|says| says == "Command"));
+    pane.types("r");
+    assert_eq!(pane.menu().expect("it narrows"), ["*grep"]);
+    assert!(pane.presses(named(NamedKey::Enter), NONE));
+    assert_eq!((pane.text().as_str(), pane.menu()), ("grep", None));
+    assert_eq!(pane.wanted.asked().len(), 0);
+}
+
+#[test]
+fn a_tab_at_a_name_does_nothing_where_none_fits_or_the_shell_has_said_none() {
+    let mut pane = knowing("git ls", &[]);
+    pane.types("q");
+    assert!(!tabs(&mut pane));
+    assert_eq!((pane.text().as_str(), pane.menu()), ("q", None));
+    let mut unsaid = Pane::at_a_prompt();
+    unsaid.writes(&in_folder("/w"));
+    unsaid.types("gi");
+    assert!(!tabs(&mut unsaid));
+    assert_eq!((unsaid.text().as_str(), unsaid.menu()), ("gi", None));
+    assert_eq!(unsaid.wanted.asked().len(), 0);
 }

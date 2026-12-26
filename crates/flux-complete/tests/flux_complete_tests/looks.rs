@@ -57,12 +57,17 @@ fn what_only_the_shell_can_say_is_left_alone_and_said_to_be_so() {
 }
 
 #[test]
-fn a_commands_own_name_is_offered_nothing_but_where_it_is_a_path() {
-    for line in [
-        "", "c", "  cd", "a; l", "sudo", "sudo ", "sudo l", "X=1 ", "if", "$(l",
-    ] {
+fn a_commands_own_name_is_offered_the_shells_names_and_a_path_where_it_is_one() {
+    for line in ["c", "  cd", "a; l", "sudo", "sudo l", "if", "$(l"] {
+        assert_eq!(at(line).look(), &Look::Names, "{line:?}");
+    }
+    for line in ["", "sudo ", "X=1 ", "a; "] {
         assert_eq!(ask(line), Err(Unoffered::CommandsName), "{line:?}");
     }
+    for line in ["l|s", "sud|o ls", "a; l|=x"] {
+        assert_eq!(ask(line), Err(Unoffered::NotSure), "{line:?}");
+    }
+    assert_eq!(ask("$X"), Err(Unoffered::HoldsAnExpansion));
     for (line, path) in [("./ru", "/pane/"), ("sudo bin/", "/pane/bin/")] {
         assert_eq!(at(line).look(), &folder(path));
     }

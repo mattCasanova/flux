@@ -19,6 +19,10 @@ impl Names {
         let names = names.filter_map(|name| str::from_utf8(name).ok());
         Self(names.map(str::to_owned).collect())
     }
+
+    pub(crate) fn all(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
+    }
 }
 
 // What the colors of a line turn on besides the line.
@@ -179,14 +183,14 @@ impl Reads<'_> {
         let Some(Names(names)) = self.known.names else {
             return Ink::Plain;
         };
-        if names.contains(name) {
+        // One still being typed runs as long as a name begins with it, as it
+        // may yet be that one (Matt, 2026-12-25).
+        let begins_one = || is_typed && names.iter().any(|known| known.starts_with(name));
+        if names.contains(name) || begins_one() {
             return Ink::Runs;
         }
-        // One that may yet become a name is not missing, nor is a folder, which
-        // zsh goes to by its name alone.
-        let may_run = !is_a_plain_name(name)
-            || (is_typed && names.iter().any(|known| known.starts_with(name)))
-            || self.is_there(name, from_home) != Some(false);
+        // A folder is not missing: zsh goes to it by its name alone.
+        let may_run = !is_a_plain_name(name) || self.is_there(name, from_home) != Some(false);
         if may_run { Ink::Plain } else { Ink::Missing }
     }
 
@@ -322,8 +326,8 @@ mod tests {
     }
 
     #[test]
-    fn a_command_is_missing_only_once_it_can_be_the_start_of_none() {
-        assert_eq!(inks("gi", 2), [], "it may be git yet");
+    fn a_command_runs_while_a_name_begins_with_it_and_is_missing_once_none_does() {
+        assert_eq!(inks("gi", 2), [part("gi", Ink::Runs)], "it may be git yet");
         assert_eq!(inks("gi x", 4), [part("gi", Ink::Missing)]);
         assert_eq!(inks("zz", 2), [part("zz", Ink::Missing)]);
         let around = Around::default();

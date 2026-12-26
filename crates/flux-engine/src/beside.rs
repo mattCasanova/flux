@@ -47,6 +47,11 @@ impl Beside {
         self.painted_of = None;
     }
 
+    // None until the shell has said them.
+    pub(crate) fn names(&self) -> Option<impl Iterator<Item = &str>> {
+        self.names.as_deref().map(Names::all)
+    }
+
     pub(crate) fn painted(&self) -> &[Painted] {
         &self.painted
     }

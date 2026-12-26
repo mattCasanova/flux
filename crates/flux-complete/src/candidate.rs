@@ -2,10 +2,11 @@ use std::fmt::{self, Debug, Formatter};
 
 use flux_words::is_writable;
 
-use crate::constants::{BRANCH, CURRENT_BRANCH, FILE, FOLDER, LINK, OTHER};
+use crate::constants::{BRANCH, COMMAND, CURRENT_BRANCH, FILE, FOLDER, LINK, OTHER};
 use crate::fold::fold;
 
-// What a word may be completed to: an entry of a folder, or a branch.
+// What a word may be completed to: an entry of a folder, a branch, or a name
+// the shell can run.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Candidate {
     name: String,
@@ -22,6 +23,9 @@ pub enum Kind {
     // A socket, a device and the like.
     Other,
     Branch { is_current: bool },
+    // A program, a builtin, an alias or a function: the shell says the name
+    // and not which.
+    Command,
 }
 
 // What a menu shows of one.
@@ -97,6 +101,7 @@ impl Kind {
             Self::Other => OTHER,
             Self::Branch { is_current: false } => BRANCH,
             Self::Branch { is_current: true } => CURRENT_BRANCH,
+            Self::Command => COMMAND,
         }
     }
 }

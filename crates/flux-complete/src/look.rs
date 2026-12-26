@@ -16,6 +16,9 @@ pub enum Look {
     Folder(PathBuf),
     // Of the repository the folder is in.
     Branches(PathBuf),
+    // Every name the pane's shell can run. No disk is asked: whoever holds
+    // what the shell said answers by itself.
+    Names,
     // Nothing: the word is a folder's whole name (`~`, `..`), and all it can
     // be given is its slash.
     Nowhere,
@@ -58,6 +61,23 @@ impl Found {
         }
     }
 
+    // The names a shell can run, by their letters. One no line can hold is
+    // left out.
+    #[must_use]
+    pub fn of_names<'name, N>(names: N) -> Self
+    where
+        N: IntoIterator<Item = &'name str>,
+    {
+        let of = |name: &str| Candidate::of(name.as_bytes(), Kind::Command);
+        let mut candidates: Vec<Candidate> = names.into_iter().filter_map(of).collect();
+        candidates.sort_by(|one, other| one.name().cmp(other.name()));
+        Self {
+            look: Look::Names,
+            candidates,
+            is_cut: false,
+        }
+    }
+
     #[must_use]
     pub const fn look(&self) -> &Look {
         &self.look
@@ -80,6 +100,7 @@ impl Debug for Look {
         f.write_str(match self {
             Self::Folder(_) => "Folder",
             Self::Branches(_) => "Branches",
+            Self::Names => "Names",
             Self::Nowhere => "Nowhere",
         })
     }
@@ -100,7 +121,7 @@ pub enum Unoffered {
     NotSure,
     #[error("the caret is where no path is typed")]
     NoPathGoesThere,
-    #[error("a command's own name is not completed")]
+    #[error("none of a command's name is typed")]
     CommandsName,
     // A variable, a `$(…)`: the shell's own, which are not Flux's.
     #[error("only the shell knows what the word says")]

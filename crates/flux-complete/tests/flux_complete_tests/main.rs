@@ -8,6 +8,7 @@ mod caret;
 mod fits;
 mod helpers;
 mod looks;
+mod names;
 mod seam;
 mod shells;
 mod taken;

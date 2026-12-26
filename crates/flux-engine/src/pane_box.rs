@@ -247,8 +247,11 @@ impl PaneBox {
     // what is to ask is answered.
     pub(crate) fn completes(&mut self, around: &Around) -> bool {
         let at = at_tab(&self.input_box, around);
-        let edit = self.completing.press(at);
-        edit.is_some_and(|edit| self.puts_in(edit))
+        if let Some(edit) = self.completing.press(at) {
+            return self.puts_in(edit);
+        }
+        let came = self.completing.hears_its_names(self.beside.names(), at);
+        self.comes(came)
     }
 
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
