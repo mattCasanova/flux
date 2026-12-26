@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use flux_engine::News;
+use flux_git::Totals;
 use flux_history::Entry;
 use flux_input::{Button, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
@@ -163,6 +164,13 @@ const LOG: Ran = Ran {
 };
 
 pub(crate) const PROJECT: &str = "/Users/someone/src/orbit";
+// What the strip at the window's foot says is changed there.
+const CHANGED: Totals = Totals {
+    files: 3,
+    added: 58,
+    removed: 9,
+    is_short: false,
+};
 const DEEP: &str = "/Users/someone/src/orbit/crates/orbit-simulation/src/integrators/symplectic/fourth-order/tests/regression";
 
 fn prompt() -> String {
@@ -315,6 +323,7 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
         ],
         PANES | BOX_PANES => vec![Step::Run(Action::SplitRight)],
         BOX => keys_of(HALF_TYPED),
+        BOX_EMPTY => vec![Step::Count(CHANGED)],
         SELECTED => vec![
             Step::Give(Input::PointerMoved(Point::new(400.0, 560.0))),
             Step::Give(Input::Button {

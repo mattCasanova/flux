@@ -3,11 +3,13 @@ use std::mem;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
+use flux_git::Totals;
 use flux_mux::PaneId;
 use flux_paneframe::{BlockId, CommandLine, Facts, HiddenBytes};
 use flux_views::{Dot, FootSays, RowSays};
 
 use crate::branches::BranchAsked;
+use crate::changes::ChangesRead;
 use crate::run_time::RunTime;
 use crate::watched::Watched;
 
@@ -25,6 +27,9 @@ pub(crate) struct Told {
     row_changed: bool,
     // The prompt a branch was last asked for, and the folder it was in.
     branch_asked: Option<(BlockId, HiddenBytes)>,
+    // How much is changed in a folder's repository, as git last said, and
+    // the folder it was asked of.
+    changes: Option<(HiddenBytes, Totals)>,
     pub(crate) run_time: RunTime,
 }
 
@@ -36,6 +41,7 @@ impl Told {
             watched: Watched::default(),
             row_changed: false,
             branch_asked: None,
+            changes: None,
             run_time: RunTime::default(),
         }
     }
@@ -98,12 +104,27 @@ impl Told {
         }
     }
 
-    // Where the shell is now, and the branch its row says.
+    // Where the shell is now, and the branch its row says. What is changed
+    // is not said once the shell has gone on to another folder than git was
+    // asked of: it is asked of that one at the prompt drawn there. Until git
+    // answers a prompt drawn in the same folder, the last count stands.
     pub(crate) fn foot(&self) -> FootSays {
+        let folder = self.facts.folder.as_ref();
+        let changes = self.changes.as_ref();
         FootSays {
-            folder: self.facts.folder.clone().filter(is_from_the_root),
+            folder: folder.cloned().filter(is_from_the_root),
             branch: self.says().branch,
+            changes: changes
+                .filter(|(of, _)| Some(of) == folder)
+                .map(|(_, changes)| *changes),
         }
+    }
+
+    // True when the strip says another count for it.
+    pub(crate) fn changes_are(&mut self, read: ChangesRead) -> bool {
+        let said = self.foot().changes;
+        self.changes = read.changes.map(|changes| (read.folder, changes));
+        self.foot().changes != said
     }
 
     // True once for each time that changed, or for several at once.

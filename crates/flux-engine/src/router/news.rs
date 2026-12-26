@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use super::{State, colors, live};
-use crate::contents::{beside, completions};
+use crate::contents::{beside, changes, completions};
 use crate::news::News;
 use crate::typing::ReadBy;
 
@@ -22,6 +22,7 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
         // pane, and closes that one.
         News::Shell(pane) => state.contents.take(pane),
         News::Branch(read) => state.contents.branch_is(read),
+        News::Changes(read) => changes::hear(&mut state.contents, read),
         News::History(found) => {
             state.history.hear(found);
             false

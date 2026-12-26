@@ -59,7 +59,12 @@ there and cannot be seen in the code: read it before changing that crate.
   `arboard` (Matt's yes, 2026-12-22).
 - `flux-file`: reads and writes Flux's own files; the only one that
   names `toml_edit`.
-- `flux-git`: a folder's branch and branches, read from git's own files.
+- `flux-git`: a folder's branch and branches, read from git's own files,
+  and what is changed there, asked of `git`: the only one that starts
+  it, and it hands `git` no setting of the repository's that runs a
+  program (Matt's yes to the place, 2026-12-26; the wording is Claude's).
+- `flux-changes`: reads what `git` prints of what is changed, and starts
+  nothing (Matt's yes, 2026-12-26).
 - `flux-history`: the commands run before.
 - `flux-lookup`: what is asked of the disk on threads of its own.
 - `flux-words`: a command line read as a shell reads it.

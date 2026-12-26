@@ -1,0 +1,18 @@
+[package]
+name = "flux-changes"
+description = "What git prints of a repository's changes, read into values: no process, no clock, no file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+log = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+flux-testlog = { workspace = true }
+
+[lints]
+workspace = true

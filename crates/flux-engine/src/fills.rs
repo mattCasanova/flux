@@ -7,6 +7,7 @@ use flux_paneframe::PaneFrame;
 use flux_views::{FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
+use crate::changes::ChangesRead;
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
@@ -85,6 +86,14 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.for_history(asked),
             Self::Reason(_) => {}
+        }
+    }
+
+    // A reason is in no folder.
+    pub(crate) fn changes_are(&mut self, read: ChangesRead) -> bool {
+        match self {
+            Self::Shell(shell) => shell.told_mut().changes_are(read),
+            Self::Reason(_) => false,
         }
     }
 

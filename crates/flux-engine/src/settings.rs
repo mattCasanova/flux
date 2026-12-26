@@ -229,6 +229,7 @@ mod tests {
 
     use super::{file_to_save_in, keymap, read_config, report, say_saved, theme};
     use crate::branches::{BranchAsked, EngineBranches};
+    use crate::changes::{ChangesAsked, EngineChanges};
     use crate::clipboard::EngineClipboard;
     use crate::completion::{CompletionAsked, EngineCompletions};
     use crate::handed::Handed;
@@ -250,6 +251,10 @@ mod tests {
 
     impl EngineBranches for NobodyLooks {
         fn ask(&mut self, _: BranchAsked) {}
+    }
+
+    impl EngineChanges for NobodyLooks {
+        fn ask(&mut self, _: ChangesAsked) {}
     }
 
     impl EngineCompletions for NobodyLooks {
@@ -656,6 +661,7 @@ mod tests {
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),
                 branches: Box::new(NobodyLooks),
+                changes: Box::new(NobodyLooks),
                 completions: Box::new(NobodyLooks),
                 paths: Box::new(NobodyLooks),
                 history: Box::new(NobodyKeeps),

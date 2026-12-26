@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use flux_clipboard::Clipboard;
 use flux_config::Config;
+use flux_git::Git;
 use flux_keys::{Keyboard, Keymap};
 use flux_lookup::{HistoryFiles, HistoryWorker};
 use flux_mux::PaneId;
@@ -10,6 +11,7 @@ use flux_window::{StartError, Waker, Window};
 
 use super::{Engine, handed};
 use crate::branch_worker::BranchWorker;
+use crate::changes_worker::ChangesWorker;
 use crate::completion;
 use crate::inbox::{Inbox, Messenger};
 use crate::live::{FaceNamed, PaneRules};
@@ -38,6 +40,7 @@ pub(crate) struct Settled<'a> {
     pub(crate) shell: ShellToStart,
     pub(crate) marks: Option<MarkedShells>,
     pub(crate) history: HistoryFiles,
+    pub(crate) git: Git,
 }
 
 fn history_worker(files: HistoryFiles, messenger: Messenger) -> HistoryWorker {
@@ -64,6 +67,7 @@ impl Engine<Window, Renderer, SystemClock> {
             shell,
             marks,
             history,
+            git,
         } = settled;
         let renderer = parts::renderer(&window, config)?;
         let camera = FaceNamed::of(config).camera();
@@ -102,6 +106,7 @@ impl Engine<Window, Renderer, SystemClock> {
                 // its clipboard at the first paste.
                 clipboard: Box::new(Clipboard::new()),
                 branches: Box::new(BranchWorker::start(messenger.clone())),
+                changes: Box::new(ChangesWorker::start(messenger.clone(), git)),
                 completions: Box::new(completion::worker(messenger.clone())),
                 paths: Box::new(paths::worker(messenger.clone())),
                 history: Box::new(history_worker(history, messenger.clone())),
@@ -176,6 +181,7 @@ mod tests {
                 News::Saved(_)
                 | News::NotSaved(_)
                 | News::Branch(_)
+                | News::Changes(_)
                 | News::History(_)
                 | News::Completion(_)
                 | News::Paths(_)

@@ -37,10 +37,10 @@ use flux_complete::Look;
 use flux_config::{Config, Footer};
 use flux_drawlist::{CellText, DrawList, Item, Text};
 use flux_engine::{
-    BranchAsked, BranchRead, CompletionAsked, CompletionFound, EngineBranches, EngineClipboard,
-    EngineCompletions, EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, MakeShell,
-    MarkedShells, News, NoShell, PaneRules, PathsAsked, Router, ShellSessions, ShellStart,
-    ShellToStart, StateStart, Wake, WindowShape,
+    BranchAsked, BranchRead, ChangesAsked, CompletionAsked, CompletionFound, EngineBranches,
+    EngineChanges, EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineShell,
+    FaceNamed, Handed, MakeShell, MarkedShells, News, NoShell, PaneRules, PathsAsked, Router,
+    ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
 };
 use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
@@ -110,6 +110,10 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
+impl EngineChanges for NobodyLooks {
+    fn ask(&mut self, _: ChangesAsked) {}
+}
+
 impl EngineCompletions for NobodyLooks {
     fn look_up(&mut self, _: CompletionAsked, _: Instant) {}
 }
@@ -176,6 +180,7 @@ fn start(
         shells,
         clipboard,
         branches: Box::new(NobodyLooks),
+        changes: Box::new(NobodyLooks),
         completions: Box::new(NobodyLooks),
         paths: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),

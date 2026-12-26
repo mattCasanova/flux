@@ -19,7 +19,7 @@ use flux_theme::Theme;
 use flux_views::TerminalStyle;
 
 use crate::fakes::{
-    Board, Desk, DeskShells, Disk, Keeper, Lookups, NotingShells, ShellsRecord, Wanted,
+    Board, Counts, Desk, DeskShells, Disk, Keeper, Lookups, NotingShells, ShellsRecord, Wanted,
 };
 
 // A test program cannot add methods to `Router`, another
@@ -161,6 +161,8 @@ pub(crate) fn start_with(
         // Nobody answers: the tests of the branches (`branches.rs`)
         // put their own there.
         branches: Rc::<Lookups>::default().stand_in(),
+        // Nor here: those of the strip (`foot.rs`) put their own there.
+        changes: Rc::<Counts>::default().stand_in(),
         // Nor here: those of a Tab (`completion.rs`) put their own there.
         completions: Rc::<Wanted>::default().stand_in(),
         paths: Rc::<Disk>::default().stand_in(),

@@ -42,6 +42,7 @@ pub(crate) fn sift(saved: &mut Saved, watch: &mut SettingsWatch, told: News) -> 
         }
         News::Shell(_)
         | News::Branch(_)
+        | News::Changes(_)
         | News::History(_)
         | News::Completion(_)
         | News::Paths(_)

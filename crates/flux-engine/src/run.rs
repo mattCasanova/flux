@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use flux_config::Config;
+use flux_git::Git;
 use flux_keys::Keymap;
 use flux_lookup::HistoryFiles;
 use flux_window::{MenuConfig, WindowConfig};
@@ -50,6 +51,9 @@ pub fn run() -> ExitCode {
             .ok(),
         shells: shells_history(&shell, home.as_deref(), |name| env::var_os(name)),
     };
+    // git is handed what Flux was started with, and takes its own names
+    // off it: where its program is found, and a person's home and config.
+    let git = Git::new(env::vars_os());
     // `[terminal] option_as_alt` is told twice: to the window
     // (`window_config`), which has the system leave out what an
     // Option that is Alt would type, and, in the keyboard, to
@@ -67,6 +71,7 @@ pub fn run() -> ExitCode {
             shell,
             marks,
             history,
+            git,
         };
         Engine::start(window, waker, settled)
     }) {

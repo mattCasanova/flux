@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use flux_changes::Totals;
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline};
 use flux_font::Face;
@@ -28,6 +29,9 @@ const STRIP: Rect = Rect::new(230.0, 554.0, 770.0, 46.0);
 // points is 6.5 wide, and a button is 39 wider than its words.
 const FOLDER: Rect = Rect::new(240.0, 559.0, 104.0, 36.0);
 const BRANCH: Rect = Rect::new(352.0, 559.0, 65.0, 36.0);
+// After the branch: `3 · +58 −9` is ten letters.
+const COUNT: Rect = Rect::new(425.0, 559.0, 104.0, 36.0);
+const ON_THE_COUNT: Point = Point::new(470.0, 577.0);
 const ON_THE_FOLDER: Point = Point::new(241.0, 560.0);
 const ON_THE_BRANCH: Point = Point::new(416.0, 594.0);
 const BETWEEN_THEM: Point = Point::new(348.0, 577.0);
@@ -71,11 +75,28 @@ fn says(folder: Option<&str>, branch: Option<&str>) -> Says {
     Says(FootSays {
         folder: folder.map(hidden),
         branch: branch.map(hidden),
+        changes: None,
     })
 }
 
 fn in_a_repository() -> Says {
     says(Some("/Users/someone/src/flux"), Some("main"))
+}
+
+const fn changed(files: usize, added: usize, removed: usize) -> Totals {
+    Totals {
+        files,
+        added,
+        removed,
+        is_short: false,
+    }
+}
+
+fn with(Says(says): Says, changes: Totals) -> Says {
+    Says(FootSays {
+        changes: Some(changes),
+        ..says
+    })
 }
 
 fn drawn_in(root: Root<'_>, window: Rect, says: &Says, pointer: Option<Point>) -> DrawList {
@@ -278,4 +299,103 @@ fn the_button_under_the_pointer_has_a_stronger_ground_and_an_edge_of_its_own_col
         grounds(Some(ON_THE_BRANCH)),
         [plain, marked(theme.foreground)]
     );
+}
+
+// The old Flux's count: how many files, then the lines added and removed,
+// with a true minus sign.
+#[test]
+fn it_says_what_is_changed_after_the_branch_each_number_in_its_color() {
+    let list = drawn(&with(in_a_repository(), changed(3, 58, 9)), None);
+    assert_eq!(
+        words(&list),
+        ["~/src/flux", "main", "3 \u{b7} ", "+58 ", "\u{2212}9"]
+    );
+    let theme = given().theme;
+    let [red, green, magenta] = [theme.ansi[1], theme.ansi[2], theme.ansi[5]];
+    let edge = Some(Outline {
+        width: 1.0,
+        color: theme.ui.divider,
+    });
+    let buttons = list.shaped().filter(|(at, ..)| STRIP.contains(at.origin));
+    assert_eq!(buttons.last(), Some((COUNT, 5.0, edge)));
+    let icons = list.icons().filter(|(_, at, _)| STRIP.contains(at.origin));
+    assert_eq!(
+        icons.last(),
+        Some((Icon::File, Rect::new(435.0, 570.5, 13.0, 13.0), magenta))
+    );
+    let texts: Vec<_> = list
+        .texts()
+        .filter(|text| STRIP.contains(text.origin))
+        .map(|text| (text.origin.x, text.color))
+        .skip(2)
+        .collect();
+    assert_eq!(texts, [(454.0, magenta), (480.0, green), (506.0, red)]);
+}
+
+#[test]
+fn nothing_changed_is_no_count_and_more_than_was_read_is_said_as_more() {
+    let none = with(in_a_repository(), changed(0, 0, 0));
+    assert_eq!(words(&drawn(&none, None)), ["~/src/flux", "main"]);
+    let short = Totals {
+        is_short: true,
+        ..changed(12, 0, 4)
+    };
+    assert_eq!(
+        words(&drawn(&with(in_a_repository(), short), None)),
+        ["~/src/flux", "main", "12+ \u{b7} ", "+0 ", "\u{2212}4"]
+    );
+    // And of a folder with no branch read.
+    let no_branch = with(says(Some("/tmp"), None), changed(1, 2, 3));
+    assert_eq!(
+        words(&drawn(&no_branch, None)),
+        ["/tmp", "1 \u{b7} ", "+2 ", "\u{2212}3"]
+    );
+}
+
+// Half a number is another number. The count's button is 104 points wide,
+// and 8 from the one before it.
+#[test]
+fn where_the_strip_is_short_the_count_is_whole_or_left_off() {
+    let says = with(
+        says(Some("/Users/someone/src/flux"), Some("a-branch")),
+        changed(3, 58, 9),
+    );
+    let in_a_strip = |wide: f32| {
+        let window = Rect::new(0.0, 0.0, 230.0 + wide, 600.0);
+        words(&drawn_in(ROOT, window, &says, None)).join("|")
+    };
+    let count = "3 \u{b7} |+58 |\u{2212}9";
+    assert_eq!(in_a_strip(335.0), format!("~/src/flux|a-branch|{count}"));
+    assert_eq!(in_a_strip(334.0), format!("\u{2026}/flux|a-branch|{count}"));
+    assert_eq!(in_a_strip(309.0), format!("\u{2026}/flux|a-branch|{count}"));
+    assert_eq!(
+        in_a_strip(308.0),
+        format!("\u{2026}/flux|a-bran\u{2026}|{count}")
+    );
+    assert_eq!(
+        in_a_strip(269.0),
+        format!("~/src/flux|{count}"),
+        "the branch goes"
+    );
+    assert_eq!(in_a_strip(236.0), format!("~/src/flux|{count}"));
+    assert_eq!(in_a_strip(235.0), format!("\u{2026}/flux|{count}"));
+    assert_eq!(in_a_strip(210.0), format!("\u{2026}/flux|{count}"));
+    assert_eq!(
+        in_a_strip(209.0),
+        "\u{2026}/flux|a-branch",
+        "the count goes"
+    );
+}
+
+#[test]
+fn the_count_is_a_place_of_its_own_and_no_button() {
+    let given = given();
+    let says = with(in_a_repository(), changed(3, 58, 9));
+    assert_eq!(
+        hit(&given, &says, ON_THE_COUNT),
+        Some(Hit::Foot(FootHit::Changes))
+    );
+    assert!(!Hit::Foot(FootHit::Changes).shows_the_pointer());
+    // Nothing is lit under the pointer.
+    assert_eq!(drawn(&says, Some(ON_THE_COUNT)), drawn(&says, None));
 }

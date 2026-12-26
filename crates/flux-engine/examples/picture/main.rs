@@ -27,11 +27,13 @@ use flux_cells::CursorShape;
 use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
-    BranchAsked, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
-    EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed, Lens, MakeShell, News, NoShell,
-    NotSaved, PaneRules, PathsAsked, Router, Sent, ShellStart, StateStart, TestCards, WindowShape,
+    BranchAsked, ChangesAsked, ChangesRead, CompletionAsked, EngineBranches, EngineChanges,
+    EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed,
+    Lens, MakeShell, News, NoShell, NotSaved, PaneRules, PathsAsked, Router, Sent, ShellStart,
+    StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
+use flux_git::Totals;
 use flux_history::Entry;
 use flux_input::{Button, Composing, Input, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
@@ -181,6 +183,8 @@ enum Step {
     HearOfAll,
     // The window made the size whose one pane holds this.
     Hold(GridSize),
+    // git said this is changed where the pane in focus is.
+    Count(Totals),
 }
 
 // What fills each pane of a scene. No scene starts a shell.
@@ -361,6 +365,10 @@ struct NobodyLooks;
 
 impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
+}
+
+impl EngineChanges for NobodyLooks {
+    fn ask(&mut self, _: ChangesAsked) {}
 }
 
 impl EnginePaths for NobodyLooks {
@@ -742,6 +750,15 @@ fn take_steps(
                 let _changed = router.hear(menus::answer(scene, &asked), handed);
             }
             Step::HearOfAll => hear_of_all(router, handed),
+            Step::Count(changes) => {
+                let in_focus = router.tabs().current_tab().map(Tab::focus);
+                let read = ChangesRead {
+                    pane: in_focus.ok_or("no tab is in front")?,
+                    folder: headers::PROJECT.as_bytes().to_vec().into(),
+                    changes: Some(changes),
+                };
+                let _changed = router.hear(News::Changes(read), handed);
+            }
             Step::Hold(wanted) => {
                 let holding = window_holding(wanted, config, handed)?;
                 renderer.resize(pixels_of(holding));
@@ -802,6 +819,7 @@ fn start(
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
+        changes: Box::new(NobodyLooks),
         completions: Box::new(wanted),
         paths: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),

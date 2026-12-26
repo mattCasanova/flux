@@ -3,9 +3,14 @@
 #![cfg(test)]
 
 mod branches;
+mod changes;
+mod guards;
+mod limits;
+mod repo;
 
-// Every repository here is made by hand, of the files Flux reads and no
-// other: no git is run.
+// Every repository in this file and in `branches` is made by hand, of the
+// files Flux reads and no other: no git is run. The others ask git, in
+// repositories git made.
 
 use std::fs;
 use std::io::ErrorKind;

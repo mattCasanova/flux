@@ -674,6 +674,15 @@ name = "flux-cells"
 version = "0.7.0"
 
 [[package]]
+name = "flux-changes"
+version = "0.7.0"
+dependencies = [
+ "flux-testlog",
+ "log",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "flux-clipboard"
 version = "0.7.0"
 dependencies = [
@@ -786,7 +795,10 @@ dependencies = [
 name = "flux-git"
 version = "0.7.0"
 dependencies = [
+ "flux-changes",
  "flux-testdir",
+ "flux-testlog",
+ "log",
  "thiserror 2.0.18",
 ]
 
@@ -1047,6 +1059,7 @@ version = "0.7.0"
 dependencies = [
  "flux-blocks",
  "flux-cells",
+ "flux-changes",
  "flux-color",
  "flux-config",
  "flux-drawlist",

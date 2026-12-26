@@ -40,7 +40,7 @@ impl Hit {
             | Self::Pane(_)
             | Self::Gap(_)
             | Self::Menu(MenuHit::Ground)
-            | Self::Foot(FootHit::Ground)
+            | Self::Foot(FootHit::Changes | FootHit::Ground)
             | Self::Page(PageHit::Ground) => false,
         }
     }
@@ -72,6 +72,8 @@ pub enum FootHit {
     // A button, by what it says.
     Folder,
     Branch,
+    // The count of what is changed, which is no button.
+    Changes,
     // Between two of them, or beside the last.
     Ground,
 }

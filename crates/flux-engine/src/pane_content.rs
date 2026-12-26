@@ -10,6 +10,7 @@ use flux_paneframe::{PaneFrame, Selecting, Spot};
 use flux_views::{BoxMenu, BoxShown, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
+use crate::changes::ChangesRead;
 use crate::completion::CompletionFound;
 use crate::fills::Fills;
 use crate::history::ForHistory;
@@ -254,6 +255,11 @@ impl PaneContent {
 
     pub(crate) const fn copies_mut(&mut self) -> Option<&mut ProgramCopies> {
         self.fills.copies_mut()
+    }
+
+    // True when the strip at the window's foot may say another count.
+    pub(crate) fn changes_are(&mut self, read: ChangesRead) -> bool {
+        self.fills.changes_are(read)
     }
 
     // True when a header may say it.

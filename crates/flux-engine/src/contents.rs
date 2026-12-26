@@ -25,6 +25,7 @@ use crate::shell::{MakeShell, ShellStart};
 use crate::typing::{Typed, Typing};
 
 pub(crate) mod beside;
+pub(crate) mod changes;
 pub(crate) mod completions;
 mod frames;
 pub(crate) mod live;

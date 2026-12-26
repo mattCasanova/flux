@@ -11,8 +11,8 @@ use flux_complete::Look;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
 use flux_engine::{
-    BranchRead, ColorAsked, Colored, CompletionAsked, Handed, News, NotSaved, PathsFound, Router,
-    SettingsRead, WindowShape,
+    BranchRead, ChangesRead, ColorAsked, Colored, CompletionAsked, Handed, News, NotSaved,
+    PathsFound, Router, SettingsRead, WindowShape,
 };
 use flux_font::CellSize;
 use flux_history::Entry;
@@ -185,7 +185,7 @@ const METHODS: [&str; 9] = [
     "asked_of_the_themes",
 ];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 10;
+const NEWS_KINDS: usize = 11;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -252,6 +252,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::NotSaved(_) => "NotSaved",
         News::Shell(_) => "Shell",
         News::Branch(_) => "Branch",
+        News::Changes(_) => "Changes",
         News::History(_) => "History",
         News::Completion(_) => "Completion",
         News::Paths(_) => "Paths",
@@ -638,6 +639,7 @@ impl Walk {
             | News::Saved(_)
             | News::NotSaved(_)
             | News::Branch(_)
+            | News::Changes(_)
             | News::History(_)
             | News::Completion(_)
             | News::Paths(_)
@@ -871,6 +873,16 @@ impl Walk {
                 folder: folder.as_bytes().to_vec().into(),
                 branch: None,
             },
+        }));
+        // Of a folder its shell has not said yet, or is in: the strip may
+        // say it.
+        self.hear(News::Changes(ChangesRead {
+            pane,
+            folder: folder.as_bytes().to_vec().into(),
+            changes: Some(flux_git::Totals {
+                files: self.folders_gone_to,
+                ..flux_git::Totals::default()
+            }),
         }));
         if self.folders_gone_to.is_multiple_of(2) {
             self.hear(News::Shell(pane));

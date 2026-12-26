@@ -14,6 +14,7 @@ use super::blink::Blink;
 use super::colors::Colors;
 use super::selecting::Selects;
 use crate::branches::EngineBranches;
+use crate::changes::EngineChanges;
 use crate::clipboard::EngineClipboard;
 use crate::completion::EngineCompletions;
 use crate::contents::Contents;
@@ -68,6 +69,7 @@ pub struct StateStart {
     // for it in a test.
     pub clipboard: Box<dyn EngineClipboard>,
     pub branches: Box<dyn EngineBranches>,
+    pub changes: Box<dyn EngineChanges>,
     pub completions: Box<dyn EngineCompletions>,
     pub paths: Box<dyn EnginePaths>,
     pub history: Box<dyn EngineHistory>,
@@ -123,6 +125,7 @@ pub(super) struct State {
     pub(super) selects: Selects,
     pub(super) clipboard: Box<dyn EngineClipboard>,
     pub(super) branches: Box<dyn EngineBranches>,
+    pub(super) changes: Box<dyn EngineChanges>,
     pub(super) completions: Box<dyn EngineCompletions>,
     pub(super) paths: Box<dyn EnginePaths>,
     pub(super) history: SharedHistory,
@@ -180,6 +183,7 @@ impl State {
             ),
             clipboard: start.clipboard,
             branches: start.branches,
+            changes: start.changes,
             completions: start.completions,
             paths: start.paths,
             history: SharedHistory::new(start.history),

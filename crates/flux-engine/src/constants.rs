@@ -38,6 +38,7 @@ pub(crate) const HISTFILE_VARIABLE: &str = "HISTFILE";
 // start.
 pub(crate) const SCRIPTS_FOLDER: &str = "shell";
 pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
+pub(crate) const CHANGES_THREAD: &str = "flux-changes";
 
 // How often the settings file is looked at for a change, the old Flux's;
 // and what a theme's file is named after its name.

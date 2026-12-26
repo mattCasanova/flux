@@ -127,6 +127,12 @@ pub(crate) const FOOT_ICON: f32 = 13.0;
 pub(crate) const FOOT_ICON_GAP: f32 = 6.0;
 pub(crate) const FOOT_RADIUS: f32 = 5.0;
 pub(crate) const FOOT_TEXT_SIZE: f32 = 13.0;
+// The strip's count of what is changed, the old Flux's: `3 · +58 −9`, with
+// a true minus sign, and `3+` where git listed more files than are read.
+pub(crate) const FOOT_THEN_LINES: &str = " \u{b7} ";
+pub(crate) const FOOT_ADDED: char = '+';
+pub(crate) const FOOT_REMOVED: char = '\u{2212}';
+pub(crate) const FOOT_AND_MORE: &str = "+";
 // How strong a button's ground is, of the text's color, and under the
 // pointer; and its edge there, of its own color.
 pub(crate) const FOOT_LIFT: f32 = 0.05;

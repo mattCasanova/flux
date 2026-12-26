@@ -13,9 +13,10 @@ use flux_color::Color;
 use flux_config::Change;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    BranchAsked, Clock, CompletionAsked, EngineBranches, EngineClipboard, EngineCompletions,
-    EngineHistory, EnginePaths, EngineRenderer, EngineShell, EngineWindow, MakeShell, NoShell,
-    PathsAsked, Sent, Settings, ShellStart, TestCards, ThemeFiles, ThemeJob,
+    BranchAsked, ChangesAsked, Clock, CompletionAsked, EngineBranches, EngineChanges,
+    EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineRenderer, EngineShell,
+    EngineWindow, MakeShell, NoShell, PathsAsked, Sent, Settings, ShellStart, TestCards,
+    ThemeFiles, ThemeJob,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace};
 use flux_history::Entry;
@@ -553,6 +554,29 @@ struct AskedOf(Rc<Lookups>);
 
 impl EngineBranches for AskedOf {
     fn ask(&mut self, asked: BranchAsked) {
+        self.0.0.borrow_mut().push(asked);
+    }
+}
+
+// The same for whoever asks git what is changed.
+#[derive(Debug, Default)]
+pub(crate) struct Counts(RefCell<Vec<ChangesAsked>>);
+
+impl Counts {
+    pub(crate) fn asked(&self) -> Vec<ChangesAsked> {
+        self.0.take()
+    }
+
+    pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EngineChanges> {
+        Box::new(CountsOf(Rc::clone(self)))
+    }
+}
+
+#[derive(Debug)]
+struct CountsOf(Rc<Counts>);
+
+impl EngineChanges for CountsOf {
+    fn ask(&mut self, asked: ChangesAsked) {
         self.0.0.borrow_mut().push(asked);
     }
 }

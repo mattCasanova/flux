@@ -1,12 +1,13 @@
 use flux_config::{Config, Footer};
-use flux_engine::{Router, StateStart};
+use flux_engine::{ChangesAsked, Live, News, Router, SettingsRead, StateStart};
+use flux_git::Totals;
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keymap};
 use flux_math::Point;
 use flux_mux::Tab;
 use flux_testscene::HalfItsSize;
 
-use crate::branches::{Panes, in_folder, prompt};
+use crate::branches::{Panes, in_folder, prompt, ran};
 use crate::drive::{Drive as _, WINDOW, at_any_moment, cells, click, every_pane, start_with};
 use crate::fakes::NotingShells;
 
@@ -97,4 +98,128 @@ fn a_press_on_the_strip_is_no_panes_and_sends_no_shell_anything() {
     assert_eq!(panes.router.drawn(), before);
     let in_focus = panes.router.tabs().current_tab().map(Tab::focus);
     assert_eq!(in_focus, Some(upper));
+}
+
+fn changed(files: usize, added: usize, removed: usize) -> Totals {
+    Totals {
+        files,
+        added,
+        removed,
+        is_short: false,
+    }
+}
+
+fn asked_of(pane: flux_mux::PaneId, folder: &str) -> ChangesAsked {
+    ChangesAsked {
+        pane,
+        folder: folder.as_bytes().to_vec().into(),
+    }
+}
+
+#[test]
+fn git_is_asked_what_is_changed_at_each_prompt_and_the_strip_says_its_answer() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    assert_eq!(panes.counts_asked(), [asked_of(pane, "/repo")]);
+    assert_eq!(panes.strip(), ["/repo"], "git has not said yet");
+    assert!(panes.counted(pane, "/repo", Some(changed(3, 58, 9))));
+    assert_eq!(panes.strip(), ["/repo", "3 \u{b7} ", "+58 ", "\u{2212}9"]);
+    assert!(!panes.counted(pane, "/repo", Some(changed(3, 58, 9))));
+    // The next prompt asks again, and the count stands until git answers.
+    panes.writes(pane, &ran("touch one-more"));
+    assert_eq!(panes.counts_asked(), [asked_of(pane, "/repo")]);
+    assert_eq!(panes.strip().len(), 4);
+    assert!(panes.counted(pane, "/repo", Some(changed(0, 0, 0))));
+    assert_eq!(panes.strip(), ["/repo"], "nothing is changed");
+}
+
+#[test]
+fn a_count_is_of_the_folder_git_was_asked_of_and_no_other() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    assert!(!panes.counted(pane, "/elsewhere", Some(changed(7, 7, 7))));
+    assert_eq!(panes.strip(), ["/repo"]);
+    assert!(panes.counted(pane, "/repo", Some(changed(1, 2, 3))));
+    // The shell goes on: what is changed there is not known until a prompt
+    // is drawn there, and git says.
+    assert!(panes.wrote(pane, &in_folder("/other")));
+    assert_eq!(panes.strip(), ["/other"]);
+    // A folder in no repository, or a git that gave no answer.
+    assert!(panes.wrote(pane, &in_folder("/repo")));
+    assert_eq!(panes.strip().len(), 4);
+    assert!(panes.counted(pane, "/repo", None));
+    assert_eq!(panes.strip(), ["/repo"]);
+}
+
+#[test]
+fn more_files_than_git_was_read_of_are_said_as_more() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    let short = Totals {
+        is_short: true,
+        ..changed(80_000, 5, 0)
+    };
+    assert!(panes.counted(pane, "/repo", Some(short)));
+    assert_eq!(
+        panes.strip(),
+        ["/repo", "80000+ \u{b7} ", "+5 ", "\u{2212}0"]
+    );
+}
+
+// git is a program started at each prompt: none is, for a count nobody is
+// shown.
+#[test]
+fn git_is_asked_nothing_while_the_strip_is_hidden_and_of_every_pane_once_it_shows() {
+    let mut panes = Panes::new();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    assert_eq!(panes.counts_asked(), []);
+    let shown = Config {
+        footer: Footer { show: true },
+        ..Config::default()
+    };
+    let read = News::Settings(SettingsRead::Taken {
+        live: Live::of(&shown),
+        theme: Box::new(flux_testscene::default_theme()),
+        theme_named: None,
+        problems: Vec::new(),
+        face: flux_engine::FaceNamed::of(&shown),
+    });
+    assert!(panes.router.hear(read, crate::drive::any_moment()));
+    assert_eq!(panes.counts_asked(), [asked_of(pane, "/repo")]);
+}
+
+// Another program may have changed a file while Flux was behind it.
+#[test]
+fn git_is_asked_again_when_the_window_comes_to_the_front() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    assert_eq!(panes.counts_asked().len(), 1);
+    panes.router.given(Input::FocusLost);
+    assert_eq!(panes.counts_asked(), []);
+    panes.router.given(Input::FocusGained);
+    assert_eq!(panes.counts_asked(), [asked_of(pane, "/repo")]);
+}
+
+// The count says and does nothing more at a press: it is lit as no button
+// is, and the pointer over it is the arrow.
+#[test]
+fn the_count_is_no_button() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    assert!(panes.counted(pane, "/repo", Some(changed(3, 58, 9))));
+    let on_the_count = panes
+        .router
+        .drawn()
+        .texts()
+        .find(|text| text.content.starts_with('+'))
+        .map(|text| text.origin)
+        .expect("the count is drawn");
+    assert!(!moves(&mut panes, on_the_count), "nothing is lit");
+    assert!(!click(&mut panes.router, on_the_count));
 }

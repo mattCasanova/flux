@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::slice;
 
 use flux_config::{Config, Footer};
-use flux_engine::{BranchAsked, BranchRead, News, Router, StateStart};
+use flux_engine::{BranchAsked, BranchRead, ChangesAsked, ChangesRead, News, Router, StateStart};
+use flux_git::Totals;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_mux::PaneId;
@@ -14,13 +15,14 @@ use flux_testlog::logged;
 use log::Level;
 
 use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, start_with, told};
-use crate::fakes::{Desk, DeskShells, Lookups};
+use crate::fakes::{Counts, Desk, DeskShells, Lookups};
 use crate::headers::{mark_saying, nonce};
 
 pub(crate) struct Panes {
     pub(crate) router: Router,
     desk: Rc<Desk>,
     lookups: Rc<Lookups>,
+    counts: Rc<Counts>,
 }
 
 impl Panes {
@@ -37,9 +39,11 @@ impl Panes {
     fn started(with_the_strip: bool) -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
         let lookups = Rc::<Lookups>::default();
+        let counts = Rc::<Counts>::default();
         let sidebar = Config::default().sidebar;
         let start = StateStart {
             branches: lookups.stand_in(),
+            changes: counts.stand_in(),
             footer: Footer {
                 show: with_the_strip,
             },
@@ -49,7 +53,32 @@ impl Panes {
             router: Router::new(start, any_moment()),
             desk,
             lookups,
+            counts,
         }
+    }
+
+    // Of whoever asks git what is changed, since the last look.
+    pub(crate) fn counts_asked(&self) -> Vec<ChangesAsked> {
+        self.counts.asked()
+    }
+
+    // git's answer for a folder. True when what is drawn changed.
+    pub(crate) fn counted(&mut self, pane: PaneId, folder: &str, changes: Option<Totals>) -> bool {
+        let read = ChangesRead {
+            pane,
+            folder: hidden(folder),
+            changes,
+        };
+        self.router.hear(News::Changes(read), any_moment())
+    }
+
+    // The strip's words, left to right.
+    pub(crate) fn strip(&self) -> Vec<String> {
+        let list = self.router.drawn();
+        let in_it = list
+            .texts()
+            .filter(|text| text.origin.y >= WINDOW.size.height - STRIP);
+        in_it.map(|text| text.content.clone()).collect()
     }
 
     // True when what is drawn changed.
@@ -143,7 +172,7 @@ pub(crate) fn prompt() -> String {
 }
 
 // What a command writes, up to the next prompt.
-fn ran(line: &str) -> String {
+pub(crate) fn ran(line: &str) -> String {
     let marks = [mark_saying("C", ""), mark_saying("D;0", ""), prompt()].concat();
     [line, "\r\n", &marks].concat()
 }
