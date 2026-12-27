@@ -79,11 +79,30 @@ pub enum MenuKind<'a> {
     Names,
     // As wide as its pane, with what each says at the right, a title over them
     // that says how many there are, and the keys under them. It is there with no
-    // row too.
-    Titled { title: &'a str, keys: &'static str },
+    // row too. While its rows are searched the title's line is a field with
+    // what is looked for, and the title is at that line's right.
+    Titled {
+        title: &'a str,
+        keys: &'static str,
+        search: Option<MenuSearch<'a>>,
+    },
     // As the names are, but hung under what it is of where there is room:
     // the list of a control that opens one.
     Hung,
+}
+
+// What a menu's rows are searched for, and what is said while that is nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct MenuSearch<'a> {
+    pub looked_for: &'a str,
+    pub placeholder: &'static str,
+}
+
+// It was typed.
+impl Debug for MenuSearch<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("MenuSearch(hidden)")
+    }
 }
 
 // What a key did at an open menu, for its owner to act on.

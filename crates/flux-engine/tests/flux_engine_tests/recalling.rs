@@ -154,10 +154,10 @@ fn an_edit_of_the_command_closes_it_and_escape_gives_the_draft_back() {
 fn ctrl_r_looks_for_words_in_any_order_and_any_case_each_command_once() {
     let mut pane = knowing(&["git pull", "GIT push", "ls", "git pull", "x"]);
     assert!(searches(&mut pane));
-    assert_eq!(pane.menu_says()[0], "HISTORY \u{b7} type to search");
+    assert_eq!(pane.menu_says()[..2], ["type to search", "HISTORY"]);
     assert_eq!(list(&pane), ["GIT push", "ls", "git pull", "*x"]);
     pane.types("p git");
-    assert_eq!(pane.menu_says()[0], "HISTORY \u{b7} p git");
+    assert_eq!(pane.menu_says()[..2], ["p git", "HISTORY"]);
     assert_eq!(list(&pane), ["GIT push", "*git pull"]);
     assert_eq!(pane.text(), "git pull");
     assert!(searches(&mut pane), "again is the one before");
@@ -201,8 +201,8 @@ fn a_search_begins_with_what_is_typed_and_escape_gives_it_back() {
     pane.types("zz");
     assert_eq!(list(&pane), [""; 0]);
     assert_eq!(
-        pane.menu_says()[0],
-        "HISTORY \u{b7} izz \u{b7} nothing matches"
+        pane.menu_says()[..2],
+        ["izz", "HISTORY \u{b7} nothing matches"]
     );
     assert!(key(&mut pane, NamedKey::Escape));
     assert_eq!((pane.text().as_str(), pane.menu()), ("i", None));

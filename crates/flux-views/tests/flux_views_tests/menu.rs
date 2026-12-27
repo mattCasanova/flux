@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Item};
 use flux_font::{Face, Weight};
 use flux_math::{GridSize, Padding, Point, Rect, RowsTall};
@@ -12,8 +13,8 @@ use flux_notices::Notice;
 use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 use flux_testscene::{CELL, Given, given};
 use flux_views::{
-    BoxMenu, Context, Hit, MainArea, Menu, MenuHit, MenuKind, MenuRow, MenuRows, MenuStands,
-    MenuTone, OpenMenu, Root, Sidebar, SidebarForm, View as _, input_box_height,
+    BoxMenu, Context, Hit, MainArea, Menu, MenuHit, MenuKind, MenuRow, MenuRows, MenuSearch,
+    MenuStands, MenuTone, OpenMenu, Root, Sidebar, SidebarForm, View as _, input_box_height,
 };
 
 use crate::box_rows::holding;
@@ -383,6 +384,7 @@ fn one_with_a_title_is_as_wide_as_its_pane_over_the_whole_box_and_counts_from_th
         kind: MenuKind::Titled {
             title: "ALL",
             keys: "keys",
+            search: None,
         },
         ..Scene::new(names)
     };
@@ -413,6 +415,88 @@ fn one_with_a_title_is_as_wide_as_its_pane_over_the_whole_box_and_counts_from_th
     // With no row to show it says so.
     let none = titled(Names::of(&[]), 0);
     assert_eq!((none.in_view(), none.said().len()), (Some(0), 2));
+}
+
+// The title's line is then a field: a magnifier, what is looked for and a
+// caret after it, with the title at the line's right.
+#[test]
+fn one_that_is_searched_says_what_for_on_a_line_of_its_own_with_a_caret() {
+    let searched = |looked_for: &'static str| Scene {
+        chosen: 28,
+        kind: MenuKind::Titled {
+            title: "ALL",
+            keys: "keys",
+            search: Some(MenuSearch {
+                looked_for,
+                placeholder: "look for one",
+            }),
+        },
+        ..Scene::new(Names::many(30))
+    };
+    let scene = searched("n0");
+    let card = scene.card().expect("a card");
+    let said = scene.said();
+    assert_eq!(
+        (said.len(), said[0].as_str()),
+        (9 + 2, "n0ALL \u{b7} 2 of 30")
+    );
+    let list = scene.drawn();
+    let theme = scene.given.theme.clone();
+    let field = Rect::new(
+        card.origin.x + PAD,
+        card.origin.y + PAD,
+        card.size.width - 2.0 * PAD,
+        ROW,
+    );
+    let grounds = rects_at(&list, field);
+    assert_eq!(grounds, [(theme.background, Some(theme.ui.accent))]);
+    let (_, glass, _) = list
+        .icons()
+        .find(|(icon, ..)| *icon == Icon::Search)
+        .expect("a magnifier");
+    let looked_for = list
+        .texts()
+        .find(|text| text.content == "n0")
+        .expect("what is looked for");
+    assert_eq!(looked_for.color, theme.ui.input_text);
+    assert!(glass.right() < looked_for.origin.x);
+    let carets: Vec<Rect> = rects_of(&list, theme.cursor)
+        .filter(|rect| field.contains(rect.origin))
+        .collect();
+    assert_eq!(carets.len(), 1);
+    assert!(
+        carets[0].origin.x > looked_for.origin.x,
+        "after what is typed"
+    );
+    // With nothing looked for yet it says what to do, after the caret.
+    let empty = searched("");
+    assert_eq!(empty.said()[0], "look for oneALL \u{b7} 2 of 30");
+    // A row is where it was: the field is the title's line.
+    let on_the_first = scene.hit(card.origin.x + 20.0, card.origin.y + PAD + ROW + 1.0);
+    assert_eq!(on_the_first, Some(Hit::Menu(MenuHit::Row(20))));
+}
+
+// The ground and the outline of each rectangle drawn just there.
+fn rects_at(list: &DrawList, place: Rect) -> Vec<(Color, Option<Color>)> {
+    let items = list.items().iter();
+    items
+        .filter_map(|item| match item {
+            Item::Rect {
+                rect,
+                color,
+                outline,
+                ..
+            } if *rect == place => Some((*color, outline.map(|edge| edge.color))),
+            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
+        })
+        .collect()
+}
+
+fn rects_of(list: &DrawList, ground: Color) -> impl Iterator<Item = Rect> + '_ {
+    list.items().iter().filter_map(move |item| match item {
+        Item::Rect { rect, color, .. } if *color == ground => Some(*rect),
+        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
+    })
 }
 
 fn pane_in_focus(tabs: &Mux, room: Rect) -> Rect {

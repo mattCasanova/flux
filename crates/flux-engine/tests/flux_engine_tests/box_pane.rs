@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use flux_config::{Config, Footer};
-use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Fill, Item};
+use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Fill, Icon, Item};
 use flux_engine::{News, Router, StateStart};
 use flux_font::Face;
 use flux_input::{Input, KeyInput, Modifiers, NamedKey};
@@ -295,6 +295,8 @@ impl Pane {
         for item in list.items().iter().skip_while(|item| !is_card(item)) {
             match item {
                 Item::Rect { color, .. } if *color == chosen => rows.push("*".to_owned()),
+                // The magnifier of a search line is no row's.
+                Item::Icon { icon, .. } if *icon == Icon::Search => {}
                 Item::Icon { .. } => match rows.last() {
                     Some(star) if star == "*" => {}
                     _ => rows.push(String::new()),

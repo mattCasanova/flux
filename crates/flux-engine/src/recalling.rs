@@ -5,8 +5,8 @@ use flux_drawlist::Icon;
 use flux_history::{Entry, History, ago, holding};
 use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_views::{
-    BoxKey, BoxMenu, InputBox, Menu, MenuKind, MenuRow, MenuRows, MenuStands, MenuTone, OpenMenu,
-    control_letter,
+    BoxKey, BoxMenu, InputBox, Menu, MenuKind, MenuRow, MenuRows, MenuSearch, MenuStands, MenuTone,
+    OpenMenu, control_letter,
 };
 
 use crate::constants::{
@@ -212,6 +212,10 @@ impl Recalling {
                 kind: MenuKind::Titled {
                     title: &list.title,
                     keys,
+                    search: list.looked_for.as_deref().map(|looked_for| MenuSearch {
+                        looked_for,
+                        placeholder: TYPE_TO_SEARCH,
+                    }),
                 },
             },
             at: MenuStands::OverTheBox,
@@ -282,12 +286,11 @@ impl List {
     // what is looked for.
     fn look_for(&mut self, looked_for: String, input_box: &mut InputBox) -> bool {
         self.those = holding(&self.all, &looked_for);
-        self.title = match (looked_for.is_empty(), self.those.is_empty()) {
-            (true, _) => format!("{HISTORY_TITLE} \u{b7} {TYPE_TO_SEARCH}"),
-            (false, false) => format!("{HISTORY_TITLE} \u{b7} {looked_for}"),
-            (false, true) => {
-                format!("{HISTORY_TITLE} \u{b7} {looked_for} \u{b7} {NOTHING_MATCHES}")
-            }
+        // What is looked for is on the search line, and no part of the title.
+        self.title = if looked_for.is_empty() || !self.those.is_empty() {
+            HISTORY_TITLE.to_owned()
+        } else {
+            format!("{HISTORY_TITLE} \u{b7} {NOTHING_MATCHES}")
         };
         let newest = self.those.len().saturating_sub(1);
         self.menu = Menu::at(newest);
