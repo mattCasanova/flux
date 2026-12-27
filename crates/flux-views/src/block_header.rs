@@ -4,30 +4,42 @@ use std::time::Instant;
 use flux_cells::Ansi;
 use flux_color::Color;
 use flux_drawlist::{DrawList, Text};
-use flux_font::{Font, Measure, Weight};
+use flux_font::{Font, Measure, Slant};
 use flux_math::{Point, Rect};
 use flux_paneframe::{End, Headed, Run};
 use flux_theme::Theme;
 
 use crate::changed::{self, Tone};
 use crate::constants::{
-    HEADER_BRANCH, HEADER_DOT, HEADER_GAP, HEADER_LINE_ALPHA, HEADER_MENU_ROOM, HEADER_TEXT_SIZE,
-    LINE,
+    HEADER_BRANCH, HEADER_DOT, HEADER_GAP, HEADER_LINE_ALPHA, HEADER_MENU_ROOM, HEADER_SMALLER,
+    HEADER_TEXT_LEAST, HEADER_TEXT_MOST, LINE,
 };
 use crate::fit;
 use crate::hit::Hit;
 use crate::one_line::{as_a_line, folder_said};
+use crate::terminal_style::TerminalStyle;
 use crate::took;
 use crate::view::{Context, View};
 
-const FONT: Font = Font::ui(HEADER_TEXT_SIZE, Weight::Regular);
+// The terminal's own family and weight, a little smaller than its text
+// and with it as it changes size (Matt, 2026-12-27). Upright whatever the
+// terminal's slant, as the old Flux's was: it is no command. No larger
+// than its strip has room for, which is one height at every size.
+fn font(terminal: TerminalStyle) -> Font {
+    let its = terminal.font();
+    Font {
+        size: (its.size - HEADER_SMALLER).clamp(HEADER_TEXT_LEAST, HEADER_TEXT_MOST),
+        slant: Slant::Upright,
+        ..its
+    }
+}
 
 // What Flux says above a prompt, in the strip of room there, which is
 // its bounds: the folder and its branch at its left, and at its right how
 // the command typed there runs or ended. The command itself is not said:
 // it stands right under. Without one, at a prompt that is open or that
 // Ctrl+C left, there is nothing at the right. The old Flux's heading had it all
-// at the left, in the terminal's font.
+// at the left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BlockHeader<'a> {
     pub(crate) heads: &'a Headed,
@@ -47,6 +59,7 @@ struct Words {
 #[derive(Clone, Debug, PartialEq)]
 struct Layout {
     line: Rect,
+    font: Font,
     has_failed: bool,
     folder: Option<Words>,
     branch: Option<Words>,
@@ -94,16 +107,18 @@ impl BlockHeader<'_> {
     fn layout(self, bounds: Rect, context: Context<'_>) -> Layout {
         let went = self.went(context.now);
         let has_failed = went.failed.is_some();
+        let font = font(context.terminal);
         let mut room = Room {
             left: bounds.origin.x,
             right: bounds.right() - HEADER_MENU_ROOM,
-            top: middle(bounds, context.text.line_height(FONT)),
+            top: middle(bounds, context.text.line_height(font)),
+            font,
             text: context.text,
         };
         let code_wide = went
             .failed
             .as_ref()
-            .map_or(0.0, |code| context.text.width(code, FONT) + HEADER_GAP);
+            .map_or(0.0, |code| context.text.width(code, font) + HEADER_GAP);
         let time = went.time.and_then(|time| room.words(time, code_wide));
         let failed = went.failed.and_then(|code| room.words(code, 0.0));
         let dot = went
@@ -114,6 +129,7 @@ impl BlockHeader<'_> {
         let (folder, branch, changes) = self.place(room, context.home);
         Layout {
             line: Rect::new(bounds.origin.x, bounds.origin.y, bounds.size.width, LINE),
+            font,
             has_failed,
             folder,
             branch,
@@ -134,11 +150,11 @@ impl BlockHeader<'_> {
             return (None, None, Vec::new());
         };
         let folder = folder_said(folder, home);
-        let measure = room.text;
-        let least = measure.width(&fit::last_name(&folder), FONT);
+        let (measure, font) = (room.text, room.font);
+        let least = measure.width(&fit::last_name(&folder), font);
         let count = self.heads.prompt.changes.and_then(changed::said);
         let wide_of = |runs: &[(Tone, String)]| {
-            let widths = runs.iter().map(|(_, words)| measure.width(words, FONT));
+            let widths = runs.iter().map(|(_, words)| measure.width(words, font));
             HEADER_GAP + widths.sum::<f32>()
         };
         let whole = room.right - room.left;
@@ -147,12 +163,12 @@ impl BlockHeader<'_> {
         let branch = self.heads.prompt.branch.as_ref().and_then(|branch| {
             let left = all - least - HEADER_GAP;
             let name = as_a_line(branch);
-            fit::cut_between(&name, HEADER_BRANCH, FONT, left, measure)
+            fit::cut_between(&name, HEADER_BRANCH, font, left, measure)
         });
         let taken = branch
             .as_ref()
-            .map_or(0.0, |branch| HEADER_GAP + measure.width(branch, FONT));
-        let folder = fit::cut_path(&folder, FONT, all - taken, measure)
+            .map_or(0.0, |branch| HEADER_GAP + measure.width(branch, font));
+        let folder = fit::cut_path(&folder, font, all - taken, measure)
             .map(|folder| room.at(room.left, folder));
         let after = |words: Option<&Words>, from: f32| {
             words.map_or(from, |words| words.at.right() + HEADER_GAP)
@@ -177,6 +193,7 @@ struct Room<'a> {
     left: f32,
     right: f32,
     top: f32,
+    font: Font,
     text: &'a dyn Measure,
 }
 
@@ -193,13 +210,13 @@ impl Room<'_> {
     }
 
     fn words(&mut self, text: String, beside: f32) -> Option<Words> {
-        let x = self.take(self.text.width(&text, FONT), beside)?;
+        let x = self.take(self.text.width(&text, self.font), beside)?;
         Some(self.at(x, text))
     }
 
     fn at(self, x: f32, text: String) -> Words {
-        let wide = self.text.width(&text, FONT);
-        let at = Rect::new(x, self.top, wide, self.text.line_height(FONT));
+        let wide = self.text.width(&text, self.font);
+        let at = Rect::new(x, self.top, wide, self.text.line_height(self.font));
         Words { text, at }
     }
 }
@@ -249,7 +266,7 @@ fn draw_words(layout: Layout, colors: &Colors, theme: &Theme, list: &mut DrawLis
             list.text(Text {
                 content: text,
                 origin: Point::new(at.origin.x, at.origin.y),
-                font: FONT,
+                font: layout.font,
                 color,
             });
         }
@@ -282,13 +299,15 @@ mod tests {
     use flux_blocks::Scrollback;
     use flux_color::Color;
     use flux_drawlist::DrawList;
+    use flux_font::{Face, Font, Slant, Weight};
     use flux_math::{Point, Rect, RowsTall};
     use flux_paneframe::{BranchTold, Changed, ChangesTold, CommandLine, End, Headed};
     use flux_testscene::{Given, given};
 
     use super::BlockHeader;
-    use crate::view::View as _;
+    use crate::terminal_style::TerminalStyle;
     use crate::view::tests::AsContext as _;
+    use crate::view::{Context, View as _};
 
     // Of a pane 400 points wide, under other rows.
     const STRIP: Rect = Rect::new(240.0, 100.0, 400.0, 22.0);
@@ -391,9 +410,48 @@ mod tests {
         let line = given.theme.ansi[12].with_alpha(0.5);
         let across = Rect::new(240.0, 100.0, 400.0, 1.0);
         assert_eq!(list.rects().collect::<Vec<_>>(), [(across, line)]);
-        // In the middle of the strip: a line of 12-point text is 15.6.
+        // In the middle of the strip: a line of the terminal's is a cell's 16.
         let top = list.texts().next().expect("the folder").origin.y;
-        assert!((top - 103.2).abs() < 0.001, "{top}");
+        assert!((top - 103.0).abs() < 0.001, "{top}");
+    }
+
+    // The terminal's family and weight, upright, two points under its
+    // size, and no larger than the strip has room for.
+    #[test]
+    fn its_words_are_in_the_terminals_font_a_little_smaller_and_upright() {
+        let given = given();
+        let font_at = |size: f32| {
+            let terminal = Font {
+                face: Face::Mono,
+                size,
+                weight: Weight::Bold,
+                slant: Slant::Italic,
+            };
+            let context = Context {
+                terminal: TerminalStyle::new(terminal),
+                ..given.context(None)
+            };
+            let mut list = DrawList::new();
+            BlockHeader {
+                heads: &headed(FOLDER, ended(1, 420)),
+                since: None,
+            }
+            .draw(STRIP, context, &mut list);
+            let fonts: Vec<Font> = list.texts().map(|text| text.font).collect();
+            assert_eq!(fonts.len(), 3, "the folder, the code and the time");
+            assert!(fonts.iter().all(|font| *font == fonts[0]), "{fonts:?}");
+            fonts[0]
+        };
+        let header = |size: f32| Font {
+            face: Face::Mono,
+            size,
+            weight: Weight::Bold,
+            slant: Slant::Upright,
+        };
+        assert_eq!(font_at(14.0), header(12.0));
+        assert_eq!(font_at(17.0), header(15.0));
+        assert_eq!(font_at(6.0), header(8.0), "no smaller");
+        assert_eq!(font_at(40.0), header(18.0), "no larger than fits");
     }
 
     #[test]

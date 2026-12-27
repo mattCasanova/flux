@@ -118,7 +118,11 @@ pub(crate) const CURSOR_BORDER: f32 = 1.0;
 // the room between two parts of it (the old Flux's), the dot of one
 // that runs, and the room kept at its right end for a menu button.
 pub(crate) const HEADER_HEIGHT: f32 = 22.0;
-pub(crate) const HEADER_TEXT_SIZE: f32 = 12.0;
+// Its text is so much smaller than the terminal's, and no smaller or
+// larger than these: the strip is one height at every size.
+pub(crate) const HEADER_SMALLER: f32 = 2.0;
+pub(crate) const HEADER_TEXT_LEAST: f32 = 8.0;
+pub(crate) const HEADER_TEXT_MOST: f32 = 18.0;
 pub(crate) const HEADER_GAP: f32 = 8.0;
 pub(crate) const HEADER_DOT: f32 = 6.0;
 pub(crate) const HEADER_MENU_ROOM: f32 = 22.0;
