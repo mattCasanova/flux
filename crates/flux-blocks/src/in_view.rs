@@ -7,6 +7,7 @@ use crate::blank::Blank;
 use crate::place::Place;
 use crate::selection::columns_taken;
 use crate::strip::Strip;
+use crate::stuck::Stuck;
 
 // What a view of a column shows, from its top down.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -14,6 +15,7 @@ pub struct InView {
     pub(crate) rows: Vec<Row>,
     pub(crate) scrolled_off: RowPart,
     pub(crate) strips: Vec<Strip>,
+    pub(crate) stuck: Option<Stuck>,
     // The first of the rows under the lines kept that is in view, and
     // which row of the view it is.
     pub(crate) under: Option<(usize, usize)>,
@@ -33,6 +35,12 @@ impl InView {
     #[must_use]
     pub fn typed(&self) -> &[Range<usize>] {
         &self.typed
+    }
+
+    // The header that stays at the view's top, where its own strip is off it.
+    #[must_use]
+    pub const fn stuck(&self) -> Option<&Stuck> {
+        self.stuck.as_ref()
     }
 
     #[must_use]

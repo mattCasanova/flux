@@ -1,3 +1,5 @@
+mod stuck;
+
 use std::time::Instant;
 
 use flux_cells::Cell as Written;
@@ -317,6 +319,7 @@ impl View for PaneView<'_> {
                 list.cell_grid(grid);
             }
             self.headers(bounds, context, list);
+            stuck::draw(*self, bounds, context, list);
         });
         if let Some((view, place)) = input_box {
             list.clip(place, |list| view.draw(place, context, list));

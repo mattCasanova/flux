@@ -12,6 +12,7 @@ mod prompt_place;
 mod scrollback;
 mod selection;
 mod strip;
+mod stuck;
 mod view_top;
 mod wrap;
 
@@ -26,5 +27,6 @@ pub use place::Place;
 pub use scrollback::Scrollback;
 pub use selection::{By, Selection};
 pub use strip::{BranchTold, Changed, ChangesTold, DrawnPrompt, Headed, Strip};
+pub use stuck::Stuck;
 pub use view_top::ViewTop;
 pub use wrap::{rows_at, wrap};

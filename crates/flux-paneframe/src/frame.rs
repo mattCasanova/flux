@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_blocks::{Blank, HiddenBytes, Run, Strip};
+use flux_blocks::{Blank, HiddenBytes, Run, Strip, Stuck};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
@@ -48,6 +48,7 @@ pub struct PaneFrame {
     scrolled_off: RowPart,
     strips: Vec<Strip>,
     strip_height: RowsTall,
+    stuck: Option<Stuck>,
     blank: Option<Blank>,
     typed: Vec<Range<usize>>,
     selected: Vec<(usize, Range<u16>)>,
@@ -76,6 +77,7 @@ impl PaneFrame {
             scrolled_off: RowPart::NONE,
             strips: Vec::new(),
             strip_height: RowsTall::NONE,
+            stuck: None,
             blank: None,
             typed: Vec::new(),
             selected: Vec::new(),
@@ -113,6 +115,18 @@ impl PaneFrame {
             strip_height: height,
             ..self
         }
+    }
+
+    // The header that stays at the pane's top, over its rows, while the
+    // top is in a block whose own strip is off it.
+    #[must_use]
+    pub fn with_stuck(self, stuck: Option<Stuck>) -> Self {
+        Self { stuck, ..self }
+    }
+
+    #[must_use]
+    pub const fn stuck(&self) -> Option<&Stuck> {
+        self.stuck.as_ref()
     }
 
     #[must_use]
@@ -183,9 +197,10 @@ impl PaneFrame {
 
     #[must_use]
     pub fn shows_a_running_command(&self) -> bool {
-        self.strips
-            .iter()
-            .filter_map(|strip| strip.heads.command.as_ref())
+        let strips = self.strips.iter().map(|strip| &strip.heads);
+        strips
+            .chain(self.stuck.iter().map(|stuck| &stuck.heads))
+            .filter_map(|heads| heads.command.as_ref())
             .any(|command| command.run() == Run::Running)
     }
 

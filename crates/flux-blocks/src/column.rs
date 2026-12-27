@@ -8,6 +8,7 @@ use crate::in_view::InView;
 use crate::line::Line;
 use crate::scrollback::Scrollback;
 use crate::strip::Strip;
+use crate::stuck::{Sticking, Stuck};
 use crate::view_top::ViewTop;
 use crate::wrap::wrap;
 
@@ -142,6 +143,7 @@ impl<'a> Column<'a> {
         let mut view = InView::default();
         let at = self.at(top);
         let mut down = RowsDown::NONE.less(at.down);
+        view.stuck = self.stuck(&at, &mut wrapped);
         for index in at.chunk..=self.chunks.end() {
             let under_the_blank = down.and(self.blank_above(index));
             if down.is_above(under_the_blank) && down.is_above(foot) {
@@ -195,6 +197,52 @@ impl<'a> Column<'a> {
             }
         }
         view
+    }
+
+    // The header that stays at the top of a view whose top is there. Only
+    // as far down as that header reaches is looked at: a block may go on
+    // for a hundred thousand lines.
+    fn stuck<W>(&self, at: &At, wrapped: &mut W) -> Option<Stuck>
+    where
+        W: FnMut(&Line, u16) -> Vec<Row>,
+    {
+        let mut sticking = Sticking::in_the_block_of(self.prompt_before(at.chunk));
+        let reach = RowsDown::from(self.strip).and(RowsDown::of_rows(1));
+        let mut down = RowsDown::NONE.less(at.down);
+        for index in at.chunk..=self.chunks.end() {
+            if !down.is_above(reach) {
+                break;
+            }
+            let under_the_blank = down.and(self.blank_above(index));
+            sticking.blank(down, under_the_blank);
+            down = under_the_blank;
+            for prompt in self.prompts_above(index) {
+                sticking.strip(down, prompt);
+                down = down.and(self.strip.into());
+            }
+            down = down.and(RowsDown::of_rows(self.chunks.rows_in(index)));
+        }
+        sticking.stuck(self.strip, |line| self.first_row(line, wrapped))
+    }
+
+    // The prompt of the block the row above a chunk is in, where a strip
+    // is shown for it here.
+    fn prompt_before(&self, chunk: usize) -> Option<Prompted<'a>> {
+        let before = self.chunks.prompt_before(chunk)?;
+        let has_a_strip = !self.strip.is_none() && Some(before.id()) != self.but_for;
+        has_a_strip.then_some(before)
+    }
+
+    // The first row of the line so numbered, where it is there still.
+    fn first_row<W>(&self, line: usize, wrapped: &mut W) -> Option<Row>
+    where
+        W: FnMut(&Line, u16) -> Vec<Row>,
+    {
+        match self.chunks.chunk(self.chunks.beginning(line)?) {
+            Chunk::Kept(line) => wrapped(line, self.chunks.width()).into_iter().next(),
+            Chunk::Under(_, row) => Some(row.clone()),
+            Chunk::End => None,
+        }
     }
 
     // A view's top moved by some rows: up, toward the oldest line,

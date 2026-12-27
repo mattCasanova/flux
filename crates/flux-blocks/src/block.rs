@@ -1,5 +1,9 @@
+mod before;
+
 use std::collections::VecDeque;
 use std::iter;
+
+pub(crate) use before::prompt_before;
 
 use crate::command::{Command, CommandLine, End, HiddenBytes, Run};
 use crate::line::Line;
@@ -117,17 +121,30 @@ impl Kept {
     }
 }
 
+// Whether a pane shows a strip for a prompt whose first line is so numbered.
+const fn is_shown(first: usize, gone: usize, floor: usize) -> bool {
+    first >= gone || floor > gone || first >= floor
+}
+
 // A prompt, and what was started at it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Prompted<'a> {
     id: BlockId,
     place: &'a PromptPlace,
+    first: usize,
     next: Option<&'a Kept>,
 }
 
 impl Prompted<'_> {
     pub(crate) const fn id(self) -> BlockId {
         self.id
+    }
+
+    // The number of the line typed at it. None where nothing was written
+    // at it: the line it stands above is then the next block's.
+    pub(crate) fn typed_line(self) -> Option<usize> {
+        let has_lines = self.next.is_none_or(|next| next.first > self.first);
+        has_lines.then_some(self.first)
     }
 
     pub(crate) fn headed(self) -> Headed {
@@ -233,7 +250,6 @@ impl Blocks {
         gone: usize,
         floor: usize,
     ) -> impl Iterator<Item = Prompted<'_>> {
-        let is_shown = move |first: usize| first >= gone || floor > gone || first >= floor;
         let from = self
             .kept
             .partition_point(|block| block.first.max(gone) < line);
@@ -241,11 +257,12 @@ impl Blocks {
             .range(from..)
             .enumerate()
             .take_while(move |(_, block)| block.first.max(gone) == line)
-            .filter(move |(_, block)| is_shown(block.first))
+            .filter(move |(_, block)| is_shown(block.first, gone, floor))
             .filter_map(move |(index, block)| {
                 Some(Prompted {
                     id: block.id,
                     place: block.place()?,
+                    first: block.first,
                     next: self.kept.get(from + index + 1),
                 })
             })

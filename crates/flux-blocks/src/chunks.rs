@@ -99,6 +99,13 @@ impl<'a> Chunks<'a> {
             .flat_map(|line| self.kept.prompts_at(line))
     }
 
+    // The prompt of the block the row above a chunk is in.
+    pub(crate) fn prompt_before(&self, index: usize) -> Option<Prompted<'a>> {
+        let place = self.place(index, 0);
+        self.kept
+            .prompt_before(place.line + usize::from(place.cells > 0))
+    }
+
     pub(crate) fn foot_of_kept(&self) -> Place {
         self.kept.foot_of_kept()
     }

@@ -9,4 +9,5 @@ mod join;
 mod scrollback;
 mod seam;
 mod strips;
+mod stuck;
 mod wrap;

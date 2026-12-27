@@ -147,6 +147,7 @@ impl Under {
         let (blank, typed) = (view.blank(), view.typed().to_vec());
         let starts = view.starts().to_vec();
         let selected = taken.map_or_default(|taken| view.taken(taken, self.size.columns));
+        let stuck = view.stuck().cloned();
         let (mut rows, scrolled_off, strips) = view.into_parts();
         if rows.len() < least && blank.is_none() {
             rows.resize_with(least, Row::default);
@@ -155,6 +156,7 @@ impl Under {
             .with_over(self.laid.heights.over)
             .with_scrolled_off(scrolled_off)
             .with_strips(strips, self.laid.heights.strip)
+            .with_stuck(stuck)
             .with_blank(blank)
             .with_typed(typed)
             .with_selected(selected);

@@ -190,13 +190,24 @@ fn start(
 // Drawn by itself before a box's text, and by no shell of these tests.
 const MARK: &str = "\u{276f}";
 
-// What each pane on screen draws, a line a row, in the panes' order.
+// What each pane on screen draws, a line a row, in the panes' order. A
+// header stuck at a pane's top draws a line typed a second time, over the
+// pane's rows and so after its headers: that one is left out, as it is no
+// row of the pane's.
 fn grids(list: &DrawList) -> Vec<Vec<String>> {
     let mut grids = Vec::new();
-    for (item, _) in list.clipped() {
+    let mut rows_of = None;
+    let mut is_over_them = false;
+    for (item, clip) in list.clipped() {
         let Item::CellGrid(grid) = item else {
+            is_over_them = rows_of == Some(clip);
             continue;
         };
+        if rows_of == Some(clip) && is_over_them {
+            continue;
+        }
+        rows_of = Some(clip);
+        is_over_them = false;
         let mut rows = Vec::new();
         for row in &grid.rows {
             let mut line = String::new();

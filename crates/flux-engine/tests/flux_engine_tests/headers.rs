@@ -109,20 +109,22 @@ fn the_time_of_a_command_that_runs_is_drawn_again_at_each_whole_second_and_not_b
     assert_eq!(pane.router.next_wake(late), None);
 }
 
-// All of it comes at once, so no frame ever showed its header.
+// All of it comes at once, so no frame ever showed its own header: the
+// one stuck at the pane's top says its time.
 #[test]
-fn a_command_whose_header_is_out_of_view_draws_nothing_and_is_timed_all_the_same() {
+fn a_command_whose_header_has_left_the_top_is_timed_in_the_one_stuck_there() {
     let t0 = Instant::now();
     let mut pane = OnePane::new();
     pane.writes(&started(100), t0);
-    assert_eq!(pane.router.next_wake(t0), None);
-    assert!(!pane.router.tick(t0 + SECOND * 3));
+    assert!(pane.router.next_wake(t0).is_some());
     let later = t0 + SECOND * 10;
-    pane.scrolls(500.0, later);
+    assert!(pane.router.tick(later));
     assert_eq!(pane.times(later), ["10s"]);
-    assert!(pane.router.next_wake(later).is_some());
+    pane.scrolls(500.0, later);
+    assert_eq!(pane.times(later), ["10s"], "its own, and none is stuck");
     pane.scrolls(-500.0, later);
-    assert_eq!(pane.router.next_wake(later), None);
+    assert_eq!(pane.times(later), ["10s"]);
+    assert_eq!(pane.router.next_wake(later), Some(later + SECOND));
 }
 
 #[test]
