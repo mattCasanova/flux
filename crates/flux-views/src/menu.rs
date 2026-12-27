@@ -10,6 +10,7 @@ use crate::constants::MENU_ROW_HEIGHT;
 mod columns;
 mod draw;
 mod parted;
+mod search;
 
 pub(crate) use draw::MenuView;
 

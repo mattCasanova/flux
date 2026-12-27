@@ -1,5 +1,5 @@
 use flux_color::Color;
-use flux_drawlist::{DrawList, Icon, Outline, Text};
+use flux_drawlist::DrawList;
 use flux_font::{Face, Font, Measure, Slant, Weight};
 use flux_math::num::floor_u16;
 use flux_math::{Point, Rect};
@@ -7,11 +7,13 @@ use flux_theme::UiColors;
 
 use super::columns::Columns;
 use super::parted::parted;
+use super::search::search_line;
 use super::{MenuKind, MenuRow, MenuSearch, MenuTone, OpenMenu};
+use crate::card::{self, Ink, line, middle};
 use crate::constants::{
-    CARET_GAP, CARET_PER_TEXT, CARET_ROOM, CARET_WIDTH, LINE, MENU_ICON, MENU_ICON_GAP,
-    MENU_LABEL_GAP, MENU_MARGIN, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT,
-    MENU_ROW_PADDING, MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE, TITLED_LINES, TITLED_MOST_ROWS,
+    CARD_MARGIN, MENU_ICON, MENU_ICON_GAP, MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING,
+    MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING, MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE,
+    TITLED_LINES, TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
@@ -140,14 +142,14 @@ impl<'a> MenuView<'a> {
         let rows: Vec<(usize, MenuRow)> = (top..top + in_view)
             .filter_map(|index| Some((index, self.open.rows.row(index)?)))
             .collect();
-        let most = self.pane.size.width - 2.0 * MENU_MARGIN;
+        let most = self.pane.size.width - 2.0 * CARD_MARGIN;
         let columns = self.columns(&rows, most, text)?;
         let (_, around) = self.most_and_lines();
         let lines = in_view + usize::from(is_counted) + around;
         let tall = number(lines) * MENU_ROW_HEIGHT + 2.0 * MENU_PADDING;
         let up = match side {
-            Side::Above => self.anchor.origin.y - MENU_MARGIN - tall,
-            Side::Below => self.anchor.bottom() + MENU_MARGIN,
+            Side::Above => self.anchor.origin.y - CARD_MARGIN - tall,
+            Side::Below => self.anchor.bottom() + CARD_MARGIN,
         };
         let left = self.left(columns.width);
         // On whole points, so that its parts land on the same pixels.
@@ -214,8 +216,7 @@ impl<'a> MenuView<'a> {
             // Its right edge is its control's, which is at its row's end.
             MenuKind::Hung => self.anchor.right() - width,
         };
-        let last = self.pane.right() - MENU_MARGIN - width;
-        starts.min(last).max(self.pane.origin.x + MENU_MARGIN)
+        card::kept_in(starts, width, self.pane)
     }
 
     // Where not all are in view, how far up from the last the chosen one is: the
@@ -232,7 +233,7 @@ impl<'a> MenuView<'a> {
 
 // Of so tall a room, less the card's own.
 fn rows_in(room: f32) -> usize {
-    let rows = (room - 2.0 * (MENU_PADDING + MENU_MARGIN)) / MENU_ROW_HEIGHT;
+    let rows = (room - 2.0 * (MENU_PADDING + CARD_MARGIN)) / MENU_ROW_HEIGHT;
     floor_u16(rows).into()
 }
 
@@ -252,33 +253,13 @@ impl MenuTone {
     }
 }
 
-fn middle(row: Rect, tall: f32) -> f32 {
-    row.origin.y + (row.size.height - tall) / 2.0
-}
-
-#[derive(Clone, Copy)]
-struct Ink(Font, Color);
-
-fn line(content: String, left: f32, row: Rect, Ink(font, color): Ink, text: &dyn Measure) -> Text {
-    Text {
-        content,
-        origin: Point::new(left, middle(row, text.line_height(font)).round()),
-        font,
-        color,
-    }
-}
-
 impl View for MenuView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let Some(layout) = self.layout(bounds, context.text) else {
             return;
         };
         let ui = &context.theme.ui;
-        let edge = Outline {
-            width: LINE,
-            color: ui.divider,
-        };
-        list.outlined(layout.card, MENU_RADIUS, ui.popup_bg, Some(edge));
+        card::ground(layout.card, MENU_RADIUS, ui, list);
         match (layout.title, layout.search) {
             (Some(title), Some(search)) => search_line(search, title, context, list),
             (Some(title), None) => say(title, context, list),
@@ -330,55 +311,6 @@ fn say((said, place): (String, Rect), context: Context<'_>, list: &mut DrawList)
     let ink = Ink(SAYS, context.theme.ui.input_dim);
     if let Some(said) = fit::cut(&said, SAYS, room, context.text) {
         list.text(line(said, left, place, ink, context.text));
-    }
-}
-
-// The title's line as a field: a magnifier, what is looked for with a caret
-// after it, and the title at the right. The end of what is looked for stays in
-// view, as in a field. Its ground is the pane's own, lighter than the card's,
-// with the accent around it, so it reads as the place the keys go.
-fn search_line(
-    search: MenuSearch<'_>,
-    (title, place): (String, Rect),
-    context: Context<'_>,
-    list: &mut DrawList,
-) {
-    let (ui, text) = (&context.theme.ui, context.text);
-    let edge = Outline {
-        width: LINE,
-        color: ui.accent,
-    };
-    list.outlined(place, MENU_ROW_RADIUS, context.theme.background, Some(edge));
-    let icon_left = place.origin.x + MENU_ROW_PADDING;
-    let icon = Rect::new(icon_left, middle(place, MENU_ICON), MENU_ICON, MENU_ICON);
-    list.icon(Icon::Search, icon, ui.accent);
-    let left = icon.right() + MENU_ICON_GAP;
-    let title_left = place.right() - MENU_ROW_PADDING - text.width(&title, SAYS);
-    let room = (title_left - MENU_LABEL_GAP - left - CARET_ROOM).max(0.0);
-    let lead = fit::tail(search.looked_for, SAYS, room, text);
-    let caret = left + text.width(lead, SAYS);
-    if !lead.is_empty() {
-        let ink = Ink(SAYS, ui.input_text);
-        list.text(line(lead.to_owned(), left, place, ink, text));
-    }
-    let tall = (TEXT_SIZE * CARET_PER_TEXT).round();
-    let bar = Rect::new(caret + CARET_GAP, middle(place, tall), CARET_WIDTH, tall);
-    list.rect(bar, context.theme.cursor);
-    if search.looked_for.is_empty() {
-        let after = caret + CARET_ROOM + CARET_GAP;
-        let left_over = title_left - MENU_LABEL_GAP - after;
-        if let Some(said) = fit::cut(search.placeholder, SAYS, left_over, text) {
-            list.text(line(said, after, place, Ink(SAYS, ui.input_dim), text));
-        }
-    }
-    if title_left > left {
-        list.text(line(
-            title,
-            title_left,
-            place,
-            Ink(SAYS, ui.input_dim),
-            text,
-        ));
     }
 }
 

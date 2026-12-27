@@ -11,15 +11,17 @@ pub(crate) const ICON_PADDING: f32 = 6.0;
 // this thin, with corners this round.
 pub(crate) const WASH_ALPHA: f32 = 0.18;
 pub(crate) const WASH_RADIUS: f32 = 4.0;
+// How near a floating card comes to the edges of what it floats over, and a
+// menu to what it is for.
+pub(crate) const CARD_MARGIN: f32 = 4.0;
 // The old Flux had no tooltips, so these are Flux's own: smaller text
-// than a row's, the room around it, between a name and its keys,
-// under the button, and from the window's edge.
+// than a row's, the room around it, between a name and its keys, and
+// under the button.
 pub(crate) const TOOLTIP_TEXT_SIZE: f32 = 12.0;
 pub(crate) const TOOLTIP_PADDING_X: f32 = 8.0;
 pub(crate) const TOOLTIP_PADDING_Y: f32 = 5.0;
 pub(crate) const TOOLTIP_GAP: f32 = 8.0;
 pub(crate) const TOOLTIP_DROP: f32 = 4.0;
-pub(crate) const TOOLTIP_MARGIN: f32 = 4.0;
 pub(crate) const TOOLTIP_RADIUS: f32 = 6.0;
 // The old Flux's notice: the pill's height, the room inside each end
 // of it, the room above it (kept clear at each end of the main area
@@ -195,15 +197,14 @@ pub(crate) const WORDS_SHOW_FROM: f32 = 0.05;
 pub(crate) const TEXT_SIZE: f32 = 13.0;
 // The old Flux's menu, all of it: a row's height, the room inside the card's
 // edge and inside each end of a row, a row's icon, the room after it and
-// between a name and what it is, how near the card comes to its pane's edges
-// and to what it is for, the least it is wide, and its corners and a mark's.
+// between a name and what it is, the least it is wide, and its corners and a
+// mark's.
 pub(crate) const MENU_ROW_HEIGHT: f32 = 25.0;
 pub(crate) const MENU_PADDING: f32 = 5.0;
 pub(crate) const MENU_ROW_PADDING: f32 = 8.0;
 pub(crate) const MENU_ICON: f32 = 14.0;
 pub(crate) const MENU_ICON_GAP: f32 = 8.0;
 pub(crate) const MENU_LABEL_GAP: f32 = 12.0;
-pub(crate) const MENU_MARGIN: f32 = 4.0;
 pub(crate) const MENU_LEAST_WIDTH: f32 = 160.0;
 pub(crate) const MENU_RADIUS: f32 = 10.0;
 pub(crate) const MENU_ROW_RADIUS: f32 = 7.0;

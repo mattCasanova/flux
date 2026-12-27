@@ -1,11 +1,12 @@
-use flux_drawlist::{DrawList, Outline, Text};
+use flux_drawlist::{DrawList, Text};
 use flux_font::{Font, Weight};
 use flux_keys::{Action, Chord};
 use flux_math::{Point, Rect};
 
+use crate::card;
 use crate::constants::{
-    LINE, TOOLTIP_DROP, TOOLTIP_GAP, TOOLTIP_MARGIN, TOOLTIP_PADDING_X, TOOLTIP_PADDING_Y,
-    TOOLTIP_RADIUS, TOOLTIP_TEXT_SIZE,
+    TOOLTIP_DROP, TOOLTIP_GAP, TOOLTIP_PADDING_X, TOOLTIP_PADDING_Y, TOOLTIP_RADIUS,
+    TOOLTIP_TEXT_SIZE,
 };
 use crate::hit::Hit;
 use crate::view::{Context, View};
@@ -38,7 +39,8 @@ impl Tooltip {
             .map_or(0.0, |keys| TOOLTIP_GAP + context.text.width(keys, FONT));
         let width = 2.0 * TOOLTIP_PADDING_X + label_width + keys_width;
         let middle = self.anchor.origin.x + self.anchor.size.width / 2.0;
-        let left = in_window(middle - width / 2.0, width, window);
+        // On a whole point, so the box and its text land on the same pixels.
+        let left = card::kept_in(middle - width / 2.0, width, window).round();
         let top = self.anchor.bottom() + TOOLTIP_DROP;
         let text_left = left + TOOLTIP_PADDING_X;
         let text_top = top + TOOLTIP_PADDING_Y;
@@ -62,11 +64,7 @@ impl View for Tooltip {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let ui = &context.theme.ui;
         let layout = self.layout(bounds, context);
-        let edge = Outline {
-            width: LINE,
-            color: ui.divider,
-        };
-        list.outlined(layout.frame, TOOLTIP_RADIUS, ui.popup_bg, Some(edge));
+        card::ground(layout.frame, TOOLTIP_RADIUS, ui, list);
         list.text(Text {
             content: self.action.label().to_owned(),
             origin: layout.label,
@@ -89,13 +87,6 @@ impl View for Tooltip {
     fn hit(&self, _bounds: Rect, _context: Context<'_>, _at: Point) -> Option<Hit> {
         None
     }
-}
-
-// On a whole point, so the box and its text land on the same pixels.
-// Where the window is too narrow for it, its start is what shows.
-fn in_window(left: f32, width: f32, window: Rect) -> f32 {
-    let last = window.right() - TOOLTIP_MARGIN - width;
-    left.min(last).max(window.origin.x + TOOLTIP_MARGIN).round()
 }
 
 #[cfg(test)]
