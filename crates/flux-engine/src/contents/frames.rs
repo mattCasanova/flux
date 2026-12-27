@@ -22,6 +22,13 @@ fn drawn(contents: &Contents, pane: PaneId) -> Option<&PaneContent> {
     content
 }
 
+// Whether the program in a pane has the whole of it, and no prompt. A
+// page's pane has no program.
+pub(crate) fn has_the_whole_screen(contents: &Contents, pane: PaneId) -> bool {
+    let content = contents.panes.get(&pane);
+    content.is_some_and(PaneContent::has_the_whole_screen)
+}
+
 impl Frames for Contents {
     fn frame(&self, pane: PaneId) -> Option<&PaneFrame> {
         drawn(self, pane).map(PaneContent::frame)

@@ -60,6 +60,7 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::ShowShortcuts, "show_shortcuts"),
         (Action::ToggleSidebar, "toggle_sidebar"),
         (Action::SidebarRail, "sidebar_rail"),
+        (Action::ToggleFooter, "toggle_footer"),
         (Action::OpenSettings, "open_settings"),
         (Action::Quit, "quit"),
     ];

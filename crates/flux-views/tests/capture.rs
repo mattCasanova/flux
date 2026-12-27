@@ -81,7 +81,7 @@ mod tests {
             sidebar,
             main_area: &MainArea::new(Padding::NONE),
             window_buttons_width: 78.0,
-            has_foot: false,
+            foot_is: flux_views::FootIs::Off,
             zoom: 1.0,
         };
         capture_root(root, mux, pointer, notice, frames)
@@ -293,7 +293,7 @@ mod tests {
             sidebar: &HIDDEN,
             main_area: &padded,
             window_buttons_width: 78.0,
-            has_foot: false,
+            foot_is: flux_views::FootIs::Off,
             zoom: 1.0,
         };
         let Some(frame) = capture_root(root, &mux, None, None, &frames) else {
@@ -373,7 +373,7 @@ mod tests {
                 sidebar: &HIDDEN,
                 main_area: &MainArea::new(Padding::NONE),
                 window_buttons_width: 78.0,
-                has_foot: false,
+                foot_is: flux_views::FootIs::Off,
                 zoom: 1.0,
             };
             let seen = Seen {
@@ -433,7 +433,7 @@ mod tests {
                 sidebar: &HIDDEN,
                 main_area: &MainArea::new(Padding::NONE),
                 window_buttons_width: 78.0,
-                has_foot: false,
+                foot_is: flux_views::FootIs::Off,
                 zoom: 1.0,
             };
             let seen = Seen {
@@ -501,7 +501,7 @@ mod tests {
                 sidebar: &HIDDEN,
                 main_area: &MainArea::new(Padding::NONE),
                 window_buttons_width: 78.0,
-                has_foot: false,
+                foot_is: flux_views::FootIs::Off,
                 zoom: 1.0,
             };
             let seen = Seen {

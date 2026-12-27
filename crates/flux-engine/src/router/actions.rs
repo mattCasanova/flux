@@ -4,7 +4,7 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, editing, over, page, paste, refusal, scene, way_out};
+use super::{State, editing, foot, over, page, paste, refusal, scene, way_out};
 use crate::handed::Handed;
 use crate::typing::Undoing;
 
@@ -19,6 +19,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::ShowShortcuts => over::toggle_sheet(state),
         Action::ToggleSidebar => state.sidebar.toggle(),
         Action::SidebarRail => state.sidebar.toggle_rail(),
+        Action::ToggleFooter => foot::toggle(state),
         Action::Quit => way_out::quit(state),
         Action::NewTab => new_tab(state, handed.now),
         Action::NextTab => cycle_tab(state, Step::Next),

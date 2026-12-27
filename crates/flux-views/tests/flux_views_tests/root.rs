@@ -12,7 +12,7 @@ const SHOWN: Root<'static> = Root {
     sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
-    has_foot: false,
+    foot_is: flux_views::FootIs::Off,
     zoom: 1.0,
 };
 const PLACEHOLDER: &str = "Search tabs...";
@@ -61,6 +61,11 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
                 given.theme.ui.tab_text
             ),
             (
+                Icon::PanelBottom,
+                Rect::new(112.0, 9.0, 16.0, 16.0),
+                given.theme.ui.tab_text
+            ),
+            (
                 Icon::Plus,
                 Rect::new(16.0, 43.0, 16.0, 16.0),
                 given.theme.ui.tab_text
@@ -89,7 +94,7 @@ fn a_hidden_sidebar_draws_nothing_and_the_button_stays() {
             .all(|(_, color)| color != given.theme.ui.tab_bg)
     );
     assert_eq!(list.texts().count(), 0);
-    assert_eq!(list.icons().count(), 1);
+    assert_eq!(list.icons().count(), 2, "its button, and the foot's");
     assert_eq!(list.shaped().count(), 0, "its button is no longer on");
 }
 
@@ -272,7 +277,12 @@ fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
             "{on_it:?}"
         );
     }
-    for beside in [Point::new(38.0, 8.0), Point::new(53.5, 8.0)] {
+    // The foot's button is the 14 points after it, at this zoom.
+    assert_eq!(
+        TWICE.hit(HALF_THE_WINDOW, context, Point::new(53.5, 8.0)),
+        Some(Hit::Button(Action::ToggleFooter))
+    );
+    for beside in [Point::new(38.0, 8.0), Point::new(67.5, 8.0)] {
         assert_eq!(
             TWICE.hit(HALF_THE_WINDOW, context, beside),
             None,

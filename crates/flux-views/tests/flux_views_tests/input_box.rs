@@ -367,7 +367,7 @@ impl Seen {
             sidebar: &sidebar,
             main_area: &MainArea::new(Padding::NONE),
             window_buttons_width: 0.0,
-            has_foot: false,
+            foot_is: flux_views::FootIs::Off,
             zoom: 1.0,
         };
         Self {

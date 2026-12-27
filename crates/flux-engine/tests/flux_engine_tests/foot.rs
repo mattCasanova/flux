@@ -16,6 +16,8 @@ use crate::fakes::NotingShells;
 const ON_THE_FOLDER: Point = Point::new(245.0, 577.0);
 const ON_ITS_GROUND: Point = Point::new(990.0, 577.0);
 const OVER_THE_STRIP: Point = Point::new(600.0, 300.0);
+// In the title bar, after a Mac's own buttons and the sidebar's.
+const ON_ITS_BUTTON: Point = Point::new(120.0, 17.0);
 
 fn moves(panes: &mut Panes, to: Point) -> bool {
     panes.router.given(Input::PointerMoved(to))
@@ -96,6 +98,65 @@ fn a_press_on_the_strips_ground_is_no_panes_and_sends_no_shell_anything() {
     assert_eq!(panes.router.drawn(), before);
     let in_focus = panes.router.tabs().current_tab().map(Tab::focus);
     assert_eq!(in_focus, Some(upper));
+}
+
+// vim, less: a program that takes the whole screen has no prompt for the
+// strip's buttons, and has the strip's rows while it does. 32 rows with
+// the strip and 35 with none.
+#[test]
+fn the_strip_goes_while_the_program_in_focus_has_the_whole_screen_and_its_pane_has_the_room() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    assert_eq!(
+        (panes.headers(), panes.rows(pane)),
+        (vec!["/repo".to_owned()], 32)
+    );
+
+    assert!(panes.wrote(pane, "\x1b[?1049h"));
+    assert_eq!((panes.headers(), panes.rows(pane)), (Vec::new(), 35));
+    assert!(
+        !click(&mut panes.router, ON_THE_FOLDER),
+        "no button is there"
+    );
+
+    assert!(panes.wrote(pane, "\x1b[?1049l"));
+    assert_eq!(
+        (panes.headers(), panes.rows(pane)),
+        (vec!["/repo".to_owned()], 32)
+    );
+}
+
+// The strip says the pane in focus, so it is there for a prompt beside a
+// program that has its own pane's whole screen.
+#[test]
+fn the_strip_is_there_for_a_pane_in_focus_beside_one_whose_program_has_the_whole_screen() {
+    let mut panes = Panes::with_the_strip();
+    panes.router.act(Action::SplitRight);
+    let [left, right] = [0, 1].map(|index| every_pane(&panes.router)[index]);
+    panes.writes(left, &[in_folder("/one"), prompt()].concat());
+    panes.writes(right, &[in_folder("/two"), prompt()].concat());
+    panes.writes(right, "\x1b[?1049h");
+    assert_eq!(panes.headers(), [""; 0], "the one in focus has it");
+    panes.router.act(Action::FocusPaneLeft);
+    assert_eq!(panes.headers().last().map(String::as_str), Some("/one"));
+}
+
+// Its action, by the button beside the sidebar's in the title bar: for this
+// window, as the sidebar's key is, so nothing is asked of the settings file.
+#[test]
+fn the_strips_action_and_its_button_take_it_away_and_bring_it_back_and_save_nothing() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    panes.router.act(Action::ToggleFooter);
+    assert_eq!((panes.headers(), panes.rows(pane)), (Vec::new(), 35));
+    assert!(click(&mut panes.router, ON_ITS_BUTTON));
+    assert_eq!(
+        (panes.headers(), panes.rows(pane)),
+        (vec!["/repo".to_owned()], 32)
+    );
+    assert_eq!(panes.router.asked_to_save(), []);
 }
 
 pub(crate) const fn changed(files: usize, added: usize, removed: usize) -> Changed {

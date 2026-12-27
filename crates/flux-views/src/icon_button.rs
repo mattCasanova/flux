@@ -4,7 +4,7 @@ use flux_math::{Point, Rect};
 
 use crate::constants::{ICON_PADDING, ICON_SIZE, WASH_ALPHA, WASH_RADIUS};
 use crate::hit::Hit;
-use crate::tooltip::Tooltip;
+use crate::tooltip::{Tells, Tooltip};
 use crate::view::{Context, View};
 
 // Every button that is an icon is one of these, so each is marked
@@ -26,7 +26,7 @@ impl IconButton {
     // keys run it too, with nothing written for each button.
     pub(crate) fn tooltip(self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
         pointed_at(bounds, context).then_some(Tooltip {
-            action: self.action,
+            tells: Tells::Action(self.action),
             anchor: bounds,
         })
     }
@@ -77,7 +77,7 @@ mod tests {
 
     use super::{IconButton, icon_rect, wash_rect};
     use crate::hit::Hit;
-    use crate::tooltip::Tooltip;
+    use crate::tooltip::{Tells, Tooltip};
     use crate::view::View;
     use crate::view::tests::AsContext as _;
 
@@ -158,7 +158,7 @@ mod tests {
             assert_eq!(
                 button.tooltip(BOUNDS, given.context(Some(ON_IT))),
                 Some(Tooltip {
-                    action: Action::ToggleSidebar,
+                    tells: Tells::Action(Action::ToggleSidebar),
                     anchor: BOUNDS,
                 })
             );

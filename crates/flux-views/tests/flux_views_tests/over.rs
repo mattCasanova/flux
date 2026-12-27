@@ -20,7 +20,7 @@ const ROOT: Root<'static> = Root {
     sidebar: &SIDEBAR,
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
-    has_foot: false,
+    foot_is: flux_views::FootIs::Off,
     zoom: 1.0,
 };
 const SCRIM: Color = Color::new(0.0, 0.0, 0.0, 0.45);

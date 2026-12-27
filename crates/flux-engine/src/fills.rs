@@ -113,6 +113,13 @@ impl Fills {
         }
     }
 
+    pub(crate) const fn has_the_whole_screen(&self) -> bool {
+        match self {
+            Self::Shell(shell) => shell.has_the_whole_screen(),
+            Self::Reason(_) => false,
+        }
+    }
+
     // What the strip at the window's foot says of the pane.
     pub(crate) fn foot(&self) -> FootSays {
         match self {

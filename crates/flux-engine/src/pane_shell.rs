@@ -7,7 +7,7 @@ use flux_history::History;
 use flux_keys::{KeyboardReport, MouseDid, keyboard_report_bytes};
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{By, ChangesTold, Latest, Modes, PaneFrame, Selecting, Spot};
+use flux_paneframe::{By, ChangesTold, Latest, Modes, PaneFrame, Screen, Selecting, Spot};
 
 use crate::asks::{Asks, WheelGoes, read};
 use crate::branches::BranchRead;
@@ -218,6 +218,12 @@ impl PaneShell {
 
     pub(crate) const fn told(&self) -> &Told {
         &self.told
+    }
+
+    // Its program drew over the whole of it, as vim and less do, and has
+    // no prompt.
+    pub(crate) const fn has_the_whole_screen(&self) -> bool {
+        matches!(self.modes.in_front, Screen::Alternate)
     }
 
     pub(crate) const fn told_mut(&mut self) -> &mut Told {

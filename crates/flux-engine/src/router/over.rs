@@ -41,6 +41,7 @@ pub(super) fn gives_way_to(state: &mut State, action: Action) {
         | Action::FocusPaneDown
         | Action::ToggleSidebar
         | Action::SidebarRail
+        | Action::ToggleFooter
         | Action::OpenSettings
         | Action::Quit => {
             let _was_open = state.over.close();

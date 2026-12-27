@@ -14,13 +14,37 @@ use crate::view::{Context, View};
 const FONT: Font = Font::ui(TOOLTIP_TEXT_SIZE, Weight::Regular);
 
 // What a button does and the keys that do it too, in a box hung under
-// the button (`anchor`). Its bounds are the window's, which it stays
-// inside. The keys are read from the keymap, so a key the settings
-// file rebinds is the one shown.
+// the button (`anchor`), or over it where the window ends under it. Its
+// bounds are the window's, which it stays inside. The keys are read from
+// the keymap, so a key the settings file rebinds is the one shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Tooltip {
-    pub(crate) action: Action,
+    pub(crate) tells: Tells,
     pub(crate) anchor: Rect,
+}
+
+// What a press on the button does: an action, named as the menus name it,
+// or what no key does, in words of the button's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tells {
+    Action(Action),
+    Words(&'static str),
+}
+
+impl Tells {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Action(action) => action.label(),
+            Self::Words(words) => words,
+        }
+    }
+
+    fn keys(self, context: Context<'_>) -> Option<String> {
+        match self {
+            Self::Action(action) => context.keymap.chord_for(action).map(Chord::to_symbols),
+            Self::Words(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,8 +56,8 @@ struct Layout {
 
 impl Tooltip {
     fn layout(self, window: Rect, context: Context<'_>) -> Layout {
-        let label_width = context.text.width(self.action.label(), FONT);
-        let keys = context.keymap.chord_for(self.action).map(Chord::to_symbols);
+        let label_width = context.text.width(self.tells.label(), FONT);
+        let keys = self.tells.keys(context);
         let keys_width = keys
             .as_deref()
             .map_or(0.0, |keys| TOOLTIP_GAP + context.text.width(keys, FONT));
@@ -41,16 +65,17 @@ impl Tooltip {
         let middle = self.anchor.origin.x + self.anchor.size.width / 2.0;
         // On a whole point, so the box and its text land on the same pixels.
         let left = card::kept_in(middle - width / 2.0, width, window).round();
-        let top = self.anchor.bottom() + TOOLTIP_DROP;
+        let tall = context.text.line_height(FONT) + 2.0 * TOOLTIP_PADDING_Y;
+        let under = self.anchor.bottom() + TOOLTIP_DROP;
+        let top = if under + tall > window.bottom() {
+            self.anchor.origin.y - TOOLTIP_DROP - tall
+        } else {
+            under
+        };
         let text_left = left + TOOLTIP_PADDING_X;
         let text_top = top + TOOLTIP_PADDING_Y;
         Layout {
-            frame: Rect::new(
-                left,
-                top,
-                width,
-                context.text.line_height(FONT) + 2.0 * TOOLTIP_PADDING_Y,
-            ),
+            frame: Rect::new(left, top, width, tall),
             label: Point::new(text_left, text_top),
             keys: keys.map(|keys| {
                 let keys_left = text_left + label_width + TOOLTIP_GAP;
@@ -66,7 +91,7 @@ impl View for Tooltip {
         let layout = self.layout(bounds, context);
         card::ground(layout.frame, TOOLTIP_RADIUS, ui, list);
         list.text(Text {
-            content: self.action.label().to_owned(),
+            content: self.tells.label().to_owned(),
             origin: layout.label,
             font: FONT,
             color: ui.popup_file,
@@ -96,7 +121,7 @@ mod tests {
     use flux_math::{Point, Rect};
     use flux_testscene::{Given, SIDEBAR_CHORD, given};
 
-    use super::{Layout, Tooltip};
+    use super::{Layout, Tells, Tooltip};
     use crate::view::tests::AsContext as _;
     use crate::view::{Context, View};
 
@@ -110,7 +135,7 @@ mod tests {
 
     fn tip(anchor: Rect) -> Tooltip {
         Tooltip {
-            action: Action::ToggleSidebar,
+            tells: Tells::Action(Action::ToggleSidebar),
             anchor,
         }
     }

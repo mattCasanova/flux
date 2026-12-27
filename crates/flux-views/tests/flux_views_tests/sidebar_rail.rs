@@ -133,7 +133,7 @@ fn the_plus_over_the_icons_is_hit_marked_and_has_its_tooltip() {
         sidebar: &RAIL,
         main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
-        has_foot: false,
+        foot_is: flux_views::FootIs::Off,
         zoom: 1.0,
     }
     .draw(WINDOW, given.context(Some(ON_THE_PLUS)), &mut window);

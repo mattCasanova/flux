@@ -105,6 +105,10 @@ impl Panes {
         self.desk.end(pane);
     }
 
+    pub(crate) fn rows(&self, pane: PaneId) -> u16 {
+        self.desk.rows(pane)
+    }
+
     pub(crate) fn into_parts(self) -> (Router, Rc<Desk>) {
         (self.router, self.desk)
     }

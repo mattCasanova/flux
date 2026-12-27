@@ -192,6 +192,7 @@ mod tests {
     use crate::constants::SEARCH_PLACEHOLDER;
     use crate::hit::{Hit, SidebarHit};
     use crate::sidebar::{Sidebar, SidebarForm};
+    use crate::tooltip::Tells;
     use crate::view::View;
     use crate::view::tests::AsContext as _;
 
@@ -325,7 +326,10 @@ mod tests {
         let washes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
         assert_eq!(washes.first(), Some(&Rect::new(10.0, 37.0, 28.0, 28.0)));
         let tip = tooltip(BOUNDS, given.context(Some(ON_THE_PLUS)));
-        assert_eq!(tip.map(|tip| tip.action), Some(Action::NewTab));
+        assert_eq!(
+            tip.map(|tip| tip.tells),
+            Some(Tells::Action(Action::NewTab))
+        );
         assert_eq!(tooltip(BOUNDS, given.context(None)), None);
     }
 

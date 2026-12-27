@@ -2,12 +2,31 @@ use std::time::Instant;
 
 use flux_mux::Tab;
 use flux_notices::Notice;
-use flux_views::FootHit;
+use flux_views::{FootHit, FootIs};
 
 use super::State;
-use crate::contents::completions;
+use crate::contents::{completions, frames};
 use crate::picking::{Offered, Pick};
 use crate::typing::ReadBy;
+
+// The strip is there where the settings ask for it, but while the program
+// in the pane in focus has the whole screen (Matt, 2026-12-27): its buttons
+// are a prompt's, and vim has none. The panes have its room then.
+pub(super) fn is(state: &State) -> FootIs {
+    let focus = state.mux.current_tab().map(Tab::focus);
+    let is_taken = focus.is_some_and(|pane| frames::has_the_whole_screen(&state.contents, pane));
+    match (state.footer.show, is_taken) {
+        (false, _) => FootIs::Off,
+        (true, true) => FootIs::Away,
+        (true, false) => FootIs::Shown,
+    }
+}
+
+// Its key and its button: for this window, as the sidebar's key is, and
+// the settings file is not written.
+pub(super) const fn toggle(state: &mut State) {
+    state.footer.show = !state.footer.show;
+}
 
 // A press on the strip at the window's foot, which says the pane in focus of
 // the tab in front: its folder and its branch are buttons, and the rest of

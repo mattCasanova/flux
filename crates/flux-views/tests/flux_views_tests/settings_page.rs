@@ -26,7 +26,7 @@ const ROOT: Root<'static> = Root {
     sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
     main_area: &MainArea::new(Padding::new(10.0, 10.0)),
     window_buttons_width: 78.0,
-    has_foot: false,
+    foot_is: flux_views::FootIs::Off,
     zoom: 1.0,
 };
 // The main area: beside the sidebar, below the title bar.

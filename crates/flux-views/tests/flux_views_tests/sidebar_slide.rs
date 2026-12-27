@@ -29,7 +29,7 @@ const fn root(sidebar: &Sidebar) -> Root<'_> {
         sidebar,
         main_area: &MAIN_AREA,
         window_buttons_width: 78.0,
-        has_foot: false,
+        foot_is: flux_views::FootIs::Off,
         zoom: 1.0,
     }
 }

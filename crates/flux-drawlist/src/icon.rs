@@ -9,6 +9,7 @@ pub enum Icon {
     FolderFilled,
     GitBranch,
     Palette,
+    PanelBottom,
     PanelLeft,
     Plus,
     Search,

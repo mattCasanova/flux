@@ -300,6 +300,10 @@ impl PaneContent {
         self.fills.foot()
     }
 
+    pub(crate) const fn has_the_whole_screen(&self) -> bool {
+        self.fills.has_the_whole_screen()
+    }
+
     pub(crate) const fn row_changed(&mut self) -> bool {
         self.fills.row_changed()
     }

@@ -69,7 +69,7 @@ fn draw(folder: &Path) -> Result<(), Box<dyn Error>> {
         sidebar: &sidebar,
         main_area: &main_area,
         window_buttons_width: BUTTONS_WIDTH,
-        has_foot: false,
+        foot_is: flux_views::FootIs::Off,
         zoom: 1.0,
     };
     let given = full_of_text(root, renderer.cell(TERMINAL_FONT.size));

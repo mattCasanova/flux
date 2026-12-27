@@ -1119,6 +1119,11 @@ impl Desk {
         self.refusing.set(refusing);
     }
 
+    // How many rows a pane's terminal was last told it has.
+    pub(crate) fn rows(&self, pane: PaneId) -> u16 {
+        self.terminal(pane).borrow().size().rows
+    }
+
     // The panes a frame was taken of since the last look.
     pub(crate) fn takes(&self) -> Vec<PaneId> {
         self.takes.take()

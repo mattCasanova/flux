@@ -19,7 +19,7 @@ const ROOT: Root<'static> = Root {
     sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
-    has_foot: true,
+    foot_is: flux_views::FootIs::Shown,
     zoom: 1.0,
 };
 // 46 points at the window's foot, beside the sidebar.
@@ -134,7 +134,7 @@ fn the_strip_is_at_the_windows_foot_beside_the_sidebar_and_the_panes_end_over_it
         Rect::new(230.0, 34.0, 770.0, 520.0)
     );
     let without = Root {
-        has_foot: false,
+        foot_is: flux_views::FootIs::Off,
         zoom: 1.0,
         ..ROOT
     };
@@ -397,4 +397,24 @@ fn the_count_is_a_place_of_its_own_and_no_button() {
     assert!(!Hit::Foot(FootHit::Changes).shows_the_pointer());
     // Nothing is lit under the pointer.
     assert_eq!(drawn(&says, Some(ON_THE_COUNT)), drawn(&says, None));
+}
+
+// Hung over its button, as the window ends under it: 4 over, and a line of
+// 12-point text with 5 round it.
+#[test]
+fn a_button_under_the_pointer_says_what_a_press_on_it_does_over_itself() {
+    let says = in_a_repository();
+    let tip_at = |pointer: Point, tip: &str| {
+        let list = drawn(&says, Some(pointer));
+        list.texts()
+            .find(|text| text.content == tip)
+            .map(|text| text.origin.y)
+    };
+    let top = FOLDER.origin.y - 4.0 - (12.0 * 1.3 + 10.0);
+    let folders = tip_at(ON_THE_FOLDER, "Change working directory");
+    assert!(folders.is_some_and(|y| (y - (top + 5.0)).abs() < 0.001));
+    assert!(tip_at(ON_THE_BRANCH, "Change git branch").is_some());
+    assert_eq!(tip_at(ON_THE_BRANCH, "Change working directory"), None);
+    assert_eq!(tip_at(BETWEEN_THEM, "Change working directory"), None);
+    assert_eq!(tip_at(BETWEEN_THEM, "Change git branch"), None);
 }

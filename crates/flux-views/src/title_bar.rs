@@ -14,6 +14,8 @@ use crate::view::{Context, View};
 pub(crate) struct TitleBar {
     pub(crate) window_buttons_width: f32,
     pub(crate) sidebar_shown: bool,
+    // Whether the strip at the window's foot is asked for.
+    pub(crate) foot_shown: bool,
 }
 
 impl TitleBar {
@@ -25,17 +27,28 @@ impl TitleBar {
         }
     }
 
-    pub(crate) fn tooltip(self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
-        self.sidebar_button().tooltip(self.button(bounds), context)
+    const fn foot_button(self) -> IconButton {
+        IconButton {
+            icon: Icon::PanelBottom,
+            action: Action::ToggleFooter,
+            on: self.foot_shown,
+        }
     }
 
-    fn button(self, bounds: Rect) -> Rect {
-        Rect::new(
-            bounds.origin.x + self.window_buttons_width,
-            bounds.origin.y,
-            ICON_SIZE + 2.0 * ICON_PADDING,
-            bounds.size.height,
-        )
+    // The sidebar's first, then the foot's beside it.
+    fn buttons(self, bounds: Rect) -> [(IconButton, Rect); 2] {
+        let wide = ICON_SIZE + 2.0 * ICON_PADDING;
+        let left = bounds.origin.x + self.window_buttons_width;
+        let at = |nth: f32| Rect::new(left + nth * wide, bounds.origin.y, wide, bounds.size.height);
+        [
+            (self.sidebar_button(), at(0.0)),
+            (self.foot_button(), at(1.0)),
+        ]
+    }
+
+    pub(crate) fn tooltip(self, bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+        let mut buttons = self.buttons(bounds).into_iter();
+        buttons.find_map(|(button, at)| button.tooltip(at, context))
     }
 }
 
@@ -43,12 +56,14 @@ impl View for TitleBar {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         list.rect(bounds, context.theme.ui.titlebar_bg);
         list.rect(line_under(bounds), context.theme.ui.divider);
-        self.sidebar_button()
-            .draw(self.button(bounds), context, list);
+        for (button, at) in self.buttons(bounds) {
+            button.draw(at, context, list);
+        }
     }
 
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
-        self.sidebar_button().hit(self.button(bounds), context, at)
+        let mut buttons = self.buttons(bounds).into_iter();
+        buttons.find_map(|(button, place)| button.hit(place, context, at))
     }
 }
 
@@ -70,7 +85,7 @@ mod tests {
 
     use super::TitleBar;
     use crate::hit::Hit;
-    use crate::tooltip::Tooltip;
+    use crate::tooltip::{Tells, Tooltip};
     use crate::view::View;
     use crate::view::tests::AsContext as _;
 
@@ -78,6 +93,7 @@ mod tests {
     const ON_A_MAC: TitleBar = TitleBar {
         window_buttons_width: 78.0,
         sidebar_shown: false,
+        foot_shown: false,
     };
     const ELSEWHERE: TitleBar = TitleBar {
         window_buttons_width: 0.0,
@@ -106,17 +122,17 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebar_button_sits_right_of_the_windows_own_buttons() {
+    fn the_sidebars_button_sits_right_of_the_windows_own_and_the_foots_beside_it() {
         let given = given();
         let mut list = DrawList::new();
         ON_A_MAC.draw(BOUNDS, given.context(None), &mut list);
+        let color = given.theme.ui.tab_text;
         assert_eq!(
             list.icons().collect::<Vec<_>>(),
-            [(
-                Icon::PanelLeft,
-                Rect::new(84.0, 9.0, 16.0, 16.0),
-                given.theme.ui.tab_text
-            )]
+            [
+                (Icon::PanelLeft, Rect::new(84.0, 9.0, 16.0, 16.0), color),
+                (Icon::PanelBottom, Rect::new(112.0, 9.0, 16.0, 16.0), color),
+            ]
         );
     }
 
@@ -147,7 +163,7 @@ mod tests {
         assert_eq!(
             ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(90.0, 17.0)))),
             Some(Tooltip {
-                action: Action::ToggleSidebar,
+                tells: Tells::Action(Action::ToggleSidebar),
                 anchor: Rect::new(78.0, 0.0, 28.0, 34.0),
             })
         );
@@ -157,12 +173,44 @@ mod tests {
     }
 
     #[test]
-    fn where_the_window_has_no_buttons_of_its_own_the_button_starts_the_strip() {
+    fn where_the_window_has_no_buttons_of_its_own_the_buttons_start_the_strip() {
         let given = given();
         let mut list = DrawList::new();
         ELSEWHERE.draw(BOUNDS, given.context(None), &mut list);
         let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).collect();
-        assert_eq!(icons, [Rect::new(6.0, 9.0, 16.0, 16.0)]);
+        let both = [
+            Rect::new(6.0, 9.0, 16.0, 16.0),
+            Rect::new(34.0, 9.0, 16.0, 16.0),
+        ];
+        assert_eq!(icons, both);
+    }
+
+    // The second button, 28 points on: it runs its own action, is marked
+    // while the strip is asked for, and says what it does.
+    #[test]
+    fn the_foots_button_is_beside_the_sidebars_and_is_marked_while_the_foot_is_asked_for() {
+        let given = given();
+        let context = given.context(None);
+        for at in [Point::new(106.0, 0.0), Point::new(133.0, 33.0)] {
+            assert_eq!(
+                ON_A_MAC.hit(BOUNDS, context, at),
+                Some(Hit::Button(Action::ToggleFooter)),
+                "{at:?}"
+            );
+        }
+        let shown = TitleBar {
+            foot_shown: true,
+            ..ON_A_MAC
+        };
+        let wash = Rect::new(106.0, 3.0, 28.0, 28.0);
+        assert_eq!(shaped(shown, &given, None), [wash]);
+        assert_eq!(
+            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(120.0, 17.0)))),
+            Some(Tooltip {
+                tells: Tells::Action(Action::ToggleFooter),
+                anchor: Rect::new(106.0, 0.0, 28.0, 34.0),
+            })
+        );
     }
 
     #[test]
@@ -187,7 +235,7 @@ mod tests {
         for at in [
             Point::new(40.0, 17.0),
             Point::new(77.0, 17.0),
-            Point::new(106.0, 17.0),
+            Point::new(134.0, 17.0),
             Point::new(600.0, 17.0),
         ] {
             assert_eq!(ON_A_MAC.hit(BOUNDS, context, at), None, "{at:?}");

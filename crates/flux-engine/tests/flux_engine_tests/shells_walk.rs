@@ -33,7 +33,7 @@ use crate::completion::answer;
 use crate::dice::Dice;
 use crate::drive::{
     Around, DATE, LEFT_PRESS, LEFT_RELEASE, ON_THE_SEARCH, WINDOW, chord_of, every_pane, holds,
-    in_full, key_of, noting_around, panes_room, places,
+    in_full, key_of, noting_around, panes_room,
 };
 use crate::fakes::{Board, Disk, Keeper, ShellsRecord, Wanted, is_a_submit, is_an_ask};
 use crate::tab_rows::rows_drawn;
@@ -154,6 +154,11 @@ const OVER: [Action; 3] = [
     Action::ShowShortcuts,
 ];
 const OVER_EVERY: usize = 37;
+// The strip at the window's foot comes and goes, and every pane in front
+// is another height each time. Not by the dice, so the rest of the walk
+// goes as it did before there was a key for it.
+const FOOT: [Action; 1] = [Action::ToggleFooter];
+const FOOT_EVERY: usize = 47;
 // Those of a line being typed, all of them now and then.
 const EDITS: [Action; 4] = [Action::Copy, Action::Cut, Action::Undo, Action::Redo];
 const EDITS_EVERY: usize = 23;
@@ -366,6 +371,9 @@ struct Walk {
     // True while the key of the chord that pastes is handed in: what
     // that input sends is a paste, and no key's bytes.
     pasting: bool,
+    // Whether the strip at the window's foot is asked for: the walk
+    // alone asks, by the action. No shell of it takes the whole screen.
+    foot: bool,
     pastes_to_a_pane: usize,
     pastes_to_the_field: usize,
     folders_gone_to: usize,
@@ -425,6 +433,7 @@ impl Walk {
             wheel_turned: HashSet::new(),
             rests: 0,
             pasting: false,
+            foot: false,
             pastes_to_a_pane: 0,
             pastes_to_the_field: 0,
             folders_gone_to: 0,
@@ -589,6 +598,23 @@ impl Walk {
         self.wheel_turned.extend(scrolled);
     }
 
+    // Where the panes lie, worked out here: the strip at the window's
+    // foot, 46 points, takes its room where 120 are left over it.
+    fn room(&self) -> Rect {
+        let all = panes_room(&self.router, self.window);
+        let over = all.size.height - 46.0;
+        if self.foot && over >= 120.0 {
+            Rect::new(all.origin.x, all.origin.y, all.size.width, over)
+        } else {
+            all
+        }
+    }
+
+    fn places(&self) -> Vec<(PaneId, Rect)> {
+        let tab = self.router.tabs().current_tab();
+        tab.map_or_default(|tab| tab.places(self.room()))
+    }
+
     // The pane of the tab in front whose place the pointer is in.
     fn pane_under_the_pointer(&self) -> Option<PaneId> {
         let at = self.pointer?;
@@ -596,7 +622,7 @@ impl Walk {
         if menu_card(&self.drawn()).is_some_and(|card| card.contains(at)) {
             return None;
         }
-        places(&self.router, self.window)
+        self.places()
             .into_iter()
             .find(|(_, place)| place.contains(at))
             .map(|(pane, _)| pane)
@@ -1145,6 +1171,13 @@ impl Walk {
                 self.check(&format!("{when}, {action:?}"));
             }
         }
+        if step.is_multiple_of(FOOT_EVERY) {
+            for action in FOOT {
+                self.run(action);
+                self.foot = !self.foot;
+                self.check(&format!("{when}, {action:?}"));
+            }
+        }
     }
 
     // The settings page opens in a tab of its own, whose pane gets no
@@ -1271,7 +1304,7 @@ impl Walk {
     // A gap between two panes, if the tab in front has one, else the
     // sidebar's edge, if it shows.
     fn drag_something(&mut self) -> String {
-        let room = panes_room(&self.router, self.window);
+        let room = self.room();
         let gap = self
             .router
             .tabs()
@@ -1403,7 +1436,7 @@ impl Walk {
             (Vec::new(), Vec::new()),
             "after {after}: nothing but an input moves a pane's view"
         );
-        let on_screen = places(&self.router, self.window);
+        let on_screen = self.places();
         self.check_sizes(&on_screen, after);
         let list = self.drawn();
         self.check_the_rows(&list, after);
@@ -1479,7 +1512,7 @@ impl Walk {
                 "after {after}: {pane:?}, whose shell said it has ended, is closed"
             );
         }
-        let on_screen = places(&self.router, self.window);
+        let on_screen = self.places();
         for pane in open {
             assert_eq!(
                 self.shells.is_shown(pane),
@@ -1584,7 +1617,7 @@ impl Walk {
         let grown = |(pane, _): &(PaneId, Rect)| {
             self.shells.shows_a_box(*pane) && !self.box_grows(*pane).is_none()
         };
-        if places(&self.router, self.window).iter().any(grown) {
+        if self.places().iter().any(grown) {
             self.tall_boxes += 1;
         }
         let rows = rows_drawn(&list, self.router.theme());
@@ -1740,6 +1773,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
             [Action::Quit, Action::OpenSettings].contains(action)
                 || ACTIONS.contains(action)
                 || OVER.contains(action)
+                || FOOT.contains(action)
                 || EDITS.contains(action),
             "{action:?} is not in the walk"
         );

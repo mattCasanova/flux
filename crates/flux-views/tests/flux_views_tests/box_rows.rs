@@ -89,7 +89,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
         sidebar: &sidebar,
         main_area: &main_area,
         window_buttons_width: 0.0,
-        has_foot: false,
+        foot_is: flux_views::FootIs::Off,
         zoom: 1.0,
     };
     let area = whole.caret_area(window, context);

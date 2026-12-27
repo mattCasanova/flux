@@ -149,6 +149,9 @@ pub(crate) const FOOT_ICON: f32 = 13.0;
 pub(crate) const FOOT_ICON_GAP: f32 = 6.0;
 pub(crate) const FOOT_RADIUS: f32 = 5.0;
 pub(crate) const FOOT_TEXT_SIZE: f32 = 13.0;
+// What a press on each of its buttons does, said while the pointer is on it.
+pub(crate) const FOOT_FOLDER_TIP: &str = "Change working directory";
+pub(crate) const FOOT_BRANCH_TIP: &str = "Change git branch";
 // The count of what is changed, on the strip and in a header, the old Flux's: `3 · +58 −9`, with
 // a true minus sign, and `3+` where git listed more files than are read.
 pub(crate) const CHANGED_THEN_LINES: &str = " \u{b7} ";

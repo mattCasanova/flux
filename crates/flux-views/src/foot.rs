@@ -9,12 +9,13 @@ use flux_theme::Theme;
 
 use crate::changed::{self, Tone};
 use crate::constants::{
-    FOOT_CHIP_PAD, FOOT_GAP, FOOT_HOVER_EDGE, FOOT_HOVER_LIFT, FOOT_ICON, FOOT_ICON_GAP,
-    FOOT_INSET, FOOT_LIFT, FOOT_PAD, FOOT_RADIUS, FOOT_TEXT_SIZE, LINE,
+    FOOT_BRANCH_TIP, FOOT_CHIP_PAD, FOOT_FOLDER_TIP, FOOT_GAP, FOOT_HOVER_EDGE, FOOT_HOVER_LIFT,
+    FOOT_ICON, FOOT_ICON_GAP, FOOT_INSET, FOOT_LIFT, FOOT_PAD, FOOT_RADIUS, FOOT_TEXT_SIZE, LINE,
 };
 use crate::fit;
 use crate::hit::{FootHit, Hit};
 use crate::one_line::{as_a_line, folder_said};
+use crate::tooltip::{Tells, Tooltip};
 use crate::view::{Context, View};
 
 // The terminal's own font, as the old Flux's strip had: what it says is
@@ -39,6 +40,18 @@ pub struct FootSays {
     pub branch: Option<HiddenBytes>,
     // None where it is in no repository, or git has not said yet.
     pub changes: Option<Changed>,
+}
+
+// Whether the strip is there, as whoever keeps the settings and the shells
+// says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FootIs {
+    // The settings ask for none.
+    Off,
+    // Asked for, and away while the program in focus has the whole screen:
+    // the panes have its room.
+    Away,
+    Shown,
 }
 
 // The old Flux's strip of buttons at the window's foot, which is its
@@ -147,6 +160,27 @@ const fn is_a_button(part: FootHit) -> bool {
         FootHit::Folder | FootHit::Branch => true,
         FootHit::Changes | FootHit::Ground => false,
     }
+}
+
+// What a press on a button does, for the box over it.
+const fn tip_of(part: FootHit) -> Option<&'static str> {
+    match part {
+        FootHit::Folder => Some(FOOT_FOLDER_TIP),
+        FootHit::Branch => Some(FOOT_BRANCH_TIP),
+        FootHit::Changes | FootHit::Ground => None,
+    }
+}
+
+// Of the button under the pointer, which says what a press on it does:
+// its words alone do not.
+pub(crate) fn tooltip(bounds: Rect, context: Context<'_>) -> Option<Tooltip> {
+    let pointer = context.pointer?;
+    let chips = chips(bounds, context);
+    let chip = chips.into_iter().find(|chip| chip.at.contains(pointer))?;
+    Some(Tooltip {
+        tells: Tells::Words(tip_of(chip.part)?),
+        anchor: chip.at,
+    })
 }
 
 fn middle(of: Rect, tall: f32) -> f32 {

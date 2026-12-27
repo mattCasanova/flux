@@ -5,7 +5,7 @@ use flux_math::{Point, Rect};
 use flux_mux::PaneId;
 
 use crate::constants::{FOOT_HEIGHT, FOOT_LEAST_ABOVE, TITLE_BAR_HEIGHT};
-use crate::foot::FootStrip;
+use crate::foot::{self, FootIs, FootStrip};
 use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
@@ -22,8 +22,7 @@ pub struct Root<'a> {
     pub sidebar: &'a Sidebar,
     pub main_area: &'a MainArea,
     pub window_buttons_width: f32,
-    // Whether the settings ask for the strip at the window's foot.
-    pub has_foot: bool,
+    pub foot_is: FootIs,
     // How many of the window's points one of Flux's is: all Flux shows is
     // drawn that many times as large as it is laid out. But for the title
     // bar, which holds the window's own buttons: it keeps its size, so it
@@ -44,6 +43,7 @@ impl Root<'_> {
         TitleBar {
             window_buttons_width: self.window_buttons_width,
             sidebar_shown: self.sidebar.shown(),
+            foot_shown: !matches!(self.foot_is, FootIs::Off),
         }
     }
 
@@ -205,7 +205,7 @@ impl Root<'_> {
     fn foot(self, bounds: Rect) -> Option<Rect> {
         let beside = self.beside_the_sidebar(bounds);
         let above = beside.size.height - FOOT_HEIGHT;
-        (self.has_foot && above >= FOOT_LEAST_ABOVE).then(|| {
+        (self.foot_is == FootIs::Shown && above >= FOOT_LEAST_ABOVE).then(|| {
             Rect::new(
                 beside.origin.x,
                 beside.origin.y + above,
@@ -296,11 +296,14 @@ impl View for Root<'_> {
         }
         // Last, so it lies over whatever is under its button. The
         // pointer is on one button at most, so there is one at most.
-        let tooltip = self.title_bar_tooltip(layout.title_bar, below).or_else(|| {
-            layout
-                .sidebar
-                .and_then(|sidebar| sidebar::tooltip(sidebar, below))
-        });
+        let tooltip = self
+            .title_bar_tooltip(layout.title_bar, below)
+            .or_else(|| {
+                layout
+                    .sidebar
+                    .and_then(|sidebar| sidebar::tooltip(sidebar, below))
+            })
+            .or_else(|| layout.foot.and_then(|foot| foot::tooltip(foot, below)));
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
         }
@@ -353,6 +356,7 @@ mod tests {
     use flux_math::{Padding, Rect};
 
     use super::{Layout, Root};
+    use crate::foot::FootIs;
     use crate::main_area::MainArea;
     use crate::sidebar::{Sidebar, SidebarForm};
 
@@ -361,7 +365,7 @@ mod tests {
         sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
         main_area: &MainArea::new(Padding::NONE),
         window_buttons_width: 78.0,
-        has_foot: false,
+        foot_is: FootIs::Off,
         zoom: 1.0,
     };
     const HIDDEN: Root<'static> = Root {

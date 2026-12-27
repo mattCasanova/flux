@@ -3,7 +3,7 @@ use flux_math::{Point, Rect};
 use flux_mux::PaneId;
 use flux_views::{Context, Hit, OutputSpot, PaneSpot, Root, View as _};
 
-use super::{State, blink, keys, pointer};
+use super::{State, blink, foot, keys, pointer};
 use crate::handed::Handed;
 
 pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
@@ -65,12 +65,12 @@ pub(super) fn caret_area(state: &State, handed: Handed<'_>) -> Option<Rect> {
 }
 
 // Built for one draw or one hit: it holds nothing of its own.
-const fn root<'a>(state: &'a State, handed: Handed<'_>) -> Root<'a> {
+fn root<'a>(state: &'a State, handed: Handed<'_>) -> Root<'a> {
     Root {
         sidebar: &state.sidebar,
         main_area: &state.main_area,
         window_buttons_width: state.window.buttons_width,
-        has_foot: state.footer.show,
+        foot_is: foot::is(state),
         zoom: handed.zoom,
     }
 }

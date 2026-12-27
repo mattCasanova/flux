@@ -56,6 +56,7 @@ pub const MENUS: [Menu; 7] = [
             Entry::Separator,
             Entry::Action(Action::ToggleSidebar),
             Entry::Action(Action::SidebarRail),
+            Entry::Action(Action::ToggleFooter),
             Entry::Separator,
             Entry::System(SystemItem::Fullscreen),
         ],

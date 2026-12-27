@@ -37,6 +37,7 @@ actions! {
         ShowShortcuts => "show_shortcuts", "Keyboard shortcuts";
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
         SidebarRail => "sidebar_rail", "Shrink sidebar to icons";
+        ToggleFooter => "toggle_footer", "Toggle footer";
         OpenSettings => "open_settings", "Settings";
         Quit => "quit", "Quit Flux";
     }
@@ -142,7 +143,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 22] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 23] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -179,6 +180,7 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 22] {
         (Action::ShowShortcuts, letter(leader, '/')),
         (Action::ToggleSidebar, letter(leader, 'b')),
         (Action::SidebarRail, letter(sibling, 'b')),
+        (Action::ToggleFooter, letter(leader, 'j')),
         (Action::OpenSettings, letter(settings, ',')),
         (Action::Quit, letter(leader, 'q')),
     ]

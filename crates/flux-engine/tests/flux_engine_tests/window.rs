@@ -65,10 +65,11 @@ fn the_theme_colors_are_the_ones_drawn() {
         [
             theme.ui.tab_text,
             theme.ui.tab_text,
+            theme.ui.tab_text,
             theme.ui.input_dim,
             theme.ui.tab_focused_text
         ],
-        "the two buttons', the search field's and the tab's"
+        "the three buttons', the search field's and the tab's"
     );
     let texts: Vec<Color> = list.texts().map(|text| text.color).collect();
     assert_eq!(texts, [theme.ui.input_dim, theme.ui.tab_focused_text]);
