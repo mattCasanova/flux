@@ -9,6 +9,7 @@ use crate::{color, constants};
 pub enum Setting {
     TextSize,
     Font,
+    AllFonts,
     LineHeight,
     Bold,
     Italic,
@@ -46,6 +47,7 @@ impl Setting {
             Self::Color(slot) => return Cow::Owned(slot.label()),
             Self::TextSize => constants::TEXT_SIZE,
             Self::Font => constants::FONT,
+            Self::AllFonts => constants::ALL_FONTS,
             Self::LineHeight => constants::LINE_HEIGHT,
             Self::Bold => constants::BOLD,
             Self::Italic => constants::ITALIC,
@@ -76,6 +78,7 @@ impl Setting {
             Self::Color(slot) => color::detail(slot),
             Self::TextSize => constants::TEXT_SIZE_DETAIL,
             Self::Font => constants::FONT_DETAIL,
+            Self::AllFonts => constants::ALL_FONTS_DETAIL,
             Self::LineHeight => constants::LINE_HEIGHT_DETAIL,
             Self::Bold => constants::BOLD_DETAIL,
             Self::Italic => constants::ITALIC_DETAIL,

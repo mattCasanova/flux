@@ -14,8 +14,8 @@ use flux_testscene::{Given, default_theme, given};
 use flux_theme::Themes;
 use flux_views::{
     BoxMenu, BoxShown, Context, FootSays, Frames, Hit, MainArea, Menu, MenuHit, MenuKind, MenuRow,
-    MenuRows, MenuTone, OpenMenu, PageHit, PageShown, Root, RowSays, Sidebar, SidebarForm,
-    TextField, View as _,
+    MenuRows, MenuSearch, MenuTone, OpenMenu, PageHit, PageShown, Root, RowSays, Sidebar,
+    SidebarForm, TextField, View as _,
 };
 
 use crate::helpers::AsContext as _;
@@ -41,7 +41,7 @@ const NUMBER: Rect = Rect::new(856.0, 117.0, 88.0, 26.0);
 const MORE: Rect = Rect::new(944.0, 117.0, 26.0, 26.0);
 // "Font", the second, and "Bold", the fourth.
 const FONT_LIST: Rect = Rect::new(740.0, 173.0, 230.0, 26.0);
-const BOLD_TRACK: Rect = Rect::new(930.0, 287.0, 40.0, 22.0);
+const BOLD_TRACK: Rect = Rect::new(930.0, 343.0, 40.0, 22.0);
 // The theme's, the first row of the second section: against the row's
 // right end, and wider than a field.
 const THEME_BOX: Rect = Rect::new(740.0, 117.0, 230.0, 26.0);
@@ -69,6 +69,8 @@ struct Kept {
     file: Option<PathBuf>,
     // The list open under a row's control.
     list: Option<(usize, Menu, Titles)>,
+    // What that list is searched for, where it is one that is searched.
+    looked_for: Option<String>,
 }
 
 // What a list offers: the title of each built-in theme, the first of them
@@ -111,6 +113,7 @@ impl Kept {
             typing: None,
             file: None,
             list: None,
+            looked_for: None,
         }
     }
 
@@ -161,10 +164,20 @@ impl Frames for Kept {
             typing: self.typing.as_ref().map(|(row, field)| (*row, field)),
             file: self.file.as_deref(),
             list: self.list.as_ref().map(|(row, menu, titles)| {
+                let kind = match &self.looked_for {
+                    None => MenuKind::Hung,
+                    Some(looked_for) => MenuKind::Searched {
+                        keys: "the keys",
+                        search: MenuSearch {
+                            looked_for,
+                            placeholder: "type to search",
+                        },
+                    },
+                };
                 let open = OpenMenu {
                     menu,
                     rows: titles,
-                    kind: MenuKind::Hung,
+                    kind,
                     detail: None,
                 };
                 (*row, open)
@@ -287,7 +300,7 @@ fn each_part_of_a_row_is_where_it_is_drawn_and_is_what_a_point_there_hits() {
     assert_eq!(on_the_page(&kept, 957.0, 130.0), row(0, Part::More));
     assert_eq!(on_the_page(&kept, 500.0, 130.0), row(0, Part::Body));
     assert_eq!(on_the_page(&kept, 885.0, 186.0), row(1, Part::Control));
-    assert_eq!(on_the_page(&kept, 950.0, 298.0), row(3, Part::Control));
+    assert_eq!(on_the_page(&kept, 950.0, 354.0), row(4, Part::Control));
     // A control's own edges, and a point just off it, which is its row's.
     assert_eq!(on_the_page(&kept, 830.0, 117.0), row(0, Part::Less));
     assert_eq!(on_the_page(&kept, 829.0, 117.0), row(0, Part::Body));
@@ -315,28 +328,31 @@ fn a_number_is_in_the_middle_of_its_stepper_between_its_two_marks() {
 #[test]
 fn a_toggles_knob_is_at_the_far_end_when_it_is_on() {
     let given = given();
-    let list = drawn(&Kept::at(Place::default()));
     let white = Color::new(1.0, 1.0, 1.0, 1.0);
-    let knobs: Vec<Rect> = list
-        .rects()
-        .filter(|(_, color)| *color == white)
-        .map(|(rect, _)| rect)
-        .collect();
-    // Bold is off and "Bright bold text", four rows below it, on.
+    let knobs = |list: &DrawList| -> Vec<Rect> {
+        let rects = list.rects().filter(|(_, color)| *color == white);
+        rects.map(|(rect, _)| rect).collect()
+    };
+    let tracks = |list: &DrawList| -> Vec<(Rect, Color)> {
+        let rects = list.rects();
+        rects
+            .filter(|(rect, _)| rect.size == BOLD_TRACK.size)
+            .collect()
+    };
+    // Bold is off.
+    let first = drawn(&Kept::at(Place::default()));
+    let off = knobs(&first);
     assert!(
-        knobs.contains(&Rect::new(933.0, 290.0, 16.0, 16.0)),
-        "{knobs:?}"
+        off.contains(&Rect::new(933.0, 346.0, 16.0, 16.0)),
+        "{off:?}"
     );
-    assert!(
-        knobs.contains(&Rect::new(951.0, 514.0, 16.0, 16.0)),
-        "{knobs:?}"
-    );
-    let tracks: Vec<_> = list
-        .rects()
-        .filter(|(rect, _)| rect.size == BOLD_TRACK.size)
-        .collect();
-    assert!(tracks.contains(&(BOLD_TRACK, given.theme.ui.divider)));
-    assert!(tracks.contains(&(Rect::new(930.0, 511.0, 40.0, 22.0), given.theme.ui.accent)));
+    assert!(tracks(&first).contains(&(BOLD_TRACK, given.theme.ui.divider)));
+    // "Bright bold text" is on: the last in view with the page a row down.
+    let down = drawn(&Kept::at(scrolled(1, 8)));
+    let on = knobs(&down);
+    assert!(on.contains(&Rect::new(951.0, 514.0, 16.0, 16.0)), "{on:?}");
+    let lit = (Rect::new(930.0, 511.0, 40.0, 22.0), given.theme.ui.accent);
+    assert!(tracks(&down).contains(&lit));
 }
 
 #[test]
@@ -407,8 +423,8 @@ fn a_short_page_says_the_rows_off_both_its_ends() {
         Some(Point::new(970.0 - wide, 60.0 + (26.0 - 14.95) / 2.0))
     );
     let names = said(&list, LABEL);
-    assert!(names.contains(&"Line height") && names.contains(&"Padding across"));
-    assert!(!names.contains(&"Font") && !names.contains(&"Padding down"));
+    assert!(names.contains(&"List all fonts") && names.contains(&"Italic"));
+    assert!(!names.contains(&"Font") && !names.contains(&"Padding across"));
 }
 
 #[test]
@@ -702,6 +718,60 @@ fn a_rows_list_hangs_under_its_control_and_is_the_menus_to_hit() {
         PageHit::Row(0, Part::Control),
         "the control it hangs from is the page's still"
     );
+}
+
+// A field's line, nine rows and the keys' line, each 25, and 5 round them.
+// 320 wide, wider than the box it hangs from, whatever its rows.
+#[test]
+fn a_list_that_is_searched_has_a_field_over_its_rows_and_is_one_width_with_any_rows() {
+    let searched = |looked_for: &str, titles: Titles| {
+        let mut menu = Menu::at(0);
+        menu.fit(9, titles.count());
+        Kept {
+            list: Some((0, menu, titles)),
+            looked_for: Some(looked_for.to_owned()),
+            ..Kept::listing(0)
+        }
+    };
+    let card_of = |drawn: &DrawList| {
+        let cards: Vec<Rect> = outlines(drawn)
+            .into_iter()
+            .filter(|(rect, outline)| outline.is_some() && rect.size.height > 50.0)
+            .map(|(rect, _)| rect)
+            .collect();
+        let [card] = cards[..] else {
+            panic!("one card, not {cards:?}");
+        };
+        card
+    };
+    let given = given();
+    let all = searched("", Titles::of_the_themes());
+    let every = drawn(&all);
+    let card = card_of(&every);
+    assert_eq!((card.size.width, card.size.height), (320.0, 285.0));
+    assert!((card.right() - THEME_BOX.right()).abs() < f32::EPSILON);
+    let says = |drawn: &DrawList, words: &str| drawn.texts().any(|text| text.content == words);
+    assert!(says(&every, "type to search"));
+    assert!(says(&every, "1 of 35"), "how many, at the field's right");
+    assert!(says(&every, "the keys"));
+    assert_eq!(
+        ROOT.menu_rows_in_view(WINDOW, context(&given, &all, None)),
+        Some(9)
+    );
+    // The field is the first line: the rows start under it.
+    let at = |y: f32| hit_in(WINDOW, &all, Point::new(card.origin.x + 20.0, y));
+    assert_eq!(at(153.0 + 25.0), Some(Hit::Menu(MenuHit::Row(0))));
+
+    let one = searched("nord", Titles(vec!["Nord".to_owned()]));
+    let found = drawn(&one);
+    assert_eq!(card_of(&found).size.width, 320.0);
+    assert!(says(&found, "nord") && !says(&found, "type to search"));
+
+    let none = searched("zzz", Titles(Vec::new()));
+    let nothing = drawn(&none);
+    let short = card_of(&nothing);
+    assert_eq!((short.size.width, short.size.height), (320.0, 60.0));
+    assert!(says(&nothing, "zzz"), "the field is there with no row");
 }
 
 #[test]

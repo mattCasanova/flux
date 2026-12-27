@@ -6,9 +6,9 @@ use crate::constants::{
     COMPLETION_SHOW_HIDDEN, CURSOR_BLINK, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE,
     FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES, SHELL_LOGIN,
     SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT,
-    TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_FONT_FAMILY, UI_FONT_SIZE,
-    UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL, WINDOW_PADDING_VERTICAL,
-    WINDOW_TITLE, WINDOW_WIDTH,
+    TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_ALL_FONTS, UI_FONT_FAMILY,
+    UI_FONT_SIZE, UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
+    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
 use crate::value;
@@ -143,10 +143,6 @@ pub struct Footer {
 
 // `[ui]`: the text of Flux's own screens, apart from the terminal's.
 #[derive(Clone, Debug, PartialEq)]
-#[expect(
-    clippy::struct_field_names,
-    reason = "each is named as its line of the settings file is"
-)]
 pub struct Ui {
     // The size of their main text, in points.
     pub font_size: f32,
@@ -155,6 +151,10 @@ pub struct Ui {
     // How heavy their plain words are. One that stands out among them is
     // a step heavier.
     pub font_weight: UiWeight,
+    // The settings page offers every font installed for the terminal, and
+    // not only those the system marks as monospace: some that are, are
+    // not marked.
+    pub all_fonts: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,6 +279,7 @@ impl Config {
                 font_size: value::read(table, &UI_FONT_SIZE, problems),
                 font_family: value::read(table, &UI_FONT_FAMILY, problems),
                 font_weight: value::read(table, &UI_FONT_WEIGHT, problems),
+                all_fonts: value::read(table, &UI_ALL_FONTS, problems),
             },
             input: Input {
                 color: value::read(table, &INPUT_COLOR, problems),

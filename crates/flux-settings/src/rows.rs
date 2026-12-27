@@ -86,6 +86,7 @@ fn kind(setting: Setting) -> Kind {
         Setting::Theme => Kind::Theme,
         Setting::InterfaceWeight => Kind::Weight,
         Setting::Color(slot) => Kind::Color(slot),
+        Setting::AllFonts => toggle(|config| config.ui.all_fonts, Change::AllFonts),
         Setting::Bold => toggle(
             |config| config.font.weight == FontWeight::Bold,
             Change::Bold,

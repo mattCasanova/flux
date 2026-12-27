@@ -229,13 +229,14 @@ impl Page {
         self.list.take().is_some()
     }
 
-    // The one at `index` of the list is picked, and the list closes.
+    // The one shown at `index` of the list is picked, and the list closes.
     pub(crate) fn pick_in_the_list(&mut self, index: usize) -> bool {
         let Some(list) = self.list.take() else {
             return false;
         };
-        if let Some(setting) = self.setting_of(list.row()) {
-            let outcome = flux_settings::chosen(setting, index, &self.has);
+        let offered = list.offered_at(index);
+        if let Some((setting, among_all)) = self.setting_of(list.row()).zip(offered) {
+            let outcome = flux_settings::chosen(setting, among_all, &self.has);
             self.act(list.row(), setting, outcome);
         }
         true

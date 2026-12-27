@@ -32,7 +32,7 @@ use flux_engine::{
     FaceNamed, Handed, Lens, MakeShell, News, NoShell, NotSaved, PaneRules, PathsAsked, Router,
     Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
-use flux_font::{Measure as _, TerminalFace, Weight};
+use flux_font::{Families, Measure as _, TerminalFace, Weight};
 use flux_history::Entry;
 use flux_input::{Button, Composing, Input, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
@@ -428,6 +428,24 @@ const fn three_tabs() -> [Step; 3] {
     ]
 }
 
+const FONTS_INSTALLED: [&str; 14] = [
+    "American Typewriter",
+    "Avenir",
+    "Avenir Next",
+    "Baskerville",
+    "Courier New",
+    "Didot",
+    "Futura",
+    "Georgia",
+    "Helvetica",
+    "Helvetica Neue",
+    "Menlo",
+    "New York",
+    "Optima",
+    "Palatino",
+];
+const FONTS_LOOKED_FOR: &str = "ne";
+
 // The settings page in a tab of its own, its second row with the keys.
 const fn settings_page() -> [Step; 3] {
     [
@@ -472,6 +490,33 @@ fn settings_colors() -> Vec<Step> {
     .collect()
 }
 
+// Its fifth section, with the list of fonts open under the row of Flux's
+// own: more than are seen at once, so it has a field, and what is typed
+// there leaves the families with it in their names.
+fn settings_fonts() -> Vec<Step> {
+    let key = |key| Step::Give(Input::Key(named(key)));
+    let installed = Families {
+        every: FONTS_INSTALLED.map(str::to_owned).into(),
+        monospace: Vec::new(),
+    };
+    let to_the_row = [
+        Step::Tell(News::Fonts(installed.into())),
+        Step::Run(Action::OpenSettings),
+        key(NamedKey::Tab),
+        key(NamedKey::Tab),
+        key(NamedKey::Tab),
+        key(NamedKey::Tab),
+        key(NamedKey::ArrowDown),
+        key(NamedKey::ArrowDown),
+        key(NamedKey::Enter),
+    ];
+    let looked_for = FONTS_LOOKED_FOR.chars();
+    to_the_row
+        .into_iter()
+        .chain(looked_for.map(|letter| Step::Give(Input::Key(typed(&letter.to_string())))))
+        .collect()
+}
+
 fn scenes() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         (DEFAULT_SCENE, vec![]),
@@ -502,6 +547,7 @@ fn scenes() -> Vec<(&'static str, Vec<Step>)> {
         ("settings", settings_page().into()),
         ("settings-themes", settings_themes()),
         ("settings-colors", settings_colors()),
+        ("settings-fonts", settings_fonts()),
         // What the thread that writes the settings file tells when
         // the file is one it may not change.
         (

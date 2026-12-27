@@ -180,3 +180,25 @@ fn a_font_is_not_typed() {
         Err("Font is not typed".to_owned())
     );
 }
+
+// Some monospace fonts are not marked as one: with every font listed the
+// terminal's row offers them all, and the interface's is as it was.
+#[test]
+fn with_every_font_listed_the_terminals_list_is_of_them_all() {
+    let mut config = on("Menlo", "");
+    config.ui.all_fonts = true;
+    assert_eq!(
+        said(Setting::Font, &config),
+        pairs(&[
+            ("Avenir", false),
+            ("Courier", false),
+            ("Helvetica", false),
+            ("Menlo", true)
+        ])
+    );
+    assert_eq!(said(Setting::InterfaceFont, &config).len(), 5);
+    assert_eq!(
+        chosen(Setting::Font, 0, &has(&config)),
+        Outcome::Set(Change::Font("Avenir".to_owned()))
+    );
+}

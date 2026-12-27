@@ -13,6 +13,7 @@ use crate::setting::Setting;
 pub enum Change {
     TextSize(f32),
     Font(String),
+    AllFonts(bool),
     LineHeight(f32),
     Bold(bool),
     Italic(bool),
@@ -46,6 +47,7 @@ impl Change {
         match self {
             Self::TextSize(_) => Setting::TextSize,
             Self::Font(_) => Setting::Font,
+            Self::AllFonts(_) => Setting::AllFonts,
             Self::LineHeight(_) => Setting::LineHeight,
             Self::Bold(_) => Setting::Bold,
             Self::Italic(_) => Setting::Italic,
@@ -75,6 +77,7 @@ impl Change {
         match self {
             Self::TextSize(size) => config.font.size = *size,
             Self::Font(family) => config.font.family.clone_from(family),
+            Self::AllFonts(on) => config.ui.all_fonts = *on,
             Self::LineHeight(height) => config.font.line_height = *height,
             Self::Bold(on) => config.font.weight = weight(*on),
             Self::Italic(on) => config.font.style = style(*on),
@@ -120,6 +123,7 @@ impl Change {
             Self::Color(..) => return None,
             Self::TextSize(size) => rows::FONT_SIZE.set_to(*size),
             Self::Font(family) => rows::FONT_FAMILY.set_to(family),
+            Self::AllFonts(on) => rows::UI_ALL_FONTS.set_to(*on),
             Self::LineHeight(height) => rows::FONT_LINE_HEIGHT.set_to(*height),
             Self::Bold(on) => rows::FONT_WEIGHT.set_to(weight(*on)),
             Self::Italic(on) => rows::FONT_STYLE.set_to(style(*on)),

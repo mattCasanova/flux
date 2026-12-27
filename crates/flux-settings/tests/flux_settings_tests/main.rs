@@ -24,9 +24,10 @@ mod weight;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 22] = [
+const ALL: [Setting; 23] = [
     Setting::TextSize,
     Setting::Font,
+    Setting::AllFonts,
     Setting::LineHeight,
     Setting::Bold,
     Setting::Italic,
@@ -275,6 +276,13 @@ fn toggles() -> Vec<Case> {
             Part::Body,
             Change::Italic(true),
             "[font] style = \"italic\"",
+        ),
+        case(
+            Setting::AllFonts,
+            [off.clone(), on.clone()],
+            Part::Control,
+            Change::AllFonts(true),
+            "[ui] all_fonts = true",
         ),
         case(
             Setting::BoldIsBright,
@@ -650,7 +658,7 @@ fn a_row_pressed_has_the_keys_and_the_page_stays_where_it_is() {
     place.scroll_down(2, 4);
     place.focus_on_row(4);
     assert_eq!((place.focus(), place.first_row()), (Some(4), 2));
-    assert_eq!(place.setting_in_focus(), Some(Setting::Italic));
+    assert_eq!(place.setting_in_focus(), Some(Setting::Bold));
     place.focus_on_row(99);
     assert_eq!(place.focus(), Some(last()), "no further than the last");
 }

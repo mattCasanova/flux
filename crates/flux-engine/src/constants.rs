@@ -164,9 +164,12 @@ pub(crate) const SEARCH_KEYS: &str =
 // In a command of several lines, which has one row there.
 pub(crate) const A_LINE_END: &str = "\u{21b5}";
 
-// Beside each thing a list on the settings page offers: there is the one
-// list, of themes.
+// Beside each thing a list on the settings page offers.
 pub(crate) const CHOICE_ICON: Icon = Icon::Palette;
+// A list of more than this is searched: the fonts installed are hundreds.
+pub(crate) const LIST_SEARCHED_PAST: usize = 9;
+pub(crate) const LIST_KEYS: &str = "\u{2191} \u{2193} to navigate    enter to pick    esc to close";
+pub(crate) const LIST_PLACEHOLDER: &str = "type to search";
 
 // The old Flux's words on the card beside a menu's row: what the row is, with
 // its size or how many it holds after the mark, and when it changed.

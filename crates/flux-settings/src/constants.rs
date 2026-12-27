@@ -11,6 +11,7 @@ pub const SECTIONS: &[Section] = &[
         rows: &[
             Setting::TextSize,
             Setting::Font,
+            Setting::AllFonts,
             Setting::LineHeight,
             Setting::Bold,
             Setting::Italic,
@@ -57,6 +58,8 @@ pub(crate) const TEXT_SIZE: &str = "Text size";
 pub(crate) const TEXT_SIZE_DETAIL: &str = "Terminal text, in points";
 pub(crate) const FONT: &str = "Font";
 pub(crate) const FONT_DETAIL: &str = "A monospace font, for the terminal's text";
+pub(crate) const ALL_FONTS: &str = "List all fonts";
+pub(crate) const ALL_FONTS_DETAIL: &str = "Offer every font above, not only monospace ones";
 pub(crate) const LINE_HEIGHT: &str = "Line height";
 pub(crate) const LINE_HEIGHT_DETAIL: &str = "Row height as a multiple of the text size";
 pub(crate) const BOLD: &str = "Bold";

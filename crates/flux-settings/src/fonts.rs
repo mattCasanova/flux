@@ -9,7 +9,8 @@ use crate::rows::{Choice, Outcome};
 // from a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
-    // The terminal's, of the families whose letters are all one width.
+    // The terminal's, of the families whose letters are all one width, or
+    // of them all where the settings say to list them all.
     Terminal,
     // That of Flux's own screens: any family, or the system's own, which
     // the settings file says with no name at all.
@@ -39,6 +40,7 @@ impl Which {
     fn offered(self, has: &Has) -> Vec<&str> {
         let named = self.named(has);
         let (first, installed) = match self {
+            Self::Terminal if has.config.ui.all_fonts => (None, &has.fonts.every),
             Self::Terminal => (None, &has.fonts.monospace),
             Self::Interface => (Some(""), &has.fonts.every),
         };

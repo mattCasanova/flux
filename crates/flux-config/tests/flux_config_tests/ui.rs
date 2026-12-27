@@ -115,3 +115,15 @@ fn a_weight_that_is_none_of_the_three_is_a_problem_and_normal_is_kept() {
     assert!(said[0].starts_with("[ui] font_weight"), "{said:?}");
     assert_eq!(loaded.config.ui.font_weight, UiWeight::Normal);
 }
+
+#[test]
+fn whether_every_font_is_listed_is_read_and_is_off_where_the_file_does_not_say() {
+    assert!(!loaded("").config.ui.all_fonts);
+    let on = loaded("[ui]\nall_fonts = true\n");
+    assert!(on.config.ui.all_fonts);
+    assert_eq!(on.problems, []);
+    assert_eq!(
+        rows::UI_ALL_FONTS.set_to(true).to_string(),
+        "[ui] all_fonts = true"
+    );
+}

@@ -13,7 +13,7 @@ use crate::card::{self, Ink, line, middle};
 use crate::constants::{
     CARD_MARGIN, MENU_BAR_INSET, MENU_BAR_LEAST, MENU_BAR_WIDTH, MENU_ICON, MENU_ICON_GAP,
     MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING,
-    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TITLED_LINES, TITLED_MOST_ROWS,
+    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, SEARCHED_WIDTH, TITLED_LINES, TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
@@ -57,7 +57,9 @@ impl<'a> MenuView<'a> {
     const fn most_and_lines(self) -> (usize, usize) {
         match self.open.kind {
             MenuKind::Names | MenuKind::Hung => (MENU_MOST_ROWS, 0),
-            MenuKind::Titled { .. } | MenuKind::Choices { .. } => (TITLED_MOST_ROWS, TITLED_LINES),
+            MenuKind::Titled { .. } | MenuKind::Choices { .. } | MenuKind::Searched { .. } => {
+                (TITLED_MOST_ROWS, TITLED_LINES)
+            }
         }
     }
 
@@ -72,7 +74,9 @@ impl<'a> MenuView<'a> {
             let below = rows(within.bottom() - self.anchor.bottom());
             let first = match self.open.kind {
                 MenuKind::Names | MenuKind::Titled { .. } => (Side::Above, above),
-                MenuKind::Hung | MenuKind::Choices { .. } => (Side::Below, below),
+                MenuKind::Hung | MenuKind::Searched { .. } | MenuKind::Choices { .. } => {
+                    (Side::Below, below)
+                }
             };
             let other = match first.0 {
                 Side::Above => (Side::Below, below),
@@ -178,6 +182,11 @@ impl<'a> MenuView<'a> {
                     ..columns
                 })
             }
+            // As wide with any rows, or what is typed would move it.
+            MenuKind::Searched { .. } => {
+                let wide = self.anchor.size.width.max(SEARCHED_WIDTH).min(most);
+                Columns::across(rows, wide, text)
+            }
             MenuKind::Titled { .. } | MenuKind::Choices { .. } => Columns::across(rows, most, text),
         }
     }
@@ -189,7 +198,7 @@ impl<'a> MenuView<'a> {
                 self.anchor.origin.x
             }
             // Its right edge is its control's, which is at its row's end.
-            MenuKind::Hung => self.anchor.right() - width,
+            MenuKind::Hung | MenuKind::Searched { .. } => self.anchor.right() - width,
         };
         card::kept_in(starts, width, self.pane)
     }
@@ -238,11 +247,14 @@ impl<'a> MenuView<'a> {
             return title.to_owned();
         }
         let nth = match self.open.kind {
-            MenuKind::Choices { .. } => self.open.menu.chosen + 1,
+            MenuKind::Choices { .. } | MenuKind::Searched { .. } => self.open.menu.chosen + 1,
             MenuKind::Names | MenuKind::Titled { .. } | MenuKind::Hung => {
                 count.saturating_sub(self.open.menu.chosen)
             }
         };
+        if title.is_empty() {
+            return format!("{nth} of {count}");
+        }
         format!("{title} \u{b7} {nth} of {count}")
     }
 }

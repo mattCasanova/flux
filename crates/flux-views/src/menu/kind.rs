@@ -37,6 +37,7 @@ impl<'a> MenuKind<'a> {
                 keys,
                 search,
             } => Some((title, keys, Some(search))),
+            Self::Searched { keys, search } => Some(("", keys, Some(search))),
         }
     }
 
@@ -44,7 +45,7 @@ impl<'a> MenuKind<'a> {
     pub(super) const fn faces(self) -> (Font, Font) {
         match self {
             Self::Names | Self::Titled { .. } => (TYPED, NAME),
-            Self::Hung | Self::Choices { .. } => (CHOICE, CHOICE),
+            Self::Hung | Self::Searched { .. } | Self::Choices { .. } => (CHOICE, CHOICE),
         }
     }
 }

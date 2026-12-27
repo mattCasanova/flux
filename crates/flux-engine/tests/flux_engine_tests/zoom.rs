@@ -32,6 +32,7 @@ fn weighing(font_size: f32, family: &str, font_weight: UiWeight) -> News {
                 font_size,
                 font_family: family.to_owned(),
                 font_weight,
+                all_fonts: false,
             },
             ..FaceNamed::of(&Config::default())
         },

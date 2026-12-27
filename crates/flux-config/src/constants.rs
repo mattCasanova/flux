@@ -51,6 +51,7 @@ pub(crate) const UI: &str = "ui";
 pub(crate) const UI_SIZE: &str = "font_size";
 pub(crate) const UI_FAMILY: &str = "font_family";
 pub(crate) const UI_WEIGHT: &str = "font_weight";
+pub(crate) const UI_ALL: &str = "all_fonts";
 pub(crate) const INPUT: &str = "input";
 pub(crate) const COLOR: &str = "color";
 pub(crate) const COMPLETION: &str = "completion";
@@ -142,6 +143,7 @@ settings! {
         default: ("normal", UiWeight::Normal),
         others: &[("semibold", UiWeight::Semibold), ("bold", UiWeight::Bold)]
     };
+    UI_ALL_FONTS = [UI] UI_ALL: OnOrOff { default: false };
     INPUT_COLOR = [INPUT] COLOR: OnOrOff { default: true };
     COMPLETION_SHOW_HIDDEN = [COMPLETION] SHOW_HIDDEN: OnOrOff { default: true };
     SHELL_LOGIN = [SHELL] LOGIN: OnOffOrAuto {};

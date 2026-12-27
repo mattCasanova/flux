@@ -198,7 +198,9 @@ impl Scene {
     fn stands(&self) -> MenuStands {
         match self.kind {
             // One that hangs is the settings page's, which no pane's box has.
-            MenuKind::Names | MenuKind::Hung => MenuStands::AtTheWord(self.at),
+            MenuKind::Names | MenuKind::Hung | MenuKind::Searched { .. } => {
+                MenuStands::AtTheWord(self.at)
+            }
             // One of things to do lies over the window: `over.rs` has its tests.
             MenuKind::Titled { .. } | MenuKind::Choices { .. } => MenuStands::OverTheBox,
         }

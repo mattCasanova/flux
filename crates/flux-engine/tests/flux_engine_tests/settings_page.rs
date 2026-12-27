@@ -2,8 +2,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use flux_clipboard::Held;
-use flux_config::rows::{FONT_FAMILY, FONT_SIZE, INPUT_COLOR, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
-use flux_config::rows::{UI_FONT_FAMILY, UI_FONT_WEIGHT};
+use flux_config::rows::{FONT_FAMILY, FONT_SIZE, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
+use flux_config::rows::{THEME_BOLD_IS_BRIGHT, UI_ALL_FONTS, UI_FONT_FAMILY, UI_FONT_WEIGHT};
 use flux_config::{Change, Config, UiWeight};
 use flux_engine::{News, Router};
 use flux_font::{CellSize, Families, Font, Measure};
@@ -171,11 +171,11 @@ fn the_keys_move_the_row_in_focus_and_press_it() {
     // Eight rows fit, so a page down is the ninth, a toggle that is on:
     // Space turns it, Right asks for on and Left for off.
     keys(&mut router, &[NamedKey::PageDown, NamedKey::Space]);
-    assert_eq!(asked(&mut router), [INPUT_COLOR.set_to(false)]);
+    assert_eq!(asked(&mut router), [THEME_BOLD_IS_BRIGHT.set_to(false)]);
     keys(&mut router, &[NamedKey::ArrowLeft, NamedKey::ArrowRight]);
     assert_eq!(
         asked(&mut router),
-        [INPUT_COLOR.set_to(true)],
+        [THEME_BOLD_IS_BRIGHT.set_to(true)],
         "off when it is off is nothing"
     );
 
@@ -431,4 +431,86 @@ fn a_weight_picked_for_fluxs_own_text_is_the_windows_at_once_and_its_line_is_ask
     );
     assert!(says(&router, "Semibold"), "the row says it");
     assert!(!says(&router, "Bold"), "and its list is shut");
+}
+
+// Twelve families, of which Courier and Menlo are marked monospace.
+fn hear_of_twelve_fonts(router: &mut Router) {
+    let every = [
+        "Avenir",
+        "Baskerville",
+        "Courier",
+        "Didot",
+        "Futura",
+        "Georgia",
+        "Helvetica",
+        "Impact",
+        "Menlo",
+        "Optima",
+        "Palatino",
+        "Times",
+    ];
+    let installed = Families {
+        every: every.iter().map(|name| (*name).to_owned()).collect(),
+        monospace: vec!["Courier".to_owned(), "Menlo".to_owned()],
+    };
+    let handed = at_any_moment(&HalfItsSize);
+    let _drawn = router.hear(News::Fonts(Arc::new(installed)), handed);
+}
+
+// Thirteen to pick from, more than are seen at once: its list has a field,
+// and the keys that are none of a menu's are typed into it.
+#[test]
+fn a_long_list_is_narrowed_by_what_is_typed_and_the_one_picked_is_the_one_shown() {
+    let (mut router, _shells) = flux();
+    hear_of_twelve_fonts(&mut router);
+    open(&mut router);
+    click_on(&mut router, "Interface");
+
+    click_on(&mut router, "Normal");
+    assert!(!says(&router, "type to search"), "three are seen whole");
+    keys(&mut router, &[NamedKey::Escape]);
+
+    click_on(&mut router, "System");
+    assert!(says(&router, "type to search"));
+    assert!(says(&router, "Avenir") && !says(&router, "Palatino"));
+    types(&mut router, "PAL");
+    assert!(says(&router, "Palatino"), "whatever the capitals");
+    assert!(!says(&router, "Avenir") && !says(&router, "type to search"));
+    keys(&mut router, &[NamedKey::Enter]);
+    assert_eq!(asked(&mut router), [UI_FONT_FAMILY.set_to("Palatino")]);
+
+    // Searched down to none it is there still, to search again or to close.
+    click_on(&mut router, "Palatino");
+    types(&mut router, "zz");
+    assert!(!says(&router, "Avenir") && says(&router, "zz"));
+    keys(&mut router, &[NamedKey::Enter]);
+    assert!(says(&router, "zz"), "nothing to pick, and it stays");
+    keys(&mut router, &[NamedKey::Backspace, NamedKey::Backspace]);
+    assert!(says(&router, "Avenir") && says(&router, "type to search"));
+    types(&mut router, "zz");
+    keys(&mut router, &[NamedKey::Escape]);
+    assert!(!says(&router, "zz"), "closed");
+    assert_eq!(asked(&mut router), [], "and nothing is picked");
+}
+
+// A monospace font that is not marked as one is in no list of them: with
+// every font listed the terminal's row offers them all, at once.
+#[test]
+fn with_all_fonts_listed_the_terminals_list_is_every_family_and_its_line_is_asked_for() {
+    let (mut router, _shells) = flux();
+    hear_of_twelve_fonts(&mut router);
+    open(&mut router);
+    click_on(&mut router, "Menlo");
+    assert!(says(&router, "Courier") && !says(&router, "Avenir"));
+    keys(&mut router, &[NamedKey::Escape]);
+
+    click_on(&mut router, "List all fonts");
+    assert_eq!(asked(&mut router), [UI_ALL_FONTS.set_to(true)]);
+    assert!(router.face().interface.all_fonts);
+    click_on(&mut router, "Menlo");
+    assert!(says(&router, "Avenir") && says(&router, "type to search"));
+    types(&mut router, "pal");
+    keys(&mut router, &[NamedKey::Enter]);
+    assert_eq!(asked(&mut router), [FONT_FAMILY.set_to("Palatino")]);
+    assert_eq!(router.face().family, "Palatino");
 }

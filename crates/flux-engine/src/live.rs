@@ -255,6 +255,11 @@ impl FaceNamed {
                     &said.interface.font_weight,
                     says.interface.font_weight,
                 ),
+                all_fonts: taken(
+                    self.interface.all_fonts,
+                    &said.interface.all_fonts,
+                    says.interface.all_fonts,
+                ),
             },
         }
     }
@@ -343,6 +348,7 @@ mod tests {
                 font_size,
                 font_family: String::new(),
                 font_weight: flux_config::UiWeight::Normal,
+                all_fonts: false,
             },
             ..face("Menlo", 1.5)
         };
@@ -397,6 +403,7 @@ mod tests {
                 font_size: 16.0,
                 font_family: "Helvetica".to_owned(),
                 font_weight: flux_config::UiWeight::Semibold,
+                all_fonts: true,
             },
         };
         let settings = has.settings(&face);

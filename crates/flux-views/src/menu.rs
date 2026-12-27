@@ -110,6 +110,13 @@ pub enum MenuKind<'a> {
     // As the names are, but hung under what it is of where there is room:
     // the list of a control that opens one.
     Hung,
+    // Hung so too, for a list too long to look through: one width
+    // whatever its rows, with a field over them that they are searched by
+    // and the keys under them. It is there with no row too.
+    Searched {
+        keys: &'static str,
+        search: MenuSearch<'a>,
+    },
     // Things to do, picked by what is typed in its field: as the titled one
     // is, but under what it is of, in the face of Flux's own words, and
     // counted from its first.

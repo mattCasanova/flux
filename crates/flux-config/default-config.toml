@@ -161,6 +161,9 @@ font_family = ""
 # stands out from the rest, is a step heavier. The terminal's own text
 # keeps the weight set under [font].
 font_weight = "normal"
+# The settings page lists only monospace fonts for the terminal. Some
+# monospace fonts are not marked as such: true lists every font.
+all_fonts = false
 
 [input]
 # Color the command line as you type: a command your shell can run is
