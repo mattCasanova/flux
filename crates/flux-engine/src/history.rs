@@ -84,7 +84,7 @@ pub(crate) fn seconds(date: SystemTime) -> Option<u64> {
         Ok(since) => Some(since.as_secs()),
         Err(error) => {
             log::error!(
-                "the clock is set before 1970, and a command is kept with no time: {error}"
+                "the clock is set before 1970, and what turns on the day goes without it: {error}"
             );
             None
         }

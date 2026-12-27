@@ -237,7 +237,7 @@ mod tests {
     use crate::inbox::{Inbox, Messenger};
     use crate::live::{FaceNamed, PaneRules};
     use crate::news::News;
-    use crate::paths::{EnginePaths, PathsAsked};
+    use crate::paths::{DetailAsked, EnginePaths, PathsAsked};
     use crate::router::{Router, StateStart, WindowShape};
     use crate::terminal_font;
     use crate::test_card::TestCards;
@@ -263,6 +263,8 @@ mod tests {
 
     impl EnginePaths for NobodyLooks {
         fn look_at(&mut self, _: PathsAsked, _: Instant) {}
+
+        fn look_closely(&mut self, _: DetailAsked, _: Instant) {}
     }
 
     // Nothing run here is kept.

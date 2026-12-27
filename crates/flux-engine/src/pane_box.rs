@@ -12,7 +12,7 @@ use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, MenuKind, MenuSt
 
 use self::completes::Completed;
 use crate::beside::Beside;
-use crate::completing::{BoxAtTab, Came, Completing};
+use crate::completing::{BoxAtTab, Came, Completing, detail};
 use crate::constants::{ASK_AFTER, BOX_DIMS_AFTER};
 use crate::handover::{Handover, Sending};
 use crate::paths::PathsFound;
@@ -301,6 +301,7 @@ impl PaneBox {
                 menu,
                 rows,
                 kind: MenuKind::Names,
+                detail: detail::shown(&self.completing),
             },
             at: MenuStands::AtTheWord(at),
         })

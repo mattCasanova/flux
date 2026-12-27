@@ -4,6 +4,8 @@ pub enum Icon {
     ChevronDown,
     File,
     Folder,
+    // The same, with its inside filled: a row of a list that is a folder.
+    FolderFilled,
     GitBranch,
     Palette,
     PanelLeft,

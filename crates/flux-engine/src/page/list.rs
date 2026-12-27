@@ -66,6 +66,7 @@ impl List {
             menu: &self.menu,
             rows: &self.choices,
             kind: MenuKind::Hung,
+            detail: None,
         };
         (self.row, open)
     }

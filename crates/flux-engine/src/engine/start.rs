@@ -185,6 +185,7 @@ mod tests {
                 | News::History(_)
                 | News::Completion(_)
                 | News::Paths(_)
+                | News::Detail(_)
                 | News::Settings(_)
                 | News::Themes(_)
                 | News::Colored(_) => None,

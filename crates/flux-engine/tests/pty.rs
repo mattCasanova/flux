@@ -37,10 +37,10 @@ use flux_complete::Look;
 use flux_config::{Config, Footer};
 use flux_drawlist::{CellText, DrawList, Item, Text};
 use flux_engine::{
-    BranchAsked, BranchRead, ChangesAsked, CompletionAsked, CompletionFound, EngineBranches,
-    EngineChanges, EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineShell,
-    FaceNamed, Handed, MakeShell, MarkedShells, News, NoShell, PaneRules, PathsAsked, Router,
-    ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
+    BranchAsked, BranchRead, ChangesAsked, CompletionAsked, CompletionFound, DetailAsked,
+    EngineBranches, EngineChanges, EngineClipboard, EngineCompletions, EngineHistory, EnginePaths,
+    EngineShell, FaceNamed, Handed, MakeShell, MarkedShells, News, NoShell, PaneRules, PathsAsked,
+    Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
 };
 use flux_history::Entry;
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
@@ -120,6 +120,8 @@ impl EngineCompletions for NobodyLooks {
 
 impl EnginePaths for NobodyLooks {
     fn look_at(&mut self, _: PathsAsked, _: Instant) {}
+
+    fn look_closely(&mut self, _: DetailAsked, _: Instant) {}
 }
 
 // Nothing run here is kept.

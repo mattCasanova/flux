@@ -8,6 +8,7 @@ use flux_math::RowsUp;
 use crate::constants::MENU_ROW_HEIGHT;
 
 mod columns;
+mod detail;
 mod draw;
 mod parted;
 mod search;
@@ -71,6 +72,24 @@ pub struct OpenMenu<'a> {
     pub menu: &'a Menu,
     pub rows: &'a dyn MenuRows,
     pub kind: MenuKind<'a>,
+    // What is said beside it of the row chosen, where anything is known.
+    pub detail: Option<MenuDetail<'a>>,
+}
+
+// More of one row than its line says, each fact on a line of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct MenuDetail<'a> {
+    pub name: &'a str,
+    pub facts: &'a [String],
+    // Who may read, write and run it, as `ls -l` writes that.
+    pub mode: Option<&'a str>,
+}
+
+// It names a file of a person's.
+impl Debug for MenuDetail<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("MenuDetail(hidden)")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

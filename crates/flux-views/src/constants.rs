@@ -208,6 +208,26 @@ pub(crate) const MENU_LABEL_GAP: f32 = 12.0;
 pub(crate) const MENU_LEAST_WIDTH: f32 = 160.0;
 pub(crate) const MENU_RADIUS: f32 = 10.0;
 pub(crate) const MENU_ROW_RADIUS: f32 = 7.0;
+// The bar that says where the rows in view are among them all: how wide, how
+// far in from the card's edge, and the least it is tall.
+pub(crate) const MENU_BAR_WIDTH: f32 = 3.0;
+pub(crate) const MENU_BAR_INSET: f32 = 1.0;
+pub(crate) const MENU_BAR_LEAST: f32 = 12.0;
+// The old Flux's card beside the menu, that says more of the row chosen: how
+// far from the menu, how wide where there is room and the least it is shown
+// at, the room inside its edge and between its name and what is under it, the
+// most lines its name is given, a line's height under that, and that text's
+// size.
+pub(crate) const DETAIL_AWAY: f32 = 9.0;
+pub(crate) const DETAIL_WIDTH: f32 = 300.0;
+pub(crate) const DETAIL_LEAST_WIDTH: f32 = 150.0;
+pub(crate) const DETAIL_PADDING: f32 = 12.0;
+pub(crate) const DETAIL_GAP: f32 = 4.0;
+pub(crate) const DETAIL_NAME_LINES: usize = 3;
+pub(crate) const DETAIL_FACT_ROW: f32 = 22.0;
+pub(crate) const DETAIL_TEXT_SIZE: f32 = 11.5;
+// A name is broken after one where it can be, so no folder's is split.
+pub(crate) const PATH_SLASH: char = '/';
 // The most cells a name is given, and the fewest it keeps before what the row
 // says is dropped to make room.
 pub(crate) const MENU_MOST_NAME: usize = 48;

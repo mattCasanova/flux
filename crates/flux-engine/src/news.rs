@@ -9,7 +9,7 @@ use crate::branches::BranchRead;
 use crate::changes::ChangesRead;
 use crate::completion::CompletionFound;
 use crate::live::SettingsRead;
-use crate::paths::PathsFound;
+use crate::paths::{DetailFound, PathsFound};
 use crate::theme_files::Colored;
 
 // What a thread other than the one that draws has to tell the
@@ -39,6 +39,8 @@ pub enum News {
     Completion(CompletionFound),
     // What of a line being typed is on the disk.
     Paths(PathsFound),
+    // What is at the path of the row a menu stands on.
+    Detail(DetailFound),
     Settings(SettingsRead),
     // Every theme there is to pick from, each loaded.
     Themes(Arc<[ThemeListed]>),
@@ -57,6 +59,7 @@ impl News {
             Self::History(_) => "history read",
             Self::Completion(_) => "what a Tab asked for",
             Self::Paths(_) => "what is on the disk of a line typed",
+            Self::Detail(_) => "what a menu's row is on the disk",
             Self::Settings(_) => "the settings file, changed",
             Self::Themes(_) => "the themes there are",
             Self::Colored(_) => "a color set in a theme, or not",

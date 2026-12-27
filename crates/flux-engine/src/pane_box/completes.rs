@@ -1,8 +1,11 @@
+use std::path::{Path, PathBuf};
+
 use flux_complete::{Around, Edit};
 
 use super::{PaneBox, at_tab};
-use crate::completing::{Came, Summoned};
+use crate::completing::{Came, Summoned, detail};
 use crate::completion::CompletionFound;
+use crate::entry_says::Said;
 use crate::picking::Pick;
 
 // What became of a Tab, of a press on the strip, of an answer to either, or
@@ -108,4 +111,15 @@ const fn shown_if(is_shown: bool) -> Completed {
 
 fn puts_in(pane_box: &mut PaneBox, edit: &Edit) -> bool {
     pane_box.input_box.replace(edit.over.clone(), &edit.text)
+}
+
+// What the disk is to be asked of the row the menu stands on, for the card
+// beside it; and its answer, true where the card is another.
+
+pub(crate) fn detail_to_ask(pane_box: &mut PaneBox) -> Option<PathBuf> {
+    detail::to_ask(&mut pane_box.completing)
+}
+
+pub(crate) fn detail_is(pane_box: &mut PaneBox, path: &Path, said: Said) -> bool {
+    detail::is(&mut pane_box.completing, path, said)
 }

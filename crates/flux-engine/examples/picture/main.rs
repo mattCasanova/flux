@@ -27,10 +27,10 @@ use flux_cells::CursorShape;
 use flux_clipboard::{ClipboardError, Held};
 use flux_config::{Config, CursorStyle, WriteError};
 use flux_engine::{
-    BranchAsked, ChangesAsked, ChangesRead, CompletionAsked, EngineBranches, EngineChanges,
-    EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineShell, FaceNamed, Handed,
-    Lens, MakeShell, News, NoShell, NotSaved, PaneRules, PathsAsked, Router, Sent, ShellStart,
-    StateStart, TestCards, WindowShape,
+    BranchAsked, ChangesAsked, ChangesRead, CompletionAsked, DetailAsked, EngineBranches,
+    EngineChanges, EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineShell,
+    FaceNamed, Handed, Lens, MakeShell, News, NoShell, NotSaved, PaneRules, PathsAsked, Router,
+    Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
 use flux_history::Entry;
@@ -380,16 +380,22 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
-impl EnginePaths for NobodyLooks {
-    fn look_at(&mut self, _: PathsAsked, _: Instant) {}
-}
-
-// What a Tab asked, and what git was asked, for the scene to answer.
+// What a Tab asked, what git was asked, and what the disk was asked of a
+// menu's row, for the scene to answer.
 #[derive(Clone, Debug, Default)]
 struct Wanted(
     Rc<RefCell<Vec<CompletionAsked>>>,
     Rc<RefCell<Vec<ChangesAsked>>>,
+    Rc<RefCell<Vec<DetailAsked>>>,
 );
+
+impl EnginePaths for Wanted {
+    fn look_at(&mut self, _: PathsAsked, _: Instant) {}
+
+    fn look_closely(&mut self, asked: DetailAsked, _: Instant) {
+        self.2.borrow_mut().push(asked);
+    }
+}
 
 impl EngineChanges for Wanted {
     fn ask(&mut self, asked: ChangesAsked) {
@@ -787,6 +793,12 @@ fn take_steps(
                 router.resize(holding, self::handed(&resized, renderer, now));
             }
         }
+        // What a step left a menu standing on is looked at before the next.
+        let after = camera.lens(&*renderer);
+        for asked in tabs.2.take() {
+            let at_once = self::handed(&after, renderer, now);
+            let _changed = router.hear(menus::looked_at(asked), at_once);
+        }
     }
     Ok(())
 }
@@ -841,8 +853,8 @@ fn start(
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
         changes: Box::new(wanted.clone()),
-        completions: Box::new(wanted),
-        paths: Box::new(NobodyLooks),
+        completions: Box::new(wanted.clone()),
+        paths: Box::new(wanted),
         history: Box::new(NobodyKeeps),
     })
 }

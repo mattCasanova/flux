@@ -43,6 +43,7 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     ask_for_completions(state, handed.now);
     let rows_changed = state.contents.rows_changed();
     let menu_changed = fit_the_menu(state, handed);
+    ask_of_the_row_chosen(state, handed.now);
     let beside_changed = look_beside(state, handed.now);
     let page_changed = page::show(state, handed) || page_asked;
     moved || rows_changed || shows_another || menu_changed || beside_changed || page_changed
@@ -65,6 +66,16 @@ fn fit_the_menu(state: &mut State, handed: Handed<'_>) -> bool {
     }
     let is_open = open.is_some_and(|its| menus::is_open(&state.contents, its));
     mem::replace(&mut state.menu_is_open, is_open) != is_open
+}
+
+// After the menu is fitted, as that may move it to another row: what the row
+// it stands on is, for the card beside it.
+fn ask_of_the_row_chosen(state: &mut State, now: Instant) {
+    let asked =
+        keys::has_keyboard(state).and_then(|pane| menus::detail_to_ask(&mut state.contents, pane));
+    if let Some(asked) = asked {
+        state.paths.look_closely(asked, now);
+    }
 }
 
 // And after that, as what is offered is not while a menu is open: the colors of

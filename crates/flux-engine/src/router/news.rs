@@ -1,7 +1,7 @@
-use std::time::Instant;
-
 use super::{State, colors, foot, live};
-use crate::contents::{beside, changes, completions};
+use crate::contents::{beside, changes, completions, menus};
+use crate::handed::Handed;
+use crate::history::seconds;
 use crate::news::News;
 use crate::typing::ReadBy;
 
@@ -9,7 +9,8 @@ use crate::typing::ReadBy;
 // it is about. What failed out there is said on screen as an action
 // refused is, and not in the log again: whoever saw it fail said it
 // there, at the level it judged.
-pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
+pub(super) fn hear(state: &mut State, news: News, handed: Handed<'_>) -> bool {
+    let now = handed.now;
     match news {
         // The engine's own, which does not hand it on.
         News::Saved(_) => false,
@@ -40,6 +41,7 @@ pub(super) fn hear(state: &mut State, news: News, now: Instant) -> bool {
             beside::hear(&mut state.contents, found);
             false
         }
+        News::Detail(found) => menus::detail_is(&mut state.contents, &found, seconds(handed.date)),
         News::Settings(read) => live::take(state, read, now),
         // The page is told at the keep that follows.
         News::Themes(listed) => {

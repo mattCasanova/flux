@@ -217,6 +217,7 @@ impl Recalling {
                         placeholder: TYPE_TO_SEARCH,
                     }),
                 },
+                detail: None,
             },
             at: MenuStands::OverTheBox,
         })

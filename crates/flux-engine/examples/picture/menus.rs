@@ -1,7 +1,8 @@
 use flux_complete::{Candidate, Found, Kind, Look};
-use flux_engine::{CompletionAsked, CompletionFound, News};
+use flux_engine::{CompletionAsked, CompletionFound, DetailAsked, DetailFound, News};
 use flux_input::{Button, Input, NamedKey, Press};
 use flux_keys::Action;
+use flux_lookup::{Entry, What};
 use flux_math::Point;
 use flux_testscene::{named, typed};
 
@@ -20,6 +21,7 @@ pub(crate) const SCENES: [&str; 4] = [MENU, BRANCHES, PANES, FOLDERS];
 // In the default window, 1200 by 800: ten points into the strip's first
 // button.
 const ON_THE_FOLDER: Point = Point::new(250.0, 777.0);
+const CHANGED_AGO: u64 = 6 * 86_400;
 
 const FILES: [(&str, Kind); 19] = [
     ("bodies", Kind::Folder),
@@ -109,4 +111,28 @@ pub(crate) fn answer(scene: &str, asked: &CompletionAsked) -> News {
         asked: asked.clone(),
         found: Some(Found::new(asked.look.clone(), candidates, false)),
     })
+}
+
+// Made up as the names are: what each is on a disk that is not there, last
+// changed six days before the day the pictures are drawn on.
+pub(crate) fn looked_at(asked: DetailAsked) -> News {
+    let name = asked.path.file_name().and_then(|name| name.to_str());
+    let kind = FILES.iter().find(|(its, _)| Some(*its) == name);
+    let (what, mode) = match kind.map(|(_, kind)| *kind) {
+        Some(Kind::Folder) => (What::Folder { items: Some(20) }, 0o755),
+        Some(Kind::Link { .. }) => {
+            let to = Some("target/debug".to_owned());
+            (What::Link { to }, 0o755)
+        }
+        Some(Kind::Other) => (What::Other, 0o600),
+        Some(Kind::File | Kind::Branch { .. } | Kind::Command) | None => {
+            (What::File { bytes: 4_210 }, 0o644)
+        }
+    };
+    let entry = Entry::There {
+        what,
+        changed: Some(crate::TODAY - CHANGED_AGO),
+        mode,
+    };
+    News::Detail(DetailFound { asked, entry })
 }

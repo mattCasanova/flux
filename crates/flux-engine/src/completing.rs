@@ -1,12 +1,16 @@
 use std::fmt::{self, Debug, Formatter};
 use std::mem;
+use std::path::PathBuf;
 
 use flux_complete::{Around, Asked, Candidate, Edit, Found, Kind, Look, Row, asked};
 use flux_drawlist::Icon;
 use flux_input::{KeyInput, Modifiers};
 use flux_views::{Menu, MenuAnswer, MenuRow, MenuRows, MenuTone};
 
+use self::detail::Detail;
 use crate::picking::Pick;
+
+pub(crate) mod detail;
 
 // The Tabs pressed in one pane's box: what is to be looked up for the last
 // one, and what the answer makes of the line, or the menu it opens. It holds no
@@ -68,6 +72,10 @@ struct Offer {
     word: Asked,
     fitting: Vec<Candidate>,
     menu: Menu,
+    // The row the disk was last asked of, by its name, for the card beside
+    // the menu: asked once while the menu stands on it.
+    looked_at: Option<String>,
+    detail: Option<Detail>,
 }
 
 // What an answer, or a key at the menu, came to.
@@ -199,6 +207,8 @@ impl Completing {
             word,
             fitting,
             menu: Menu::default(),
+            looked_at: None,
+            detail: None,
         }));
         Came::Menu
     }
@@ -281,6 +291,19 @@ impl Completing {
 }
 
 impl Offer {
+    fn chosen(&self) -> Option<&Candidate> {
+        self.fitting.get(self.menu.chosen())
+    }
+
+    // The row chosen by its name, and where it is on the disk.
+    fn stood_on(&self) -> Option<(&str, PathBuf)> {
+        let Look::Folder(folder) = self.found.look() else {
+            return None;
+        };
+        let name = self.chosen()?.name();
+        Some((name, folder.join(name)))
+    }
+
     // The row that is chosen stays so while it fits.
     fn narrowed(self: Box<Self>, text: &str, caret: usize) -> Now {
         let word = word(BoxAtTab {
@@ -321,7 +344,7 @@ impl MenuRows for Offer {
         let candidate = self.fitting.get(index)?;
         let Row { name, typed, says } = self.word.row(candidate);
         let (icon, tone) = match candidate.kind() {
-            Kind::Folder => (Icon::Folder, MenuTone::Folder),
+            Kind::Folder => (Icon::FolderFilled, MenuTone::Folder),
             Kind::File | Kind::Other => (Icon::File, MenuTone::Plain),
             Kind::Link { .. } => (Icon::File, MenuTone::Link),
             Kind::Branch { is_current: false } => (Icon::GitBranch, MenuTone::Plain),

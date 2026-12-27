@@ -12,6 +12,7 @@ const fn svg(icon: Icon) -> &'static str {
         Icon::ChevronDown => include_str!("../lucide/chevron-down.svg"),
         Icon::File => include_str!("../lucide/file.svg"),
         Icon::Folder => include_str!("../lucide/folder.svg"),
+        Icon::FolderFilled => include_str!("../lucide/folder-filled.svg"),
         Icon::GitBranch => include_str!("../lucide/git-branch.svg"),
         Icon::Palette => include_str!("../lucide/palette.svg"),
         Icon::PanelLeft => include_str!("../lucide/panel-left.svg"),
@@ -77,7 +78,7 @@ mod tests {
 
     use super::rasterize;
 
-    const EVERY: [Icon; 10] = [
+    const EVERY: [Icon; 11] = [
         Icon::ChevronDown,
         Icon::Palette,
         Icon::PanelLeft,
@@ -85,6 +86,7 @@ mod tests {
         Icon::Search,
         Icon::File,
         Icon::Folder,
+        Icon::FolderFilled,
         Icon::GitBranch,
         Icon::Settings,
         Icon::SquareTerminal,
@@ -120,6 +122,17 @@ mod tests {
         assert!(at(9, 12) > 128, "the line down");
         assert_eq!(at(15, 12), 0, "inside the box, right of the line");
         assert_eq!(at(0, 0), 0, "outside the box");
+    }
+
+    // Lucide's folder is from 2 to 22 across and 3 to 20 down.
+    #[test]
+    fn a_filled_folder_is_covered_inside_where_a_folder_is_not() {
+        let covered = |icon| {
+            let pixels = rasterize(icon, 24).unwrap_or_default();
+            coverage(&pixels, 24, 12, 13)
+        };
+        assert_eq!(covered(Icon::Folder), 0);
+        assert_eq!(covered(Icon::FolderFilled), u8::MAX);
     }
 
     #[test]

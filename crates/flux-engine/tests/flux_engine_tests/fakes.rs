@@ -13,7 +13,7 @@ use flux_color::Color;
 use flux_config::Change;
 use flux_drawlist::DrawList;
 use flux_engine::{
-    BranchAsked, ChangesAsked, Clock, CompletionAsked, EngineBranches, EngineChanges,
+    BranchAsked, ChangesAsked, Clock, CompletionAsked, DetailAsked, EngineBranches, EngineChanges,
     EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineRenderer, EngineShell,
     EngineWindow, MakeShell, NoShell, PathsAsked, Sent, Settings, ShellStart, TestCards,
     ThemeFiles, ThemeJob,
@@ -606,11 +606,19 @@ impl EngineCompletions for WantedOf {
 
 // What stands in for who looks at the disk for the colors of a line: the same.
 #[derive(Debug, Default)]
-pub(crate) struct Disk(RefCell<Vec<PathsAsked>>);
+pub(crate) struct Disk {
+    asked: RefCell<Vec<PathsAsked>>,
+    closely: RefCell<Vec<DetailAsked>>,
+}
 
 impl Disk {
     pub(crate) fn asked(&self) -> Vec<PathsAsked> {
-        self.0.take()
+        self.asked.take()
+    }
+
+    // What was asked for the card beside a menu's row.
+    pub(crate) fn asked_closely(&self) -> Vec<DetailAsked> {
+        self.closely.take()
     }
 
     pub(crate) fn stand_in(self: &Rc<Self>) -> Box<dyn EnginePaths> {
@@ -623,7 +631,11 @@ struct DiskOf(Rc<Disk>);
 
 impl EnginePaths for DiskOf {
     fn look_at(&mut self, asked: PathsAsked, _now: Instant) {
-        self.0.0.borrow_mut().push(asked);
+        self.0.asked.borrow_mut().push(asked);
+    }
+
+    fn look_closely(&mut self, asked: DetailAsked, _now: Instant) {
+        self.0.closely.borrow_mut().push(asked);
     }
 }
 

@@ -11,8 +11,8 @@ use flux_complete::Look;
 use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
 use flux_engine::{
-    BranchRead, ChangesRead, ColorAsked, Colored, CompletionAsked, Handed, News, NotSaved,
-    PathsFound, Router, SettingsRead, WindowShape,
+    BranchRead, ChangesRead, ColorAsked, Colored, CompletionAsked, DetailFound, Handed, News,
+    NotSaved, PathsFound, Router, SettingsRead, WindowShape,
 };
 use flux_font::CellSize;
 use flux_history::Entry;
@@ -185,7 +185,7 @@ const METHODS: [&str; 9] = [
     "asked_of_the_themes",
 ];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 11;
+const NEWS_KINDS: usize = 12;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -256,6 +256,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::History(_) => "History",
         News::Completion(_) => "Completion",
         News::Paths(_) => "Paths",
+        News::Detail(_) => "Detail",
         News::Settings(_) => "Settings",
         News::Themes(_) => "Themes",
         News::Colored(_) => "Colored",
@@ -643,6 +644,7 @@ impl Walk {
             | News::History(_)
             | News::Completion(_)
             | News::Paths(_)
+            | News::Detail(_)
             | News::Settings(_)
             | News::Themes(_)
             | News::Colored(_) => None,
@@ -1030,13 +1032,31 @@ impl Walk {
             return;
         }
         self.menus_opened += 1;
+        // The disk answers for the row the menu opened on, and once late.
+        // The disk is asked of the row it opened on, last of all that a menu
+        // left open before it had it asked.
+        let mut looked_at = self.looked_at.asked_closely();
+        let of_its_row = looked_at.pop().expect("the row it opened on is looked at");
+        let gone = flux_lookup::Entry::Gone;
+        let is_drawn = self.hear(News::Detail(DetailFound {
+            asked: of_its_row,
+            entry: gone,
+        }));
+        assert!(is_drawn, "the card beside the menu says it is gone");
         self.input(Input::Key(named(NamedKey::ArrowUp)));
+        looked_at.extend(self.looked_at.asked_closely());
         match self.menus_opened % 3 {
             0 => self.input(Input::Key(named(NamedKey::Enter))),
             1 => self.input(Input::Key(named(NamedKey::Escape))),
             _ => return,
         }
         assert_eq!(menu_card(&self.drawn()), None);
+        // What the disk says of a row comes after its menu has closed.
+        for late in looked_at {
+            let entry = flux_lookup::Entry::Unread;
+            let is_said = self.hear(News::Detail(DetailFound { asked: late, entry }));
+            assert!(!is_said, "no menu is left to say it beside");
+        }
     }
 
     // Not by the dice either. One that runs ends as often as another

@@ -30,6 +30,7 @@ mod input_box;
 mod keyboard;
 mod live;
 mod menu;
+mod menu_detail;
 mod menu_of_names;
 mod mouse_reports;
 mod no_shell;

@@ -6,14 +6,15 @@ use flux_math::{Point, Rect};
 use flux_theme::UiColors;
 
 use super::columns::Columns;
+use super::detail::{Beside, DetailCard};
 use super::parted::parted;
 use super::search::search_line;
 use super::{MenuKind, MenuRow, MenuSearch, MenuTone, OpenMenu};
 use crate::card::{self, Ink, line, middle};
 use crate::constants::{
-    CARD_MARGIN, MENU_ICON, MENU_ICON_GAP, MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING,
-    MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING, MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE,
-    TITLED_LINES, TITLED_MOST_ROWS,
+    CARD_MARGIN, MENU_BAR_INSET, MENU_BAR_LEAST, MENU_BAR_WIDTH, MENU_ICON, MENU_ICON_GAP,
+    MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING,
+    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE, TITLED_LINES, TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
@@ -21,7 +22,7 @@ use crate::one_line::in_a_line;
 use crate::view::{Context, View};
 
 // A name is what will be typed, so it is in the terminal's face.
-const NAME: Font = Font {
+pub(super) const NAME: Font = Font {
     face: Face::Mono,
     size: TEXT_SIZE,
     weight: Weight::Regular,
@@ -58,7 +59,7 @@ pub(crate) struct MenuView<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Side {
+pub(super) enum Side {
     Above,
     Below,
 }
@@ -66,6 +67,7 @@ enum Side {
 // Every place in it, for a draw and a hit alike.
 struct Layout<'a> {
     card: Rect,
+    side: Side,
     // By its number, in order.
     rows: Vec<(usize, Rect, MenuRow)>,
     columns: Columns,
@@ -183,6 +185,7 @@ impl<'a> MenuView<'a> {
         let rows = rows.into_iter().enumerate();
         Some(Layout {
             card,
+            side,
             rows: rows
                 .map(|(nth, (index, row))| (index, line(first + nth), row))
                 .collect(),
@@ -217,6 +220,41 @@ impl<'a> MenuView<'a> {
             MenuKind::Hung => self.anchor.right() - width,
         };
         card::kept_in(starts, width, self.pane)
+    }
+
+    // What is said of the row chosen, beside the menu as it is laid out.
+    fn beside(
+        self,
+        layout: &Layout<'_>,
+        bounds: Rect,
+        text: &dyn Measure,
+    ) -> Option<DetailCard<'a>> {
+        let chosen = self.open.menu.chosen;
+        let row = layout.rows.iter().find(|(index, _, _)| *index == chosen);
+        let beside = Beside {
+            menu: layout.card,
+            row: row.map(|(_, place, _)| *place),
+            side: layout.side,
+        };
+        DetailCard::place(self.open.detail?, beside, bounds, text)
+    }
+
+    // Where the rows in view are among them all, down the card's right edge.
+    // None where all are in view.
+    fn bar(self, layout: &Layout<'_>) -> Option<Rect> {
+        let ((first, top, _), (_, bottom, _)) = (layout.rows.first()?, layout.rows.last()?);
+        let (count, in_view) = (self.open.rows.count(), layout.rows.len());
+        let hidden = count.checked_sub(in_view).filter(|hidden| *hidden > 0)?;
+        let track = bottom.bottom() - top.origin.y;
+        let tall = (track * number(in_view) / number(count)).max(MENU_BAR_LEAST);
+        let down = (track - tall).max(0.0) * number(*first) / number(hidden);
+        let left = layout.card.right() - MENU_BAR_INSET - MENU_BAR_WIDTH;
+        Some(Rect::new(
+            left,
+            (top.origin.y + down).round(),
+            MENU_BAR_WIDTH,
+            tall.round(),
+        ))
     }
 
     // Where not all are in view, how far up from the last the chosen one is: the
@@ -259,7 +297,11 @@ impl View for MenuView<'_> {
             return;
         };
         let ui = &context.theme.ui;
+        let detail = self.beside(&layout, bounds, context.text);
         card::ground(layout.card, MENU_RADIUS, ui, list);
+        if let Some(bar) = self.bar(&layout) {
+            list.rounded(bar, MENU_BAR_WIDTH / 2.0, ui.divider);
+        }
         match (layout.title, layout.search) {
             (Some(title), Some(search)) => search_line(search, title, context, list),
             (Some(title), None) => say(title, context, list),
@@ -288,19 +330,23 @@ impl View for MenuView<'_> {
         if let Some(foot) = layout.foot {
             say(foot, context, list);
         }
+        if let Some(detail) = detail {
+            detail.draw(context, list);
+        }
     }
 
-    // All of it is its own, so a press on its edge is no press on a pane.
+    // All of it is its own, and the card beside it, so a press on its edge is
+    // no press on a pane.
     fn hit(&self, bounds: Rect, context: Context<'_>, at: Point) -> Option<Hit> {
         let layout = self.layout(bounds, context.text)?;
         let row = layout.rows.iter().find(|(_, place, _)| place.contains(at));
-        match row {
-            Some((index, _, _)) => Some(Hit::Menu(MenuHit::Row(*index))),
-            None => layout
-                .card
-                .contains(at)
-                .then_some(Hit::Menu(MenuHit::Ground)),
+        if let Some((index, _, _)) = row {
+            return Some(Hit::Menu(MenuHit::Row(*index)));
         }
+        let detail = self.beside(&layout, bounds, context.text);
+        let is_its_own =
+            layout.card.contains(at) || detail.is_some_and(|detail| detail.frame.contains(at));
+        is_its_own.then_some(Hit::Menu(MenuHit::Ground))
     }
 }
 

@@ -111,7 +111,7 @@ impl Router {
     #[must_use]
     pub fn hear(&mut self, news: News, handed: Handed<'_>) -> bool {
         self.door
-            .change(handed, |state| news::hear(state, news, handed.now))
+            .change(handed, |state| news::hear(state, news, handed))
     }
 
     // Every way to do something that has a name ends here: a key, a

@@ -2,7 +2,9 @@ use flux_input::Wheel;
 use flux_mux::PaneId;
 
 use super::Contents;
-use crate::pane_box::PaneBox;
+use crate::entry_says::said;
+use crate::pane_box::{PaneBox, completes};
+use crate::paths::{DetailAsked, DetailFound};
 
 // The menu open over a pane's box, or the list open on the settings page a
 // pane holds. There is one at most: it is of the pane that has the keys, and
@@ -57,4 +59,21 @@ pub(crate) fn scroll(contents: &mut Contents, pane: PaneId, wheel: Wheel) -> boo
     }
     let content = contents.panes.get_mut(&pane);
     content.is_some_and(|content| content.edit_the_box(|pane_box| pane_box.scroll_the_menu(wheel)))
+}
+
+// What is to be asked of the disk for the card beside the menu: the row it
+// stands on, once. A page's list has no card.
+pub(crate) fn detail_to_ask(contents: &mut Contents, pane: PaneId) -> Option<DetailAsked> {
+    let pane_box = contents.panes.get_mut(&pane)?.pane_box_mut()?;
+    let path = completes::detail_to_ask(pane_box)?;
+    Some(DetailAsked { pane, path })
+}
+
+// The pane may have closed since, or its menu, or the menu stands on another
+// row. `now` is in seconds since 1970.
+pub(crate) fn detail_is(contents: &mut Contents, found: &DetailFound, now: Option<u64>) -> bool {
+    let content = contents.panes.get_mut(&found.asked.pane);
+    let pane_box = content.and_then(|content| content.pane_box_mut());
+    let says = said(&found.entry, now);
+    pane_box.is_some_and(|pane_box| completes::detail_is(pane_box, &found.asked.path, says))
 }

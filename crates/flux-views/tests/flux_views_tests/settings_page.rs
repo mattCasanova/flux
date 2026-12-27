@@ -164,6 +164,7 @@ impl Frames for Kept {
                     menu,
                     rows: titles,
                     kind: MenuKind::Hung,
+                    detail: None,
                 };
                 (*row, open)
             }),

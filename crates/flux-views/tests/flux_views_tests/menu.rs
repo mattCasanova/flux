@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use flux_color::Color;
-use flux_drawlist::{DrawList, Icon, Item};
+use flux_drawlist::{DrawList, Icon, Item, Text};
 use flux_font::{Face, Weight};
 use flux_math::{GridSize, Padding, Point, Rect, RowsTall};
 use flux_mux::{Axis, Mux, Toward};
@@ -13,8 +13,9 @@ use flux_notices::Notice;
 use flux_paneframe::{BoxRoom, BoxStands, PaneFrame};
 use flux_testscene::{CELL, Given, given};
 use flux_views::{
-    BoxMenu, Context, Hit, MainArea, Menu, MenuHit, MenuKind, MenuRow, MenuRows, MenuSearch,
-    MenuStands, MenuTone, OpenMenu, Root, Sidebar, SidebarForm, View as _, input_box_height,
+    BoxMenu, Context, Hit, MainArea, Menu, MenuDetail, MenuHit, MenuKind, MenuRow, MenuRows,
+    MenuSearch, MenuStands, MenuTone, OpenMenu, Root, Sidebar, SidebarForm, View as _,
+    input_box_height,
 };
 
 use crate::box_rows::holding;
@@ -25,6 +26,14 @@ const ROW: f32 = 25.0;
 // The room inside the card's edge.
 const PAD: f32 = 5.0;
 const MARGIN: f32 = 4.0;
+// The bar that says where the rows in view are.
+const BAR: f32 = 3.0;
+// The card beside the menu: how far from it, how wide, the room inside its
+// edge, and a line's height under its name.
+const AWAY: f32 = 9.0;
+const DETAIL: f32 = 300.0;
+const DETAIL_PAD: f32 = 12.0;
+const FACT_ROW: f32 = 22.0;
 // A box's own, over its first row, and under its one.
 const HEADER: f32 = 10.0;
 const FOOT: f32 = 9.0;
@@ -92,6 +101,8 @@ struct Scene {
     chosen: usize,
     names: Names,
     kind: MenuKind<'static>,
+    // What is said beside it of the row chosen: its facts, and who may do what.
+    detail: Option<(Vec<String>, Option<&'static str>)>,
     pointer: Option<Point>,
     notice: Option<Notice>,
     // Of its text, that the box has room for.
@@ -109,6 +120,7 @@ impl Scene {
             chosen: 0,
             names,
             kind: MenuKind::Names,
+            detail: None,
             pointer: None,
             notice: None,
             box_rows: 1.0,
@@ -150,10 +162,17 @@ impl Scene {
             tall: RowsTall::new(input_box_height(CELL).get() + self.box_rows - 1.0),
             heads: heads(),
         });
+        let chosen = self.names.names.get(self.chosen);
+        let detail = self.detail.as_ref().zip(chosen);
         let open = OpenMenu {
             menu,
             rows: &self.names,
             kind: self.kind,
+            detail: detail.map(|((facts, mode), name)| MenuDetail {
+                name,
+                facts,
+                mode: *mode,
+            }),
         };
         let kept = Kept {
             frame: &frame,
@@ -201,6 +220,31 @@ impl Scene {
         let list = self.drawn();
         let mut shaped = list.shaped();
         shaped.find_map(|(rect, _, outline)| outline.map(|_| rect))
+    }
+
+    // The card beside it, and what is said on it, top first.
+    fn detail(&self) -> Option<(Rect, Vec<Text>)> {
+        let list = self.drawn();
+        let mut outlined = list
+            .shaped()
+            .filter_map(|(rect, _, outline)| outline.map(|_| rect));
+        let frame = outlined.nth(1)?;
+        let its_own = list
+            .items()
+            .iter()
+            .skip_while(|item| !matches!(item, Item::Rect { rect, .. } if *rect == frame));
+        let said = its_own.filter_map(|item| match item {
+            Item::Text(text) => Some(text.clone()),
+            Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+        });
+        Some((frame, said.collect()))
+    }
+
+    // The bar down its right edge: a round rect so wide.
+    fn bar(&self) -> Option<Rect> {
+        let list = self.drawn();
+        let mut shaped = list.shaped();
+        shaped.find_map(|(rect, _, _)| (rect.size.width.to_bits() == BAR.to_bits()).then_some(rect))
     }
 
     // The names in it, top first, and the line under them.
@@ -718,4 +762,185 @@ fn a_rail_open_under_it_marks_no_row_of_its_own() {
     assert_eq!(marked(&scene), 0);
     scene.pointer = Some(Point::new(card.origin.x - 5.0, on_a_row.y));
     assert_eq!(marked(&scene), 1, "beside the menu");
+}
+
+fn a_file() -> (Vec<String>, Option<&'static str>) {
+    let facts = ["File \u{b7} 4 bytes", "Changed just now"];
+    (facts.map(str::to_owned).to_vec(), Some("rw-r--r--"))
+}
+
+// The name is a line as tall as a cell; under it a gap of four and three
+// lines of 22: 110 with the room inside its edge.
+#[test]
+fn what_is_known_of_the_row_chosen_is_on_a_card_right_of_the_menu_that_ends_where_it_does() {
+    let scene = Scene {
+        chosen: 1,
+        detail: Some(a_file()),
+        ..Scene::new(Names::of(&["one", "two", "six"]))
+    };
+    let card = scene.card().expect("a card");
+    let (frame, said) = scene.detail().expect("a card beside it");
+    assert_eq!(
+        frame,
+        Rect::new(card.right() + AWAY, card.bottom() - 110.0, DETAIL, 110.0)
+    );
+    let words: Vec<&str> = said.iter().map(|text| text.content.as_str()).collect();
+    assert_eq!(
+        words,
+        [
+            "two",
+            "File \u{b7} 4 bytes",
+            "Changed just now",
+            "rw-r--r--"
+        ]
+    );
+    let faces: Vec<(Face, f32)> = said
+        .iter()
+        .map(|text| (text.font.face, text.font.size))
+        .collect();
+    assert_eq!(
+        faces,
+        [
+            (Face::Mono, 13.0),
+            (Face::Ui, 11.5),
+            (Face::Ui, 11.5),
+            (Face::Mono, 11.5)
+        ]
+    );
+    let ui = &scene.given.theme.ui;
+    let colors: Vec<Color> = said.iter().map(|text| text.color).collect();
+    assert_eq!(
+        colors,
+        [ui.input_text, ui.input_dim, ui.input_dim, ui.input_dim]
+    );
+    assert!(
+        said.iter()
+            .all(|text| text.origin.x.to_bits() == (frame.origin.x + DETAIL_PAD).to_bits())
+    );
+}
+
+#[test]
+fn beside_a_tall_menu_the_card_is_level_with_the_row_chosen() {
+    let scene = Scene {
+        chosen: 2,
+        detail: Some(a_file()),
+        ..Scene::new(Names::many(10))
+    };
+    let card = scene.card().expect("a card");
+    let (frame, _) = scene.detail().expect("a card beside it");
+    assert_eq!(
+        frame.origin.y.to_bits(),
+        (card.origin.y + 2.0 * ROW).to_bits()
+    );
+}
+
+#[test]
+fn a_row_of_which_nothing_is_known_has_no_card_beside_it() {
+    let scene = Scene::new(Names::of(&["one", "two"]));
+    assert!(scene.detail().is_none());
+}
+
+#[test]
+fn where_the_left_has_more_room_the_card_is_left_of_the_menu() {
+    let far = Scene {
+        text: "x".repeat(90),
+        at: 88,
+        detail: Some(a_file()),
+        ..Scene::new(Names::of(&["one", "two"]))
+    };
+    let card = far.card().expect("a card");
+    let (frame, _) = far.detail().expect("a card beside it");
+    assert_eq!(frame.right().to_bits(), (card.origin.x - AWAY).to_bits());
+    assert_eq!(frame.size.width.to_bits(), DETAIL.to_bits());
+}
+
+// A pane 500 wide leaves the card 500 less the menu's 160, its four from the
+// pane's edge and three gaps of nine: 309 at most, and 300 is taken. One of 320
+// leaves 129, under the least it is shown at.
+#[test]
+fn it_is_no_wider_than_the_room_beside_the_menu_and_not_there_where_that_is_too_little() {
+    let with_a_pane = |wide: f32| Scene {
+        text: String::new(),
+        at: 0,
+        detail: Some(a_file()),
+        ..Scene::with_a_pane(Names::of(&["one", "two"]), wide, 566.0)
+    };
+    let narrower = with_a_pane(420.0);
+    let card = narrower.card().expect("a card");
+    let (frame, _) = narrower.detail().expect("a card beside it");
+    let room = LEFT + 420.0 - AWAY - (card.right() + AWAY);
+    assert!(room < DETAIL, "less than it would have: {room}");
+    assert_eq!(frame.size.width.to_bits(), room.round().to_bits());
+    assert!(with_a_pane(320.0).detail().is_none());
+}
+
+// A line of the name's face holds 34 cells in the card's 276 points.
+#[test]
+fn a_long_name_is_on_three_lines_at_most_each_broken_after_a_slash() {
+    let long = "alpha/".repeat(30);
+    let scene = Scene {
+        detail: Some((Vec::new(), None)),
+        ..Scene::new(Names::of(&[&long]))
+    };
+    let (frame, said) = scene.detail().expect("a card beside it");
+    let lines: Vec<&str> = said.iter().map(|text| text.content.as_str()).collect();
+    let whole = "alpha/".repeat(5);
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[..2], [whole.as_str(), whole.as_str()]);
+    assert!(
+        lines[2].ends_with('\u{2026}'),
+        "the last is cut with a mark"
+    );
+    assert!(
+        (30..=34).contains(&lines[2].chars().count()),
+        "{}",
+        lines[2]
+    );
+    let tall = 2.0 * DETAIL_PAD + 3.0 * CELL.height;
+    assert_eq!(frame.size.height.to_bits(), tall.to_bits());
+}
+
+#[test]
+fn a_press_on_the_card_beside_it_is_the_menus_and_no_panes() {
+    let scene = Scene {
+        detail: Some(a_file()),
+        ..Scene::new(Names::of(&["one", "two", "six"]))
+    };
+    let (frame, _) = scene.detail().expect("a card beside it");
+    let on_it = (frame.origin.x + 20.0, frame.origin.y + FACT_ROW);
+    assert_eq!(
+        scene.hit(on_it.0, on_it.1),
+        Some(Hit::Menu(MenuHit::Ground))
+    );
+    let plain = Scene::new(Names::of(&["one", "two", "six"]));
+    assert_ne!(
+        plain.hit(on_it.0, on_it.1),
+        Some(Hit::Menu(MenuHit::Ground))
+    );
+}
+
+// Twelve of thirty are in view, so the bar is two fifths of their 300 points.
+#[test]
+fn a_list_longer_than_its_view_has_a_bar_down_its_right_edge_where_its_rows_are() {
+    let at = |chosen: usize| Scene {
+        chosen,
+        ..Scene::new(Names::many(30))
+    };
+    let first = at(0);
+    let card = first.card().expect("a card");
+    let rows_top = card.origin.y + PAD;
+    let bar = first.bar().expect("a bar");
+    assert_eq!(
+        bar,
+        Rect::new(card.right() - 1.0 - BAR, rows_top, BAR, 120.0)
+    );
+    let last = at(29).bar().expect("a bar");
+    assert_eq!(last.bottom().to_bits(), (rows_top + 12.0 * ROW).to_bits());
+    let middle = at(20).bar().expect("a bar");
+    assert!(bar.origin.y < middle.origin.y && middle.origin.y < last.origin.y);
+}
+
+#[test]
+fn a_list_all_in_view_has_no_bar() {
+    assert_eq!(Scene::new(Names::of(&["one", "two", "six"])).bar(), None);
 }

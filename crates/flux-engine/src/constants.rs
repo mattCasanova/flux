@@ -162,3 +162,27 @@ pub(crate) const A_LINE_END: &str = "\u{21b5}";
 // Beside each thing a list on the settings page offers: there is the one
 // list, of themes.
 pub(crate) const CHOICE_ICON: flux_drawlist::Icon = flux_drawlist::Icon::Palette;
+
+// The old Flux's words on the card beside a menu's row: what the row is, with
+// its size or how many it holds after the mark, and when it changed.
+pub(crate) const DETAIL_FILE: &str = "File";
+pub(crate) const DETAIL_FOLDER: &str = "Directory";
+pub(crate) const DETAIL_LINK: &str = "Link";
+pub(crate) const DETAIL_LINK_TO: &str = "Link to ";
+pub(crate) const DETAIL_OTHER: &str = "Special";
+pub(crate) const DETAIL_GONE: &str = "No longer there";
+pub(crate) const DETAIL_UNREAD: &str = "Cannot be read";
+pub(crate) const DETAIL_BETWEEN: &str = " \u{b7} ";
+pub(crate) const DETAIL_CHANGED: &str = "Changed ";
+pub(crate) const DETAIL_EMPTY: &str = "empty";
+pub(crate) const DETAIL_ITEM: &str = "item";
+pub(crate) const DETAIL_ITEMS: &str = "items";
+pub(crate) const BYTE: &str = "byte";
+pub(crate) const BYTES: &str = "bytes";
+// A size is said in thousands, as a Mac's Finder says it.
+pub(crate) const STEP_OF_SIZE: u64 = 1_000;
+pub(crate) const SIZE_UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+// As `ls -l` writes who may read, write and run a file: its owner, its group
+// and everyone else, and the mark for one who may not.
+pub(crate) const WHO_MAY: &str = "rwxrwxrwx";
+pub(crate) const MAY_NOT: char = '-';
