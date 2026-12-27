@@ -9,7 +9,7 @@ use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
 use crate::line::Line;
 use crate::place::Place;
-use crate::strip::{BranchTold, DrawnPrompt};
+use crate::strip::{BranchTold, ChangesTold, DrawnPrompt};
 
 // The lines a terminal keeps of what has left its screen's top,
 // oldest first. Rows come in as a screen gives them up (`keep`) and
@@ -157,6 +157,15 @@ impl Scrollback {
     // strip says.
     pub fn branch_is(&mut self, told: BranchTold) -> bool {
         self.blocks.branch_is(told)
+    }
+
+    // What git said is changed where a prompt was drawn, told once it is
+    // known, and again as often as git is asked while the prompt waits. A
+    // prompt whose command has begun takes none: its header says what was
+    // changed as that began. Nor does one that has gone, or one drawn again
+    // in another folder. True where that changes what its strip says.
+    pub fn changes_are(&mut self, told: ChangesTold) -> bool {
+        self.blocks.changes_are(told)
     }
 
     pub(crate) fn prompts_at(&self, line: usize) -> impl Iterator<Item = Prompted<'_>> {

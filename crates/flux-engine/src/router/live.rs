@@ -184,10 +184,5 @@ pub(super) fn put(state: &mut State, had: Live, wanted: Live) {
         wanted.scrollback_lines,
         wanted.rules,
     );
-    // The strip is shown from now on, and has no count to say: each pane's
-    // is asked for at the keep that follows.
-    if wanted.footer.show && !state.footer.show {
-        state.contents.branches_may_be_others();
-    }
     state.footer = wanted.footer;
 }

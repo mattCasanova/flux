@@ -1,4 +1,4 @@
-use flux_blocks::{Block, BranchTold, Column, HiddenBytes, Scrollback, ViewTop};
+use flux_blocks::{Block, BranchTold, ChangesTold, Column, HiddenBytes, Scrollback, ViewTop};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{ClipboardAsk, Facts, Modes, PaneFrame, Reply, Selecting};
@@ -157,6 +157,10 @@ impl Output {
 
     pub(crate) fn branch_is(&mut self, told: BranchTold) -> bool {
         self.scrollback.branch_is(told)
+    }
+
+    pub(crate) fn changes_are(&mut self, told: ChangesTold) -> bool {
+        self.scrollback.changes_are(told)
     }
 
     pub(crate) fn shell_ended(&self) {

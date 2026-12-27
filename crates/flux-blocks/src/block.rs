@@ -5,7 +5,7 @@ use crate::command::{Command, CommandLine, End, HiddenBytes, Run};
 use crate::line::Line;
 use crate::prompt_place::PromptPlace;
 use crate::scrollback::Scrollback;
-use crate::strip::{BranchTold, DrawnPrompt, Headed};
+use crate::strip::{BranchTold, ChangesTold, DrawnPrompt, Headed};
 
 // A block's name for as long as its store lives: counted, and never
 // used again, so a new block never answers to the name of one gone.
@@ -316,6 +316,31 @@ impl Blocks {
             .and_then(Kept::place_mut)
             .filter(|place| place.is_in(Some(&folder)))
             .is_some_and(|place| place.is_told(branch))
+    }
+
+    // True where the prompt is there, in that folder, waits still, and
+    // showed another. A prompt whose command has begun keeps what git had
+    // said by then: what it says after is of what the command changed.
+    pub(crate) fn changes_are(&mut self, told: ChangesTold) -> bool {
+        let ChangesTold {
+            prompt,
+            folder,
+            changes,
+        } = told;
+        let Some(at) = self.kept.iter().rposition(|block| block.id == prompt) else {
+            return false;
+        };
+        if self
+            .kept
+            .get(at + 1)
+            .is_some_and(|next| next.command().is_some())
+        {
+            return false;
+        }
+        let place = self.kept.get_mut(at).and_then(Kept::place_mut);
+        place
+            .filter(|place| place.is_in(Some(&folder)))
+            .is_some_and(|place| place.changes_are(changes))
     }
 
     pub(crate) fn running(&self) -> Option<Runs> {

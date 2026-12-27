@@ -6,8 +6,9 @@ use std::thread;
 
 use flux_git::{Git, Totals, Unasked};
 use flux_lookup::Questions;
+use flux_paneframe::ChangesTold;
 
-use crate::changes::{ChangesAsked, ChangesRead, EngineChanges};
+use crate::changes::{ChangesAsked, ChangesRead, EngineChanges, changed};
 use crate::constants::CHANGES_THREAD;
 use crate::inbox::Messenger;
 use crate::news::News;
@@ -80,7 +81,12 @@ where
     // What is at fault is so at every prompt, so each fault is said once.
     // It names no folder, and holds nothing git printed.
     let mut said: Vec<Unasked> = Vec::new();
-    while let Some(ChangesAsked { pane, folder }) = questions.next() {
+    while let Some(ChangesAsked {
+        pane,
+        prompt,
+        folder,
+    }) = questions.next()
+    {
         let path = Path::new(OsStr::from_bytes(folder.as_bytes()));
         let changes = ask(path).unwrap_or_else(|unasked| {
             if !said.contains(&unasked) {
@@ -94,8 +100,11 @@ where
         });
         messenger.tell(News::Changes(ChangesRead {
             pane,
-            folder,
-            changes,
+            told: ChangesTold {
+                prompt,
+                folder,
+                changes: changes.map(changed),
+            },
         }));
     }
 }
@@ -107,6 +116,7 @@ mod tests {
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
     use std::time::Duration;
 
+    use flux_blocks::Scrollback;
     use flux_git::{Asked, Totals, Unasked};
     use flux_lookup::Questions;
     use flux_math::{Rect, Size};
@@ -132,9 +142,13 @@ mod tests {
         [panes[0], panes[1]]
     }
 
+    // Of one prompt: whose it is, is whoever hears the answer's to say.
     fn asked(pane: PaneId, folder: &str) -> ChangesAsked {
+        let mut kept = Scrollback::new(10);
+        kept.start_prompt(0, None);
         ChangesAsked {
             pane,
+            prompt: kept.newest_prompt().expect("just started").block,
             folder: folder.as_bytes().to_vec().into(),
         }
     }
@@ -157,13 +171,9 @@ mod tests {
 
     fn told(inbox: &Inbox) -> Vec<(PaneId, String, Option<usize>)> {
         let read = |news| match news {
-            News::Changes(ChangesRead {
-                pane,
-                folder,
-                changes,
-            }) => {
-                let folder = String::from_utf8_lossy(folder.as_bytes()).into_owned();
-                (pane, folder, changes.map(|changes| changes.files))
+            News::Changes(ChangesRead { pane, told }) => {
+                let folder = String::from_utf8_lossy(told.folder.as_bytes()).into_owned();
+                (pane, folder, told.changes.map(|changes| changes.files))
             }
             other => panic!("only changes are told: {other:?}"),
         };

@@ -2,7 +2,9 @@ use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, 
 use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
-use flux_paneframe::{BranchTold, Facts, Latest, Modes, Replied, Reply, Screen, Selecting};
+use flux_paneframe::{
+    BranchTold, ChangesTold, Facts, Latest, Modes, Replied, Reply, Screen, Selecting,
+};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -48,6 +50,10 @@ impl EngineShell for Threadless {
 
     fn branch_is(&mut self, told: BranchTold) {
         self.0.branch_is(told);
+    }
+
+    fn changes_are(&mut self, told: ChangesTold) {
+        self.0.changes_are(told);
     }
 
     fn send(&mut self, _: Vec<u8>) -> Sent {
@@ -324,6 +330,8 @@ impl EngineShell for NeverAFrame {
 
     fn branch_is(&mut self, _: BranchTold) {}
 
+    fn changes_are(&mut self, _: ChangesTold) {}
+
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken
     }
@@ -383,6 +391,8 @@ impl EngineShell for OneFrame {
     }
 
     fn branch_is(&mut self, _: BranchTold) {}
+
+    fn changes_are(&mut self, _: ChangesTold) {}
 
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken

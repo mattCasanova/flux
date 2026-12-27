@@ -1,17 +1,16 @@
 use flux_cells::Ansi;
-use flux_changes::Totals;
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline, Text};
 use flux_font::{Face, Font, Slant, Weight};
 use flux_math::{Point, Rect};
 use flux_mux::Tab;
-use flux_paneframe::HiddenBytes;
+use flux_paneframe::{Changed, HiddenBytes};
 use flux_theme::Theme;
 
+use crate::changed::{self, Tone};
 use crate::constants::{
-    FOOT_ADDED, FOOT_AND_MORE, FOOT_CHIP_PAD, FOOT_GAP, FOOT_HOVER_EDGE, FOOT_HOVER_LIFT,
-    FOOT_ICON, FOOT_ICON_GAP, FOOT_INSET, FOOT_LIFT, FOOT_PAD, FOOT_RADIUS, FOOT_REMOVED,
-    FOOT_TEXT_SIZE, FOOT_THEN_LINES, LINE,
+    FOOT_CHIP_PAD, FOOT_GAP, FOOT_HOVER_EDGE, FOOT_HOVER_LIFT, FOOT_ICON, FOOT_ICON_GAP,
+    FOOT_INSET, FOOT_LIFT, FOOT_PAD, FOOT_RADIUS, FOOT_TEXT_SIZE, LINE,
 };
 use crate::fit;
 use crate::hit::{FootHit, Hit};
@@ -39,7 +38,7 @@ pub struct FootSays {
     pub folder: Option<HiddenBytes>,
     pub branch: Option<HiddenBytes>,
     // None where it is in no repository, or git has not said yet.
-    pub changes: Option<Totals>,
+    pub changes: Option<Changed>,
 }
 
 // The old Flux's strip of buttons at the window's foot, which is its
@@ -56,32 +55,8 @@ struct Chip {
     at: Rect,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tone {
-    // The color of its button.
-    Own,
-    Added,
-    Removed,
-}
-
 fn plain(words: String) -> Vec<(Tone, String)> {
     vec![(Tone::Own, words)]
-}
-
-// The old Flux's count, `3 · +58 −9`: files, then lines. None where
-// nothing is changed.
-fn changes_said(changes: Totals) -> Option<Vec<(Tone, String)>> {
-    let more = if changes.is_short { FOOT_AND_MORE } else { "" };
-    (changes.files > 0).then(|| {
-        vec![
-            (
-                Tone::Own,
-                format!("{}{more}{FOOT_THEN_LINES}", changes.files),
-            ),
-            (Tone::Added, format!("{FOOT_ADDED}{} ", changes.added)),
-            (Tone::Removed, format!("{FOOT_REMOVED}{}", changes.removed)),
-        ]
-    })
 }
 
 // Where the strip is short, the folder is cut to its last name, then the
@@ -105,7 +80,7 @@ fn chips(bounds: Rect, context: Context<'_>) -> Vec<Chip> {
         let widths = words.iter().map(|(_, words)| measure.width(words, FONT));
         AROUND_THE_WORDS + widths.sum::<f32>()
     };
-    let changes = says.changes.and_then(changes_said);
+    let changes = says.changes.and_then(changed::said);
     let changes = changes.filter(|changes| least + wide_of(changes) <= room);
     let room = room
         - changes
@@ -140,21 +115,20 @@ fn chips(bounds: Rect, context: Context<'_>) -> Vec<Chip> {
 }
 
 // The old Flux's: the folder in the terminal's blue, the branch in the
-// text's color, the count of files in its magenta, and the lines in its
-// green and red.
+// text's color, and the count in its own.
 fn color_of(part: FootHit, theme: &Theme) -> Color {
     match part {
         FootHit::Folder => theme.indexed(Ansi::Blue.number()),
         FootHit::Branch | FootHit::Ground => theme.foreground,
-        FootHit::Changes => theme.indexed(Ansi::Magenta.number()),
+        FootHit::Changes => changed::own_color(theme),
     }
 }
 
+// A button's words are in its own color.
 fn tone_of(tone: Tone, own: Color, theme: &Theme) -> Color {
     match tone {
         Tone::Own => own,
-        Tone::Added => theme.indexed(Ansi::Green.number()),
-        Tone::Removed => theme.indexed(Ansi::Red.number()),
+        Tone::Added | Tone::Removed => changed::color_of(tone, theme),
     }
 }
 

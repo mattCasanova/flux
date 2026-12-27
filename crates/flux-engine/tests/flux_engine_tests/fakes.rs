@@ -25,8 +25,8 @@ use flux_marks::Nonce;
 use flux_math::{PixelSize, Rect, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{
-    BoxRoom, BoxStands, BranchTold, Facts, Headed, HiddenBytes, Latest, PaneFrame, Replied, Reply,
-    Selecting,
+    BoxRoom, BoxStands, BranchTold, ChangesTold, Facts, Headed, HiddenBytes, Latest, PaneFrame,
+    Replied, Reply, Selecting,
 };
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
@@ -1009,6 +1009,8 @@ impl EngineShell for NotedShell {
     // A card has no prompt, so none is asked for.
     fn branch_is(&mut self, _: BranchTold) {}
 
+    fn changes_are(&mut self, _: ChangesTold) {}
+
     fn send(&mut self, bytes: Vec<u8>) -> Sent {
         if let Some(said) = self.record.boxes.borrow_mut().get_mut(&self.pane) {
             said.is_sent(&bytes);
@@ -1127,6 +1129,10 @@ impl EngineShell for OnTheDesk {
 
     fn branch_is(&mut self, told: BranchTold) {
         self.terminal.borrow_mut().branch_is(told);
+    }
+
+    fn changes_are(&mut self, told: ChangesTold) {
+        self.terminal.borrow_mut().changes_are(told);
     }
 
     fn send(&mut self, bytes: Vec<u8>) -> Sent {

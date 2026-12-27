@@ -1059,7 +1059,6 @@ version = "0.7.0"
 dependencies = [
  "flux-blocks",
  "flux-cells",
- "flux-changes",
  "flux-color",
  "flux-config",
  "flux-drawlist",

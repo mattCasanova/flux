@@ -4,7 +4,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use flux_blocks::{BlockId, BranchTold, Scrollback};
+use flux_blocks::{BlockId, BranchTold, Changed, ChangesTold, Scrollback};
 use flux_clipboard::Held;
 use flux_color::Color;
 use flux_complete::Look;
@@ -878,11 +878,14 @@ impl Walk {
         // say it.
         self.hear(News::Changes(ChangesRead {
             pane,
-            folder: folder.as_bytes().to_vec().into(),
-            changes: Some(flux_git::Totals {
-                files: self.folders_gone_to,
-                ..flux_git::Totals::default()
-            }),
+            told: ChangesTold {
+                prompt: a_prompt(),
+                folder: folder.as_bytes().to_vec().into(),
+                changes: Some(Changed {
+                    files: self.folders_gone_to,
+                    ..Changed::default()
+                }),
+            },
         }));
         if self.folders_gone_to.is_multiple_of(2) {
             self.hear(News::Shell(pane));

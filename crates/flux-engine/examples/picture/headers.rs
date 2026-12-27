@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use flux_engine::News;
-use flux_git::Totals;
 use flux_history::Entry;
 use flux_input::{Button, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
 use flux_lookup::Found;
 use flux_marks::Nonce;
 use flux_math::Point;
+use flux_paneframe::Changed;
 use flux_testscene::{named, typed};
 
 use crate::{Step, TODAY};
@@ -165,12 +165,30 @@ const LOG: Ran = Ran {
 
 pub(crate) const PROJECT: &str = "/Users/someone/src/orbit";
 // What the strip at the window's foot says is changed there.
-const CHANGED: Totals = Totals {
+const CHANGED: Changed = Changed {
     files: 3,
     added: 58,
     removed: 9,
-    is_short: false,
+    and_more: false,
 };
+// What git said was changed as each command in a repository began, in
+// turn: a header says its own.
+const CHANGED_THEN: [Option<Changed>; 4] = [
+    Some(Changed {
+        files: 2,
+        added: 14,
+        removed: 3,
+        and_more: false,
+    }),
+    Some(CHANGED),
+    None,
+    Some(Changed {
+        files: 12,
+        added: 240,
+        removed: 96,
+        and_more: false,
+    }),
+];
 const DEEP: &str = "/Users/someone/src/orbit/crates/orbit-simulation/src/integrators/symplectic/fourth-order/tests/regression";
 
 fn prompt() -> String {
@@ -184,6 +202,16 @@ pub(crate) struct Piece {
     pub(crate) written: String,
     // None in no repository.
     pub(crate) branch: Option<&'static str>,
+    // As git said while the prompt waited.
+    pub(crate) changes: Option<Changed>,
+}
+
+// Where a piece's first prompt ends, in its bytes: all of it where it has
+// none.
+pub(crate) fn prompt_ends(written: &str) -> usize {
+    let prompt = prompt();
+    let starts = written.find(&prompt);
+    starts.map_or(written.len(), |starts| starts + prompt.len())
 }
 
 // What ran and the branch its prompt was drawn on.
@@ -220,15 +248,18 @@ pub(crate) fn session(folder: &str, commands: &[On]) -> Session {
 pub(crate) fn wrote(commands: &[On]) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = commands
         .iter()
-        .map(|(ran, branch)| Piece {
+        .zip(CHANGED_THEN.into_iter().cycle())
+        .map(|((ran, branch), changes)| Piece {
             written: written_by(ran),
             branch: *branch,
+            changes: branch.and(changes),
         })
         .collect();
     if let Some((_, branch)) = commands.last().filter(|(last, _)| last.ended.is_some()) {
         pieces.push(Piece {
             written: prompt(),
             branch: *branch,
+            changes: None,
         });
     }
     pieces
@@ -270,6 +301,7 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
             let opened = Piece {
                 written: [&mark("F", &format!("folder={PROJECT};")), &*prompt()].concat(),
                 branch: Some(MAIN),
+                changes: None,
             };
             vec![Session {
                 pieces: vec![opened],

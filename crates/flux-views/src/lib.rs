@@ -1,4 +1,5 @@
 mod block_header;
+mod changed;
 mod constants;
 mod cursor;
 mod fit;

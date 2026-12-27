@@ -272,9 +272,11 @@ impl PaneContent {
         self.fills.copies_mut()
     }
 
-    // True when the strip at the window's foot may say another count.
+    // True when the strip at the window's foot or a header may say another
+    // count.
     pub(crate) fn changes_are(&mut self, read: ChangesRead) -> bool {
-        self.fills.changes_are(read)
+        let (on_the_strip, frame) = self.fills.changes_are(read);
+        self.keep(frame) || on_the_strip
     }
 
     // True when a header may say it.

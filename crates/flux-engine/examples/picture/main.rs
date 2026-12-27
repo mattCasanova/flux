@@ -33,14 +33,13 @@ use flux_engine::{
     StateStart, TestCards, WindowShape,
 };
 use flux_font::{Measure as _, TerminalFace};
-use flux_git::Totals;
 use flux_history::Entry;
 use flux_input::{Button, Composing, Input, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
 use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::{PaneId, Tab};
-use flux_paneframe::{BranchTold, Latest, Selecting};
+use flux_paneframe::{BranchTold, Changed, ChangesTold, Latest, Selecting};
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
 use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, named, typed};
@@ -183,8 +182,8 @@ enum Step {
     HearOfAll,
     // The window made the size whose one pane holds this.
     Hold(GridSize),
-    // git said this is changed where the pane in focus is.
-    Count(Totals),
+    // git says this is changed, of the prompt it was last asked of.
+    Count(Changed),
 }
 
 // What fills each pane of a scene. No scene starts a shell.
@@ -238,20 +237,30 @@ impl Threadless {
 fn write(terminal: &mut Terminal, pieces: Vec<headers::Piece>) -> Vec<Latest> {
     let mut taken = Vec::new();
     for piece in pieces {
+        // What is changed is told while the prompt waits, as git says it:
+        // a prompt whose command has begun takes none.
+        let (opens, rest) = piece.written.split_at(headers::prompt_ends(&piece.written));
         // No program is there to be answered.
-        let _answers = terminal.feed(piece.written.as_bytes());
+        let _answers = terminal.feed(opens.as_bytes());
         let latest = terminal.latest();
         let prompt = latest.facts.prompt.clone();
         taken.push(latest);
         if let Some((prompt, folder)) =
             prompt.and_then(|prompt| Some((prompt.block, prompt.folder?)))
         {
+            terminal.changes_are(ChangesTold {
+                prompt,
+                folder: folder.clone(),
+                changes: piece.changes,
+            });
             terminal.branch_is(BranchTold {
                 prompt,
                 folder,
                 branch: piece.branch.map(|name| name.as_bytes().to_vec().into()),
             });
         }
+        let _to_nobody = terminal.feed(rest.as_bytes());
+        taken.push(terminal.latest());
     }
     // The frame is the engine's to take.
     let _answers = terminal.feed(b"\x1b[m");
@@ -282,6 +291,10 @@ impl EngineShell for Threadless {
 
     fn branch_is(&mut self, told: BranchTold) {
         self.terminal.branch_is(told);
+    }
+
+    fn changes_are(&mut self, told: ChangesTold) {
+        self.terminal.changes_are(told);
     }
 
     // No program is there to read it.
@@ -367,17 +380,22 @@ impl EngineBranches for NobodyLooks {
     fn ask(&mut self, _: BranchAsked) {}
 }
 
-impl EngineChanges for NobodyLooks {
-    fn ask(&mut self, _: ChangesAsked) {}
-}
-
 impl EnginePaths for NobodyLooks {
     fn look_at(&mut self, _: PathsAsked, _: Instant) {}
 }
 
-// What a Tab asked, for the scene to answer.
+// What a Tab asked, and what git was asked, for the scene to answer.
 #[derive(Clone, Debug, Default)]
-struct Wanted(Rc<RefCell<Vec<CompletionAsked>>>);
+struct Wanted(
+    Rc<RefCell<Vec<CompletionAsked>>>,
+    Rc<RefCell<Vec<ChangesAsked>>>,
+);
+
+impl EngineChanges for Wanted {
+    fn ask(&mut self, asked: ChangesAsked) {
+        self.1.borrow_mut().push(asked);
+    }
+}
 
 impl EngineCompletions for Wanted {
     fn look_up(&mut self, asked: CompletionAsked, _: Instant) {
@@ -751,11 +769,14 @@ fn take_steps(
             }
             Step::HearOfAll => hear_of_all(router, handed),
             Step::Count(changes) => {
-                let in_focus = router.tabs().current_tab().map(Tab::focus);
+                let asked = tabs.1.take().pop().ok_or("git was asked nothing")?;
                 let read = ChangesRead {
-                    pane: in_focus.ok_or("no tab is in front")?,
-                    folder: headers::PROJECT.as_bytes().to_vec().into(),
-                    changes: Some(changes),
+                    pane: asked.pane,
+                    told: ChangesTold {
+                        prompt: asked.prompt,
+                        folder: asked.folder,
+                        changes: Some(changes),
+                    },
                 };
                 let _changed = router.hear(News::Changes(read), handed);
             }
@@ -819,7 +840,7 @@ fn start(
         shells: Box::new(shells),
         clipboard: Box::new(NothingCopied),
         branches: Box::new(NobodyLooks),
-        changes: Box::new(NobodyLooks),
+        changes: Box::new(wanted.clone()),
         completions: Box::new(wanted),
         paths: Box::new(NobodyLooks),
         history: Box::new(NobodyKeeps),

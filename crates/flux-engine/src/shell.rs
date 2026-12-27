@@ -4,7 +4,7 @@ use std::path::Path;
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, Latest, Selecting};
+use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
 use flux_terminal::TerminalSetup;
 
 // What the engine asks of one running shell, and no more: a trait,
@@ -34,6 +34,9 @@ pub trait EngineShell: fmt::Debug {
     // One that has gone takes none, nor one drawn again in another
     // folder.
     fn branch_is(&mut self, told: BranchTold);
+    // What git said is changed where one of its prompts was drawn, told as
+    // the branch is. A prompt whose command has begun takes none.
+    fn changes_are(&mut self, told: ChangesTold);
     // Bytes for its program: what was typed. They are queued, and
     // this never waits on the program reading them. What became of
     // them is said, for whoever has more to say of it than the log

@@ -9,6 +9,7 @@ use flux_math::{Point, Rect};
 use flux_paneframe::{End, Headed, Run};
 use flux_theme::Theme;
 
+use crate::changed::{self, Tone};
 use crate::constants::{
     HEADER_BRANCH, HEADER_DOT, HEADER_GAP, HEADER_LINE_ALPHA, HEADER_MENU_ROOM, HEADER_TEXT_SIZE,
     LINE,
@@ -49,6 +50,8 @@ struct Layout {
     has_failed: bool,
     folder: Option<Words>,
     branch: Option<Words>,
+    // The count of what was changed, run by run. None is no run.
+    changes: Vec<(Tone, Words)>,
     dot: Option<Rect>,
     failed: Option<Words>,
     time: Option<Words>,
@@ -108,27 +111,39 @@ impl BlockHeader<'_> {
             .then(|| room.take(HEADER_DOT, 0.0))
             .flatten()
             .map(|x| Rect::new(x, middle(bounds, HEADER_DOT), HEADER_DOT, HEADER_DOT));
-        let (folder, branch) = self.place(room, context.home);
+        let (folder, branch, changes) = self.place(room, context.home);
         Layout {
             line: Rect::new(bounds.origin.x, bounds.origin.y, bounds.size.width, LINE),
             has_failed,
             folder,
             branch,
+            changes,
             dot,
             failed,
             time,
         }
     }
 
-    // Where the prompt was drawn: the folder, and the branch after it.
-    fn place(self, room: Room<'_>, home: Option<&Path>) -> (Option<Words>, Option<Words>) {
+    // Where the prompt was drawn: the folder, the branch after it, and
+    // then what was changed there as the command began. The count is whole
+    // or left off, as half a number is another number: it is kept while it
+    // fits beside the folder's last name, as on the strip at the window's
+    // foot.
+    fn place(self, room: Room<'_>, home: Option<&Path>) -> Placed {
         let Some(folder) = &self.heads.prompt.folder else {
-            return (None, None);
+            return (None, None, Vec::new());
         };
         let folder = folder_said(folder, home);
         let measure = room.text;
-        let all = room.right - room.left;
         let least = measure.width(&fit::last_name(&folder), FONT);
+        let count = self.heads.prompt.changes.and_then(changed::said);
+        let wide_of = |runs: &[(Tone, String)]| {
+            let widths = runs.iter().map(|(_, words)| measure.width(words, FONT));
+            HEADER_GAP + widths.sum::<f32>()
+        };
+        let whole = room.right - room.left;
+        let count = count.filter(|runs| least + wide_of(runs) <= whole);
+        let all = whole - count.as_deref().map_or(0.0, wide_of);
         let branch = self.heads.prompt.branch.as_ref().and_then(|branch| {
             let left = all - least - HEADER_GAP;
             let name = as_a_line(branch);
@@ -139,12 +154,21 @@ impl BlockHeader<'_> {
             .map_or(0.0, |branch| HEADER_GAP + measure.width(branch, FONT));
         let folder = fit::cut_path(&folder, FONT, all - taken, measure)
             .map(|folder| room.at(room.left, folder));
-        let after = folder
-            .as_ref()
-            .map_or(room.left, |folder| folder.at.right() + HEADER_GAP);
-        (folder, branch.map(|branch| room.at(after, branch)))
+        let after = |words: Option<&Words>, from: f32| {
+            words.map_or(from, |words| words.at.right() + HEADER_GAP)
+        };
+        let branch = branch.map(|branch| room.at(after(folder.as_ref(), room.left), branch));
+        let mut left = after(branch.as_ref(), after(folder.as_ref(), room.left));
+        let runs = count.unwrap_or_default().into_iter().map(|(tone, words)| {
+            let words = room.at(left, words);
+            left = words.at.right();
+            (tone, words)
+        });
+        (folder, branch, runs.collect())
     }
 }
+
+type Placed = (Option<Words>, Option<Words>, Vec<(Tone, Words)>);
 
 // What is left of a header's row for the parts not yet laid, which are
 // taken from its right.
@@ -209,16 +233,18 @@ impl Colors {
     }
 }
 
-fn draw_words(layout: Layout, colors: &Colors, list: &mut DrawList) {
+fn draw_words(layout: Layout, colors: &Colors, theme: &Theme, list: &mut DrawList) {
     if let Some(dot) = layout.dot {
         list.rounded(dot, HEADER_DOT / 2.0, colors.dot);
     }
-    for (words, color) in [
+    let count = layout.changes.into_iter();
+    let count = count.map(|(tone, words)| (Some(words), changed::color_of(tone, theme)));
+    let left = [
         (layout.folder, colors.folder),
         (layout.branch, colors.branch),
-        (layout.failed, colors.failed),
-        (layout.time, colors.time),
-    ] {
+    ];
+    let right = [(layout.failed, colors.failed), (layout.time, colors.time)];
+    for (words, color) in left.into_iter().chain(count).chain(right) {
         if let Some(Words { text, at }) = words {
             list.text(Text {
                 content: text,
@@ -240,7 +266,7 @@ impl View for BlockHeader<'_> {
             colors.line
         };
         list.rect(layout.line, line);
-        draw_words(layout, &colors, list);
+        draw_words(layout, &colors, context.theme, list);
     }
 
     // A press on one is its pane's: there is nothing in it to press.
@@ -257,7 +283,7 @@ mod tests {
     use flux_color::Color;
     use flux_drawlist::DrawList;
     use flux_math::{Point, Rect, RowsTall};
-    use flux_paneframe::{BranchTold, CommandLine, End, Headed};
+    use flux_paneframe::{BranchTold, Changed, ChangesTold, CommandLine, End, Headed};
     use flux_testscene::{Given, given};
 
     use super::BlockHeader;
@@ -287,9 +313,23 @@ mod tests {
     }
 
     fn headed_on(folder: &str, branch: Option<&[u8]>, went: Went) -> Headed {
+        headed_with(folder, branch, None, went)
+    }
+
+    fn headed_with(
+        folder: &str,
+        branch: Option<&[u8]>,
+        changes: Option<Changed>,
+        went: Went,
+    ) -> Headed {
         let mut kept = Scrollback::new(9);
         kept.start_prompt(0, Some(folder.as_bytes().to_vec().into()));
         let prompt = kept.newest_prompt().expect("a prompt").block;
+        let _counted = kept.changes_are(ChangesTold {
+            prompt,
+            folder: folder.as_bytes().to_vec().into(),
+            changes,
+        });
         let _changed = kept.branch_is(BranchTold {
             prompt,
             folder: folder.as_bytes().to_vec().into(),
@@ -530,5 +570,91 @@ mod tests {
         };
         let on_it = Point::new(250.0, 110.0);
         assert_eq!(header.hit(STRIP, given.context(None), on_it), None);
+    }
+
+    const fn changed(files: usize, added: usize, removed: usize) -> Changed {
+        Changed {
+            files,
+            added,
+            removed,
+            and_more: false,
+        }
+    }
+
+    fn with_a_count(changes: Changed, went: Went, wide: f32) -> DrawList {
+        let given = given();
+        let mut list = DrawList::new();
+        BlockHeader {
+            heads: &headed_with(FOLDER, Some(b"a-branch"), Some(changes), went),
+            since: None,
+        }
+        .draw(
+            Rect::new(240.0, 100.0, wide, 22.0),
+            given.context(None),
+            &mut list,
+        );
+        list
+    }
+
+    // The old Flux's heading: `~/workspace git:(main) 3 · +58 −9`.
+    #[test]
+    fn what_was_changed_is_after_the_branch_each_number_in_its_color() {
+        let theme = given().theme;
+        let list = with_a_count(changed(3, 58, 9), Went::NotRun, 400.0);
+        let [red, green, magenta] = [theme.ansi[1], theme.ansi[2], theme.ansi[5]];
+        assert_eq!(
+            said(&list)[2..],
+            [
+                ("3 \u{b7} ", 60.0 + 8.0 + 84.0 + 8.0, magenta),
+                ("+58 ", 184.0, green),
+                ("\u{2212}9", 208.0, red)
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_changed_is_no_count_and_more_than_was_read_is_said_as_more() {
+        let texts = |changes: Changed| {
+            let list = with_a_count(changes, Went::NotRun, 400.0);
+            let said = said(&list).into_iter();
+            said.map(|(text, ..)| text.to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(texts(changed(0, 0, 0)), ["~/src/flux", "git:(a-branch)"]);
+        let more = Changed {
+            and_more: true,
+            ..changed(12, 0, 4)
+        };
+        assert_eq!(texts(more)[2..], ["12+ \u{b7} ", "+0 ", "\u{2212}4"]);
+    }
+
+    // The right end takes 68, and the count 60 and its gap. Half a number
+    // is another number: the count is whole, or left off.
+    #[test]
+    fn as_it_narrows_the_count_outlasts_the_branch_and_goes_whole_before_the_folders_last_name() {
+        let words = |left: f32| -> String {
+            let list = with_a_count(changed(3, 58, 9), ended(1, 3_000), 68.0 + left);
+            let words = said(&list).into_iter().map(|(text, ..)| text.to_owned());
+            let words: Vec<String> = words.filter(|text| !text.ends_with(['1', 's'])).collect();
+            words.join("|")
+        };
+        let count = "3 \u{b7} |+58 |\u{2212}9";
+        for (left, before) in [
+            (220.0, "~/src/flux|git:(a-branch)"),
+            (219.0, "\u{2026}/flux|git:(a-branch)"),
+            (196.0, "\u{2026}/flux|git:(a-branch)"),
+            (195.0, "\u{2026}/flux|git:(a-bran\u{2026})"),
+            (160.0, "\u{2026}/flux|git:(a\u{2026})"),
+            (159.0, "~/src/flux"),
+            (128.0, "~/src/flux"),
+            (127.0, "\u{2026}/flux"),
+            (104.0, "\u{2026}/flux"),
+        ] {
+            assert_eq!(words(left), format!("{before}|{count}"), "{left} left");
+        }
+        assert_eq!(
+            words(103.0),
+            "\u{2026}/flux|git:(a-\u{2026})",
+            "the count goes"
+        );
     }
 }

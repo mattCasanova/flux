@@ -7,7 +7,7 @@ use flux_history::History;
 use flux_keys::{KeyboardReport, keyboard_report_bytes};
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{By, Latest, Modes, PaneFrame, Selecting, Spot};
+use flux_paneframe::{By, ChangesTold, Latest, Modes, PaneFrame, Selecting, Spot};
 
 use crate::asks::{Asks, WheelGoes, read};
 use crate::branches::BranchRead;
@@ -179,6 +179,14 @@ impl PaneShell {
     pub(crate) fn branch_is(&mut self, read: BranchRead) -> Option<PaneFrame> {
         self.shell.branch_is(read.told);
         self.take()
+    }
+
+    // The strip at the window's foot says it of the prompt that waits, and
+    // the prompt keeps it for its header.
+    pub(crate) fn changes_are(&mut self, told: ChangesTold) -> (bool, Option<PaneFrame>) {
+        let on_the_strip = self.told.changes_are(&told);
+        self.shell.changes_are(told);
+        (on_the_strip, self.take())
     }
 
     pub(crate) fn for_history(&mut self, asked: &mut ForHistory) {

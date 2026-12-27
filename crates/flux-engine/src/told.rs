@@ -3,13 +3,11 @@ use std::mem;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
-use flux_git::Totals;
 use flux_mux::PaneId;
-use flux_paneframe::{BlockId, CommandLine, Facts, HiddenBytes};
+use flux_paneframe::{BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes};
 use flux_views::{Dot, FootSays, RowSays};
 
 use crate::branches::BranchAsked;
-use crate::changes::ChangesRead;
 use crate::run_time::RunTime;
 use crate::watched::Watched;
 
@@ -29,7 +27,7 @@ pub(crate) struct Told {
     branch_asked: Option<(BlockId, HiddenBytes)>,
     // How much is changed in a folder's repository, as git last said, and
     // the folder it was asked of.
-    changes: Option<(HiddenBytes, Totals)>,
+    changes: Option<(HiddenBytes, Changed)>,
     pub(crate) run_time: RunTime,
 }
 
@@ -121,9 +119,9 @@ impl Told {
     }
 
     // True when the strip says another count for it.
-    pub(crate) fn changes_are(&mut self, read: ChangesRead) -> bool {
+    pub(crate) fn changes_are(&mut self, told: &ChangesTold) -> bool {
         let said = self.foot().changes;
-        self.changes = read.changes.map(|changes| (read.folder, changes));
+        self.changes = told.changes.map(|changes| (told.folder.clone(), changes));
         self.foot().changes != said
     }
 

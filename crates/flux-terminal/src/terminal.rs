@@ -1,6 +1,6 @@
 use std::mem;
 
-use flux_blocks::{Block, BranchTold};
+use flux_blocks::{Block, BranchTold, ChangesTold};
 use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Latest, Selecting};
@@ -169,6 +169,13 @@ impl Terminal {
     // gone takes none, nor one drawn again in another folder.
     pub fn branch_is(&mut self, told: BranchTold) {
         self.changed |= self.output.branch_is(told);
+    }
+
+    // What git said is changed where one of its prompts was drawn, told as
+    // its branch is. A prompt whose command has begun takes none: its
+    // header says what was changed as that began.
+    pub fn changes_are(&mut self, told: ChangesTold) {
+        self.changed |= self.output.changes_are(told);
     }
 
     // Whether the next take gives other facts than the last did, a reply or a

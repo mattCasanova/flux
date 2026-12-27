@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::{BranchTold, Latest, Selecting};
+use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::{Terminal, TerminalSetup};
@@ -209,6 +209,16 @@ impl ShellSession {
     )]
     pub fn branch_is(&mut self, told: BranchTold) {
         self.shared.branch_is(told);
+    }
+
+    // What git said is changed where one of its prompts was drawn, for the
+    // prompt's header. It wakes nobody either.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: whoever tells it takes the frame that shows it"
+    )]
+    pub fn changes_are(&mut self, told: ChangesTold) {
+        self.shared.changes_are(told);
     }
 
     // What is typed to the shell. It is queued and written by a

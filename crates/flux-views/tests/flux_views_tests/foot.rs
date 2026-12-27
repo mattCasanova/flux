@@ -1,12 +1,11 @@
 use std::time::Instant;
 
-use flux_changes::Totals;
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline};
 use flux_font::Face;
 use flux_math::{Padding, Point, Rect};
 use flux_mux::{PaneId, Tab};
-use flux_paneframe::PaneFrame;
+use flux_paneframe::{Changed, PaneFrame};
 use flux_testscene::{Given, given};
 use flux_views::{
     BoxMenu, BoxShown, Context, FootHit, FootSays, Frames, Hit, MainArea, Root, RowSays, Sidebar,
@@ -83,16 +82,16 @@ fn in_a_repository() -> Says {
     says(Some("/Users/someone/src/flux"), Some("main"))
 }
 
-const fn changed(files: usize, added: usize, removed: usize) -> Totals {
-    Totals {
+const fn changed(files: usize, added: usize, removed: usize) -> Changed {
+    Changed {
         files,
         added,
         removed,
-        is_short: false,
+        and_more: false,
     }
 }
 
-fn with(Says(says): Says, changes: Totals) -> Says {
+fn with(Says(says): Says, changes: Changed) -> Says {
     Says(FootSays {
         changes: Some(changes),
         ..says
@@ -221,7 +220,7 @@ fn a_folder_with_no_branch_has_one_button_and_a_shell_that_said_no_folder_has_no
 // The old Flux's order. A button is 39 points and its words, there are 8
 // between two and 10 at each end, and the mark is a letter wide.
 #[test]
-fn where_the_strip_is_short_the_folder_keeps_its_last_name_and_the_branch_goes_first() {
+fn where_the_strip_and_more_the_folder_keeps_its_last_name_and_the_branch_goes_first() {
     let says = says(Some("/Users/someone/src/flux"), Some("a-branch"));
     let in_a_strip = |wide: f32| {
         let window = Rect::new(0.0, 0.0, 230.0 + wide, 600.0);
@@ -336,8 +335,8 @@ fn it_says_what_is_changed_after_the_branch_each_number_in_its_color() {
 fn nothing_changed_is_no_count_and_more_than_was_read_is_said_as_more() {
     let none = with(in_a_repository(), changed(0, 0, 0));
     assert_eq!(words(&drawn(&none, None)), ["~/src/flux", "main"]);
-    let short = Totals {
-        is_short: true,
+    let short = Changed {
+        and_more: true,
         ..changed(12, 0, 4)
     };
     assert_eq!(
@@ -355,7 +354,7 @@ fn nothing_changed_is_no_count_and_more_than_was_read_is_said_as_more() {
 // Half a number is another number. The count's button is 104 points wide,
 // and 8 from the one before it.
 #[test]
-fn where_the_strip_is_short_the_count_is_whole_or_left_off() {
+fn where_the_strip_and_more_the_count_is_whole_or_left_off() {
     let says = with(
         says(Some("/Users/someone/src/flux"), Some("a-branch")),
         changed(3, 58, 9),

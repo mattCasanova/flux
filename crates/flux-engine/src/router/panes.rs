@@ -113,11 +113,7 @@ fn folders_follow(state: &mut State) -> bool {
 // the keep. What is read comes back as news.
 fn ask_for_branches(state: &mut State) {
     for asked in state.contents.branches_to_ask() {
-        // Only the strip at the window's foot says what is changed, and git
-        // is not started for a count nobody is shown.
-        if state.footer.show {
-            state.changes.ask(ChangesAsked::from(&asked));
-        }
+        state.changes.ask(ChangesAsked::from(&asked));
         state.branches.ask(asked);
     }
 }

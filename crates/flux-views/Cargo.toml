@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 flux-cells = { workspace = true }
-flux-changes = { workspace = true }
 flux-color = { workspace = true }
 flux-drawlist = { workspace = true }
 flux-font = { workspace = true }

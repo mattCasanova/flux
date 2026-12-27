@@ -1,12 +1,15 @@
 use crate::block::BlockId;
 use crate::command::HiddenBytes;
-use crate::strip::DrawnPrompt;
+use crate::strip::{Changed, DrawnPrompt};
 
 // Where a prompt was drawn (`DrawnPrompt`).
 #[derive(Clone, Debug)]
 pub(crate) struct PromptPlace {
     folder: Option<HiddenBytes>,
     branch: Branch,
+    // No guess is made of it: what is changed is another after most
+    // commands, where a branch is the same after most.
+    changes: Option<Changed>,
 }
 
 // A guess is shown as what was told is, and nothing is made of it: it goes
@@ -32,6 +35,7 @@ impl PromptPlace {
             block,
             folder: self.folder.clone(),
             branch: self.branch.shown().cloned(),
+            changes: self.changes,
         }
     }
 
@@ -44,6 +48,7 @@ impl PromptPlace {
         Self {
             folder,
             branch: Branch::Guess(guess),
+            changes: None,
         }
     }
 
@@ -52,6 +57,7 @@ impl PromptPlace {
         Self {
             folder,
             branch: Branch::Guess(None),
+            changes: None,
         }
     }
 
@@ -69,6 +75,13 @@ impl PromptPlace {
     pub(crate) fn is_told(&mut self, branch: Option<HiddenBytes>) -> bool {
         let is_another = self.branch.shown() != branch.as_ref();
         self.branch = Branch::Told(branch);
+        is_another
+    }
+
+    // True where another was shown.
+    pub(crate) fn changes_are(&mut self, changes: Option<Changed>) -> bool {
+        let is_another = self.changes != changes;
+        self.changes = changes;
         is_another
     }
 }

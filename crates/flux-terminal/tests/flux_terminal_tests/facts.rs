@@ -79,6 +79,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
             block,
             folder: Some(folder.to_vec().into()),
             branch: None,
+            changes: None,
         })
     };
     assert_eq!(

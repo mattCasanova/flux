@@ -89,11 +89,12 @@ impl Fills {
         }
     }
 
-    // A reason is in no folder.
-    pub(crate) fn changes_are(&mut self, read: ChangesRead) -> bool {
+    // Whether the strip says another count for it, and the frame where a
+    // header does. A reason is in no folder.
+    pub(crate) fn changes_are(&mut self, read: ChangesRead) -> (bool, Option<PaneFrame>) {
         match self {
-            Self::Shell(shell) => shell.told_mut().changes_are(read),
-            Self::Reason(_) => false,
+            Self::Shell(shell) => shell.changes_are(read.told),
+            Self::Reason(_) => (false, None),
         }
     }
 

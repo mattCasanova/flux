@@ -1,6 +1,6 @@
 use flux_blocks::{
-    BlockId, BranchTold, Column, Command, CommandLine, End, Headed, HiddenBytes, Run, Scrollback,
-    ViewTop,
+    BlockId, BranchTold, Changed, ChangesTold, Column, Command, CommandLine, End, Headed,
+    HiddenBytes, Run, Scrollback, ViewTop,
 };
 use flux_cells::Row;
 use flux_math::{RowsDown, RowsTall, RowsUp};
@@ -503,4 +503,81 @@ fn a_top_whose_line_has_gone_is_the_columns_top_with_none_of_it_off() {
     let column = kept.column(&[], 80).with_strips(RowsTall::new(1.5));
     let first = shown(&column, top, 100, 1.5).remove(0);
     assert!(first.1.abs() < 0.001, "{first:?}");
+}
+
+fn changes(kept: &Scrollback) -> Vec<Option<usize>> {
+    let of = |heads: Headed| heads.prompt.changes.map(|changes| changes.files);
+    headed(kept).into_iter().map(of).collect()
+}
+
+fn counted(prompt: BlockId, folder: &str, files: Option<usize>) -> ChangesTold {
+    ChangesTold {
+        prompt,
+        folder: hidden(folder),
+        changes: files.map(|files| Changed {
+            files,
+            ..Changed::default()
+        }),
+    }
+}
+
+// Its header says what was changed as the command began: what git says
+// after is of what the command did.
+#[test]
+fn a_prompt_takes_what_git_says_is_changed_while_it_waits_and_none_once_its_command_began() {
+    let mut kept = Scrollback::new(100);
+    let first = prompt_in(&mut kept, "/a", 0);
+    assert_eq!(changes(&kept), [None]);
+    assert!(kept.changes_are(counted(first, "/a", Some(3))));
+    assert!(!kept.changes_are(counted(first, "/a", Some(3))), "the same");
+    assert!(
+        kept.changes_are(counted(first, "/a", Some(4))),
+        "asked again"
+    );
+    assert_eq!(
+        kept.newest_prompt()
+            .expect("a prompt")
+            .changes
+            .map(|c| c.files),
+        Some(4)
+    );
+    kept.start(&rows(&["$touch x"]), line("touch"), None);
+    assert!(!kept.changes_are(counted(first, "/a", Some(5))), "too late");
+    kept.end(&[], ENDED);
+    assert!(!kept.changes_are(counted(first, "/a", Some(5))));
+    let second = prompt_in(&mut kept, "/a", 0);
+    assert_eq!(changes(&kept), [Some(4), None], "no guess is made of it");
+    assert!(kept.changes_are(counted(second, "/a", Some(5))));
+    assert!(
+        kept.changes_are(counted(second, "/a", None)),
+        "git did not say"
+    );
+    assert_eq!(changes(&kept), [Some(4), None]);
+}
+
+#[test]
+fn what_is_changed_is_of_the_folder_and_the_prompt_asked_of_and_no_other() {
+    let mut kept = Scrollback::new(100);
+    let drawn = prompt_in(&mut kept, "/a", 0);
+    assert!(
+        !kept.changes_are(counted(drawn, "/b", Some(1))),
+        "another folder"
+    );
+    assert!(kept.changes_are(counted(drawn, "/a", Some(2))));
+    assert_eq!(prompt_in(&mut kept, "/a", 0), drawn, "made anew");
+    assert_eq!(changes(&kept), [Some(2)], "drawn again, it keeps its own");
+    let command = {
+        kept.start(&[], line("a"), None);
+        kept.running().expect("it runs").block
+    };
+    assert!(
+        !kept.changes_are(counted(command, "/a", Some(9))),
+        "no prompt's"
+    );
+    kept.end(&rows(&["1"]), ENDED);
+    kept.wipe();
+    assert!(
+        !kept.changes_are(counted(drawn, "/a", Some(9))),
+        "it has gone"
+    );
 }

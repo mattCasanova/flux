@@ -6,11 +6,10 @@ use std::slice;
 
 use flux_config::{Config, Footer};
 use flux_engine::{BranchAsked, BranchRead, ChangesAsked, ChangesRead, News, Router, StateStart};
-use flux_git::Totals;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, HiddenBytes};
+use flux_paneframe::{BranchTold, Changed, ChangesTold, HiddenBytes};
 use flux_testlog::logged;
 use log::Level;
 
@@ -62,12 +61,22 @@ impl Panes {
         self.counts.asked()
     }
 
-    // git's answer for a folder. True when what is drawn changed.
-    pub(crate) fn counted(&mut self, pane: PaneId, folder: &str, changes: Option<Totals>) -> bool {
+    // The one question that git was asked since the last look.
+    pub(crate) fn count_asked(&self) -> ChangesAsked {
+        let mut asked = self.counts_asked();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        asked.remove(0)
+    }
+
+    // git's answer. True when what is drawn changed.
+    pub(crate) fn counted(&mut self, asked: &ChangesAsked, changes: Option<Changed>) -> bool {
         let read = ChangesRead {
-            pane,
-            folder: hidden(folder),
-            changes,
+            pane: asked.pane,
+            told: ChangesTold {
+                prompt: asked.prompt,
+                folder: asked.folder.clone(),
+                changes,
+            },
         };
         self.router.hear(News::Changes(read), any_moment())
     }
@@ -159,7 +168,7 @@ impl Panes {
 // How tall the strip at the window's foot is.
 const STRIP: f32 = 46.0;
 
-fn hidden(folder: &str) -> HiddenBytes {
+pub(crate) fn hidden(folder: &str) -> HiddenBytes {
     folder.as_bytes().to_vec().into()
 }
 

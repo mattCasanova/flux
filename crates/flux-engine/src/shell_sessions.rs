@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, Latest, Selecting};
+use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
 use flux_shell::{Known, Launch, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
@@ -158,6 +158,10 @@ impl EngineShell for ShellSession {
 
     fn branch_is(&mut self, told: BranchTold) {
         Self::branch_is(self, told);
+    }
+
+    fn changes_are(&mut self, told: ChangesTold) {
+        Self::changes_are(self, told);
     }
 
     fn send(&mut self, bytes: Vec<u8>) -> Sent {

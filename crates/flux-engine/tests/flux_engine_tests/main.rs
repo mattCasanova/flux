@@ -23,6 +23,7 @@ mod folders;
 mod foot;
 mod foot_picks;
 mod gaps;
+mod header_counts;
 mod headers;
 mod history;
 mod input_box;
