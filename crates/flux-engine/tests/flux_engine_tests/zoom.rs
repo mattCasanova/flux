@@ -1,7 +1,8 @@
 use flux_config::rows::{FONT_SIZE, UI_FONT_SIZE};
-use flux_config::{Config, Ui};
+use flux_config::{Config, Ui, UiWeight};
 use flux_drawlist::DrawList;
 use flux_engine::{FaceNamed, News, SettingsRead, WindowShape};
+use flux_font::Weight;
 use flux_input::{Input, Modifiers, PointerShape};
 use flux_keys::Action;
 use flux_math::{PixelSize, Point, Rect, Size};
@@ -17,6 +18,10 @@ use crate::live::at_the_start;
 // The settings file read, with Flux's own text as said and nothing else
 // new. 19.5 points is one and a half times the 13 all is laid out at.
 fn interface(font_size: f32, family: &str) -> News {
+    weighing(font_size, family, UiWeight::Normal)
+}
+
+fn weighing(font_size: f32, family: &str, font_weight: UiWeight) -> News {
     News::Settings(SettingsRead::Taken {
         live: at_the_start(),
         theme: Box::new(default_theme()),
@@ -26,6 +31,7 @@ fn interface(font_size: f32, family: &str) -> News {
             interface: Ui {
                 font_size,
                 font_family: family.to_owned(),
+                font_weight,
             },
             ..FaceNamed::of(&Config::default())
         },
@@ -62,7 +68,8 @@ fn frame(running: &mut Running) -> DrawList {
             | Asked::EndResize
             | Asked::SetScale(_)
             | Asked::SetTerminalFace(_)
-            | Asked::SetInterfaceFamily(_) => None,
+            | Asked::SetInterfaceFamily(_)
+            | Asked::SetInterfaceWeight(_) => None,
         })
         .unwrap_or_else(|| panic!("no frame was drawn"))
 }
@@ -226,7 +233,8 @@ fn a_family_named_for_fluxs_own_text_is_the_renderers_told_once() {
             .into_iter()
             .filter_map(|asked| match asked {
                 Asked::SetInterfaceFamily(family) => Some(family),
-                Asked::Resize(_)
+                Asked::SetInterfaceWeight(_)
+                | Asked::Resize(_)
                 | Asked::EndResize
                 | Asked::SetScale(_)
                 | Asked::SetTerminalFace(_)
@@ -242,4 +250,36 @@ fn a_family_named_for_fluxs_own_text_is_the_renderers_told_once() {
     assert_eq!(families(&running), Vec::<String>::new(), "it has it");
     hears(&mut running, interface(13.0, ""));
     assert_eq!(families(&running), [""], "the system's own again");
+}
+
+// Its own setting, apart from the terminal's: the renderer is told how
+// heavy Flux's own words are once, and the window is drawn again, as the
+// words are another width.
+#[test]
+fn how_heavy_fluxs_own_text_is_is_the_renderers_told_once() {
+    let (mut running, _shells, _pane) = started();
+    let weights = |of: &Running| -> Vec<Weight> {
+        of.asked()
+            .into_iter()
+            .filter_map(|asked| match asked {
+                Asked::SetInterfaceWeight(weight) => Some(weight),
+                Asked::SetInterfaceFamily(_)
+                | Asked::Resize(_)
+                | Asked::EndResize
+                | Asked::SetScale(_)
+                | Asked::SetTerminalFace(_)
+                | Asked::Draw { .. } => None,
+            })
+            .collect()
+    };
+    let redraws = running.window.redraws_asked.get();
+    hears(&mut running, weighing(13.0, "", UiWeight::Semibold));
+    assert_eq!(weights(&running), [Weight::Semibold]);
+    assert!(running.window.redraws_asked.get() > redraws);
+    hears(&mut running, weighing(13.0, "", UiWeight::Semibold));
+    assert_eq!(weights(&running), Vec::<Weight>::new(), "it has it");
+    hears(&mut running, weighing(13.0, "", UiWeight::Bold));
+    assert_eq!(weights(&running), [Weight::Bold]);
+    hears(&mut running, weighing(13.0, "", UiWeight::Normal));
+    assert_eq!(weights(&running), [Weight::Regular]);
 }

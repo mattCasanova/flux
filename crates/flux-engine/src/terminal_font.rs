@@ -1,5 +1,5 @@
 use flux_cells::CursorShape;
-use flux_config::{Config, CursorStyle, FontStyle, FontWeight};
+use flux_config::{Config, CursorStyle, FontStyle, FontWeight, UiWeight};
 use flux_font::{Face, Font, Measure, Slant, TerminalFace, Weight};
 use flux_math::num::usize_from_u32;
 use flux_views::TerminalStyle;
@@ -49,6 +49,15 @@ const fn font(settings: &flux_config::Font) -> Font {
             FontStyle::Normal => Slant::Upright,
             FontStyle::Italic => Slant::Italic,
         },
+    }
+}
+
+// How heavy the plain words of Flux's own screens are drawn.
+pub(crate) const fn words_weight(settings: UiWeight) -> Weight {
+    match settings {
+        UiWeight::Normal => Weight::Regular,
+        UiWeight::Semibold => Weight::Semibold,
+        UiWeight::Bold => Weight::Bold,
     }
 }
 

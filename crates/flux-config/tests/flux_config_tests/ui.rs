@@ -1,4 +1,4 @@
-use flux_config::{Config, Loaded, read, rows};
+use flux_config::{Config, Loaded, UiWeight, read, rows};
 use flux_testdir::Scratch;
 
 const DEFAULT_FILE: &str = include_str!("../../default-config.toml");
@@ -82,4 +82,36 @@ fn the_size_is_written_as_its_line_of_the_file() {
         rows::UI_FONT_FAMILY.set_to("Helvetica").to_string(),
         "[ui] font_family = \"Helvetica\""
     );
+    assert_eq!(
+        rows::UI_FONT_WEIGHT.set_to(UiWeight::Semibold).to_string(),
+        "[ui] font_weight = \"semibold\""
+    );
+}
+
+// Its own weight, apart from the terminal's: `[font] weight` does not
+// reach it, nor this the terminal.
+#[test]
+fn how_heavy_fluxs_own_text_is_is_read_and_is_normal_where_the_file_does_not_say() {
+    for (text, weight) in [
+        ("", UiWeight::Normal),
+        ("[font]\nweight = \"bold\"\n", UiWeight::Normal),
+        ("[ui]\nfont_weight = \"normal\"\n", UiWeight::Normal),
+        ("[ui]\nfont_weight = \"semibold\"\n", UiWeight::Semibold),
+        ("[ui]\nfont_weight = \"Bold\"\n", UiWeight::Bold),
+    ] {
+        let loaded = loaded(text);
+        assert_eq!(loaded.config.ui.font_weight, weight, "{text:?}");
+        assert_eq!(loaded.problems, [], "{text:?}");
+    }
+    let terminal = loaded("[ui]\nfont_weight = \"bold\"\n").config.font.weight;
+    assert_eq!(terminal, flux_config::FontWeight::Normal);
+}
+
+#[test]
+fn a_weight_that_is_none_of_the_three_is_a_problem_and_normal_is_kept() {
+    let loaded = loaded("[ui]\nfont_weight = \"heavy\"\n");
+    let said: Vec<String> = loaded.problems.iter().map(ToString::to_string).collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("[ui] font_weight"), "{said:?}");
+    assert_eq!(loaded.config.ui.font_weight, UiWeight::Normal);
 }

@@ -12,7 +12,7 @@ use flux_math::num::f32_from_u32;
 
 use crate::atlas::{Atlas, Uv};
 use crate::cell_glyphs::{CellGlyphs, Look};
-use crate::constants::MEASURED_LETTER;
+use crate::constants::{MEASURED_LETTER, PROBE_SIZE};
 use crate::{cell, interface, mono, pixels};
 
 // A glyph of a shaped line, in pixels from the line's top left.
@@ -57,6 +57,13 @@ pub(crate) struct Glyphs {
     // The name the settings gave: another may stand in for it.
     mono_asked: String,
     mono_line_spacing: f32,
+    // How heavy the plain words of Flux's own screens are, as the settings
+    // say. A cell is as heavy as its own look says.
+    words_weight: Weight,
+    // Whether each family has a semibold of its own, once it has been
+    // asked.
+    ui_semibold: Option<bool>,
+    mono_semibold: Option<bool>,
     // The last asked for, with the text's size in pixels as its bits.
     mono_baseline: Option<(u32, f32)>,
     // None: nothing to draw (a space), or no room in the atlas.
@@ -92,6 +99,9 @@ impl Glyphs {
             mono_family,
             mono_asked: terminal.family.to_owned(),
             mono_line_spacing: terminal.line_spacing,
+            words_weight: Weight::Regular,
+            ui_semibold: None,
+            mono_semibold: None,
             mono_baseline: None,
             regions: HashMap::new(),
             cells: CellGlyphs::default(),
@@ -99,12 +109,19 @@ impl Glyphs {
         }
     }
 
+    // A line of Flux's own words, in either face: as heavy as the settings
+    // say those are.
     pub(crate) fn line(
         &mut self,
         atlas: &mut Atlas,
         queue: &wgpu::Queue,
         line: Line<'_>,
     ) -> Vec<Glyph> {
+        let font = self.words_font(line.font);
+        self.drawn(atlas, queue, Line { font, ..line })
+    }
+
+    fn drawn(&mut self, atlas: &mut Atlas, queue: &wgpu::Queue, line: Line<'_>) -> Vec<Glyph> {
         let positions = self.shape(&one_line(line.content), line.font, line.scale);
         let mut glyphs = Vec::with_capacity(positions.len());
         for (key, pen_x, baseline) in positions {
@@ -152,7 +169,7 @@ impl Glyphs {
             font: look.font,
             scale: look.scale,
         };
-        let glyphs = self.line(atlas, queue, line);
+        let glyphs = self.drawn(atlas, queue, line);
         self.cells.keep(look, text, glyphs)
     }
 
@@ -166,6 +183,7 @@ impl Glyphs {
             return false;
         }
         self.mono_family = mono::family(self.fonts.db(), terminal.family);
+        self.mono_semibold = None;
         terminal.family.clone_into(&mut self.mono_asked);
         self.mono_line_spacing = terminal.line_spacing;
         self.cells.clear();
@@ -184,7 +202,23 @@ impl Glyphs {
         let family = interface::family(self.fonts.db(), asked);
         let changed = family != self.family;
         self.family = family;
+        self.ui_semibold = None;
         changed
+    }
+
+    // The settings say how heavy the plain words of Flux's own screens
+    // are. True where they are drawn another way from now on.
+    pub(crate) fn set_words_weight(&mut self, weight: Weight) -> bool {
+        let changed = weight != self.words_weight;
+        self.words_weight = weight;
+        changed
+    }
+
+    const fn words_font(&self, font: Font) -> Font {
+        Font {
+            weight: font.weight.among(self.words_weight),
+            ..font
+        }
     }
 
     #[cfg_attr(
@@ -205,6 +239,7 @@ impl Glyphs {
         if content.is_empty() || !has_size(font, scale) {
             return 0.0;
         }
+        let font = self.words_font(font);
         self.shaped(&one_line(content), font, scale)
             .layout_runs()
             .next()
@@ -256,6 +291,72 @@ impl Glyphs {
     }
 
     fn shaped(&mut self, content: &str, font: Font, scale: Scale) -> Buffer {
+        let weight = match font.weight {
+            Weight::Regular => cosmic_text::Weight::NORMAL,
+            Weight::Semibold if self.has_own_semibold(font.face) => cosmic_text::Weight::SEMIBOLD,
+            Weight::Semibold | Weight::Bold => cosmic_text::Weight::BOLD,
+        };
+        self.shaped_at(content, font, weight, scale)
+    }
+
+    // The shaper draws a weight a family has no face of in some other
+    // font, of other widths: Menlo has no semibold, and its semibold words
+    // came out in the system's sans-serif. So one letter is shaped to see
+    // whose font it comes in, once for a family, and bold stands in where
+    // it is another's. Asked of the shaper, which knows a font with one
+    // face that can be drawn at any weight.
+    fn has_own_semibold(&mut self, face: Face) -> bool {
+        let known = match face {
+            Face::Ui => self.ui_semibold,
+            Face::Mono => self.mono_semibold,
+        };
+        if let Some(known) = known {
+            return known;
+        }
+        let probe = Font {
+            face,
+            size: PROBE_SIZE,
+            weight: Weight::Semibold,
+            slant: Slant::Upright,
+        };
+        let shaped = self.shaped_at(
+            MEASURED_LETTER,
+            probe,
+            cosmic_text::Weight::SEMIBOLD,
+            Scale(1.0),
+        );
+        let came_in = shaped
+            .layout_runs()
+            .next()
+            .and_then(|run| run.glyphs.first().map(|glyph| glyph.font_id));
+        let family = match face {
+            Face::Ui => self.family.as_deref(),
+            Face::Mono => Some(self.mono_family.as_str()),
+        };
+        // No family named: whatever the shaper takes is the family.
+        let own = family.is_none_or(|family| {
+            came_in
+                .and_then(|id| self.fonts.db().face(id))
+                .is_some_and(|font| {
+                    font.families
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case(family))
+                })
+        });
+        match face {
+            Face::Ui => self.ui_semibold = Some(own),
+            Face::Mono => self.mono_semibold = Some(own),
+        }
+        own
+    }
+
+    fn shaped_at(
+        &mut self,
+        content: &str,
+        font: Font,
+        weight: cosmic_text::Weight,
+        scale: Scale,
+    ) -> Buffer {
         let pixel_size = scale.pixels(font.size);
         // The names are borrowed from these fields alone, so shaping
         // can still borrow the font system beside them.
@@ -272,11 +373,7 @@ impl Glyphs {
                 Slant::Upright => Style::Normal,
                 Slant::Italic => Style::Italic,
             })
-            .weight(match font.weight {
-                Weight::Regular => cosmic_text::Weight::NORMAL,
-                Weight::Semibold => cosmic_text::Weight::SEMIBOLD,
-                Weight::Bold => cosmic_text::Weight::BOLD,
-            });
+            .weight(weight);
         // A line in the terminal's face is exactly as tall as the
         // cell, so a glyph sits in its cell as the settings' line
         // height puts it, whatever that is.
@@ -628,6 +725,51 @@ mod tests {
         };
         assert!(glyphs.set_terminal(courier));
         assert!(!glyphs.set_terminal(courier));
+    }
+
+    // Menlo has a regular and a bold, and no semibold: left to the shaper
+    // the word would come in another font.
+    #[test]
+    fn a_semibold_word_in_a_family_with_no_semibold_is_in_that_familys_bold() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let letter = |from: &mut Glyphs, weight| {
+            let (key, ..) = *from
+                .shape("M", mono(14.0, weight, Slant::Upright), ONE)
+                .first()
+                .expect("a letter");
+            key
+        };
+        let semibold = letter(&mut glyphs, Weight::Semibold);
+        assert_eq!(semibold, letter(&mut glyphs, Weight::Bold));
+        assert_ne!(semibold, letter(&mut glyphs, Weight::Regular));
+        let plain = glyphs.width("M", mono(14.0, Weight::Regular, Slant::Upright), ONE);
+        let heavier = glyphs.width("M", mono(14.0, Weight::Semibold, Slant::Upright), ONE);
+        assert!(
+            (plain - heavier).abs() < f32::EPSILON,
+            "one cell wide still"
+        );
+    }
+
+    #[test]
+    fn fluxs_own_words_are_as_heavy_as_the_settings_say_and_a_cell_is_as_its_look_says() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let plain = glyphs.width("Wide words", ui(13.0), ONE);
+        let bold = glyphs.width("Wide words", Font::ui(13.0, Weight::Bold), ONE);
+        assert!(bold > plain, "{bold} and {plain}");
+        let cell = mono(14.0, Weight::Regular, Slant::Upright);
+        let cell_before = glyphs.shape("M", cell, ONE);
+
+        assert!(!glyphs.set_words_weight(Weight::Regular), "what it has");
+        assert!(glyphs.set_words_weight(Weight::Bold));
+        assert!(!glyphs.set_words_weight(Weight::Bold));
+        let now = glyphs.width("Wide words", ui(13.0), ONE);
+        assert!((now - bold).abs() < f32::EPSILON, "{now} and {bold}");
+        assert_eq!(glyphs.words_font(cell).weight, Weight::Bold);
+        assert_eq!(glyphs.shape("M", cell, ONE), cell_before);
+
+        assert!(glyphs.set_words_weight(Weight::Semibold));
+        let title = glyphs.words_font(Font::ui(13.0, Weight::Semibold));
+        assert_eq!(title.weight, Weight::Bold, "it stands out still");
     }
 
     #[test]

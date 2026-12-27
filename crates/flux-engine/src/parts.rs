@@ -3,7 +3,7 @@ use std::time::{Instant, SystemTime};
 use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::DrawList;
-use flux_font::{CellPixels, Measure, TerminalFace};
+use flux_font::{CellPixels, Measure, TerminalFace, Weight};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
@@ -35,6 +35,9 @@ pub trait EngineRenderer: Measure + CellPixels {
     // The family of Flux's own text, none for the system's. True where
     // that text is another width from now on.
     fn set_interface_family(&mut self, family: &str) -> bool;
+    // How heavy the plain words of Flux's own text are. True where that
+    // text is another width from now on.
+    fn set_interface_weight(&mut self, weight: Weight) -> bool;
     fn draw(&mut self, background: Color, list: &DrawList);
 }
 
@@ -107,6 +110,10 @@ impl EngineRenderer for Renderer {
         Self::set_interface_family(self, family)
     }
 
+    fn set_interface_weight(&mut self, weight: Weight) -> bool {
+        Self::set_interface_weight(self, weight)
+    }
+
     fn draw(&mut self, background: Color, list: &DrawList) {
         Self::draw(self, background, list);
     }
@@ -121,6 +128,8 @@ pub(crate) fn renderer(window: &Window, config: &Config) -> Result<Renderer, Sta
         terminal_font::face(&config.font),
     )?;
     let _another = renderer.set_interface_family(&config.ui.font_family);
+    let _heavier =
+        renderer.set_interface_weight(terminal_font::words_weight(config.ui.font_weight));
     terminal_font::say(terminal_font::style(config).font(), &renderer);
     Ok(renderer)
 }

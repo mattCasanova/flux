@@ -1,3 +1,5 @@
+use flux_config::UiWeight;
+
 use crate::color;
 use crate::setting::{Section, Setting};
 
@@ -38,12 +40,12 @@ pub const SECTIONS: &[Section] = &[
         name: "Session",
         rows: &[Setting::Scrollback, Setting::ProgramsCopy],
     },
-    // Alone in its section, as in the old Flux: the page changes size
-    // under the pointer, and no other row is there for the next press to
-    // land on.
+    // First in its section, and alone there in the old Flux: the page
+    // changes size under the pointer, and no row is over it for the next
+    // press to land on.
     Section {
         name: "Interface",
-        rows: &[Setting::InterfaceSize],
+        rows: &[Setting::InterfaceSize, Setting::InterfaceWeight],
     },
 ];
 
@@ -96,6 +98,14 @@ pub(crate) const SCROLLBACK_DETAIL: &str = "Lines kept per pane. Applies to new 
 pub(crate) const INTERFACE_SIZE: &str = "Interface text size";
 pub(crate) const INTERFACE_SIZE_DETAIL: &str =
     "The sidebar, menus and this page, in points. The page moves as it changes";
+pub(crate) const INTERFACE_WEIGHT: &str = "Interface text weight";
+pub(crate) const INTERFACE_WEIGHT_DETAIL: &str =
+    "How heavy the sidebar, menus and this page are drawn. The terminal's text has its own";
+// Lightest first: less is the one before and more the one after.
+pub(crate) const WEIGHTS: [UiWeight; 3] = [UiWeight::Normal, UiWeight::Semibold, UiWeight::Bold];
+pub(crate) const WEIGHT_NORMAL: &str = "Normal";
+pub(crate) const WEIGHT_SEMIBOLD: &str = "Semibold";
+pub(crate) const WEIGHT_BOLD: &str = "Bold";
 
 // Where a number's less and more stop, and how far one press moves it:
 // the old Flux's. A typed number may go as far as the file takes.

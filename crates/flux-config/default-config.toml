@@ -157,6 +157,10 @@ font_size = 13.0
 # The font. Empty means the system's own, and so does a font that is not
 # installed.
 font_family = ""
+# How heavy that text is: "normal", "semibold" or "bold". A title, which
+# stands out from the rest, is a step heavier. The terminal's own text
+# keeps the weight set under [font].
+font_weight = "normal"
 
 [input]
 # Color the command line as you type: a command your shell can run is

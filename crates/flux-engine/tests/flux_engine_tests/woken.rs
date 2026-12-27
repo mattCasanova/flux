@@ -49,6 +49,7 @@ fn said(running: &mut Running) -> Vec<String> {
             Asked::Resize(_)
             | Asked::EndResize
             | Asked::SetInterfaceFamily(_)
+            | Asked::SetInterfaceWeight(_)
             | Asked::SetScale(_)
             | Asked::SetTerminalFace(_) => Vec::new(),
         })
@@ -84,6 +85,7 @@ fn named(of: &Running) -> Vec<String> {
         | Asked::EndResize
         | Asked::SetScale(_)
         | Asked::SetInterfaceFamily(_)
+        | Asked::SetInterfaceWeight(_)
         | Asked::Draw { .. } => None,
     });
     families.collect()

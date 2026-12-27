@@ -32,7 +32,7 @@ use flux_engine::{
     FaceNamed, Handed, Lens, MakeShell, News, NoShell, NotSaved, PaneRules, PathsAsked, Router,
     Sent, ShellStart, StateStart, TestCards, WindowShape,
 };
-use flux_font::{Measure as _, TerminalFace};
+use flux_font::{Measure as _, TerminalFace, Weight};
 use flux_history::Entry;
 use flux_input::{Button, Composing, Input, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
@@ -628,7 +628,9 @@ fn config_of(scene: &str) -> Config {
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let Some(path) = args.next().map(PathBuf::from) else {
-        say("usage: cargo run -p flux-engine --example picture -- <file.png> [scene] [ui size]");
+        say(
+            "usage: cargo run -p flux-engine --example picture -- <file.png> [scene] [ui size] [ui weight]",
+        );
         return ExitCode::FAILURE;
     };
     let scene = args.next().map_or_else(
@@ -636,7 +638,10 @@ fn main() -> ExitCode {
         |name| name.to_string_lossy().into_owned(),
     );
     let ui_size = args.next().map(|size| size.to_string_lossy().into_owned());
-    match picture(&path, &scene, ui_size.as_deref()) {
+    let ui_weight = args
+        .next()
+        .map(|weight| weight.to_string_lossy().into_owned());
+    match picture(&path, &scene, ui_size.as_deref(), ui_weight.as_deref()) {
         Ok(()) => {
             say(&format!("wrote {}", path.display()));
             ExitCode::SUCCESS
@@ -688,7 +693,22 @@ fn drawn_at(scene: &str, now: Instant) -> Instant {
     }
 }
 
-fn picture(path: &Path, scene: &str, ui_size: Option<&str>) -> Result<(), Box<dyn Error>> {
+// How heavy Flux's own text is drawn, by the word the settings file has.
+fn weight_of(word: Option<&str>) -> Result<Weight, Box<dyn Error>> {
+    match word {
+        None | Some("normal") => Ok(Weight::Regular),
+        Some("semibold") => Ok(Weight::Semibold),
+        Some("bold") => Ok(Weight::Bold),
+        Some(other) => Err(format!("\"{other}\" is no weight for Flux's own text").into()),
+    }
+}
+
+fn picture(
+    path: &Path,
+    scene: &str,
+    ui_size: Option<&str>,
+    ui_weight: Option<&str>,
+) -> Result<(), Box<dyn Error>> {
     let fills = fills_of(scene)?;
     let config = settings_of(scene, ui_size)?;
     let camera = FaceNamed::of(&config).camera();
@@ -697,6 +717,7 @@ fn picture(path: &Path, scene: &str, ui_size: Option<&str>) -> Result<(), Box<dy
         line_spacing: config.font.line_height,
     };
     let mut renderer = Renderer::headless(pixels_of(config.window.size), SCALE, terminal)?;
+    let _heavier = renderer.set_interface_weight(weight_of(ui_weight)?);
     let steps = steps_of(scene, renderer.cell(TERMINAL_FONT.size).height)?;
     let made_at = Rc::new(Cell::new(None));
     // One moment for every step and for the draw, so a notice a step

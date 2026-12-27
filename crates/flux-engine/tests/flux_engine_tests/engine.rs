@@ -291,6 +291,7 @@ fn draws_the_notice(running: &mut Running) -> bool {
         | Asked::EndResize
         | Asked::SetScale(_)
         | Asked::SetInterfaceFamily(_)
+        | Asked::SetInterfaceWeight(_)
         | Asked::SetTerminalFace(_) => false,
     })
 }
@@ -358,6 +359,7 @@ fn rows_drawn(running: &mut Running) -> usize {
             Asked::Resize(_)
             | Asked::EndResize
             | Asked::SetInterfaceFamily(_)
+            | Asked::SetInterfaceWeight(_)
             | Asked::SetScale(_)
             | Asked::SetTerminalFace(_) => 0,
         })

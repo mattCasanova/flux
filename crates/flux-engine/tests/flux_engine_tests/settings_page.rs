@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
 use flux_clipboard::Held;
+use flux_config::rows::UI_FONT_WEIGHT;
 use flux_config::rows::{FONT_FAMILY, FONT_SIZE, INPUT_COLOR, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
-use flux_config::{Change, Config};
+use flux_config::{Change, Config, UiWeight};
 use flux_engine::Router;
 use flux_font::{CellSize, Font, Measure};
 use flux_input::{Input, Modifiers, NamedKey, Wheel};
@@ -384,4 +385,27 @@ fn what_is_copied_and_pasted_on_the_page_is_the_fields() {
     router.act(Action::Paste);
     keys(&mut router, &[NamedKey::Enter]);
     assert_eq!(asked(&mut router), [FONT_SIZE.set_to(22.0)]);
+}
+
+// Its row has a list, as the theme's has: the one picked is the window's
+// at once, for the renderer to be told, and its line is asked for.
+#[test]
+fn a_weight_picked_for_fluxs_own_text_is_the_windows_at_once_and_its_line_is_asked_for() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    click_on(&mut router, "Interface");
+    assert!(says(&router, "Interface text weight"));
+    assert_eq!(router.face().interface.font_weight, UiWeight::Normal);
+    click_on(&mut router, "Normal");
+    for words in ["Semibold", "Bold"] {
+        assert!(says(&router, words), "{words:?} is offered");
+    }
+    click_on(&mut router, "Semibold");
+    assert_eq!(router.face().interface.font_weight, UiWeight::Semibold);
+    assert_eq!(
+        asked(&mut router),
+        [UI_FONT_WEIGHT.set_to(UiWeight::Semibold)]
+    );
+    assert!(says(&router, "Semibold"), "the row says it");
+    assert!(!says(&router, "Bold"), "and its list is shut");
 }

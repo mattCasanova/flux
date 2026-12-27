@@ -311,7 +311,8 @@ fn frame(running: &mut Running) -> (Color, Vec<String>) {
         | Asked::EndResize
         | Asked::SetScale(_)
         | Asked::SetTerminalFace(_)
-        | Asked::SetInterfaceFamily(_) => None,
+        | Asked::SetInterfaceFamily(_)
+        | Asked::SetInterfaceWeight(_) => None,
     });
     let (background, list) = drawn.unwrap_or_else(|| panic!("no frame was drawn"));
     let says = list.texts().map(|text| text.content.clone());

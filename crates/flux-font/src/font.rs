@@ -19,6 +19,20 @@ pub enum Weight {
     Bold,
 }
 
+impl Weight {
+    // How heavy a word is where the plain words are `plain`: a plain one
+    // is as heavy as that, and one that stood out among them still does,
+    // a step heavier, as far as bold goes.
+    #[must_use]
+    pub const fn among(self, plain: Self) -> Self {
+        match (self, plain) {
+            (Self::Regular, plain) => plain,
+            (Self::Semibold, Self::Regular) => Self::Semibold,
+            (Self::Semibold | Self::Bold, _) => Self::Bold,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Slant {
     Upright,

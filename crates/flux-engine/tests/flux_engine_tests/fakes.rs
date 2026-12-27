@@ -18,7 +18,7 @@ use flux_engine::{
     EngineWindow, MakeShell, NoShell, PathsAsked, Sent, Settings, ShellStart, TestCards,
     ThemeFiles, ThemeJob,
 };
-use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace};
+use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace, Weight};
 use flux_history::Entry;
 use flux_input::PointerShape;
 use flux_marks::Nonce;
@@ -87,6 +87,7 @@ pub(crate) enum Asked {
     // The family named.
     SetTerminalFace(String),
     SetInterfaceFamily(String),
+    SetInterfaceWeight(Weight),
     Draw { background: Color, list: DrawList },
 }
 
@@ -101,6 +102,7 @@ pub(crate) struct FakeRenderer {
     // The family last named and its line's height, as bits.
     face: Option<(String, u32)>,
     interface: String,
+    words: Weight,
 }
 
 pub(crate) const WIDE_FAMILY: &str = "Wide";
@@ -151,6 +153,7 @@ impl FakeRenderer {
             pixels: CELL_PIXELS,
             face: None,
             interface: String::new(),
+            words: Weight::Regular,
         };
         (renderer, asked)
     }
@@ -211,6 +214,16 @@ impl EngineRenderer for FakeRenderer {
         self.asked
             .borrow_mut()
             .push(Asked::SetInterfaceFamily(family.to_owned()));
+        changed
+    }
+
+    // Regular at the start, as the settings are with none said.
+    fn set_interface_weight(&mut self, weight: Weight) -> bool {
+        let changed = self.words != weight;
+        self.words = weight;
+        self.asked
+            .borrow_mut()
+            .push(Asked::SetInterfaceWeight(weight));
         changed
     }
 

@@ -10,12 +10,12 @@ use crate::camera::Lens;
 use crate::handed::Handed;
 use crate::inbox::Inbox;
 use crate::live::FaceNamed;
-use crate::own_writes;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts};
 use crate::router::Router;
 use crate::saved::Saved;
 use crate::settings_watch::SettingsWatch;
 use crate::theme_files::{self, ThemeFiles};
+use crate::{own_writes, terminal_font};
 
 mod start;
 
@@ -134,8 +134,14 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         let new_cell =
             had.asked() != self.face.asked() && self.renderer.set_terminal_face(self.face.asked());
         let family = &self.face.interface.font_family;
-        let new_width =
+        let another_family =
             had.interface.font_family != *family && self.renderer.set_interface_family(family);
+        let weight = self.face.interface.font_weight;
+        let another_weight = had.interface.font_weight != weight
+            && self
+                .renderer
+                .set_interface_weight(terminal_font::words_weight(weight));
+        let new_width = another_family || another_weight;
         let camera = self.face.camera();
         let zoomed = had.camera() != camera;
         if !(new_cell || new_width || zoomed) {

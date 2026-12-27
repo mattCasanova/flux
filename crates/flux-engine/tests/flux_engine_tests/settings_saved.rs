@@ -198,6 +198,7 @@ fn a_font_named_on_the_page_is_the_renderers_and_the_shells_follow() {
             | Asked::EndResize
             | Asked::SetScale(_)
             | Asked::SetInterfaceFamily(_)
+            | Asked::SetInterfaceWeight(_)
             | Asked::Draw { .. } => None,
         })
         .collect();

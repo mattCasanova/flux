@@ -9,7 +9,7 @@ mod write;
 
 pub use config::{
     Completion, Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, Footer, Input, Login,
-    OptionAsAlt, Scrollback, Shell, Sidebar, Terminal, Theme, Ui, Window,
+    OptionAsAlt, Scrollback, Shell, Sidebar, Terminal, Theme, Ui, UiWeight, Window,
 };
 pub use constants::USED;
 pub use error::{Problem, Wanted};
@@ -28,7 +28,7 @@ pub mod rows {
         FONT_SIZE, FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, SCROLLBACK_LINES,
         SHELL_LOGIN, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
         TERMINAL_OPTION_AS_ALT, TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME,
-        UI_FONT_FAMILY, UI_FONT_SIZE, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
+        UI_FONT_FAMILY, UI_FONT_SIZE, UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
         WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
     };
 }

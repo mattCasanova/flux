@@ -676,6 +676,7 @@ fn inside_a_resize_the_shells_are_told_before_the_frame_is_drawn() {
             Asked::Resize(_)
             | Asked::EndResize
             | Asked::SetInterfaceFamily(_)
+            | Asked::SetInterfaceWeight(_)
             | Asked::SetScale(_)
             | Asked::SetTerminalFace(_) => None,
         })

@@ -8,7 +8,7 @@ use crate::capture;
 use crate::cell::Cells;
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace};
+use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace, Weight};
 
 use crate::color::wgpu_color;
 use crate::constants::FRAME_LABEL;
@@ -163,6 +163,14 @@ impl Renderer {
     // their text is another width from now on.
     pub fn set_interface_family(&mut self, family: &str) -> bool {
         self.glyphs.get_mut().set_interface(family)
+    }
+
+    // How heavy the plain words of Flux's own screens are, in either face,
+    // as the settings say: a word that stands out among them is drawn a
+    // step heavier. The terminal's cells are as heavy as each says. True
+    // where the words are another width from now on.
+    pub fn set_interface_weight(&mut self, weight: Weight) -> bool {
+        self.glyphs.get_mut().set_words_weight(weight)
     }
 
     pub fn draw(&mut self, background: Color, list: &DrawList) {

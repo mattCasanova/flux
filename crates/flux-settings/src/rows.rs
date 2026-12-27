@@ -6,7 +6,7 @@ use crate::constants::SECTIONS;
 use crate::has::Has;
 use crate::number::Number;
 use crate::setting::Setting;
-use crate::{color, theme};
+use crate::{color, theme, weight};
 
 // What a row offers to change its value. The view draws it, and the
 // model says what a press on it means.
@@ -59,7 +59,7 @@ pub enum Outcome {
     Choose,
 }
 
-// What kind of row a setting is: every setting is one of the five.
+// What kind of row a setting is: every setting is one of the six.
 enum Kind {
     Number(Number),
     Toggle {
@@ -68,6 +68,7 @@ enum Kind {
     },
     Font,
     Theme,
+    Weight,
     Color(Slot),
 }
 
@@ -83,6 +84,7 @@ fn kind(setting: Setting) -> Kind {
         Setting::InterfaceSize => Kind::Number(Number::interface_size()),
         Setting::Font => Kind::Font,
         Setting::Theme => Kind::Theme,
+        Setting::InterfaceWeight => Kind::Weight,
         Setting::Color(slot) => Kind::Color(slot),
         Setting::Bold => toggle(
             |config| config.font.weight == FontWeight::Bold,
@@ -130,6 +132,7 @@ fn control(setting: Setting, has: &Has) -> Control {
         Kind::Toggle { read, .. } => Control::Toggle(read(config)),
         Kind::Font => Control::Text(config.font.family.clone()),
         Kind::Theme => Control::Choice(theme::shown(has)),
+        Kind::Weight => Control::Choice(weight::shown(has)),
         Kind::Color(slot) => Control::Swatch(color::shown(slot, has)),
     }
 }
@@ -178,6 +181,12 @@ pub fn pressed(setting: Setting, part: Part, has: &Has) -> Outcome {
             Part::More => theme::stepped(true, has),
             Part::Body => Outcome::Nothing,
         },
+        Kind::Weight => match part {
+            Part::Control => Outcome::Choose,
+            Part::Less => weight::stepped(false, has),
+            Part::More => weight::stepped(true, has),
+            Part::Body => Outcome::Nothing,
+        },
         Kind::Color(slot) if part == Part::Control => Outcome::Edit(color::shown(slot, has)),
         // Only its field is pressed.
         Kind::Font | Kind::Color(_) => Outcome::Nothing,
@@ -190,6 +199,7 @@ pub fn pressed(setting: Setting, part: Part, has: &Has) -> Outcome {
 pub fn choices(setting: Setting, has: &Has) -> Vec<Choice> {
     match kind(setting) {
         Kind::Theme => theme::choices(has),
+        Kind::Weight => weight::choices(has),
         Kind::Number(_) | Kind::Toggle { .. } | Kind::Font | Kind::Color(_) => Vec::new(),
     }
 }
@@ -199,6 +209,7 @@ pub fn choices(setting: Setting, has: &Has) -> Vec<Choice> {
 pub fn chosen(setting: Setting, index: usize, has: &Has) -> Outcome {
     match kind(setting) {
         Kind::Theme => theme::chosen(index, has),
+        Kind::Weight => weight::chosen(index, has),
         Kind::Number(_) | Kind::Toggle { .. } | Kind::Font | Kind::Color(_) => {
             log::error!(
                 "{} has no list to pick from: nothing is changed",
@@ -222,7 +233,9 @@ pub fn typed(setting: Setting, text: &str) -> Result<Change, String> {
             Ok(Change::Font(family.to_owned()))
         }
         Kind::Color(slot) => color::typed(slot, text),
-        Kind::Toggle { .. } | Kind::Theme => Err(format!("{} is not typed", setting.label())),
+        Kind::Toggle { .. } | Kind::Theme | Kind::Weight => {
+            Err(format!("{} is not typed", setting.label()))
+        }
     }
 }
 
@@ -235,6 +248,6 @@ pub fn takes(setting: Setting, typed: char) -> bool {
         Kind::Number(number) => number.takes(typed),
         Kind::Font => !typed.is_control(),
         Kind::Color(_) => color::takes(typed),
-        Kind::Toggle { .. } | Kind::Theme => false,
+        Kind::Toggle { .. } | Kind::Theme | Kind::Weight => false,
     }
 }

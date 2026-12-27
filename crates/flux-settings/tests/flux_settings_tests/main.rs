@@ -16,10 +16,11 @@ use log::Level;
 
 mod color;
 mod theme;
+mod weight;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 20] = [
+const ALL: [Setting; 21] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -40,6 +41,7 @@ const ALL: [Setting; 20] = [
     Setting::Scrollback,
     Setting::ProgramsCopy,
     Setting::InterfaceSize,
+    Setting::InterfaceWeight,
 ];
 
 fn listed(name: &str) -> ThemeListed {
@@ -303,8 +305,9 @@ fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and
     let cases: Vec<Case> = cases.collect();
     let covered: Vec<Setting> = cases.iter().map(|case| case.setting).collect();
     for setting in ALL {
-        // Each of the two has tests of its own.
-        let is_another_kind = [Setting::Font, Setting::Theme].contains(&setting);
+        // Each of the three has tests of its own.
+        let is_another_kind =
+            [Setting::Font, Setting::Theme, Setting::InterfaceWeight].contains(&setting);
         assert!(
             is_another_kind || covered.contains(&setting),
             "{setting:?} has no case"
@@ -516,9 +519,12 @@ fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_
             "Interface"
         ]
     );
-    // The page changes size under the pointer as this one changes, so no
-    // other row is beside it for the next press to land on.
-    assert_eq!(SECTIONS[4].rows, [Setting::InterfaceSize]);
+    // The page changes size under the pointer as the first changes, so no
+    // other row is over it for the next press to land on.
+    assert_eq!(
+        SECTIONS[4].rows,
+        [Setting::InterfaceSize, Setting::InterfaceWeight]
+    );
     for setting in ALL {
         let sections = SECTIONS
             .iter()

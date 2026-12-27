@@ -1,6 +1,6 @@
 use flux_file::Format;
 
-use crate::config::{CursorStyle, FontStyle, FontWeight, OptionAsAlt};
+use crate::config::{CursorStyle, FontStyle, FontWeight, OptionAsAlt, UiWeight};
 use crate::setting::settings;
 
 pub(crate) const FILE: &str = "config.toml";
@@ -50,6 +50,7 @@ pub(crate) const KEYS: &str = "keys";
 pub(crate) const UI: &str = "ui";
 pub(crate) const UI_SIZE: &str = "font_size";
 pub(crate) const UI_FAMILY: &str = "font_family";
+pub(crate) const UI_WEIGHT: &str = "font_weight";
 pub(crate) const INPUT: &str = "input";
 pub(crate) const COLOR: &str = "color";
 pub(crate) const COMPLETION: &str = "completion";
@@ -87,7 +88,8 @@ const SCROLLBACK_LINES_DEFAULT: u32 = 10_000;
 // (`FONT_SIZE`, `LINE_HEIGHT`), outside which it would not draw. The
 // text of Flux's own screens may be from 9 to 24 points, the old Flux's
 // range again (`UI_FONT_SIZE_RANGE`); its family is the system's own
-// where none is named.
+// where none is named. How heavy that text is has no setting in the old
+// Flux (Matt, 2026-12-27).
 settings! {
     FONT_FAMILY = [FONT] FAMILY: Text { default: "Menlo" };
     FONT_SIZE = [FONT] SIZE: Number { least: 4.0, most: 200.0, default: 14.0 };
@@ -136,6 +138,10 @@ settings! {
     FOOTER_SHOW = [FOOTER] SHOW: OnOrOff { default: true };
     UI_FONT_SIZE = [UI] UI_SIZE: Number { least: 9.0, most: 24.0, default: 13.0 };
     UI_FONT_FAMILY = [UI] UI_FAMILY: Text { default: "" };
+    UI_FONT_WEIGHT = [UI] UI_WEIGHT: Choice<UiWeight> {
+        default: ("normal", UiWeight::Normal),
+        others: &[("semibold", UiWeight::Semibold), ("bold", UiWeight::Bold)]
+    };
     INPUT_COLOR = [INPUT] COLOR: OnOrOff { default: true };
     COMPLETION_SHOW_HIDDEN = [COMPLETION] SHOW_HIDDEN: OnOrOff { default: true };
     SHELL_LOGIN = [SHELL] LOGIN: OnOffOrAuto {};

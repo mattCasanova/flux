@@ -7,6 +7,7 @@ mod place;
 mod rows;
 mod setting;
 mod theme;
+mod weight;
 
 pub use change::Change;
 pub use constants::SECTIONS;

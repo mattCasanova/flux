@@ -14,6 +14,24 @@ const fn grid(columns: u16, rows: u16) -> GridSize {
     GridSize { columns, rows }
 }
 
+#[test]
+fn a_plain_word_is_as_heavy_as_the_plain_words_are_and_one_that_stood_out_a_step_heavier() {
+    use Weight::{Bold, Regular, Semibold};
+    for (word, plain, drawn) in [
+        (Regular, Regular, Regular),
+        (Semibold, Regular, Semibold),
+        (Bold, Regular, Bold),
+        (Regular, Semibold, Semibold),
+        (Semibold, Semibold, Bold),
+        (Bold, Semibold, Bold),
+        (Regular, Bold, Bold),
+        (Semibold, Bold, Bold),
+        (Bold, Bold, Bold),
+    ] {
+        assert_eq!(word.among(plain), drawn, "{word:?} among {plain:?}");
+    }
+}
+
 // A measurer whose cell is `CELL` at any size, and nothing else.
 #[derive(Debug)]
 struct FixedCell;
