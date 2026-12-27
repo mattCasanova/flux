@@ -4,7 +4,7 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, foot, keys, page, scene, selecting};
+use super::{State, actions, foot, keys, mouse, page, scene, selecting};
 use crate::contents::menus;
 use crate::handed::Handed;
 
@@ -17,7 +17,8 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
     let Some(held) = held(state) else {
         let before = shown_under_the_pointer(state, handed);
         state.pointer = pointer;
-        return shown_under_the_pointer(state, handed) != before;
+        let told = mouse::moved(state, handed);
+        return shown_under_the_pointer(state, handed) != before || told;
     };
     state.pointer = pointer;
     let Some(at) = pointer else {
@@ -28,6 +29,7 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
         Held::SidebarEdge => state.sidebar.drag(at.x),
         Held::Gap(_) => drag_gap(state, at, handed),
         Held::Selection => selecting::drag(state, at, handed),
+        Held::Program => mouse::drag(state, handed),
     }
 }
 
@@ -48,6 +50,7 @@ fn drag_gap(state: &mut State, to: Point, handed: Handed<'_>) -> bool {
 pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     // The release of the last may never have come.
     state.selects.let_go();
+    let _owed = mouse::let_go(state, handed);
     let hit = under_the_pointer(state, handed);
     // The menu that is open closes at a press on anything else. A press on
     // the settings page is the page's to close its list at: one on the
@@ -60,7 +63,9 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
         Some(Hit::Sidebar(hit)) => state.sidebar.press(hit, &mut state.mux),
         Some(Hit::Pane(pane)) => {
             let focused = state.mux.focus_pane(pane);
-            selecting::press(state, pane, handed) || focused
+            let (is_the_programs, told) = mouse::press(state, pane, handed);
+            let selected = !is_the_programs && selecting::press(state, pane, handed);
+            told || selected || focused
         }
         Some(Hit::Gap(gap)) => press_gap(state, gap),
         Some(Hit::Menu(MenuHit::Row(index))) => keys::has_the_menu(state)
@@ -84,8 +89,9 @@ const fn press_gap(state: &mut State, gap: Divider) -> bool {
 }
 
 // By what is held, so a new thing to hold is a new arm here too.
-pub(super) const fn let_go(state: &mut State) -> bool {
+pub(super) fn let_go(state: &mut State, handed: Handed<'_>) -> bool {
     match held(state) {
+        Some(Held::Program) => mouse::let_go(state, handed),
         Some(Held::SidebarEdge) => state.sidebar.let_go(),
         Some(Held::Gap(_)) => state.main_area.let_go(),
         Some(Held::Selection) => {
@@ -127,6 +133,9 @@ const fn held(state: &State) -> Option<Held> {
     if state.selects.drags() {
         return Some(Held::Selection);
     }
+    if state.reports.holds() {
+        return Some(Held::Program);
+    }
     match state.main_area.held_axis() {
         Some(axis) => Some(Held::Gap(axis)),
         None => None,
@@ -140,7 +149,7 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
     match held(state) {
         Some(Held::SidebarEdge) => PointerShape::SplitAcross,
         Some(Held::Gap(axis)) => arrows_along(axis),
-        Some(Held::Selection) => PointerShape::Arrow,
+        Some(Held::Selection | Held::Program) => PointerShape::Arrow,
         None => match under_the_pointer(state, handed) {
             Some(Hit::Sidebar(SidebarHit::Edge)) => PointerShape::SplitAcross,
             Some(Hit::Gap(gap)) => arrows_along(gap.axis()),
@@ -164,6 +173,8 @@ enum Held {
     Gap(Axis),
     // In a pane, of its output or of the line in its box.
     Selection,
+    // A pane's program was sent the press, and is owed its release.
+    Program,
 }
 
 // The gap of a split across moves left and right, and of one down, up

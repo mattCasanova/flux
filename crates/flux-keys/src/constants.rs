@@ -349,3 +349,19 @@ pub(crate) const AFTER_A_PATH: char = ' ';
 // What a program that asked (1004) is told of the keyboard.
 pub(crate) const KEYBOARD_GAINED: &[u8] = b"\x1b[I";
 pub(crate) const KEYBOARD_LOST: &[u8] = b"\x1b[O";
+
+// What a program that asked is told of the mouse: xterm's codes for what
+// it did, and the two forms a report is written in.
+pub(crate) const MOUSE_LEFT: u8 = 0;
+// The old form names no button at a release.
+pub(crate) const MOUSE_RELEASED: u8 = 3;
+// Added to a button's code where the pointer moved.
+pub(crate) const MOUSE_MOVED: u8 = 32;
+pub(crate) const MOUSE_WHEEL_UP: u8 = 64;
+pub(crate) const MOUSE_WHEEL_DOWN: u8 = 65;
+pub(crate) const MOUSE_SGR_BEGINS: &str = "\x1b[<";
+pub(crate) const MOUSE_SGR_DOWN: char = 'M';
+pub(crate) const MOUSE_SGR_UP: char = 'm';
+pub(crate) const MOUSE_OLD_BEGINS: &[u8] = b"\x1b[M";
+// Each of the old form's three numbers is a byte so much more than it is.
+pub(crate) const MOUSE_OLD_OFFSET: u8 = 32;

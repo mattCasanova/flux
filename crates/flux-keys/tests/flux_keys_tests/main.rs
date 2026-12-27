@@ -9,4 +9,5 @@ mod key_bytes;
 mod keyboard_report;
 mod keymap;
 mod menu;
+mod mouse_report;
 mod paste;

@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::time::Instant;
 
-use flux_keys::KeyboardReport;
+use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::TerminalSize;
-use flux_paneframe::PaneFrame;
+use flux_paneframe::{PaneFrame, Spot};
 use flux_views::{FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
@@ -205,6 +205,14 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.report_keyboard(report),
             Self::Reason(_) => None,
+        }
+    }
+
+    // A reason has no program.
+    pub(crate) fn mouse(&mut self, did: MouseDid, at: Option<Spot>) -> (bool, Option<PaneFrame>) {
+        match self {
+            Self::Shell(shell) => shell.mouse(did, at),
+            Self::Reason(_) => (false, None),
         }
     }
 

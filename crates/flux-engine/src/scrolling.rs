@@ -2,6 +2,7 @@ use flux_font::CellSize;
 use flux_input::Wheel;
 use flux_keys::Keyboard;
 use flux_math::RowsUp;
+use flux_paneframe::Spot;
 
 use crate::constants::ROWS_A_NOTCH;
 
@@ -17,6 +18,9 @@ use crate::constants::ROWS_A_NOTCH;
 pub(crate) struct Scrolling {
     pub(crate) by: RowsUp,
     pub(crate) keyboard: Keyboard,
+    // Where over the pane's rows the pointer is, for a program that is
+    // told of the wheel as of the mouse. None where nobody has said.
+    pub(crate) over: Option<Spot>,
 }
 
 impl Scrolling {
@@ -37,7 +41,11 @@ impl Scrolling {
             // A cell of no height holds no row to go by.
             Wheel::Distance { .. } => RowsUp::NONE,
         };
-        (by != RowsUp::NONE).then_some(Self { by, keyboard })
+        (by != RowsUp::NONE).then_some(Self {
+            by,
+            keyboard,
+            over: None,
+        })
     }
 }
 

@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use flux_complete::Look;
 use flux_history::History;
-use flux_keys::KeyboardReport;
+use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::{RowsUp, TerminalSize};
 use flux_paneframe::{PaneFrame, Selecting, Spot};
 use flux_views::{BoxMenu, BoxShown, FootSays, RowSays};
@@ -234,6 +234,13 @@ impl PaneContent {
     pub(crate) fn report_keyboard(&mut self, report: KeyboardReport) -> bool {
         let frame = self.fills.report_keyboard(report);
         self.keep(frame)
+    }
+
+    // Whether what the mouse did is its program's, and whether what is
+    // drawn changed.
+    pub(crate) fn mouse(&mut self, did: MouseDid, at: Option<Spot>) -> (bool, bool) {
+        let (is_the_programs, frame) = self.fills.mouse(did, at);
+        (is_the_programs, self.keep(frame) && self.shown())
     }
 
     // True when the wheel moved the pane's view.

@@ -3,7 +3,7 @@ use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, Sta
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
 use flux_paneframe::{
-    BranchTold, ChangesTold, Facts, Latest, Modes, Replied, Reply, Screen, Selecting,
+    BranchTold, ChangesTold, Facts, Latest, Modes, Mouse, Replied, Reply, Screen, Selecting,
 };
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
@@ -19,7 +19,8 @@ const NOTHING_NEW: Latest = Latest {
     modes: Modes {
         app_cursor: false,
         in_front: Screen::Main,
-        mouse_reports: false,
+        mouse: Mouse::NotAsked,
+        mouse_sgr: false,
         alternate_scroll: true,
         bracketed_paste: false,
         focus_reports: false,

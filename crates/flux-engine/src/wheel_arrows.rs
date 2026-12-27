@@ -26,8 +26,7 @@ impl WheelArrows {
     // the encoder's to say, by what the program asked, so the
     // arrows are in the form it asked its cursor keys in.
     pub(crate) fn bytes(&mut self, scrolling: Scrolling, asked: Asked) -> Vec<u8> {
-        let (rows, left) = self.carried.and(scrolling.by).whole();
-        self.carried = left;
+        let rows = self.rows(scrolling.by);
         let arrow = if rows > 0 {
             NamedKey::ArrowUp
         } else {
@@ -43,6 +42,14 @@ impl WheelArrows {
             return Vec::new();
         };
         one.repeat(rows.unsigned_abs().min(MOST_WHEEL_ARROWS))
+    }
+
+    // The whole rows a turn comes to with what was carried, up where
+    // more than none: what is under a row is kept for the next.
+    pub(crate) fn rows(&mut self, by: RowsUp) -> isize {
+        let (rows, left) = self.carried.and(by).whole();
+        self.carried = left;
+        rows
     }
 
     // A wheel that was not sent as arrows carries nothing over to
@@ -83,6 +90,7 @@ mod tests {
         let scrolling = Scrolling {
             by: RowsUp::new(rows),
             keyboard: KEYBOARD,
+            over: None,
         };
         arrows.bytes(scrolling, NOTHING_ASKED)
     }

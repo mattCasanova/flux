@@ -7,6 +7,7 @@ mod keyboard;
 mod keyboard_report;
 mod keymap;
 pub mod menu;
+mod mouse_report;
 mod paste;
 
 pub use action::{ActionInfo, Category};
@@ -17,4 +18,5 @@ pub use key_bytes::{Asked, key_bytes};
 pub use keyboard::{Keyboard, OptionAsAlt};
 pub use keyboard_report::{KeyboardReport, keyboard_report_bytes};
 pub use keymap::{KeyIs, Keymap};
+pub use mouse_report::{MouseDid, MouseReport, mouse_report_bytes};
 pub use paste::{TypedPaths, paste_bytes, paths_as_typed};

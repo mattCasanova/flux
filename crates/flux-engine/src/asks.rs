@@ -1,5 +1,5 @@
 use flux_keys::Asked;
-use flux_paneframe::{Modes, Screen};
+use flux_paneframe::{Modes, Mouse, Screen};
 
 // Where a turn of the wheel over a pane goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,17 @@ pub(crate) struct Asks {
     pub(crate) wheel: WheelGoes,
     pub(crate) marked_paste: bool,
     pub(crate) focus_reports: bool,
+    // None where the program is told nothing of the mouse.
+    pub(crate) mouse: Option<MouseAsks>,
+}
+
+// What a program that is told of the mouse is told, past a press and its
+// release, and in which form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MouseAsks {
+    pub(crate) drags: bool,
+    pub(crate) moves: bool,
+    pub(crate) sgr: bool,
 }
 
 // Every field of `Modes` is named, so one it gains stops the build
@@ -35,7 +46,8 @@ pub(crate) const fn read(modes: Modes) -> Asks {
     let Modes {
         app_cursor,
         in_front,
-        mouse_reports,
+        mouse,
+        mouse_sgr,
         alternate_scroll,
         bracketed_paste,
         focus_reports,
@@ -50,7 +62,20 @@ pub(crate) const fn read(modes: Modes) -> Asks {
         all_keys: false,
         with_text: false,
     };
-    let wheel = match (in_front, mouse_reports, alternate_scroll) {
+    // A program on the main screen is told nothing of the mouse yet: its
+    // rows are among the lines kept, under strips it knows nothing of, and
+    // a press there selects.
+    let told = matches!(in_front, Screen::Alternate) && !matches!(mouse, Mouse::NotAsked);
+    let mouse = if told {
+        Some(MouseAsks {
+            drags: matches!(mouse, Mouse::Drags | Mouse::Moves),
+            moves: matches!(mouse, Mouse::Moves),
+            sgr: mouse_sgr,
+        })
+    } else {
+        None
+    };
+    let wheel = match (in_front, mouse.is_some(), alternate_scroll) {
         (Screen::Main, _, _) => WheelGoes::ThroughTheLinesKept,
         (Screen::Alternate, true, _) => WheelGoes::ToTheProgramAsTheMouse,
         (Screen::Alternate, false, true) => WheelGoes::ToTheProgramAsArrows,
@@ -61,5 +86,6 @@ pub(crate) const fn read(modes: Modes) -> Asks {
         wheel,
         marked_paste: bracketed_paste,
         focus_reports,
+        mouse,
     }
 }

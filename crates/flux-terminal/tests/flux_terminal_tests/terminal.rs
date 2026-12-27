@@ -1,6 +1,6 @@
 use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
 use flux_math::GridSize;
-use flux_paneframe::{Facts, Latest, Modes, PaneFrame, Screen};
+use flux_paneframe::{Facts, Latest, Modes, Mouse, PaneFrame, Screen};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use log::Level;
@@ -15,7 +15,8 @@ const WIDER: GridSize = GridSize {
 const NOTHING_ASKED: Modes = Modes {
     app_cursor: false,
     in_front: Screen::Main,
-    mouse_reports: false,
+    mouse: Mouse::NotAsked,
+    mouse_sgr: false,
     alternate_scroll: true,
     bracketed_paste: false,
     focus_reports: false,

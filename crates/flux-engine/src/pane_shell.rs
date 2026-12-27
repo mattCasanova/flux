@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use flux_complete::{Around, Look};
 use flux_history::History;
-use flux_keys::{KeyboardReport, keyboard_report_bytes};
+use flux_keys::{KeyboardReport, MouseDid, keyboard_report_bytes};
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{By, ChangesTold, Latest, Modes, PaneFrame, Selecting, Spot};
@@ -23,6 +23,7 @@ use crate::told::Told;
 use crate::typing::{NewInPane, ReadBy, Typed, Typing};
 use crate::wheel_arrows::WheelArrows;
 
+mod mouse;
 mod typed;
 
 // What only a pane with a shell has, as one value: the shell,
@@ -54,6 +55,9 @@ pub(crate) struct PaneShell {
     // Whether anything was selected of its output and not ended since: only
     // the shell knows whether its text is there still.
     selects: bool,
+    // The cell the program was last told the mouse is over, where it is
+    // told of that.
+    mouse_at: Option<(u16, u16)>,
     pane_box: PaneBox,
     // Until it is asked for.
     for_history: ForHistory,
@@ -81,6 +85,7 @@ impl PaneShell {
             arrows: WheelArrows::default(),
             wheel_turned: false,
             selects: false,
+            mouse_at: None,
             pane_box: PaneBox::new(pane),
             for_history: ForHistory::default(),
             copies: ProgramCopies::new(pane),
@@ -382,13 +387,13 @@ impl PaneShell {
                 self.shell.scroll(scrolling.by);
                 self.take()
             }
-            // The program asked to be told of the mouse, and a turn
-            // of the wheel is its to hear as a mouse report: the
-            // step that reports the mouse (T6b) sends it from here.
-            // Until then it is sent nothing, and never arrows,
-            // which would move a cursor the program means the wheel
-            // to leave alone.
-            WheelGoes::ToTheProgramAsTheMouse | WheelGoes::Nowhere => {
+            // Never arrows, which would move a cursor the program
+            // means the wheel to leave alone.
+            WheelGoes::ToTheProgramAsTheMouse => {
+                mouse::wheel(self, scrolling);
+                None
+            }
+            WheelGoes::Nowhere => {
                 self.arrows.forget();
                 None
             }
@@ -401,6 +406,12 @@ impl PaneShell {
             }
         };
         moved.or(written)
+    }
+
+    // What the mouse did over its rows: whether that is its program's,
+    // and what the pane then shows, where that is new.
+    pub(crate) fn mouse(&mut self, did: MouseDid, at: Option<Spot>) -> (bool, Option<PaneFrame>) {
+        mouse::tell(self, did, at)
     }
 
     fn send_past_the_box(&mut self, bytes: Vec<u8>) -> Sent {

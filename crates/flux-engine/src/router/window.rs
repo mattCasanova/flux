@@ -1,4 +1,5 @@
 use super::{State, pointer};
+use crate::handed::Handed;
 
 // The window gained the keyboard, or lost it. Each says whether
 // what is drawn has changed: a pane's cursor is drawn as the one
@@ -19,8 +20,8 @@ pub(super) fn gained_keyboard(state: &mut State) -> bool {
 
 // Losing it also lets go of what the pointer held: the button's
 // release may go to another window.
-pub(super) const fn lost_keyboard(state: &mut State) -> bool {
-    let let_go = pointer::let_go(state);
+pub(super) fn lost_keyboard(state: &mut State, handed: Handed<'_>) -> bool {
+    let let_go = pointer::let_go(state, handed);
     let news = state.window_has_keyboard;
     state.window_has_keyboard = false;
     news || let_go

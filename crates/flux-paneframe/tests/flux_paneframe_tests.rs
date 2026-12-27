@@ -7,7 +7,7 @@ use std::ops::Range;
 use flux_blocks::{Scrollback, ViewTop};
 use flux_cells::{Cursor, CursorShape, Row};
 use flux_math::{GridSize, RowPart, RowsTall, RowsUp};
-use flux_paneframe::{BoxRoom, BoxStands, Facts, Headed, Latest, Modes, PaneFrame, Screen};
+use flux_paneframe::{BoxRoom, BoxStands, Facts, Headed, Latest, Modes, Mouse, PaneFrame, Screen};
 
 const SIZE: GridSize = GridSize {
     columns: 80,
@@ -125,7 +125,8 @@ fn what_a_shell_gives_back_says_what_its_program_asked_for_with_a_frame_or_with_
         Modes {
             app_cursor: false,
             in_front: Screen::Main,
-            mouse_reports: false,
+            mouse: Mouse::NotAsked,
+            mouse_sgr: false,
             alternate_scroll: true,
             bracketed_paste: false,
             focus_reports: false,

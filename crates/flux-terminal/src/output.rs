@@ -2,7 +2,7 @@ use flux_blocks::{Block, BranchTold, ChangesTold, Column, HiddenBytes, Scrollbac
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{ClipboardAsk, Facts, Modes, PaneFrame, Reply, Selecting};
-use flux_screenbuffer::{Screen, ScreenBuffer};
+use flux_screenbuffer::{Mouse, Screen, ScreenBuffer};
 
 use crate::clipboard::Copies;
 use crate::cuts::{Prompt, follow_the_prompt};
@@ -262,7 +262,8 @@ impl Output {
         let flux_screenbuffer::Modes {
             app_cursor,
             in_front,
-            mouse_reports,
+            mouse,
+            mouse_sgr,
             alternate_scroll,
             bracketed_paste,
             focus_reports,
@@ -273,7 +274,13 @@ impl Output {
                 Screen::Main => flux_paneframe::Screen::Main,
                 Screen::Alternate => flux_paneframe::Screen::Alternate,
             },
-            mouse_reports,
+            mouse: match mouse {
+                Mouse::NotAsked => flux_paneframe::Mouse::NotAsked,
+                Mouse::Presses => flux_paneframe::Mouse::Presses,
+                Mouse::Drags => flux_paneframe::Mouse::Drags,
+                Mouse::Moves => flux_paneframe::Mouse::Moves,
+            },
+            mouse_sgr,
             alternate_scroll,
             bracketed_paste,
             focus_reports,

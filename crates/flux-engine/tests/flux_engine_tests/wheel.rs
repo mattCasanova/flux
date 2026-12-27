@@ -205,7 +205,7 @@ const LINES: u16 = 100;
 const ROWS: u16 = 35;
 const WHOLE_ROWS: Size = Size::new(1000.0, 594.0);
 
-fn a_hundred_lines() -> (Router, Rc<Desk>, PaneId) {
+pub(crate) fn a_hundred_lines() -> (Router, Rc<Desk>, PaneId) {
     let (mut router, desk) = on_a_desk();
     router.resize(WHOLE_ROWS, any_moment());
     let _as_tall = desk.takes();
@@ -375,25 +375,17 @@ fn parts_of_a_row_on_the_alternate_screen_are_carried_until_they_come_to_an_arro
     assert_eq!(desk.sent(), [(pane, b"\x1b[A".to_vec())]);
 }
 
-// A program that asked to be told of the mouse is not sent arrows,
-// and until mouse reports are built it is sent nothing. Nor is one
-// that asked for the wheel not to be arrows (mode 1007 reset).
+// A program that asked to be told of the mouse is not sent arrows: it is
+// told of the wheel as of the mouse (`mouse_reports.rs`). One that asked
+// for the wheel not to be arrows (mode 1007 reset) is sent nothing.
 #[test]
-fn a_program_that_asked_for_mouse_reports_or_for_no_arrows_is_sent_nothing_by_the_wheel() {
-    for asks in [
-        &b"\x1b[?1000h"[..],
-        b"\x1b[?1002h",
-        b"\x1b[?1003h",
-        b"\x1b[?1007l",
-    ] {
-        let (mut router, desk, pane) = a_hundred_lines();
-        desk.feed(pane, b"\x1b[?1049h");
-        desk.feed(pane, asks);
-        let _taken = told(&mut router, pane);
-        assert!(!wheel_at(&mut router, ON_THE_LEFT_PANE, notches(3.0)));
-        assert!(!router.given(points(-40.0)));
-        assert_eq!(desk.sent(), [], "{asks:?}");
-    }
+fn a_program_that_asked_for_no_arrows_is_sent_nothing_by_the_wheel() {
+    let (mut router, desk, pane) = a_hundred_lines();
+    desk.feed(pane, b"\x1b[?1049h\x1b[?1007l");
+    let _taken = told(&mut router, pane);
+    assert!(!wheel_at(&mut router, ON_THE_LEFT_PANE, notches(3.0)));
+    assert!(!router.given(points(-40.0)));
+    assert_eq!(desk.sent(), []);
 }
 
 // The main screen's view was scrolled when the program switched,

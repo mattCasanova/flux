@@ -31,6 +31,7 @@ mod keyboard;
 mod live;
 mod menu;
 mod menu_of_names;
+mod mouse_reports;
 mod no_shell;
 mod notices;
 mod own_writes;

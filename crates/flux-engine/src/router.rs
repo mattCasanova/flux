@@ -25,6 +25,7 @@ mod editing;
 mod foot;
 mod keys;
 mod live;
+mod mouse;
 mod news;
 mod page;
 mod panes;
@@ -216,9 +217,9 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
         Input::Button {
             button: Button::Left,
             press: Press::Released,
-        } => pointer::let_go(state),
+        } => pointer::let_go(state, handed),
         Input::FocusGained => window::gained_keyboard(state),
-        Input::FocusLost => window::lost_keyboard(state),
+        Input::FocusLost => window::lost_keyboard(state, handed),
         // A new scale: the layout is in points and stays, and the
         // renderer draws it again at the new size; the terminal's
         // cell is another number of points, which each pane's

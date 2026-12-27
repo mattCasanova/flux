@@ -1,5 +1,5 @@
 use flux_math::{RowPart, RowsUp};
-use flux_paneframe::{PaneFrame, Screen};
+use flux_paneframe::{Mouse, PaneFrame, Screen};
 use flux_terminal::{Terminal, TerminalSetup};
 
 use crate::helpers::{palette, size, terminal};
@@ -396,11 +396,11 @@ fn every_take_says_which_screen_is_in_front_and_what_was_asked_of_the_mouse_and_
     let mut terminal = five_lines();
     let start = terminal.latest().modes;
     assert_eq!(start.in_front, Screen::Main);
-    assert!(!start.mouse_reports);
+    assert_eq!(start.mouse, Mouse::NotAsked);
     assert!(start.alternate_scroll, "on where no program said");
     assert_eq!(terminal.feed(b"\x1b[?1049h\x1b[?1000h\x1b[?1007l"), b"");
     let asked = terminal.latest().modes;
     assert_eq!(asked.in_front, Screen::Alternate);
-    assert!(asked.mouse_reports);
+    assert_eq!((asked.mouse, asked.mouse_sgr), (Mouse::Presses, false));
     assert!(!asked.alternate_scroll);
 }

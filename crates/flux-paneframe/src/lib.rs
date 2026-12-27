@@ -16,6 +16,6 @@ pub use flux_blocks::{
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use input_box::{BoxRoom, BoxStands};
-pub use modes::{Modes, Screen};
+pub use modes::{Modes, Mouse, Screen};
 pub use reply::{Replied, Reply};
 pub use selecting::{Selecting, Spot};

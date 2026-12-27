@@ -1,11 +1,12 @@
-use flux_screenbuffer::{Happened, Modes, Screen};
+use flux_screenbuffer::{Happened, Modes, Mouse, Screen};
 
 use crate::helpers::{happened, replied, screen, text, told};
 
 const NOT_ASKED: Modes = Modes {
     app_cursor: false,
     in_front: Screen::Main,
-    mouse_reports: false,
+    mouse: Mouse::NotAsked,
+    mouse_sgr: false,
     alternate_scroll: true,
     bracketed_paste: false,
     focus_reports: false,
@@ -26,7 +27,8 @@ fn a_new_screen_has_been_asked_nothing() {
         Modes {
             app_cursor: false,
             in_front: Screen::Main,
-            mouse_reports: false,
+            mouse: Mouse::NotAsked,
+            mouse_sgr: false,
             alternate_scroll: true,
             bracketed_paste: false,
             focus_reports: false,
@@ -46,23 +48,38 @@ fn the_modes_say_which_screen_is_in_front() {
 // The three ways a program asks to be told of the mouse: presses,
 // those and moves with a button held, and every move.
 #[test]
-fn a_program_that_asks_to_be_told_of_the_mouse_in_any_way_has_asked_for_mouse_reports() {
-    for mode in ["1000", "1002", "1003"] {
+fn a_program_that_asks_to_be_told_of_the_mouse_has_asked_for_that_much_of_it() {
+    let ways = [
+        ("1000", Mouse::Presses),
+        ("1002", Mouse::Drags),
+        ("1003", Mouse::Moves),
+    ];
+    for (mode, asked) in ways {
         let mut screen = screen(20, 4);
         let set = format!("\x1b[?{mode}h");
         assert_eq!(happened(&mut screen, set.as_bytes()), []);
-        assert!(screen.modes().mouse_reports, "{mode}");
+        assert_eq!(screen.modes().mouse, asked, "{mode}");
         let reset = format!("\x1b[?{mode}l");
         assert_eq!(happened(&mut screen, reset.as_bytes()), []);
         assert_eq!(screen.modes(), NOT_ASKED, "{mode}");
     }
 }
 
-// How a report is written (`CSI ? 1006 h`) asks for none.
+// Which form its reports are written in is asked apart, and by itself asks
+// for none.
 #[test]
-fn the_way_a_mouse_report_is_written_asks_for_no_reports() {
+fn the_newer_form_of_a_mouse_report_is_asked_for_apart() {
     let mut screen = screen(20, 4);
     assert_eq!(happened(&mut screen, b"\x1b[?1006h"), []);
+    let asked = screen.modes();
+    assert_eq!((asked.mouse, asked.mouse_sgr), (Mouse::NotAsked, true));
+    // The library keeps the way asked for last, and no other.
+    assert_eq!(happened(&mut screen, b"\x1b[?1003h\x1b[?1000h"), []);
+    assert_eq!(screen.modes().mouse, Mouse::Presses);
+    assert_eq!(happened(&mut screen, b"\x1b[?1006l\x1b[?1003l"), []);
+    let left = screen.modes();
+    assert_eq!((left.mouse, left.mouse_sgr), (Mouse::Presses, false));
+    assert_eq!(happened(&mut screen, b"\x1b[?1000l"), []);
     assert_eq!(screen.modes(), NOT_ASKED);
 }
 

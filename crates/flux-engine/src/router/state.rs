@@ -12,6 +12,7 @@ use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
 use super::blink::Blink;
 use super::colors::Colors;
+use super::mouse::Reports;
 use super::selecting::Selects;
 use crate::branches::EngineBranches;
 use crate::changes::EngineChanges;
@@ -123,6 +124,7 @@ pub(super) struct State {
     // Whether a menu was open over a pane at the last keep.
     pub(super) menu_is_open: bool,
     pub(super) selects: Selects,
+    pub(super) reports: Reports,
     pub(super) clipboard: Box<dyn EngineClipboard>,
     pub(super) branches: Box<dyn EngineBranches>,
     pub(super) changes: Box<dyn EngineChanges>,
@@ -177,6 +179,7 @@ impl State {
             blink: Blink::default(),
             menu_is_open: false,
             selects: Selects::default(),
+            reports: Reports::default(),
             contents: Contents::new(
                 (start.terminal, start.scrollback_lines, start.rules),
                 start.shells,

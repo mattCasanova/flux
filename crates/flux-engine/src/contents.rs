@@ -30,6 +30,7 @@ pub(crate) mod completions;
 mod frames;
 pub(crate) mod live;
 pub(crate) mod menus;
+pub(crate) mod mouse;
 pub(crate) mod pages;
 pub(crate) mod selected;
 

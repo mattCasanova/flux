@@ -1,7 +1,7 @@
 use flux_input::Wheel;
-use flux_views::Hit;
+use flux_views::{Hit, OutputSpot};
 
-use super::{State, keys, page, pointer};
+use super::{State, keys, page, pointer, scene};
 use crate::contents::menus;
 use crate::handed::Handed;
 use crate::scrolling::Scrolling;
@@ -19,7 +19,11 @@ use crate::scrolling::Scrolling;
 pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> bool {
     match pointer::under_the_pointer(state, handed) {
         Some(Hit::Pane(pane)) => {
+            let spot = pointer::free_pointer(state)
+                .and_then(|at| scene::output_spot(state, handed, (pane, at)));
+            let over = spot.map(OutputSpot::on);
             Scrolling::of(wheel, state.contents.cell(handed.text), state.keyboard)
+                .map(|scrolling| Scrolling { over, ..scrolling })
                 .is_some_and(|scrolling| state.contents.scroll(pane, scrolling))
         }
         // It is the menu's even where that has no more to scroll to.

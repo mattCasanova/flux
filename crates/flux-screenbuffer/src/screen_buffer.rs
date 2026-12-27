@@ -14,7 +14,7 @@ use crate::finder::{Finder, Found};
 use crate::happened::{Cleared, Screen};
 use crate::lift::{above, lift, past_the_bound};
 use crate::listener::{Answers, Listener, TitleNow, Titles, listener};
-use crate::modes::Modes;
+use crate::modes::{Modes, Mouse};
 use crate::never_holds::NeverHolds;
 use crate::on_screen::{DownTo, lift_on_screen};
 use crate::prompt::{InLine, Prompt};
@@ -252,7 +252,8 @@ impl ScreenBuffer {
         Modes {
             app_cursor: mode.contains(TermMode::APP_CURSOR),
             in_front: self.in_front(),
-            mouse_reports: mode.intersects(TermMode::MOUSE_MODE),
+            mouse: mouse_asked(*mode),
+            mouse_sgr: mode.contains(TermMode::SGR_MOUSE),
             alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
             bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
             focus_reports: mode.contains(TermMode::FOCUS_IN_OUT),
@@ -389,6 +390,20 @@ impl ScreenBuffer {
 
 // Its size and which screen is in front, and nothing a program
 // wrote.
+// The library keeps the way asked for last and no other: the order here
+// matters only if it comes to keep more than one.
+const fn mouse_asked(mode: TermMode) -> Mouse {
+    if mode.contains(TermMode::MOUSE_MOTION) {
+        Mouse::Moves
+    } else if mode.contains(TermMode::MOUSE_DRAG) {
+        Mouse::Drags
+    } else if mode.contains(TermMode::MOUSE_REPORT_CLICK) {
+        Mouse::Presses
+    } else {
+        Mouse::NotAsked
+    }
+}
+
 impl fmt::Debug for ScreenBuffer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ScreenBuffer")

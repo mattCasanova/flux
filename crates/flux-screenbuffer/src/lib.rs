@@ -25,5 +25,5 @@ pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM};
 pub use feed::Feed;
 pub use happened::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen, Title};
 pub use laid::cells_of;
-pub use modes::Modes;
+pub use modes::{Modes, Mouse};
 pub use screen_buffer::ScreenBuffer;
