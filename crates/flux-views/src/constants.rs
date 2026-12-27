@@ -175,6 +175,33 @@ pub(crate) const ROW_GAP: f32 = 2.0;
 pub(crate) const SECOND_TEXT_SIZE: f32 = 11.5;
 pub(crate) const SECOND_LINE_BETWEEN: &str = " \u{b7} ";
 pub(crate) const COMMAND_SHARE: f32 = 1.0 / 3.0;
+// The icon before a row's branch, and the room after it.
+pub(crate) const BRANCH_ICON: f32 = 11.0;
+pub(crate) const BRANCH_ICON_GAP: f32 = 3.0;
+// The buttons that float over the row under the pointer, at its top right
+// corner: one's side, its icon, the room round them all, how far inside the
+// row's corner they are, and their box's corners.
+pub(crate) const ROW_BUTTON: f32 = 20.0;
+pub(crate) const ROW_BUTTON_ICON: f32 = 12.0;
+pub(crate) const ROW_BUTTONS_PAD: f32 = 1.0;
+pub(crate) const ROW_BUTTONS_INSET: f32 = 3.0;
+pub(crate) const ROW_BUTTONS_RADIUS: f32 = 6.0;
+// The card beside the row under the pointer: how far from the sidebar's edge
+// it is, the least and the most it is wide, the room inside its edge, a
+// line's height, an icon and the room after it, the room before the count at
+// its last line's end, and its sizes of text.
+pub(crate) const TAB_CARD_AWAY: f32 = 6.0;
+pub(crate) const TAB_CARD_WIDTHS: (f32, f32) = (180.0, 380.0);
+pub(crate) const TAB_CARD_PADDING: f32 = 12.0;
+pub(crate) const TAB_CARD_ROW: f32 = 22.0;
+pub(crate) const TAB_CARD_ICON: f32 = 12.0;
+pub(crate) const TAB_CARD_ICON_GAP: f32 = 5.0;
+pub(crate) const TAB_CARD_COUNT_GAP: f32 = 16.0;
+pub(crate) const TAB_CARD_TEXT_SIZE: f32 = 13.0;
+pub(crate) const TAB_CARD_TYPED_SIZE: f32 = 12.0;
+pub(crate) const TAB_CARD_DIM_SIZE: f32 = 11.5;
+// What a tab that holds a shell is.
+pub(crate) const TAB_IS_A_SHELL: &str = "Terminal";
 // The old Flux's dot on the corner of a tab's icon: how wide it is, how
 // far past that corner it reaches, and the ring round it.
 pub(crate) const DOT: f32 = 8.0;

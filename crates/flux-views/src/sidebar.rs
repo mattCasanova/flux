@@ -16,6 +16,8 @@ use crate::view::Context;
 use self::form::Form;
 use self::reveal::End;
 
+mod buttons;
+mod card;
 mod draw;
 mod form;
 mod found;
@@ -23,6 +25,7 @@ mod reveal;
 mod rows;
 mod words;
 
+pub(crate) use self::card::TabCard;
 pub(crate) use self::draw::tooltip;
 pub use self::form::SidebarForm;
 
@@ -188,7 +191,9 @@ impl Sidebar {
                 self.edge_held = true;
                 self.leave_search()
             }
-            SidebarHit::Ground => self.leave_search(),
+            // What it does is whoever keeps the tabs' to say: the sidebar
+            // gives up the keys, as for a press on any of its ground.
+            SidebarHit::Close(_) | SidebarHit::Ground => self.leave_search(),
         }
     }
 

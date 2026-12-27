@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
-use flux_drawlist::{DrawList, Item, Text};
+use flux_drawlist::{DrawList, Icon, Item, Text};
 use flux_font::{CellSize, Font, Measure};
 use flux_math::{Point, Rect};
 use flux_mux::{Mux, PaneId, Tab, TabId};
@@ -120,12 +120,22 @@ fn words(list: &DrawList) -> Vec<&Text> {
     list.texts().filter(|text| text.origin.y > 68.0).collect()
 }
 
-pub(crate) fn said(list: &DrawList) -> Vec<&str> {
-    let words = words(list).into_iter();
-    words.map(|text| text.content.as_str()).collect()
+// A line each: a branch is drawn after its icon, apart from what is before
+// it on its line.
+pub(crate) fn said(list: &DrawList) -> Vec<String> {
+    let mut lines: Vec<(f32, String)> = Vec::new();
+    for text in words(list) {
+        match lines.last_mut() {
+            Some((down, line)) if (*down - text.origin.y).abs() < 1e-3 => {
+                line.push_str(&text.content);
+            }
+            _ => lines.push((text.origin.y, text.content.clone())),
+        }
+    }
+    lines.into_iter().map(|(_, line)| line).collect()
 }
 
-// Each round rect, less the head's: the rings and the dots.
+// Each rect that is a disc: the rings and the dots.
 fn discs(list: &DrawList) -> Vec<(Rect, Color)> {
     let round = |item: &Item| match item {
         Item::Rect {
@@ -133,8 +143,7 @@ fn discs(list: &DrawList) -> Vec<(Rect, Color)> {
             color,
             radius,
             ..
-        } if *radius > 0.0 => {
-            assert_eq!(*radius, rect.size.width / 2.0, "a disc");
+        } if *radius > 0.0 && (*radius - rect.size.width / 2.0).abs() < 1e-3 => {
             Some((*rect, *color))
         }
         _ => None,
@@ -166,8 +175,8 @@ fn a_command_that_runs_and_the_branch_stand_dim_under_the_name() {
     let tabs = tabs([row]);
     let list = drawn(FULL, &tabs);
     assert_eq!(said(&list), ["flux", "cargo build \u{b7} main"]);
-    let [name, under] = words(&list)[..] else {
-        panic!("two lines");
+    let [name, under, branch] = words(&list)[..] else {
+        panic!("two lines, the branch apart");
     };
     let ui = &tabs.0.theme.ui;
     assert_eq!((name.font.size, name.color), (13.0, ui.tab_focused_text));
@@ -177,6 +186,33 @@ fn a_command_that_runs_and_the_branch_stand_dim_under_the_name() {
     let top = 74.0 + (44.0 - 16.9 - 14.95) / 2.0;
     assert!((name.origin.y - top).abs() < 1e-3, "{:?}", name.origin);
     assert!((under.origin.y - top - 16.9).abs() < 1e-3);
+    // Fourteen characters of 5.75 points, then the branch's icon of 11
+    // points, on whole points, and 3 more.
+    assert_eq!(under.content, "cargo build \u{b7} ");
+    let after = 14.0_f32.mul_add(5.75, 42.0);
+    let icon = list.icons().find(|(icon, ..)| *icon == Icon::GitBranch);
+    let middle = (under.origin.y + (14.95 - 11.0) / 2.0).round();
+    assert_eq!(
+        icon,
+        Some((
+            Icon::GitBranch,
+            Rect::new(after.round(), middle, 11.0, 11.0),
+            ui.input_dim
+        ))
+    );
+    assert_eq!(
+        (branch.content.as_str(), branch.color),
+        ("main", ui.input_dim)
+    );
+    assert_eq!(branch.origin, Point::new(after + 14.0, under.origin.y));
+}
+
+#[test]
+fn a_row_with_no_branch_has_no_branch_s_icon() {
+    let tabs = tabs([says(Some("make"), None, None), RowSays::default()]);
+    let list = drawn(FULL, &tabs);
+    assert_eq!(said(&list), ["flux", "make", "flux"]);
+    assert!(list.icons().all(|(icon, ..)| icon != Icon::GitBranch));
 }
 
 #[test]
@@ -270,30 +306,29 @@ fn as_a_rail_opens_the_line_under_the_name_fades_in_with_it_and_is_cut_as_in_ful
     assert_eq!(discs(&list)[1], discs(&in_full)[1], "the dot does not fade");
 }
 
-// 172 points for the words, or 29 characters and a part of one.
+// 172 points for the words: 14 for the branch's icon, and 27 characters
+// and a part of one.
 #[test]
 fn a_long_command_gives_way_to_the_branch_and_a_long_branch_to_a_third_of_the_line() {
     let of = |command, branch, width| {
         let list = drawn(width, &tabs([says(Some(command), Some(branch), None)]));
         let said = said(&list);
-        said.get(1).copied().unwrap_or_default().to_owned()
+        said.get(1).cloned().unwrap_or_default()
     };
     let serve = "cargo run -- serve --port 8080";
     assert_eq!(
         of(serve, "main", FULL),
-        "cargo run -- serve --\u{2026} \u{b7} main"
+        "cargo run -- serve\u{2026} \u{b7} main"
     );
     let long = "feature/orbits-that-cross-are-found";
     assert_eq!(
         of(serve, long, FULL),
-        "cargo run\u{2026} \u{b7} feature/orbits-\u{2026}"
+        "cargo ru\u{2026} \u{b7} feature/orbits\u{2026}"
     );
-    assert_eq!(
-        of("vi", "main", 120.0),
-        "vi \u{b7} main",
-        "the narrowest drag"
-    );
-    assert_eq!(of(serve, "main", 120.0), "ca\u{2026} \u{b7} main");
+    // The narrowest drag: 62 points for the words, and 48 with the icon.
+    assert_eq!(of("vi", "main", 120.0), "vi \u{b7} ma\u{2026}");
+    assert_eq!(of("vi", "main", 126.0), "vi \u{b7} main");
+    assert_eq!(of(serve, "main", 120.0), "ca\u{2026} \u{b7} m\u{2026}");
     assert_eq!(of(serve, "main", 60.0), "", "no room for a word");
 }
 
@@ -454,7 +489,7 @@ fn a_programs_title_is_first_and_the_folder_stands_where_the_command_did() {
     assert_eq!(said(&list), ["Fix the parser", "orbit \u{b7} main"]);
     let ui = &tabs.0.theme.ui;
     let colors: Vec<Color> = words(&list).iter().map(|text| text.color).collect();
-    assert_eq!(colors, [ui.tab_focused_text, ui.input_dim]);
+    assert_eq!(colors, [ui.tab_focused_text, ui.input_dim, ui.input_dim]);
     let alone = named("orbit", titled("Fix the parser", typed, None));
     assert_eq!(said(&drawn(FULL, &alone)), ["Fix the parser", "orbit"]);
 }
@@ -466,9 +501,6 @@ fn a_title_is_cut_and_marked_as_any_text_is_and_a_blank_one_is_none() {
         let tabs = named("orbit", titled(title, Some("claude"), Some("main")));
         let list = drawn(FULL, &tabs);
         said(&list)
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
     };
     assert_eq!(of(long)[0], "Fix the parser of quotes\u{2026}");
     assert_eq!(of("a\u{202e}b\x7f")[0], "a\u{fffd}b\u{fffd}");

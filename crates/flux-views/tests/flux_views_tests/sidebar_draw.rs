@@ -22,6 +22,13 @@ const THIRD_ROW: Rect = Rect::new(6.0, 166.0, 218.0, 44.0);
 // The background, the head, its line and the edge line.
 const BEFORE_THE_MARKS: usize = 4;
 
+// The rows' marks: less the head's rects, and the box of the buttons over
+// the row under the pointer, which is as wide as it is tall.
+fn marks(list: &DrawList) -> impl Iterator<Item = (Rect, Color)> + '_ {
+    let rows = list.rects().skip(BEFORE_THE_MARKS);
+    rows.filter(|(rect, _)| rect.size.width > rect.size.height)
+}
+
 // Three tabs with the second in front.
 fn three() -> Given {
     given_tabs(3, 1)
@@ -163,7 +170,7 @@ fn the_row_under_the_pointer_is_marked_fainter_than_the_one_in_front() {
     let faint = ui.tab_bg.between(ui.tab_focused_bg);
     assert_ne!(faint, ui.tab_focused_bg);
     assert_ne!(faint, ui.tab_bg);
-    let marks: Vec<_> = list.rects().skip(BEFORE_THE_MARKS).collect();
+    let marks: Vec<_> = marks(&list).collect();
     assert_eq!(marks, [(SECOND_ROW, ui.tab_focused_bg), (THIRD_ROW, faint)]);
     let colors: Vec<Color> = titles(&list).map(|text| text.color).collect();
     assert_eq!(colors, [ui.tab_text, ui.tab_focused_text, ui.tab_text]);
@@ -172,10 +179,8 @@ fn the_row_under_the_pointer_is_marked_fainter_than_the_one_in_front() {
 #[test]
 fn the_row_in_front_keeps_its_mark_under_the_pointer() {
     let given = three();
-    let marks: Vec<_> = drawn_under(&given, Some(ON_THE_SECOND_ROW))
-        .rects()
-        .skip(BEFORE_THE_MARKS)
-        .collect();
+    let list = drawn_under(&given, Some(ON_THE_SECOND_ROW));
+    let marks: Vec<_> = marks(&list).collect();
     assert_eq!(marks, [(SECOND_ROW, given.theme.ui.tab_focused_bg)]);
 }
 

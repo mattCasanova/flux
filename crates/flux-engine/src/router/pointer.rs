@@ -4,7 +4,7 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, foot, keys, mouse, page, scene, selecting};
+use super::{State, actions, foot, keys, mouse, page, scene, selecting, tab_buttons};
 use crate::contents::menus;
 use crate::handed::Handed;
 
@@ -14,6 +14,7 @@ use crate::handed::Handed;
 // While a part holds the pointer, a move is that part's and
 // nothing is asked what is under it.
 pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_>) -> bool {
+    tab_buttons::moved(state, pointer);
     let Some(held) = held(state) else {
         let before = shown_under_the_pointer(state, handed);
         state.pointer = pointer;
@@ -60,7 +61,7 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     let left_search = !matches!(hit, Some(Hit::Sidebar(_))) && state.sidebar.leave_search();
     let changed = match hit {
         Some(Hit::Button(action)) => press_button(state, action, handed),
-        Some(Hit::Sidebar(hit)) => state.sidebar.press(hit, &mut state.mux),
+        Some(Hit::Sidebar(hit)) => tab_buttons::press(state, hit),
         Some(Hit::Pane(pane)) => {
             let focused = state.mux.focus_pane(pane);
             let (is_the_programs, told) = mouse::press(state, pane, handed);
@@ -159,7 +160,12 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
                 | Hit::Menu(_)
                 | Hit::Foot(_)
                 | Hit::Page(_)
-                | Hit::Sidebar(SidebarHit::Row(_) | SidebarHit::Search | SidebarHit::Ground),
+                | Hit::Sidebar(
+                    SidebarHit::Row(_)
+                    | SidebarHit::Close(_)
+                    | SidebarHit::Search
+                    | SidebarHit::Ground,
+                ),
             )
             | None => PointerShape::Arrow,
         },

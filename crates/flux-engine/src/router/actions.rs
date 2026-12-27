@@ -47,9 +47,13 @@ const fn cycle_tab(state: &mut State, step: Step) {
     state.mux.cycle_tab(step);
 }
 
-// The last tab: none is left.
 fn close_tab(state: &mut State) {
-    if state.mux.close_tab(state.mux.current()) {
+    close_tab_at(state, state.mux.current());
+}
+
+// The last tab: none is left.
+pub(super) fn close_tab_at(state: &mut State, index: usize) {
+    if state.mux.close_tab(index) {
         way_out::quit(state);
     }
 }

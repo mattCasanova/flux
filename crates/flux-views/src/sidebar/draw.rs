@@ -2,6 +2,7 @@ use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
+use super::buttons::Floating;
 use super::form::Form;
 use super::{Sidebar, found, rows};
 use crate::constants::{
@@ -61,14 +62,27 @@ impl View for Sidebar {
                 uncovered_search(self, bounds)
                     .and_then(|search| self.search.hit(search, context, at))
             })
-            .or_else(|| {
-                let listed = found::listed(self, context.tabs, context.frames, context.home);
-                let mut rows = listed.iter().zip(rows::places(bounds));
-                rows.find(|(_, row)| row.contains(at))
-                    .map(|((index, _), _)| Hit::Sidebar(SidebarHit::Row(*index)))
-            })
+            .or_else(|| row_at(self, bounds, context, at).map(Hit::Sidebar))
             .or(Some(Hit::Sidebar(SidebarHit::Ground)))
     }
+}
+
+// The row there, or the button of its own that floats over it.
+fn row_at(sidebar: &Sidebar, bounds: Rect, context: Context<'_>, at: Point) -> Option<SidebarHit> {
+    let listed = found::listed(sidebar, context.tabs, context.frames, context.home);
+    let open = rows::places(laid_out_in(sidebar, bounds));
+    let mut rows = listed.iter().zip(rows::places(bounds).zip(open));
+    let ((index, _), (_, open_row)) = rows.find(|(_, (row, _))| row.contains(at))?;
+    // Only where it is drawn. A press ahead of an opening rail's edge is the
+    // row's: no tab is closed by a press on what was not yet seen.
+    let drawn = Rect::new(
+        bounds.origin.x,
+        bounds.origin.y,
+        sidebar.drawn_width(context.now).min(bounds.size.width),
+        bounds.size.height,
+    );
+    let button = Floating::over(open_row, drawn).and_then(|buttons| buttons.at(at));
+    Some(button.map_or(SidebarHit::Row(*index), |button| button.hit(*index)))
 }
 
 // The head's band is the window's color, as the main area is, so the
@@ -123,7 +137,7 @@ pub(super) fn uncovered_search(sidebar: &Sidebar, bounds: Rect) -> Option<Rect> 
 }
 
 // All of a rail as it is once open, whatever is drawn of it.
-const fn laid_out_in(sidebar: &Sidebar, bounds: Rect) -> Rect {
+pub(super) const fn laid_out_in(sidebar: &Sidebar, bounds: Rect) -> Rect {
     let Rect { origin, size } = bounds;
     let width = match sidebar.form {
         Form::Rail(_) => sidebar.width.max(size.width),

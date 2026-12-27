@@ -321,10 +321,12 @@ pub(crate) fn rows(router: &Router) -> Vec<(f32, bool)> {
         .filter(|&(_, color)| color == ui.tab_focused_bg)
         .map(|(rect, _)| rect)
         .collect();
+    // Beside the sidebar is the card of the row under the pointer.
+    let across = sidebar_drawn(router).map_or(0.0, Rect::right);
     router
         .drawn()
         .texts()
-        .filter(|text| !HEAD.contains(&text.origin.y))
+        .filter(|text| !HEAD.contains(&text.origin.y) && text.origin.x < across)
         .map(|text| {
             let in_front = text.color == ui.tab_focused_text;
             let on_the_mark = marked

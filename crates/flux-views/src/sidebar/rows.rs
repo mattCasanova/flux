@@ -3,10 +3,11 @@ use flux_drawlist::{DrawList, Icon, Text};
 use flux_math::{Padding, Point, Rect};
 use flux_theme::Theme;
 
-use super::words::{FIRST_FONT, SECOND_FONT, Words};
+use super::buttons::Floating;
+use super::words::{BRANCH_MARK, FIRST_FONT, SECOND_FONT, Words};
 use super::{Sidebar, found};
 use crate::constants::{
-    DOT, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP, ROW_HEIGHT,
+    BRANCH_ICON, DOT, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP, ROW_HEIGHT,
     ROW_ICON_GAP, ROW_INSET, ROW_PADDING, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
 };
 use crate::fit;
@@ -36,12 +37,10 @@ pub(super) fn draw(
         none_found(sidebar, open, shown, context, list);
     }
     let places = places(bounds).zip(places(open));
+    let mut over = None;
     for ((index, tab), (row, open_row)) in listed.into_iter().zip(places) {
-        let look = Look::of(
-            context.theme,
-            index == tabs.current(),
-            context.pointer.is_some_and(|at| row.contains(at)),
-        );
+        let pointed_at = context.pointer.is_some_and(|at| row.contains(at));
+        let look = Look::of(context.theme, index == tabs.current(), pointed_at);
         if let Some(mark) = look.mark {
             list.rect(row, mark);
         }
@@ -63,25 +62,73 @@ pub(super) fn draw(
         }
         let left = icon.right() + ROW_ICON_GAP;
         let room = words_room(open_row).right() - left;
-        let Words { first, second } = Words::of(&says, &name, room, context.text);
-        let [above, under] = lines(row, left, second.is_some(), context);
+        let words = Words::of(&says, &name, room, context.text);
+        let inks = Inks {
+            first: faded(look.ink, shown),
+            second: faded(context.theme.ui.input_dim, shown),
+        };
         // As a rail opens, its words stop where the row's room does.
         list.clip(words_room(row), |list| {
-            let mut line = |content, origin, font, color: Color| {
-                list.text(Text {
-                    content,
-                    origin,
-                    font,
-                    color: color.with_alpha(color.a * shown),
-                });
-            };
-            if let Some(first) = first {
-                line(first, above, FIRST_FONT, look.ink);
-            }
-            if let Some(second) = second {
-                let dim = context.theme.ui.input_dim;
-                line(second, under, SECOND_FONT, dim);
-            }
+            draw_words(words, (row, left), inks, context, list);
+        });
+        if pointed_at {
+            over = Floating::over(open_row, bounds);
+        }
+    }
+    // After every row, as it lies over the one it is on.
+    if let Some(buttons) = over {
+        buttons.draw(context, list);
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Inks {
+    first: Color,
+    second: Color,
+}
+
+fn faded(color: Color, shown: f32) -> Color {
+    color.with_alpha(color.a * shown)
+}
+
+// The branch has its icon before it, on whole points: an icon drawn across
+// two rows of pixels is a smear.
+fn draw_words(
+    Words { first, second }: Words,
+    (row, starts): (Rect, f32),
+    inks: Inks,
+    context: Context<'_>,
+    list: &mut DrawList,
+) {
+    let [above, under] = lines(row, starts, !second.is_none(), context);
+    if let Some(content) = first {
+        list.text(Text {
+            content,
+            origin: above,
+            font: FIRST_FONT,
+            color: inks.first,
+        });
+    }
+    let mut left = under.x;
+    if let Some(content) = second.doing {
+        left += context.text.width(&content, SECOND_FONT);
+        list.text(Text {
+            content,
+            origin: under,
+            font: SECOND_FONT,
+            color: inks.second,
+        });
+    }
+    if let Some(content) = second.branch {
+        let tall = context.text.line_height(SECOND_FONT);
+        let top = under.y + (tall - BRANCH_ICON) / 2.0;
+        let icon = Rect::new(left.round(), top.round(), BRANCH_ICON, BRANCH_ICON);
+        list.icon(Icon::GitBranch, icon, inks.second);
+        list.text(Text {
+            content,
+            origin: Point::new(left + BRANCH_MARK, under.y),
+            font: SECOND_FONT,
+            color: inks.second,
         });
     }
 }

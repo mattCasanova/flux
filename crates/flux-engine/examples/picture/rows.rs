@@ -14,10 +14,14 @@ pub(crate) const RAIL: &str = "rows-rail";
 // The rail with the pointer on it, a fifth of its way through the time it
 // takes to open: about half open.
 pub(crate) const OPENING: &str = "rows-opening";
-pub(crate) const SCENES: [&str; 3] = [ROWS, RAIL, OPENING];
+// The pointer on a row: its buttons over it and its card beside it.
+pub(crate) const POINTED_AT: &str = "rows-card";
+pub(crate) const SCENES: [&str; 4] = [ROWS, RAIL, OPENING, POINTED_AT];
 pub(crate) const OPENS_FOR: Duration = Duration::from_millis(35);
 
 const ON_THE_RAIL: Point = Point::new(24.0, 400.0);
+// The seventh, whose command and branch are too long for a row.
+const ON_A_ROW: Point = Point::new(120.0, 372.0);
 
 const SERVES: Ran = Ran {
     line: "cargo run -- serve",
@@ -99,6 +103,10 @@ pub(crate) fn steps(scene: &str) -> Vec<Step> {
         .map(|_| Step::Run(Action::NewTab))
         .chain([Step::Run(Action::NextTab), Step::HearOfAll])
         .collect();
+    if scene == POINTED_AT {
+        steps.push(Step::Give(Input::PointerMoved(ON_A_ROW)));
+        return steps;
+    }
     if scene != ROWS {
         steps.push(Step::Run(Action::SidebarRail));
     }

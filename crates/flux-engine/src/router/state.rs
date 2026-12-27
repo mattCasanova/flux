@@ -88,6 +88,9 @@ pub(super) struct State {
     // two says (`FocusGained`, `FocusLost`).
     pub(super) window_has_keyboard: bool,
     pub(super) pointer: Option<Point>,
+    // Where a press last closed a tab, while the pointer has not moved
+    // since (`tab_buttons.rs`).
+    pub(super) closed_at: Option<Point>,
     pub(super) modifiers: Modifiers,
     pub(super) keymap: Keymap,
     pub(super) keyboard: Keyboard,
@@ -147,6 +150,7 @@ impl State {
             // keyboard that shows none to type at.
             window_has_keyboard: true,
             pointer: None,
+            closed_at: None,
             modifiers: Modifiers::default(),
             keymap: start.keymap,
             keyboard: start.keyboard,

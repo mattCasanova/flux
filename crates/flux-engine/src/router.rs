@@ -36,6 +36,7 @@ mod refusal;
 mod scene;
 mod selecting;
 mod state;
+mod tab_buttons;
 mod way_out;
 mod wheel;
 mod window;

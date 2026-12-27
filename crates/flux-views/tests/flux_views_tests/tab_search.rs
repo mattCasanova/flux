@@ -38,7 +38,7 @@ fn searching(text: &str) -> Sidebar {
 // The rows' words, less what is in the field.
 fn rows(sidebar: &Sidebar, tabs: &(Given, Said)) -> Vec<String> {
     let list = drawn_at(sidebar, 230.0, tabs, Instant::now(), None);
-    said(&list).into_iter().map(str::to_owned).collect()
+    said(&list)
 }
 
 fn hit(sidebar: &Sidebar, (given, said): &(Given, Said), at: Point) -> Option<Hit> {

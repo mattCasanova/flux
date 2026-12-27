@@ -2,6 +2,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     ChevronDown,
+    ChevronRight,
     File,
     Folder,
     // The same, with its inside filled: a row of a list that is a folder.
@@ -13,4 +14,5 @@ pub enum Icon {
     Search,
     Settings,
     SquareTerminal,
+    X,
 }

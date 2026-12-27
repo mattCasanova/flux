@@ -24,6 +24,7 @@ mod sidebar_draw;
 mod sidebar_rail;
 mod sidebar_slide;
 mod stuck;
+mod tab_card;
 mod tab_search;
 mod text_field;
 mod text_field_composing;

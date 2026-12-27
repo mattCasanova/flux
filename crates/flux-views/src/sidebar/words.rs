@@ -1,12 +1,16 @@
 use flux_font::{Font, Measure, Weight};
 
-use crate::constants::{COMMAND_SHARE, SECOND_LINE_BETWEEN, SECOND_TEXT_SIZE, TEXT_SIZE};
+use crate::constants::{
+    BRANCH_ICON, BRANCH_ICON_GAP, COMMAND_SHARE, SECOND_LINE_BETWEEN, SECOND_TEXT_SIZE, TEXT_SIZE,
+};
 use crate::fit;
 use crate::one_line::{as_a_line, first_line, in_a_line, title_line};
 use crate::row_says::RowSays;
 
 pub(super) const FIRST_FONT: Font = Font::ui(TEXT_SIZE, Weight::Regular);
 pub(super) const SECOND_FONT: Font = Font::ui(SECOND_TEXT_SIZE, Weight::Regular);
+// All a branch's icon takes of its line.
+pub(super) const BRANCH_MARK: f32 = BRANCH_ICON + BRANCH_ICON_GAP;
 
 // What a row says, on two lines, the second dim: its tab's folder, over
 // the command that runs and the branch, or whichever there is. A program
@@ -15,7 +19,21 @@ pub(super) const SECOND_FONT: Font = Font::ui(SECOND_TEXT_SIZE, Weight::Regular)
 // nothing for it, or no room for a word of it.
 pub(super) struct Words {
     pub(super) first: Option<String>,
-    pub(super) second: Option<String>,
+    pub(super) second: Second,
+}
+
+// The dim line: what the tab does, with what parts it from the branch where
+// one follows, and the branch, which has its icon before it.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Second {
+    pub(super) doing: Option<String>,
+    pub(super) branch: Option<String>,
+}
+
+impl Second {
+    pub(super) const fn is_none(&self) -> bool {
+        self.doing.is_none() && self.branch.is_none()
+    }
 }
 
 impl Words {
@@ -29,8 +47,12 @@ impl Words {
         let line = Line { room, measure };
         let second = match (doing, says.branch.as_ref().map(as_a_line)) {
             (Some(doing), Some(branch)) => line.both(&doing, &branch),
-            (Some(only), None) | (None, Some(only)) => line.cut(&only, ["", ""]),
-            (None, None) => None,
+            (Some(only), None) => Second {
+                doing: line.cut(&only, ["", ""]),
+                branch: None,
+            },
+            (None, Some(only)) => line.branch(&only),
+            (None, None) => Second::default(),
         };
         Self {
             first: fit::cut_between(&first, ["", ""], FIRST_FONT, room, measure),
@@ -51,23 +73,46 @@ impl Line<'_> {
         fit::cut_between(text, around, SECOND_FONT, self.room, self.measure)
     }
 
+    fn less(self, taken: f32) -> Self {
+        Self {
+            room: self.room - taken,
+            ..self
+        }
+    }
+
+    fn wide(self, text: &str) -> f32 {
+        self.measure.width(text, SECOND_FONT)
+    }
+
+    // The branch alone, after its icon.
+    fn branch(self, branch: &str) -> Second {
+        Second {
+            doing: None,
+            branch: self.less(BRANCH_MARK).cut(branch, ["", ""]),
+        }
+    }
+
     // What is before the branch is cut first, so the branch keeps its
     // place, down to a share of the line. Past that the branch is cut too,
     // as a long one would else leave nothing of what is before it.
-    fn both(self, before: &str, branch: &str) -> Option<String> {
-        let least = self
-            .measure
-            .width(before, SECOND_FONT)
-            .min(self.room * COMMAND_SHARE);
-        let to_the_branch = Self {
-            room: self.room - least,
-            ..self
+    fn both(self, before: &str, branch: &str) -> Second {
+        let words = self.less(BRANCH_MARK);
+        let least = self.wide(before).min(words.room * COMMAND_SHARE);
+        let to_the_branch = words.less(least + self.wide(SECOND_LINE_BETWEEN));
+        let Some(after) = to_the_branch.cut(branch, ["", ""]) else {
+            return Second {
+                doing: self.cut(before, ["", ""]),
+                branch: None,
+            };
         };
-        let Some(after) = to_the_branch.cut(branch, [SECOND_LINE_BETWEEN, ""]) else {
-            return self.cut(before, ["", ""]);
-        };
-        self.cut(before, ["", &after])
-            .or_else(|| self.cut(branch, ["", ""]))
+        let to_the_rest = words.less(self.wide(&after));
+        match to_the_rest.cut(before, ["", SECOND_LINE_BETWEEN]) {
+            Some(doing) => Second {
+                doing: Some(doing),
+                branch: Some(after),
+            },
+            None => self.branch(branch),
+        }
     }
 }
 
@@ -75,10 +120,11 @@ impl Line<'_> {
 mod tests {
     use flux_testscene::HalfItsSize;
 
-    use super::Words;
+    use super::{BRANCH_MARK, Words};
     use crate::row_says::RowSays;
 
-    // The made-up measure has a character 5.75 points wide.
+    // The made-up measure has a character 5.75 points wide. The room is so
+    // many characters, and a branch's icon where there is a branch.
     fn said(command: &str, branch: &str, characters: u8) -> Option<String> {
         let hidden = |text: &str| (!text.is_empty()).then(|| text.as_bytes().to_vec().into());
         let says = RowSays {
@@ -86,7 +132,14 @@ mod tests {
             branch: hidden(branch),
             ..RowSays::default()
         };
-        Words::of(&says, "", f32::from(characters) * 5.75, &HalfItsSize).second
+        let icon = if branch.is_empty() { 0.0 } else { BRANCH_MARK };
+        let room = f32::from(characters).mul_add(5.75, icon);
+        let second = Words::of(&says, "", room, &HalfItsSize).second;
+        let said: String = [second.doing, second.branch]
+            .into_iter()
+            .flatten()
+            .collect();
+        (!said.is_empty()).then_some(said)
     }
 
     #[test]
@@ -123,11 +176,16 @@ mod tests {
         assert_eq!(said("\n", "main", 9).as_deref(), Some("main"));
     }
 
+    // Where the branch has no room, what is before it has its icon's too: 14
+    // points, or two characters and a part of one.
     #[test]
     fn with_no_room_for_both_one_is_said_and_with_none_nothing() {
         assert_eq!(said("make", "main", 5).as_deref(), Some("make"));
-        assert_eq!(said("make", "main", 2).as_deref(), Some("m\u{2026}"));
-        assert_eq!(said("make", "main", 1), None);
-        assert_eq!(said("make", "main", 0), None);
+        assert_eq!(said("make", "main", 2).as_deref(), Some("make"));
+        assert_eq!(said("make", "main", 1).as_deref(), Some("ma\u{2026}"));
+        assert_eq!(said("make", "main", 0).as_deref(), Some("m\u{2026}"));
+        assert_eq!(said("", "main", 1), None, "no icon with no word after it");
+        assert_eq!(said("make", "", 1), None);
+        assert_eq!(said("make", "", 0), None);
     }
 }

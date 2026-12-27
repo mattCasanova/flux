@@ -10,7 +10,7 @@ use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
 use crate::pane_spot::{OutputSpot, PaneSpot};
-use crate::sidebar::{self, Sidebar};
+use crate::sidebar::{self, Sidebar, TabCard};
 use crate::title_bar::TitleBar;
 use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
@@ -291,6 +291,13 @@ impl View for Root<'_> {
         });
         if let Some(tooltip) = tooltip {
             tooltip.draw(bounds, context, list);
+        }
+        // Of the row under the pointer, beside it: over the panes.
+        let card = layout
+            .sidebar
+            .and_then(|sidebar| TabCard::of(self.sidebar, sidebar, bounds, below));
+        if let Some(card) = card {
+            card.draw(context, list);
         }
     }
 

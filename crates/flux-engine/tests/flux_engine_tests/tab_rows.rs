@@ -38,15 +38,20 @@ fn row(name: &str, under: &str, dot: Option<Dot>) -> RowDrawn {
 }
 
 // Told by where each thing is: a row is 44 points about its icon, its
-// words start 42 points across and its dot is at the icon's corner.
+// words start 42 points across and end with the sidebar, and its dot is at
+// the icon's corner. A branch is drawn after its icon, apart from what is
+// before it on its line.
 pub(crate) fn rows_drawn(list: &DrawList, theme: &Theme) -> Vec<RowDrawn> {
     let ui = &theme.ui;
+    let sidebar = list.rects().find(|&(_, color)| color == ui.tab_bg);
+    let across = 42.0..sidebar.map_or(0.0, |(rect, _)| rect.right());
     let of = |icon: Rect| {
         let down = icon.origin.y - 14.0..icon.origin.y + 30.0;
         let words = |size: f32| -> String {
             list.texts()
                 .filter(|text| down.contains(&text.origin.y))
-                .filter(|text| (text.origin.x, text.font.size) == (42.0, size))
+                .filter(|text| across.contains(&text.origin.x))
+                .filter(|text| (text.font.size - size).abs() < f32::EPSILON)
                 .map(|text| text.content.as_str())
                 .collect()
         };
@@ -64,8 +69,10 @@ pub(crate) fn rows_drawn(list: &DrawList, theme: &Theme) -> Vec<RowDrawn> {
             dot,
         }
     };
+    // The card of the row under the pointer has such an icon too, beside
+    // the sidebar.
     list.icons()
-        .filter(|(icon, ..)| *icon == Icon::SquareTerminal)
+        .filter(|(icon, place, _)| *icon == Icon::SquareTerminal && place.origin.x < 42.0)
         .map(|(_, icon, _)| of(icon))
         .collect()
 }
