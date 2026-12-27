@@ -15,6 +15,7 @@ mod main_area;
 mod menu;
 mod notice_pill;
 mod one_line;
+mod over;
 mod pane;
 mod pane_spot;
 mod root;
@@ -38,6 +39,7 @@ pub use main_area::{MainArea, PaneSize};
 pub use menu::{
     Menu, MenuAnswer, MenuDetail, MenuKind, MenuRow, MenuRows, MenuSearch, MenuTone, OpenMenu,
 };
+pub use over::{Choices, Over};
 pub use pane_spot::{OutputSpot, PaneSpot};
 pub use root::Root;
 pub use row_says::{Dot, RowSays};

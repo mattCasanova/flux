@@ -3,7 +3,8 @@ use flux_font::{Font, Measure, Weight};
 use flux_math::Rect;
 
 use super::MenuDetail;
-use super::draw::{NAME, Side, number};
+use super::draw::{Side, number};
+use super::kind::NAME;
 use crate::card::{self, Ink, line};
 use crate::constants::{
     CARD_MARGIN, DETAIL_AWAY, DETAIL_FACT_ROW, DETAIL_GAP, DETAIL_LEAST_WIDTH, DETAIL_NAME_LINES,

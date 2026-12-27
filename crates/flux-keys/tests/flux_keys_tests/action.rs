@@ -56,6 +56,8 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::Cut, "cut"),
         (Action::Copy, "copy"),
         (Action::Paste, "paste"),
+        (Action::CommandPalette, "command_palette"),
+        (Action::ShowShortcuts, "show_shortcuts"),
         (Action::ToggleSidebar, "toggle_sidebar"),
         (Action::SidebarRail, "sidebar_rail"),
         (Action::OpenSettings, "open_settings"),

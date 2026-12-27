@@ -29,6 +29,7 @@ pub enum Role {
     App,
     Plain,
     Window,
+    Help,
 }
 
 // Which action is in which menu: plain data, the same on every

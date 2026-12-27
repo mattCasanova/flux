@@ -4,7 +4,7 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, editing, page, paste, refusal, scene, way_out};
+use super::{State, editing, over, page, paste, refusal, scene, way_out};
 use crate::handed::Handed;
 use crate::typing::Undoing;
 
@@ -13,7 +13,10 @@ use crate::typing::Undoing;
 // after it.
 pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
     log::debug!("action: {action:?}");
+    over::gives_way_to(state, action);
     match action {
+        Action::CommandPalette => over::toggle_palette(state),
+        Action::ShowShortcuts => over::toggle_sheet(state),
         Action::ToggleSidebar => state.sidebar.toggle(),
         Action::SidebarRail => state.sidebar.toggle_rail(),
         Action::Quit => way_out::quit(state),

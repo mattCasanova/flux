@@ -269,6 +269,46 @@ pub(crate) const TITLED_MOST_ROWS: usize = 9;
 pub(crate) const TITLED_LEAST_NAME: usize = 16;
 // Those over its rows and under them.
 pub(crate) const TITLED_LINES: usize = 2;
+// What lies over the whole window: how dark what is under it goes, the old
+// Flux's; how wide the room of a list of things to do is, its card being that
+// less a card's margins; and how far under the title bar that starts.
+pub(crate) const SCRIM: Color = Color::new(0.0, 0.0, 0.0, 0.45);
+pub(crate) const OVER_WIDTH: f32 = 568.0;
+pub(crate) const OVER_TOP: f32 = 16.0;
+// Of a list of things to do: the keys under its rows, and what its field says
+// while nothing is typed.
+pub(crate) const CHOICES_KEYS: &str =
+    "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss";
+pub(crate) const CHOICES_PLACEHOLDER: &str = "type to search";
+// The sheet of keys: the room inside its edge, its title's line and size, a
+// line's height, the least a column is wide, the room between a row's words
+// and its keys and between two columns, and the most columns it is laid in.
+pub(crate) const SHEET_PADDING: f32 = 18.0;
+pub(crate) const SHEET_TITLE_ROW: f32 = 30.0;
+pub(crate) const SHEET_TITLE_SIZE: f32 = 15.0;
+pub(crate) const SHEET_ROW: f32 = 20.0;
+pub(crate) const SHEET_LEAST_COLUMN: f32 = 240.0;
+pub(crate) const SHEET_KEYS_GAP: f32 = 24.0;
+pub(crate) const SHEET_COLUMN_GAP: f32 = 36.0;
+pub(crate) const SHEET_MOST_COLUMNS: usize = 4;
+pub(crate) const SHEET_TITLE: &str = "Keyboard shortcuts";
+// Where an action has no key.
+pub(crate) const SHEET_NO_KEY: &str = "\u{2014}";
+pub(crate) const SHEET_ENDS: &str = "Esc closes";
+// After the palette's keys.
+pub(crate) const SHEET_RUNS_BY_NAME: &str = " runs any of these by name";
+// The keys of a pane's box, which are in no keymap: they are listed so the
+// sheet says all the keys there are.
+pub(crate) const SHEET_BOX_HEADING: &str = "Input box";
+pub(crate) const SHEET_BOX_KEYS: [(&str, &str); 7] = [
+    ("Run command", "Enter"),
+    ("New line", "Shift+Enter"),
+    ("Complete a word", "Tab"),
+    ("Previous / next command", "Up / Down"),
+    ("Search history", "Ctrl+R"),
+    ("Close a menu or a search", "Esc"),
+    ("Select text in a full-screen app", "Shift+drag"),
+];
 // The first eight of the sixteen have a bright one each, this many
 // after it.
 pub(crate) const BRIGHT_AFTER: u8 = 8;

@@ -176,6 +176,7 @@ fn draw(folder: &Path) -> Result<(), Box<dyn Error>> {
             has_keyboard: None,
             cursor_is_on: true,
             notice: None,
+            over: None,
         };
         root.draw(WINDOW, context, &mut list);
         let path = folder.join(name);

@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_mux::PaneId;
 
-use super::{State, keys, page, refusal, scene, way_out};
+use super::{State, keys, over, page, refusal, scene, way_out};
 use crate::changes::ChangesAsked;
 use crate::contents::{beside, completions, menus};
 use crate::handed::Handed;
@@ -43,10 +43,12 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     ask_for_completions(state, handed.now);
     let rows_changed = state.contents.rows_changed();
     let menu_changed = fit_the_menu(state, handed);
+    let over_closed = over::fit(state, handed);
     ask_of_the_row_chosen(state, handed.now);
     let beside_changed = look_beside(state, handed.now);
     let page_changed = page::show(state, handed) || page_asked;
-    moved || rows_changed || shows_another || menu_changed || beside_changed || page_changed
+    let over_all = menu_changed || over_closed;
+    moved || rows_changed || shows_another || over_all || beside_changed || page_changed
 }
 
 // Last, as any change may have opened the menu, closed it, given it other rows

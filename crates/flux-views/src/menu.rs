@@ -10,10 +10,11 @@ use crate::constants::MENU_ROW_HEIGHT;
 mod columns;
 mod detail;
 mod draw;
+mod kind;
 mod parted;
 mod search;
 
-pub(crate) use draw::MenuView;
+pub(crate) use draw::{MenuView, number};
 
 // A list to pick one row of: a word's completions, or the commands run before.
 // It holds
@@ -109,6 +110,14 @@ pub enum MenuKind<'a> {
     // As the names are, but hung under what it is of where there is room:
     // the list of a control that opens one.
     Hung,
+    // Things to do, picked by what is typed in its field: as the titled one
+    // is, but under what it is of, in the face of Flux's own words, and
+    // counted from its first.
+    Choices {
+        title: &'a str,
+        keys: &'static str,
+        search: MenuSearch<'a>,
+    },
 }
 
 // What a menu's rows are searched for, and what is said while that is nothing.

@@ -65,6 +65,7 @@ fn build(config: &MenuConfig) -> Result<Menu, MenuError> {
         bar.append(&menu).map_err(failed)?;
         match plan.role {
             Role::Window => menu.set_as_windows_menu_for_nsapp(),
+            Role::Help => menu.set_as_help_menu_for_nsapp(),
             Role::App | Role::Plain => {}
         }
     }

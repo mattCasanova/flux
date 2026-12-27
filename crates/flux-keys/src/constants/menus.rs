@@ -2,10 +2,9 @@ use super::Action;
 use crate::menu::{Entry, Menu, Role, SystemItem};
 
 // The old Flux's menu bar, left to right, less the lines whose
-// actions Flux has not yet. Help comes back with the first action
-// of its own. Every action is in one menu and no more: a test keeps
-// a new one from being left out.
-pub const MENUS: [Menu; 6] = [
+// actions Flux has not yet. Every action is in one menu and no more: a
+// test keeps a new one from being left out.
+pub const MENUS: [Menu; 7] = [
     Menu {
         title: "Flux",
         role: Role::App,
@@ -53,6 +52,8 @@ pub const MENUS: [Menu; 6] = [
         title: "View",
         role: Role::Plain,
         entries: &[
+            Entry::Action(Action::CommandPalette),
+            Entry::Separator,
             Entry::Action(Action::ToggleSidebar),
             Entry::Action(Action::SidebarRail),
             Entry::Separator,
@@ -79,5 +80,10 @@ pub const MENUS: [Menu; 6] = [
             Entry::System(SystemItem::Minimize),
             Entry::System(SystemItem::Zoom),
         ],
+    },
+    Menu {
+        title: "Help",
+        role: Role::Help,
+        entries: &[Entry::Action(Action::ShowShortcuts)],
     },
 ];

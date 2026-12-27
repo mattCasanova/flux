@@ -1,7 +1,8 @@
 use flux_font::{Font, Measure};
 
 use super::MenuRow;
-use super::draw::{SAYS, number};
+use super::draw::number;
+use super::kind::SAYS;
 use crate::constants::{
     MENU_ICON, MENU_ICON_GAP, MENU_LABEL_GAP, MENU_LEAST_NAME, MENU_LEAST_WIDTH, MENU_MOST_NAME,
     MENU_PADDING, MENU_ROW_PADDING, TEXT_SIZE, TITLED_LEAST_NAME,

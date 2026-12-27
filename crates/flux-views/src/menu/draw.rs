@@ -1,50 +1,24 @@
-use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::{Face, Font, Measure, Slant, Weight};
+use flux_font::{Font, Measure};
 use flux_math::num::floor_u16;
 use flux_math::{Point, Rect};
-use flux_theme::UiColors;
 
 use super::columns::Columns;
 use super::detail::{Beside, DetailCard};
+use super::kind::SAYS;
 use super::parted::parted;
 use super::search::search_line;
-use super::{MenuKind, MenuRow, MenuSearch, MenuTone, OpenMenu};
+use super::{MenuKind, MenuRow, MenuSearch, OpenMenu};
 use crate::card::{self, Ink, line, middle};
 use crate::constants::{
     CARD_MARGIN, MENU_BAR_INSET, MENU_BAR_LEAST, MENU_BAR_WIDTH, MENU_ICON, MENU_ICON_GAP,
     MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING,
-    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TEXT_SIZE, TITLED_LINES, TITLED_MOST_ROWS,
+    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, TITLED_LINES, TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
 use crate::one_line::in_a_line;
 use crate::view::{Context, View};
-
-// A name is what will be typed, so it is in the terminal's face.
-pub(super) const NAME: Font = Font {
-    face: Face::Mono,
-    size: TEXT_SIZE,
-    weight: Weight::Regular,
-    slant: Slant::Upright,
-};
-const TYPED: Font = Font {
-    weight: Weight::Bold,
-    ..NAME
-};
-pub(super) const SAYS: Font = Font::ui(TEXT_SIZE, Weight::Regular);
-// A thing to pick that is never typed is in the face of Flux's own words.
-const CHOICE: Font = Font::ui(TEXT_SIZE, Weight::Regular);
-
-impl MenuKind<'_> {
-    // The faces of a row's name: of what of it was typed, and of the rest.
-    const fn faces(self) -> (Font, Font) {
-        match self {
-            Self::Names | Self::Titled { .. } => (TYPED, NAME),
-            Self::Hung => (CHOICE, CHOICE),
-        }
-    }
-}
 
 // A menu over whatever is there, clear of what it is for: `anchor`, whose left
 // edge it starts at, or, with a title, the pane's. It keeps to its pane from side to side, and above or below
@@ -83,7 +57,7 @@ impl<'a> MenuView<'a> {
     const fn most_and_lines(self) -> (usize, usize) {
         match self.open.kind {
             MenuKind::Names | MenuKind::Hung => (MENU_MOST_ROWS, 0),
-            MenuKind::Titled { .. } => (TITLED_MOST_ROWS, TITLED_LINES),
+            MenuKind::Titled { .. } | MenuKind::Choices { .. } => (TITLED_MOST_ROWS, TITLED_LINES),
         }
     }
 
@@ -98,7 +72,7 @@ impl<'a> MenuView<'a> {
             let below = rows(within.bottom() - self.anchor.bottom());
             let first = match self.open.kind {
                 MenuKind::Names | MenuKind::Titled { .. } => (Side::Above, above),
-                MenuKind::Hung => (Side::Below, below),
+                MenuKind::Hung | MenuKind::Choices { .. } => (Side::Below, below),
             };
             let other = match first.0 {
                 Side::Above => (Side::Below, below),
@@ -127,7 +101,7 @@ impl<'a> MenuView<'a> {
         let (most, _) = self.most_and_lines();
         let rows = count.min(most).min(fit);
         Some(match rows {
-            _ if matches!(self.open.kind, MenuKind::Titled { .. }) => (rows, false),
+            _ if self.open.kind.lines().is_some() => (rows, false),
             0 => return None,
             all if all == count => (all, false),
             one @ 1 => (one, false),
@@ -165,21 +139,17 @@ impl<'a> MenuView<'a> {
                 MENU_ROW_HEIGHT,
             )
         };
-        let (title, search, foot) = match self.open.kind {
-            MenuKind::Names | MenuKind::Hung if is_counted => {
-                let its = format!("{} of {count}", self.open.menu.chosen + 1);
-                (None, None, Some((its, line(in_view))))
-            }
-            MenuKind::Names | MenuKind::Hung => (None, None, None),
-            MenuKind::Titled {
-                title,
-                keys,
-                search,
-            } => {
+        let (title, search, foot) = match self.open.kind.lines() {
+            Some((title, keys, search)) => {
                 let title = self.counted(title, in_view);
                 let keys = (keys.to_owned(), line(in_view + 1));
                 (Some((title, line(0))), search, Some(keys))
             }
+            None if is_counted => {
+                let its = format!("{} of {count}", self.open.menu.chosen + 1);
+                (None, None, Some((its, line(in_view))))
+            }
+            None => (None, None, None),
         };
         let first = usize::from(title.is_some());
         let rows = rows.into_iter().enumerate();
@@ -208,14 +178,16 @@ impl<'a> MenuView<'a> {
                     ..columns
                 })
             }
-            MenuKind::Titled { .. } => Columns::across(rows, most, text),
+            MenuKind::Titled { .. } | MenuKind::Choices { .. } => Columns::across(rows, most, text),
         }
     }
 
     // Where a card so wide starts, kept to its pane.
     fn left(self, width: f32) -> f32 {
         let starts = match self.open.kind {
-            MenuKind::Names | MenuKind::Titled { .. } => self.anchor.origin.x,
+            MenuKind::Names | MenuKind::Titled { .. } | MenuKind::Choices { .. } => {
+                self.anchor.origin.x
+            }
             // Its right edge is its control's, which is at its row's end.
             MenuKind::Hung => self.anchor.right() - width,
         };
@@ -257,14 +229,20 @@ impl<'a> MenuView<'a> {
         ))
     }
 
-    // Where not all are in view, how far up from the last the chosen one is: the
-    // newest of the commands run before is the first.
+    // Where not all are in view, which of them the chosen one is. Of the
+    // commands run before that is how far up from the last: the newest is the
+    // first.
     fn counted(self, title: &str, in_view: usize) -> String {
         let count = self.open.rows.count();
         if count <= in_view {
             return title.to_owned();
         }
-        let nth = count.saturating_sub(self.open.menu.chosen);
+        let nth = match self.open.kind {
+            MenuKind::Choices { .. } => self.open.menu.chosen + 1,
+            MenuKind::Names | MenuKind::Titled { .. } | MenuKind::Hung => {
+                count.saturating_sub(self.open.menu.chosen)
+            }
+        };
         format!("{title} \u{b7} {nth} of {count}")
     }
 }
@@ -276,19 +254,8 @@ fn rows_in(room: f32) -> usize {
 }
 
 // Never more than a menu's rows, or a name's cells.
-pub(super) fn number(count: usize) -> f32 {
+pub(crate) fn number(count: usize) -> f32 {
     f32::from(u16::try_from(count).unwrap_or(u16::MAX))
-}
-
-impl MenuTone {
-    const fn color(self, ui: &UiColors) -> Color {
-        match self {
-            Self::Plain => ui.popup_file,
-            Self::Folder => ui.popup_directory,
-            Self::Link => ui.popup_symlink,
-            Self::Current => ui.accent,
-        }
-    }
 }
 
 impl View for MenuView<'_> {

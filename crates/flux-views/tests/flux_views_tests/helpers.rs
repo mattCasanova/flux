@@ -29,6 +29,7 @@ impl AsContext for Given {
             has_keyboard: self.tabs.current_tab().map(Tab::focus),
             cursor_is_on: true,
             notice: None,
+            over: None,
         }
     }
 }

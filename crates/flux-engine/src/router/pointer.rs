@@ -4,7 +4,7 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, foot, keys, mouse, page, scene, selecting, tab_buttons};
+use super::{State, actions, foot, keys, mouse, over, page, scene, selecting, tab_buttons};
 use crate::contents::menus;
 use crate::handed::Handed;
 
@@ -53,6 +53,9 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     state.selects.let_go();
     let _owed = mouse::let_go(state, handed);
     let hit = under_the_pointer(state, handed);
+    if state.over.is_open() {
+        return over::press(state, hit, handed);
+    }
     // The menu that is open closes at a press on anything else. A press on
     // the settings page is the page's to close its list at: one on the
     // list's own control does no more.

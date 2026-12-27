@@ -105,6 +105,7 @@ fn an_open_rail_is_over_the_main_area_and_under_a_notice() {
         &opening(t0),
         Context {
             notice: Some(&notice),
+            over: None,
             ..at(&given, t0 + TRAVEL)
         },
     );

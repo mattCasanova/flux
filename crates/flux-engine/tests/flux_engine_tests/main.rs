@@ -35,6 +35,7 @@ mod menu_of_names;
 mod mouse_reports;
 mod no_shell;
 mod notices;
+mod over;
 mod own_writes;
 mod padding;
 mod panes;

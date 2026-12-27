@@ -48,6 +48,11 @@ pub(super) fn menu_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usi
     root(state, handed).menu_rows_in_view(bounds(state), context(state, handed))
 }
 
+// Of the list that lies over the whole window, if one does, with room for it.
+pub(super) fn over_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usize> {
+    root(state, handed).over_rows_in_view(bounds(state), context(state, handed))
+}
+
 // How many rows the settings page shows at once.
 pub(super) fn page_rows_that_fit(state: &State, handed: Handed<'_>) -> usize {
     root(state, handed).page_rows_that_fit(bounds(state), context(state, handed))
@@ -84,6 +89,7 @@ fn context<'a>(state: &'a State, handed: Handed<'a>) -> Context<'a> {
         has_keyboard: keys::has_keyboard(state),
         cursor_is_on: blink::is_on(state, handed.now),
         notice: state.notices.current(handed.now),
+        over: state.over.shown(),
     }
 }
 

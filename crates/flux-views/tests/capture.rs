@@ -138,6 +138,7 @@ mod tests {
             has_keyboard: seen.mux.current_tab().map(Tab::focus),
             cursor_is_on: true,
             notice: seen.notice,
+            over: None,
         };
         root.draw(bounds, context, &mut list);
         let cell = renderer.cell(TERMINAL_FONT.size);

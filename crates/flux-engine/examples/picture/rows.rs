@@ -3,6 +3,7 @@ use std::time::Duration;
 use flux_input::Input;
 use flux_keys::Action;
 use flux_math::Point;
+use flux_testscene::typed;
 
 use crate::Step;
 use crate::headers::{BUILD, FIX, LIST, LONG, MAIN, PROJECT, Ran, STATUS, Session, session, wrote};
@@ -16,12 +17,28 @@ pub(crate) const RAIL: &str = "rows-rail";
 pub(crate) const OPENING: &str = "rows-opening";
 // The pointer on a row: its buttons over it and its card beside it.
 pub(crate) const POINTED_AT: &str = "rows-card";
-pub(crate) const SCENES: [&str; 4] = [ROWS, RAIL, OPENING, POINTED_AT];
+// Over those rows and the pane beside them: the list of things to do, the same
+// with a word typed and the pointer on a row, and the sheet of keys.
+pub(crate) const PALETTE: &str = "palette";
+pub(crate) const PALETTE_TYPED: &str = "palette-typed";
+pub(crate) const SHORTCUTS: &str = "shortcuts";
+pub(crate) const SCENES: [&str; 7] = [
+    ROWS,
+    RAIL,
+    OPENING,
+    POINTED_AT,
+    PALETTE,
+    PALETTE_TYPED,
+    SHORTCUTS,
+];
 pub(crate) const OPENS_FOR: Duration = Duration::from_millis(35);
 
 const ON_THE_RAIL: Point = Point::new(24.0, 400.0);
 // The seventh, whose command and branch are too long for a row.
 const ON_A_ROW: Point = Point::new(120.0, 372.0);
+const TYPED_IN_THE_PALETTE: &str = "pane";
+// The third found.
+const ON_A_CHOICE: Point = Point::new(500.0, 150.0);
 
 const SERVES: Ran = Ran {
     line: "cargo run -- serve",
@@ -105,6 +122,21 @@ pub(crate) fn steps(scene: &str) -> Vec<Step> {
         .collect();
     if scene == POINTED_AT {
         steps.push(Step::Give(Input::PointerMoved(ON_A_ROW)));
+        return steps;
+    }
+    if scene == SHORTCUTS {
+        steps.push(Step::Run(Action::ShowShortcuts));
+        return steps;
+    }
+    if scene == PALETTE || scene == PALETTE_TYPED {
+        steps.push(Step::Run(Action::CommandPalette));
+        if scene == PALETTE_TYPED {
+            let keys = TYPED_IN_THE_PALETTE
+                .chars()
+                .map(|key| typed(&key.to_string()));
+            steps.extend(keys.map(|key| Step::Give(Input::Key(key))));
+            steps.push(Step::Give(Input::PointerMoved(ON_A_CHOICE)));
+        }
         return steps;
     }
     if scene != ROWS {

@@ -11,6 +11,7 @@ use flux_theme::Theme;
 
 use crate::frames::Frames;
 use crate::hit::Hit;
+use crate::over::Over;
 use crate::terminal_style::TerminalStyle;
 
 // What every view reads and none owns, like SwiftUI's environment.
@@ -46,6 +47,8 @@ pub struct Context<'a> {
     pub cursor_is_on: bool,
     // What Flux has to say at this moment, if anything.
     pub notice: Option<&'a Notice>,
+    // What lies over the whole window, while anything does.
+    pub over: Option<Over<'a>>,
 }
 
 // Something on screen. `draw` cannot change it, and `draw` and `hit`
@@ -91,6 +94,7 @@ pub(crate) mod tests {
                 has_keyboard: self.tabs.current_tab().map(Tab::focus),
                 cursor_is_on: true,
                 notice: None,
+                over: None,
             }
         }
     }

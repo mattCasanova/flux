@@ -17,6 +17,7 @@ pub(super) fn copy(state: &mut State, now: Instant) {
         Some(Typist::Pane(pane)) => selected::text(&state.contents, pane),
         Some(Typist::Page(pane)) => page::selected_text(state, pane),
         Some(Typist::Sidebar) | None => state.sidebar.selected_text().map(str::to_owned),
+        Some(Typist::Over) => None,
     };
     let _written = write(state, text, now);
 }
@@ -29,6 +30,8 @@ pub(super) fn cut(state: &mut State, now: Instant) {
         Some(Typist::Pane(pane)) => selected::text_in_the_box(&state.contents, pane),
         Some(Typist::Page(pane)) => page::selected_text(state, pane),
         Some(Typist::Sidebar) | None => state.sidebar.selected_text().map(str::to_owned),
+        // Nothing is selected in its field, which has no selection.
+        Some(Typist::Over) => None,
     };
     if !write(state, text, now) {
         return;
@@ -41,6 +44,7 @@ pub(super) fn cut(state: &mut State, now: Instant) {
         Some(Typist::Sidebar) | None => {
             let _written = state.sidebar.cut();
         }
+        Some(Typist::Over) => {}
     }
 }
 
@@ -80,6 +84,8 @@ pub(super) fn undo(state: &mut State, undoing: Undoing) {
                 Undoing::Redo => state.sidebar.redo(),
             };
         }
+        // Its field keeps no edits to go back through.
+        Some(Typist::Over) => {}
     }
 }
 

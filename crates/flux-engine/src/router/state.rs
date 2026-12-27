@@ -22,6 +22,7 @@ use crate::contents::Contents;
 use crate::history::{EngineHistory, SharedHistory};
 use crate::live::{FaceNamed, Live, PaneRules};
 use crate::menu_link::MenuLink;
+use crate::over::Over;
 use crate::paths::EnginePaths;
 use crate::shell::MakeShell;
 
@@ -106,6 +107,8 @@ pub(super) struct State {
     pub(super) themes: Arc<[ThemeListed]>,
     pub(super) sidebar: Sidebar,
     pub(super) main_area: MainArea,
+    // The palette, or the sheet of keys, while one is open.
+    pub(super) over: Over,
     pub(super) footer: Footer,
     pub(super) blink: Blink,
     // What the settings file last said of what a running window takes: a
@@ -163,6 +166,7 @@ impl State {
             sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width)
                 .with_animate(start.sidebar.animate),
             main_area: MainArea::new(start.padding),
+            over: Over::default(),
             footer: start.footer,
             live: Live {
                 sidebar: start.sidebar,

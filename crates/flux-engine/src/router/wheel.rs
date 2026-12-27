@@ -1,7 +1,7 @@
 use flux_input::Wheel;
 use flux_views::{Hit, OutputSpot};
 
-use super::{State, keys, page, pointer, scene};
+use super::{State, keys, over, page, pointer, scene};
 use crate::contents::menus;
 use crate::handed::Handed;
 use crate::scrolling::Scrolling;
@@ -17,6 +17,10 @@ use crate::scrolling::Scrolling;
 // fills the pane's. A turn that scrolls nothing is handed to
 // nobody.
 pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> bool {
+    // Its list turns wherever over the window the pointer is.
+    if state.over.is_open() {
+        return over::turned(state, wheel);
+    }
     match pointer::under_the_pointer(state, handed) {
         Some(Hit::Pane(pane)) => {
             let spot = pointer::free_pointer(state)

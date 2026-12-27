@@ -2,7 +2,7 @@ use flux_drawlist::{DrawList, Icon, Outline};
 use flux_math::Rect;
 
 use super::MenuSearch;
-use super::draw::SAYS;
+use super::kind::SAYS;
 use crate::card::{Ink, line, middle};
 use crate::constants::{
     CARET_GAP, CARET_PER_TEXT, CARET_ROOM, CARET_WIDTH, LINE, MENU_ICON, MENU_ICON_GAP,

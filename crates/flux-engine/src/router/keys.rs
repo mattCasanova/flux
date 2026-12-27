@@ -3,7 +3,7 @@ use flux_keys::{Action, KeyIs};
 use flux_mux::{Mux, PaneId};
 use flux_views::Sidebar;
 
-use super::{State, actions, blink, editing};
+use super::{State, actions, blink, editing, over};
 use crate::contents::{Contents, pages};
 use crate::handed::Handed;
 use crate::typing::{Outcome, Pasted, ReadBy, Typed, Typing};
@@ -30,6 +30,8 @@ fn key_does(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
         // A chord held down runs once: typed, what the system sends
         // again for it would reach a shell.
         KeyIs::RestOfChord => false,
+        // With the moment, as a key there may run an action.
+        KeyIs::Typing if state.over.is_open() => over::key(state, key, handed),
         KeyIs::Typing => {
             let typist = typist(state);
             let typed = Typing::Key {
@@ -84,6 +86,8 @@ pub(super) fn pick(state: &mut State, action: Action, handed: Handed<'_>) -> boo
 // that has closed or a sidebar that has let the keys go.
 #[derive(Clone, Copy)]
 pub(super) enum Typist {
+    // The palette, or the sheet of keys, over all the rest.
+    Over,
     Sidebar,
     Pane(PaneId),
     // The settings page, in a pane's place.
@@ -95,6 +99,9 @@ pub(super) enum Typist {
 // on its shell (`pane_box.rs`). Nobody has them once the last tab has
 // closed and Flux is on its way out.
 pub(super) fn typist(state: &State) -> Option<Typist> {
+    if state.over.is_open() {
+        return Some(Typist::Over);
+    }
     if state.sidebar.has_keys() {
         return Some(Typist::Sidebar);
     }
@@ -118,7 +125,7 @@ pub(super) fn has_the_menu(state: &State) -> Option<PaneId> {
 pub(super) fn page_with_the_keys(state: &State) -> Option<PaneId> {
     match typist(state)? {
         Typist::Page(pane) => Some(pane),
-        Typist::Sidebar | Typist::Pane(_) => None,
+        Typist::Over | Typist::Sidebar | Typist::Pane(_) => None,
     }
 }
 
@@ -127,7 +134,7 @@ pub(super) fn page_with_the_keys(state: &State) -> Option<PaneId> {
 // menu bar acts here too.
 pub(super) fn pane_with_the_keys(state: &State) -> Option<PaneId> {
     match typist(state)? {
-        Typist::Sidebar | Typist::Page(_) => None,
+        Typist::Over | Typist::Sidebar | Typist::Page(_) => None,
         Typist::Pane(pane) => Some(pane),
     }
 }
@@ -143,7 +150,7 @@ pub(super) fn pane_with_the_keys(state: &State) -> Option<PaneId> {
 // focus.
 pub(super) fn has_keyboard(state: &State) -> Option<PaneId> {
     match typist(state)? {
-        Typist::Sidebar | Typist::Page(_) => None,
+        Typist::Over | Typist::Sidebar | Typist::Page(_) => None,
         Typist::Pane(pane) => state.window_has_keyboard.then_some(pane),
     }
 }
@@ -154,6 +161,9 @@ pub(super) fn has_keyboard(state: &State) -> Option<PaneId> {
 // key. What becomes of it in a pane is not said here: what fills the
 // pane knows.
 fn typing(state: &mut State, typed: Typing<'_>) -> Typed<bool> {
+    if state.over.is_open() {
+        return in_the_over(state, typed);
+    }
     let typist = typist(state);
     let places = Places {
         sidebar: &mut state.sidebar,
@@ -182,7 +192,29 @@ fn hand(typist: Option<Typist>, places: Places<'_>, typed: Typing<'_>) -> Typed<
         Some(Typist::Sidebar) => in_the_sidebar(sidebar, tabs, contents, typed),
         // What fills the panes asks its pages first.
         Some(Typist::Pane(pane) | Typist::Page(pane)) => contents.type_in(pane, typed),
-        None => Typed::nothing(),
+        // What lies over the window is handed its own (`in_the_over`).
+        Some(Typist::Over) | None => Typed::nothing(),
+    }
+}
+
+// Its field takes what an input method made and what is pasted as text. A key
+// is handed there with the moment (`key_does`), and what is being composed is
+// not shown there.
+fn in_the_over(state: &mut State, typed: Typing<'_>) -> Typed<bool> {
+    let new = match typed {
+        Typing::Key { .. } | Typing::Composing(_) => false,
+        Typing::Composed(composed) => over::typed(state, &composed.text),
+        Typing::Paste(Pasted::Text(text)) => over::typed(state, text),
+        Typing::Paste(Pasted::Files(_)) => {
+            return Typed {
+                new: false,
+                outcome: Outcome::FilesNotTaken,
+            };
+        }
+    };
+    Typed {
+        new,
+        outcome: Outcome::Taken,
     }
 }
 

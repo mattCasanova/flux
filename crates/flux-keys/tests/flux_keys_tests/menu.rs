@@ -43,7 +43,8 @@ fn no_menu_is_empty_or_starts_ends_or_doubles_a_line_between() {
 #[test]
 fn what_edits_a_line_is_in_the_edit_menu_which_is_third() {
     let titles: Vec<&str> = MENUS.iter().map(|menu| menu.title).collect();
-    assert_eq!(titles, ["Flux", "Shell", "Edit", "View", "Go", "Window"]);
+    let all = ["Flux", "Shell", "Edit", "View", "Go", "Window", "Help"];
+    assert_eq!(titles, all);
     let edits = [
         Action::Undo,
         Action::Redo,
@@ -62,7 +63,7 @@ fn what_edits_a_line_is_in_the_edit_menu_which_is_third() {
 #[test]
 fn the_view_menu_s_sidebar_lines_are_together_the_rail_s_second() {
     let view = MENUS.iter().find(|menu| menu.title == "View");
-    let lines = view.map(|menu| &menu.entries[..2]);
+    let lines = view.map(|menu| &menu.entries[2..4]);
     assert_eq!(
         lines,
         Some(

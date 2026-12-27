@@ -4,6 +4,7 @@ use crate::action::actions;
 use crate::chord::{Chord, KeySpec, Spelling};
 use crate::key_bytes::Old;
 
+pub(crate) mod find;
 mod menus;
 
 pub use self::menus::MENUS;
@@ -32,6 +33,8 @@ actions! {
         Paste => "paste", "Paste";
     }
     View: "View" {
+        CommandPalette => "command_palette", "Command palette";
+        ShowShortcuts => "show_shortcuts", "Keyboard shortcuts";
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
         SidebarRail => "sidebar_rail", "Shrink sidebar to icons";
         OpenSettings => "open_settings", "Settings";
@@ -42,7 +45,7 @@ actions! {
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 35] = [
+pub(crate) const LATER_ACTIONS: [&str; 33] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -71,8 +74,6 @@ pub(crate) const LATER_ACTIONS: [&str; 35] = [
     "scroll_page_up",
     "scroll_page_down",
     "show_changes",
-    "command_palette",
-    "show_shortcuts",
     "font_bigger",
     "font_smaller",
     "font_reset",
@@ -114,6 +115,14 @@ const CONTROL: Modifiers = Modifiers {
     super_key: false,
 };
 
+const fn letter(held: Modifiers, key: char) -> Chord {
+    Chord::new(held, KeySpec::Char(key))
+}
+
+const fn named(held: Modifiers, key: NamedKey) -> Chord {
+    Chord::new(held, KeySpec::Named(key))
+}
+
 const fn next_and_previous(mac: bool) -> (Chord, Chord) {
     if mac {
         (
@@ -133,7 +142,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 20] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 22] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -150,50 +159,28 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 20] {
     // with it.
     let settings = if mac { MAC_LEADER } else { CONTROL };
     [
-        (Action::NewTab, Chord::new(leader, KeySpec::Char('t'))),
-        (Action::CloseTab, Chord::new(sibling, KeySpec::Char('w'))),
+        (Action::NewTab, letter(leader, 't')),
+        (Action::CloseTab, letter(sibling, 'w')),
         (Action::NextTab, next),
         (Action::PrevTab, previous),
-        (
-            Action::SplitRight,
-            Chord::new(leader, KeySpec::Named(NamedKey::Enter)),
-        ),
-        (
-            Action::SplitDown,
-            Chord::new(sibling, KeySpec::Named(NamedKey::Enter)),
-        ),
-        (Action::ClosePane, Chord::new(leader, KeySpec::Char('w'))),
-        (
-            Action::FocusPaneLeft,
-            Chord::new(leader, KeySpec::Named(NamedKey::ArrowLeft)),
-        ),
-        (
-            Action::FocusPaneRight,
-            Chord::new(leader, KeySpec::Named(NamedKey::ArrowRight)),
-        ),
-        (
-            Action::FocusPaneUp,
-            Chord::new(leader, KeySpec::Named(NamedKey::ArrowUp)),
-        ),
-        (
-            Action::FocusPaneDown,
-            Chord::new(leader, KeySpec::Named(NamedKey::ArrowDown)),
-        ),
-        (Action::Undo, Chord::new(undo, KeySpec::Char('z'))),
-        (Action::Redo, Chord::new(redo, KeySpec::Char('z'))),
-        (Action::Cut, Chord::new(leader, KeySpec::Char('x'))),
-        (Action::Copy, Chord::new(leader, KeySpec::Char('c'))),
-        (Action::Paste, Chord::new(leader, KeySpec::Char('v'))),
-        (
-            Action::ToggleSidebar,
-            Chord::new(leader, KeySpec::Char('b')),
-        ),
-        (Action::SidebarRail, Chord::new(sibling, KeySpec::Char('b'))),
-        (
-            Action::OpenSettings,
-            Chord::new(settings, KeySpec::Char(',')),
-        ),
-        (Action::Quit, Chord::new(leader, KeySpec::Char('q'))),
+        (Action::SplitRight, named(leader, NamedKey::Enter)),
+        (Action::SplitDown, named(sibling, NamedKey::Enter)),
+        (Action::ClosePane, letter(leader, 'w')),
+        (Action::FocusPaneLeft, named(leader, NamedKey::ArrowLeft)),
+        (Action::FocusPaneRight, named(leader, NamedKey::ArrowRight)),
+        (Action::FocusPaneUp, named(leader, NamedKey::ArrowUp)),
+        (Action::FocusPaneDown, named(leader, NamedKey::ArrowDown)),
+        (Action::Undo, letter(undo, 'z')),
+        (Action::Redo, letter(redo, 'z')),
+        (Action::Cut, letter(leader, 'x')),
+        (Action::Copy, letter(leader, 'c')),
+        (Action::Paste, letter(leader, 'v')),
+        (Action::CommandPalette, letter(sibling, 'p')),
+        (Action::ShowShortcuts, letter(leader, '/')),
+        (Action::ToggleSidebar, letter(leader, 'b')),
+        (Action::SidebarRail, letter(sibling, 'b')),
+        (Action::OpenSettings, letter(settings, ',')),
+        (Action::Quit, letter(leader, 'q')),
     ]
 }
 

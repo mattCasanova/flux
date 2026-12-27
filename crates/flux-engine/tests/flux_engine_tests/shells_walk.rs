@@ -144,6 +144,15 @@ const ACTIONS: [Action; 18] = [
     Action::NewTab,
     Action::Paste,
 ];
+// What lies over the window, now and then: the palette opens, the sheet
+// takes its place, and closes. Nothing is open after them, so the rest of
+// the walk's keys go where they did.
+const OVER: [Action; 3] = [
+    Action::CommandPalette,
+    Action::ShowShortcuts,
+    Action::ShowShortcuts,
+];
+const OVER_EVERY: usize = 37;
 // Those of a line being typed, all of them now and then.
 const EDITS: [Action; 4] = [Action::Copy, Action::Cut, Action::Undo, Action::Redo];
 const EDITS_EVERY: usize = 23;
@@ -1120,6 +1129,12 @@ impl Walk {
             self.the_settings_page_comes_and_goes(when);
             self.check(&format!("{when}, the settings page come and gone"));
         }
+        if step.is_multiple_of(OVER_EVERY) {
+            for action in OVER {
+                self.run(action);
+                self.check(&format!("{when}, {action:?}"));
+            }
+        }
     }
 
     // The settings page opens in a tab of its own, whose pane gets no
@@ -1714,6 +1729,7 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
         assert!(
             [Action::Quit, Action::OpenSettings].contains(action)
                 || ACTIONS.contains(action)
+                || OVER.contains(action)
                 || EDITS.contains(action),
             "{action:?} is not in the walk"
         );

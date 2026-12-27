@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use flux_cells::Mark;
+use flux_drawlist::Icon;
 use flux_log::LogConfig;
 
 pub(crate) const APP_NAME: &str = "Flux";
@@ -152,6 +153,10 @@ pub(crate) const MOST_PATHS_KNOWN: usize = 1_000;
 pub(crate) const HISTORY_TITLE: &str = "HISTORY";
 pub(crate) const TYPE_TO_SEARCH: &str = "type to search";
 pub(crate) const NOTHING_MATCHES: &str = "nothing matches";
+// The list of things to do, over the whole window: its title, and the mark
+// before each.
+pub(crate) const PALETTE_TITLE: &str = "COMMANDS";
+pub(crate) const PALETTE_ICON: Icon = Icon::ChevronRight;
 pub(crate) const HISTORY_KEYS: &str =
     "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss    ctrl R to search";
 pub(crate) const SEARCH_KEYS: &str =
@@ -161,7 +166,7 @@ pub(crate) const A_LINE_END: &str = "\u{21b5}";
 
 // Beside each thing a list on the settings page offers: there is the one
 // list, of themes.
-pub(crate) const CHOICE_ICON: flux_drawlist::Icon = flux_drawlist::Icon::Palette;
+pub(crate) const CHOICE_ICON: Icon = Icon::Palette;
 
 // The old Flux's words on the card beside a menu's row: what the row is, with
 // its size or how many it holds after the mark, and when it changed.

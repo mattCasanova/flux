@@ -27,6 +27,7 @@ mod keys;
 mod live;
 mod mouse;
 mod news;
+mod over;
 mod page;
 mod panes;
 mod paste;
