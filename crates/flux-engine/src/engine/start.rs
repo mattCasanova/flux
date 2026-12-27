@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use flux_clipboard::Clipboard;
 use flux_config::Config;
@@ -119,12 +120,19 @@ impl Engine<Window, Renderer, SystemClock> {
             renderer,
             clock,
         };
-        let mut engine = Self::new(parts, router, saved, inbox);
-        engine.write_themes_with(settings::theme_files(folder, messenger.clone()));
-        engine.watch = folder.map_or_else(SettingsWatch::none, |folder| {
+        Ok(Self::new(parts, router, saved, inbox).told_of_its_files(folder, messenger))
+    }
+
+    // What the settings page offers and what is watched from the start:
+    // the fonts the renderer read, the themes' files, and the settings
+    // folder.
+    fn told_of_its_files(mut self, folder: Option<&Path>, messenger: Messenger) -> Self {
+        messenger.tell(News::Fonts(Arc::new(self.renderer.families())));
+        self.write_themes_with(settings::theme_files(folder, messenger.clone()));
+        self.watch = folder.map_or_else(SettingsWatch::none, |folder| {
             SettingsWatch::start(folder, messenger)
         });
-        Ok(engine)
+        self
     }
 }
 
@@ -188,6 +196,7 @@ mod tests {
                 | News::Detail(_)
                 | News::Settings(_)
                 | News::Themes(_)
+                | News::Fonts(_)
                 | News::Colored(_) => None,
             })
             .collect();

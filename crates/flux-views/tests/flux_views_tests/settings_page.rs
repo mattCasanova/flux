@@ -40,7 +40,7 @@ const LESS: Rect = Rect::new(830.0, 117.0, 26.0, 26.0);
 const NUMBER: Rect = Rect::new(856.0, 117.0, 88.0, 26.0);
 const MORE: Rect = Rect::new(944.0, 117.0, 26.0, 26.0);
 // "Font", the second, and "Bold", the fourth.
-const FONT_FIELD: Rect = Rect::new(800.0, 173.0, 170.0, 26.0);
+const FONT_LIST: Rect = Rect::new(740.0, 173.0, 230.0, 26.0);
 const BOLD_TRACK: Rect = Rect::new(930.0, 287.0, 40.0, 22.0);
 // The theme's, the first row of the second section: against the row's
 // right end, and wider than a field.
@@ -55,6 +55,7 @@ fn rows_of(section: usize, config: &Config) -> Vec<Row> {
         config: config.clone(),
         theme: default_theme(),
         themes: Themes::built_in().listed().into(),
+        fonts: std::sync::Arc::default(),
     };
     rows(section, &has)
 }
@@ -277,7 +278,7 @@ fn each_part_of_a_row_is_where_it_is_drawn_and_is_what_a_point_there_hits() {
     let kept = Kept::at(Place::default());
     let list = drawn(&kept);
     let boxes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
-    for part in [LESS, MORE, FONT_FIELD, BOLD_TRACK] {
+    for part in [LESS, MORE, FONT_LIST, BOLD_TRACK] {
         assert!(boxes.contains(&part), "{part:?} is not among {boxes:?}");
     }
     let row = PageHit::Row;
@@ -527,22 +528,6 @@ fn a_row_typed_in_shows_its_field_ringed_with_what_is_typed_and_a_caret() {
 }
 
 #[test]
-fn a_font_typed_in_is_in_its_own_field() {
-    let kept = typed_in(1, "SF Mono");
-    let list = drawn(&kept);
-    let typed = list.texts().find(|text| text.content == "SF Mono");
-    assert_eq!(
-        typed.map(|text| text.origin),
-        Some(Point::new(809.0, FONT_FIELD.origin.y + 4.55))
-    );
-    assert!(!said(&list, LABEL).contains(&"Menlo"));
-    assert!(
-        said(&list, LABEL).contains(&"14"),
-        "the other rows are as they were"
-    );
-}
-
-#[test]
 fn a_field_scrolled_off_the_page_has_no_caret() {
     let given = given();
     let kept = Kept {
@@ -551,24 +536,6 @@ fn a_field_scrolled_off_the_page_has_no_caret() {
     };
     assert_eq!(ROOT.caret_area(WINDOW, context(&given, &kept, None)), None);
     assert!(!said(&drawn(&kept), LABEL).contains(&"16"));
-}
-
-#[test]
-fn a_font_at_rest_keeps_the_end_of_a_long_name_in_view() {
-    let mut config = Config::default();
-    config.font.family = "A Monospace Font With A Very Long Name".to_owned();
-    let kept = Kept {
-        rows: rows_of(0, &config),
-        ..Kept::at(Place::default())
-    };
-    // 152 points inside the field: 23 letters of 6.5.
-    let list = drawn(&kept);
-    let at = Point::new(809.0, FONT_FIELD.origin.y + 4.55);
-    let shown = list.texts().find(|text| text.origin == at);
-    assert_eq!(
-        shown.map(|text| text.content.as_str()),
-        Some("t With A Very Long Name")
-    );
 }
 
 #[test]
@@ -809,6 +776,7 @@ fn a_color_shown_through_is_drawn_whole_in_its_square() {
             ..default_theme()
         },
         themes: Themes::built_in().listed().into(),
+        fonts: std::sync::Arc::default(),
     };
     let kept = Kept {
         rows: rows(1, &has),

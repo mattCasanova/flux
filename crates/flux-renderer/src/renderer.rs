@@ -8,7 +8,7 @@ use crate::capture;
 use crate::cell::Cells;
 use flux_color::Color;
 use flux_drawlist::DrawList;
-use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace, Weight};
+use flux_font::{CellPixels, CellSize, Families, Font, Measure, TerminalFace, Weight};
 
 use crate::color::wgpu_color;
 use crate::constants::FRAME_LABEL;
@@ -163,6 +163,12 @@ impl Renderer {
     // their text is another width from now on.
     pub fn set_interface_family(&mut self, family: &str) -> bool {
         self.glyphs.get_mut().set_interface(family)
+    }
+
+    // The families installed, for whoever offers them to pick from.
+    #[must_use]
+    pub fn families(&self) -> Families {
+        self.glyphs.borrow().families()
     }
 
     // How heavy the plain words of Flux's own screens are, in either face,

@@ -107,6 +107,7 @@ pub(super) fn shown(state: &State) -> Has {
         config: settings(state),
         theme: state.theme.clone(),
         themes: Arc::clone(&state.themes),
+        fonts: Arc::clone(&state.fonts),
     }
 }
 

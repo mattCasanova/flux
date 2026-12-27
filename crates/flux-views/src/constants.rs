@@ -378,7 +378,6 @@ pub(crate) const STEPPER_VALUE: f32 = 88.0;
 pub(crate) const STEPPER_MARK_SIZE: f32 = 15.0;
 pub(crate) const STEPPER_LESS: &str = "\u{2212}";
 pub(crate) const STEPPER_MORE: &str = "+";
-pub(crate) const PAGE_FIELD_WIDTH: f32 = 170.0;
 pub(crate) const PAGE_FIELD_PAD: f32 = 9.0;
 // A color's row, the old Flux's: the box of its code, and the color
 // itself in a square at the box's left.

@@ -45,14 +45,18 @@ pub const SECTIONS: &[Section] = &[
     // press to land on.
     Section {
         name: "Interface",
-        rows: &[Setting::InterfaceSize, Setting::InterfaceWeight],
+        rows: &[
+            Setting::InterfaceSize,
+            Setting::InterfaceFont,
+            Setting::InterfaceWeight,
+        ],
     },
 ];
 
 pub(crate) const TEXT_SIZE: &str = "Text size";
 pub(crate) const TEXT_SIZE_DETAIL: &str = "Terminal text, in points";
 pub(crate) const FONT: &str = "Font";
-pub(crate) const FONT_DETAIL: &str = "A monospace font installed on this computer";
+pub(crate) const FONT_DETAIL: &str = "A monospace font, for the terminal's text";
 pub(crate) const LINE_HEIGHT: &str = "Line height";
 pub(crate) const LINE_HEIGHT_DETAIL: &str = "Row height as a multiple of the text size";
 pub(crate) const BOLD: &str = "Bold";
@@ -98,9 +102,12 @@ pub(crate) const SCROLLBACK_DETAIL: &str = "Lines kept per pane. Applies to new 
 pub(crate) const INTERFACE_SIZE: &str = "Interface text size";
 pub(crate) const INTERFACE_SIZE_DETAIL: &str =
     "The sidebar, menus and this page, in points. The page moves as it changes";
+pub(crate) const INTERFACE_FONT: &str = "Interface font";
+pub(crate) const INTERFACE_FONT_DETAIL: &str = "For the sidebar, menus and this page";
+// What the list says for no name at all.
+pub(crate) const SYSTEM_FONT: &str = "System";
 pub(crate) const INTERFACE_WEIGHT: &str = "Interface text weight";
-pub(crate) const INTERFACE_WEIGHT_DETAIL: &str =
-    "How heavy the sidebar, menus and this page are drawn. The terminal's text has its own";
+pub(crate) const INTERFACE_WEIGHT_DETAIL: &str = "How heavy the sidebar, menus and this page are";
 // Lightest first: less is the one before and more the one after.
 pub(crate) const WEIGHTS: [UiWeight; 3] = [UiWeight::Normal, UiWeight::Semibold, UiWeight::Bold];
 pub(crate) const WEIGHT_NORMAL: &str = "Normal";

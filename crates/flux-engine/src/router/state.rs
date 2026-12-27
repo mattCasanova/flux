@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use flux_config::{Change, Footer, Sidebar as SidebarSettings};
+use flux_font::Families;
 use flux_input::Modifiers;
 use flux_keys::{Keyboard, Keymap};
 use flux_math::{Padding, Point, Size};
@@ -105,6 +106,9 @@ pub(super) struct State {
     // Every theme there is to pick from, as the thread that looks at the
     // settings last listed them. None until it has.
     pub(super) themes: Arc<[ThemeListed]>,
+    // The fonts installed, for the settings page to offer. None until
+    // the renderer's list is heard.
+    pub(super) fonts: Arc<Families>,
     pub(super) sidebar: Sidebar,
     pub(super) main_area: MainArea,
     // The palette, or the sheet of keys, while one is open.
@@ -163,6 +167,7 @@ impl State {
             theme_said: start.theme_named.clone(),
             theme_named: start.theme_named,
             themes: Arc::from([]),
+            fonts: Arc::default(),
             sidebar: Sidebar::new(sidebar_form(start.sidebar), start.sidebar.width)
                 .with_animate(start.sidebar.animate),
             main_area: MainArea::new(start.padding),

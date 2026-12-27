@@ -223,18 +223,6 @@ impl Painter<'_, '_> {
                     self.line(value, LABEL, ink, (left, number.size.width, number));
                 }
             }
-            (ControlPlace::Text(field), Control::Text(value)) => {
-                if !self.typed_in(place.index, field) {
-                    self.pressable(field, pointed_at == Some(Part::Control));
-                    // Its end kept in view, as while it is typed.
-                    let words = words_in(field);
-                    let text = self.context.text;
-                    let shown = fit::tail(value, LABEL, words.size.width, text).to_owned();
-                    let top = middle(field, text.line_height(LABEL));
-                    let ink = self.context.theme.ui.input_text;
-                    self.write(shown, Point::new(words.origin.x, top), LABEL, ink);
-                }
-            }
             (ControlPlace::Choice(field), Control::Choice(value)) => {
                 self.choice(field, value, pointed_at == Some(Part::Control));
             }

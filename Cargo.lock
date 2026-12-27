@@ -944,6 +944,7 @@ version = "0.7.0"
 dependencies = [
  "flux-color",
  "flux-config",
+ "flux-font",
  "flux-math",
  "flux-testlog",
  "flux-theme",

@@ -35,6 +35,8 @@ pub enum Change {
     SidebarAnimate(bool),
     Scrollback(u32),
     InterfaceSize(f32),
+    // By its family's name. None at all is the system's own.
+    InterfaceFont(String),
     InterfaceWeight(UiWeight),
 }
 
@@ -63,6 +65,7 @@ impl Change {
             Self::SidebarAnimate(_) => Setting::SidebarAnimate,
             Self::Scrollback(_) => Setting::Scrollback,
             Self::InterfaceSize(_) => Setting::InterfaceSize,
+            Self::InterfaceFont(_) => Setting::InterfaceFont,
             Self::InterfaceWeight(_) => Setting::InterfaceWeight,
         }
     }
@@ -92,6 +95,7 @@ impl Change {
             Self::SidebarAnimate(on) => config.sidebar.animate = *on,
             Self::Scrollback(lines) => config.scrollback.lines = *lines,
             Self::InterfaceSize(points) => config.ui.font_size = *points,
+            Self::InterfaceFont(family) => config.ui.font_family.clone_from(family),
             Self::InterfaceWeight(weight) => config.ui.font_weight = *weight,
         }
     }
@@ -134,6 +138,7 @@ impl Change {
             Self::SidebarAnimate(on) => rows::SIDEBAR_ANIMATE.set_to(*on),
             Self::Scrollback(lines) => rows::SCROLLBACK_LINES.set_to(*lines),
             Self::InterfaceSize(points) => rows::UI_FONT_SIZE.set_to(*points),
+            Self::InterfaceFont(family) => rows::UI_FONT_FAMILY.set_to(family),
             Self::InterfaceWeight(weight) => rows::UI_FONT_WEIGHT.set_to(*weight),
         })
     }

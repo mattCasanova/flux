@@ -48,6 +48,7 @@ pub(crate) fn sift(saved: &mut Saved, watch: &mut SettingsWatch, told: News) -> 
         | News::Paths(_)
         | News::Detail(_)
         | News::Themes(_)
+        | News::Fonts(_)
         | News::Colored(_) => Some(told),
     }
 }

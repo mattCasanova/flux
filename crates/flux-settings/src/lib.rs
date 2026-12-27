@@ -1,6 +1,7 @@
 mod change;
 mod color;
 mod constants;
+mod fonts;
 mod has;
 mod number;
 mod place;
@@ -14,7 +15,6 @@ pub use constants::SECTIONS;
 pub use has::Has;
 pub use place::Place;
 pub use rows::{
-    Choice, Control, Outcome, Part, Row, choices, chosen, is_number, is_typed_over, pressed, rows,
-    takes, typed,
+    Choice, Control, Outcome, Part, Row, choices, chosen, is_number, pressed, rows, takes, typed,
 };
 pub use setting::{Section, Setting};

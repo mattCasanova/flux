@@ -41,6 +41,8 @@ pub(crate) const KNOWN_MONOSPACE: [&str; 6] = [
 // The old Flux's: the letter whose advance is the cell's width. Every
 // letter of a monospace font has the one advance.
 pub(crate) const MEASURED_LETTER: &str = "M";
+// How the name of a family the system keeps for itself begins.
+pub(crate) const HIDDEN_FAMILY: char = '.';
 // The size, in pixels, of the letter shaped to see whether a family has
 // a weight of its own: any that a font is drawn at.
 pub(crate) const PROBE_SIZE: f32 = 16.0;

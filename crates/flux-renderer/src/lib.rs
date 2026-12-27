@@ -8,6 +8,7 @@ mod clip;
 mod color;
 mod constants;
 mod error;
+mod families;
 mod frame;
 mod glyphs;
 mod gpu;

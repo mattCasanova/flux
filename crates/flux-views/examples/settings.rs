@@ -52,6 +52,7 @@ fn has() -> Has {
         config: Config::default(),
         theme: default_theme(),
         themes: Themes::built_in().listed().into(),
+        fonts: std::sync::Arc::default(),
     }
 }
 

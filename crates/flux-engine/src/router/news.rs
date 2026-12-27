@@ -48,6 +48,10 @@ pub(super) fn hear(state: &mut State, news: News, handed: Handed<'_>) -> bool {
             state.themes = listed;
             false
         }
+        News::Fonts(installed) => {
+            state.fonts = installed;
+            false
+        }
         News::Colored(colored) => colors::hear(state, colored, now),
     }
 }

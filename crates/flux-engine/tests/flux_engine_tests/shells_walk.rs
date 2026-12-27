@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use flux_blocks::{BlockId, BranchTold, Changed, ChangesTold, Scrollback};
@@ -14,7 +15,7 @@ use flux_engine::{
     BranchRead, ChangesRead, ColorAsked, Colored, CompletionAsked, DetailFound, Handed, News,
     NotSaved, PathsFound, Router, SettingsRead, WindowShape,
 };
-use flux_font::CellSize;
+use flux_font::{CellSize, Families};
 use flux_history::Entry;
 use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
@@ -194,7 +195,7 @@ const METHODS: [&str; 9] = [
     "asked_of_the_themes",
 ];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 12;
+const NEWS_KINDS: usize = 13;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -268,6 +269,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::Detail(_) => "Detail",
         News::Settings(_) => "Settings",
         News::Themes(_) => "Themes",
+        News::Fonts(_) => "Fonts",
         News::Colored(_) => "Colored",
     }
 }
@@ -656,6 +658,7 @@ impl Walk {
             | News::Detail(_)
             | News::Settings(_)
             | News::Themes(_)
+            | News::Fonts(_)
             | News::Colored(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
@@ -769,7 +772,14 @@ impl Walk {
             self.hear(News::Themes(Themes::built_in().listed().into()));
             return "news of the themes there are".to_owned();
         }
-        if self.heard.contains("Themes") && !self.heard.contains("Colored") {
+        if self.heard.contains("Themes") && !self.heard.contains("Fonts") {
+            self.hear(News::Fonts(Arc::new(Families {
+                every: vec!["Helvetica".to_owned(), "Menlo".to_owned()],
+                monospace: vec!["Menlo".to_owned()],
+            })));
+            return "news of the fonts installed".to_owned();
+        }
+        if self.heard.contains("Fonts") && !self.heard.contains("Colored") {
             self.hear(News::Colored(Colored {
                 asked: ColorAsked {
                     theme: None,

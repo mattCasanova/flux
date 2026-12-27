@@ -2,9 +2,7 @@ use std::collections::HashSet;
 
 use flux_color::Color;
 use flux_config::Config;
-use flux_settings::{
-    Change, Control, Outcome, Part, SECTIONS, Setting, is_number, is_typed_over, takes, typed,
-};
+use flux_settings::{Change, Control, Outcome, Part, SECTIONS, Setting, is_number, takes, typed};
 use flux_theme::Slot;
 
 use crate::{ALL, has, pressed, rows};
@@ -69,7 +67,6 @@ fn a_colors_row_shows_the_code_of_the_color_the_window_has_and_a_press_types_ove
     for part in [Part::Body, Part::Less, Part::More] {
         assert_eq!(on(part), Outcome::Nothing, "{part:?}");
     }
-    assert!(is_typed_over(row(Slot::BACKGROUND)));
     assert!(!is_number(row(Slot::BACKGROUND)));
 }
 

@@ -346,12 +346,10 @@ impl Page {
             Outcome::Set(change) => self.asked.push(Asked::Set(change)),
             Outcome::Refused(why) => self.asked.push(Asked::Refused(why)),
             Outcome::Edit(text) => {
-                let mut field = Field::holding(row, &text);
                 // A number or a color's code is opened whole, to be typed
                 // over.
-                if flux_settings::is_typed_over(setting) {
-                    field.select_all();
-                }
+                let mut field = Field::holding(row, &text);
+                field.select_all();
                 self.typing = Some(field);
             }
             Outcome::Choose => {

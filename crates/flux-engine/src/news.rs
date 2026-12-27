@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use flux_config::{Change, WriteError};
+use flux_font::Families;
 use flux_lookup::Found;
 use flux_mux::PaneId;
 use flux_theme::ThemeListed;
@@ -44,6 +45,8 @@ pub enum News {
     Settings(SettingsRead),
     // Every theme there is to pick from, each loaded.
     Themes(Arc<[ThemeListed]>),
+    // The fonts installed, as the renderer found them.
+    Fonts(Arc<Families>),
     // What became of a color set on the settings page.
     Colored(Colored),
 }
@@ -62,6 +65,7 @@ impl News {
             Self::Detail(_) => "what a menu's row is on the disk",
             Self::Settings(_) => "the settings file, changed",
             Self::Themes(_) => "the themes there are",
+            Self::Fonts(_) => "the fonts installed",
             Self::Colored(_) => "a color set in a theme, or not",
         }
     }

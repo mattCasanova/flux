@@ -18,10 +18,7 @@ pub(super) struct Field {
 pub(super) enum Ended {
     // Enter: what was typed is the value.
     Taken,
-    // The keys went elsewhere. The old Flux's: a name half typed is kept,
-    // as leaving a field keeps it anywhere, and a number or a color's code
-    // is not, as it changes the window at once and only Enter says it is
-    // meant.
+    // The keys went elsewhere, and what was half typed is dropped.
     Left,
 }
 
@@ -90,7 +87,9 @@ impl Field {
             );
             return None;
         };
-        if ended == Ended::Left && flux_settings::is_typed_over(setting) {
+        // A number or a color's code changes the window at once, so only
+        // Enter says one half typed is meant.
+        if ended == Ended::Left {
             return None;
         }
         match flux_settings::typed(setting, self.text.text()) {

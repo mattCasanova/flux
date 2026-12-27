@@ -2,10 +2,13 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+use std::sync::Arc;
+
 use flux_config::{
     Config, Cursor, CursorStyle, Font, FontStyle, FontWeight, Scrollback, Sidebar, Theme, Ui,
     Window,
 };
+use flux_font::Families;
 use flux_math::Padding;
 use flux_settings::{
     Change, Control, Has, Outcome, Part, Place, Row, SECTIONS, Setting, is_number, takes, typed,
@@ -15,12 +18,13 @@ use flux_theme::{DEFAULT_THEME, Slot, ThemeListed, Themes};
 use log::Level;
 
 mod color;
+mod fonts;
 mod theme;
 mod weight;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 21] = [
+const ALL: [Setting; 22] = [
     Setting::TextSize,
     Setting::Font,
     Setting::LineHeight,
@@ -41,6 +45,7 @@ const ALL: [Setting; 21] = [
     Setting::Scrollback,
     Setting::ProgramsCopy,
     Setting::InterfaceSize,
+    Setting::InterfaceFont,
     Setting::InterfaceWeight,
 ];
 
@@ -54,6 +59,15 @@ fn listed(name: &str) -> ThemeListed {
     }
 }
 
+// Four families installed, two of them monospace.
+fn installed() -> Families {
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    Families {
+        every: named(&["Avenir", "Courier", "Helvetica", "Menlo"]),
+        monospace: named(&["Courier", "Menlo"]),
+    }
+}
+
 // A window that runs on `config`, drawn in Flux's own theme, with three
 // themes to pick from.
 fn has(config: &Config) -> Has {
@@ -61,6 +75,7 @@ fn has(config: &Config) -> Has {
         config: config.clone(),
         theme: listed(DEFAULT_THEME).theme,
         themes: ["tokyo-night-storm", "nord", "dracula"].map(listed).into(),
+        fonts: Arc::new(installed()),
     }
 }
 
@@ -305,9 +320,14 @@ fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and
     let cases: Vec<Case> = cases.collect();
     let covered: Vec<Setting> = cases.iter().map(|case| case.setting).collect();
     for setting in ALL {
-        // Each of the three has tests of its own.
-        let is_another_kind =
-            [Setting::Font, Setting::Theme, Setting::InterfaceWeight].contains(&setting);
+        // Each of the four has tests of its own.
+        let is_another_kind = [
+            Setting::Font,
+            Setting::Theme,
+            Setting::InterfaceFont,
+            Setting::InterfaceWeight,
+        ]
+        .contains(&setting);
         assert!(
             is_another_kind || covered.contains(&setting),
             "{setting:?} has no case"
@@ -338,37 +358,6 @@ fn every_number_and_toggle_shows_its_value_and_a_press_sets_it_in_the_window_and
             );
         }
     }
-}
-
-#[test]
-fn the_font_is_a_name_typed_over_from_a_press_on_its_field() {
-    let mut config = settings();
-    assert_eq!(
-        control_of(Setting::Font, &config),
-        Control::Text("Courier".to_owned())
-    );
-    assert_eq!(
-        pressed(Setting::Font, Part::Control, &config),
-        Outcome::Edit("Courier".to_owned())
-    );
-    for part in [Part::Body, Part::Less, Part::More] {
-        assert_eq!(pressed(Setting::Font, part, &config), Outcome::Nothing);
-    }
-
-    let named = typed(Setting::Font, "  SF Mono ");
-    assert_eq!(named, Ok(Change::Font("SF Mono".to_owned())));
-    assert_eq!(
-        Change::Font("SF Mono".to_owned())
-            .line()
-            .map_or_else(String::new, |line| line.to_string()),
-        "[font] family = \"SF Mono\""
-    );
-    Change::Font("SF Mono".to_owned()).put_in(&mut config);
-    assert_eq!(config.font.family, "SF Mono");
-    assert_eq!(
-        typed(Setting::Font, "  "),
-        Err("a font needs a name".to_owned())
-    );
 }
 
 #[test]
@@ -483,16 +472,15 @@ fn a_toggle_is_not_typed() {
 }
 
 #[test]
-fn a_number_takes_digits_and_a_point_a_count_no_point_and_a_name_any_letter() {
+fn a_number_takes_digits_and_a_point_a_count_no_point_and_a_list_nothing() {
     assert!(takes(Setting::TextSize, '7'));
     assert!(takes(Setting::TextSize, '.'));
     assert!(!takes(Setting::TextSize, 'x'));
     assert!(!takes(Setting::TextSize, '-'));
     assert!(takes(Setting::Scrollback, '7'));
     assert!(!takes(Setting::Scrollback, '.'));
-    assert!(takes(Setting::Font, 'x'));
-    assert!(takes(Setting::Font, ' '));
-    assert!(!takes(Setting::Font, '\n'));
+    assert!(!takes(Setting::Font, 'x'), "picked from a list");
+    assert!(!takes(Setting::InterfaceFont, 'x'));
     assert!(!takes(Setting::Bold, 'x'));
     assert!(!takes(Setting::Theme, 'x'));
 }
@@ -523,7 +511,11 @@ fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_
     // other row is over it for the next press to land on.
     assert_eq!(
         SECTIONS[4].rows,
-        [Setting::InterfaceSize, Setting::InterfaceWeight]
+        [
+            Setting::InterfaceSize,
+            Setting::InterfaceFont,
+            Setting::InterfaceWeight
+        ]
     );
     for setting in ALL {
         let sections = SECTIONS

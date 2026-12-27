@@ -1,11 +1,12 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use flux_clipboard::Held;
-use flux_config::rows::UI_FONT_WEIGHT;
 use flux_config::rows::{FONT_FAMILY, FONT_SIZE, INPUT_COLOR, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
+use flux_config::rows::{UI_FONT_FAMILY, UI_FONT_WEIGHT};
 use flux_config::{Change, Config, UiWeight};
-use flux_engine::Router;
-use flux_font::{CellSize, Font, Measure};
+use flux_engine::{News, Router};
+use flux_font::{CellSize, Families, Font, Measure};
 use flux_input::{Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
 use flux_math::{Point, Size};
@@ -239,7 +240,7 @@ fn a_number_typed_on_its_row_is_taken_at_enter_and_dropped_at_escape() {
 }
 
 #[test]
-fn a_number_half_typed_is_dropped_and_a_name_half_typed_is_kept_when_the_tab_goes_behind() {
+fn a_number_half_typed_is_dropped_when_the_tab_goes_behind() {
     let (mut router, _shells) = flux();
     open(&mut router);
     keys(&mut router, &[NamedKey::ArrowDown]);
@@ -248,13 +249,35 @@ fn a_number_half_typed_is_dropped_and_a_name_half_typed_is_kept_when_the_tab_goe
     assert_eq!(asked(&mut router), [], "only Enter says a number is meant");
     open(&mut router);
     assert!(says(&router, "14") && !says(&router, "30"));
+}
 
-    keys(&mut router, &[NamedKey::ArrowDown, NamedKey::Enter]);
-    types(&mut router, " Two");
-    let family = format!("{} Two", Config::default().font.family);
-    assert!(says(&router, &family), "{:?}", said(&router));
-    router.act(Action::PrevTab);
-    assert_eq!(asked(&mut router), [FONT_FAMILY.set_to(&family)]);
+// Two rows, each a list of the families the renderer found: the terminal's
+// of the monospace ones, and that of Flux's own screens of them all, after
+// the system's own.
+#[test]
+fn a_font_is_picked_from_the_families_installed_for_the_terminal_and_for_fluxs_own_text() {
+    let (mut router, _shells) = flux();
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    let installed = Families {
+        every: named(&["Avenir", "Courier", "Menlo"]),
+        monospace: named(&["Courier", "Menlo"]),
+    };
+    let handed = at_any_moment(&HalfItsSize);
+    let _drawn = router.hear(News::Fonts(Arc::new(installed)), handed);
+    open(&mut router);
+    click_on(&mut router, "Menlo");
+    assert!(says(&router, "Courier"));
+    assert!(!says(&router, "Avenir"), "no terminal is drawn in it");
+    click_on(&mut router, "Courier");
+    assert_eq!(asked(&mut router), [FONT_FAMILY.set_to("Courier")]);
+    assert_eq!(router.face().family, "Courier");
+
+    click_on(&mut router, "Interface");
+    click_on(&mut router, "System");
+    click_on(&mut router, "Avenir");
+    assert_eq!(asked(&mut router), [UI_FONT_FAMILY.set_to("Avenir")]);
+    assert_eq!(router.face().interface.font_family, "Avenir");
+    assert!(says(&router, "Avenir"), "the row says it");
 }
 
 // Closed with its key, which the file knows nothing of: the page says what

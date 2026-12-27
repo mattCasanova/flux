@@ -29,6 +29,7 @@ pub enum Setting {
     SidebarAnimate,
     Scrollback,
     InterfaceSize,
+    InterfaceFont,
     InterfaceWeight,
 }
 
@@ -63,6 +64,7 @@ impl Setting {
             Self::SidebarAnimate => constants::SIDEBAR_ANIMATE,
             Self::Scrollback => constants::SCROLLBACK,
             Self::InterfaceSize => constants::INTERFACE_SIZE,
+            Self::InterfaceFont => constants::INTERFACE_FONT,
             Self::InterfaceWeight => constants::INTERFACE_WEIGHT,
         })
     }
@@ -92,6 +94,7 @@ impl Setting {
             Self::SidebarAnimate => constants::SIDEBAR_ANIMATE_DETAIL,
             Self::Scrollback => constants::SCROLLBACK_DETAIL,
             Self::InterfaceSize => constants::INTERFACE_SIZE_DETAIL,
+            Self::InterfaceFont => constants::INTERFACE_FONT_DETAIL,
             Self::InterfaceWeight => constants::INTERFACE_WEIGHT_DETAIL,
         }
     }

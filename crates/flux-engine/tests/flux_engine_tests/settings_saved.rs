@@ -1,11 +1,13 @@
+use std::sync::Arc;
+
 use flux_config::rows::{FONT_FAMILY, FONT_SIZE, SIDEBAR_WIDTH};
 use flux_config::{Change, Config, Footer, WriteError};
 use flux_engine::{FaceNamed, Live, News, NotSaved, SettingsRead, WindowShape};
-use flux_font::Font;
+use flux_font::{Families, Font};
 use flux_input::{Input, Modifiers, NamedKey};
 use flux_keys::Action;
 use flux_math::Point;
-use flux_testscene::{HalfItsSize, TERMINAL_FONT, default_theme, named, typed};
+use flux_testscene::{HalfItsSize, TERMINAL_FONT, default_theme, named};
 use flux_views::TerminalStyle;
 use flux_window::App as _;
 
@@ -159,10 +161,10 @@ fn a_size_that_could_not_be_saved_stands_when_the_file_is_read_for_another_setti
 }
 
 // The renderer's, which the router never meets: the engine hands it the
-// font the page named in the turn it was named, and the shell learns its
+// font picked on the page in the turn it was picked, and the shell learns its
 // size in the new cell when its tab is next in front.
 #[test]
-fn a_font_named_on_the_page_is_the_renderers_and_the_shells_follow() {
+fn a_font_picked_on_the_page_is_the_renderers_and_the_shells_follow() {
     let window = WindowShape {
         size: SIZE,
         ..WINDOW
@@ -173,19 +175,20 @@ fn a_font_named_on_the_page_is_the_renderers_and_the_shells_follow() {
     let columns = || shells.told_last(pane).map(|size| size.grid.columns);
     assert_eq!(columns(), Some(96));
 
+    let installed = Families {
+        every: vec!["Menlo".to_owned(), WIDE_FAMILY.to_owned()],
+        monospace: vec!["Menlo".to_owned(), WIDE_FAMILY.to_owned()],
+    };
+    hears(&mut running, News::Fonts(Arc::new(installed)));
     open(&mut running);
-    for key in [NamedKey::ArrowDown, NamedKey::ArrowDown, NamedKey::Enter] {
+    // To the font's row, its list opened, and the one after the one in use.
+    for key in [
+        NamedKey::ArrowDown,
+        NamedKey::ArrowDown,
+        NamedKey::Enter,
+        NamedKey::ArrowDown,
+    ] {
         running.engine.input(Input::Key(named(key)));
-    }
-    // The whole name goes at once, as in any line of Flux's own.
-    running.engine.input(Input::Modifiers(Modifiers {
-        super_key: true,
-        ..Modifiers::default()
-    }));
-    running.engine.input(Input::Key(named(NamedKey::Backspace)));
-    running.engine.input(Input::Modifiers(Modifiers::default()));
-    for letter in WIDE_FAMILY.chars() {
-        running.engine.input(Input::Key(typed(&letter.to_string())));
     }
     let _before = running.asked();
     running.engine.input(Input::Key(named(NamedKey::Enter)));

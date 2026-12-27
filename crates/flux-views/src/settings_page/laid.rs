@@ -5,10 +5,10 @@ use flux_settings::{Control, Part, SECTIONS};
 
 use super::PageShown;
 use crate::constants::{
-    CONTROL_HEIGHT, PAGE_CHOICE_WIDTH, PAGE_CODE_WIDTH, PAGE_FIELD_WIDTH, PAGE_HEADING_GAP,
-    PAGE_HEADING_SIZE, PAGE_HEADING_TOP, PAGE_MOST_WIDTH, PAGE_NAV_GAP, PAGE_NAV_PAD, PAGE_NAV_ROW,
-    PAGE_NAV_SHARE, PAGE_NAV_TOP, PAGE_NAV_WIDTH, PAGE_PAD, PAGE_ROW, PAGE_ROW_GAP, PAGE_ROW_PAD,
-    STEPPER_BUTTON, STEPPER_VALUE, SWATCH, SWATCH_GAP, TOGGLE_HEIGHT, TOGGLE_WIDTH,
+    CONTROL_HEIGHT, PAGE_CHOICE_WIDTH, PAGE_CODE_WIDTH, PAGE_HEADING_GAP, PAGE_HEADING_SIZE,
+    PAGE_HEADING_TOP, PAGE_MOST_WIDTH, PAGE_NAV_GAP, PAGE_NAV_PAD, PAGE_NAV_ROW, PAGE_NAV_SHARE,
+    PAGE_NAV_TOP, PAGE_NAV_WIDTH, PAGE_PAD, PAGE_ROW, PAGE_ROW_GAP, PAGE_ROW_PAD, STEPPER_BUTTON,
+    STEPPER_VALUE, SWATCH, SWATCH_GAP, TOGGLE_HEIGHT, TOGGLE_WIDTH,
 };
 
 pub(super) const HEADING: Font = Font::ui(PAGE_HEADING_SIZE, Weight::Semibold);
@@ -54,7 +54,6 @@ pub(super) enum ControlPlace {
         number: Rect,
         more: Rect,
     },
-    Text(Rect),
     Choice(Rect),
     // A color's code, and the color itself at its left.
     Swatch {
@@ -87,7 +86,6 @@ impl ControlPlace {
                 let less = boxed(number.origin.x, STEPPER_BUTTON);
                 Self::Stepper { less, number, more }
             }
-            Control::Text(_) => Self::Text(boxed(right, PAGE_FIELD_WIDTH)),
             Control::Choice(_) => Self::Choice(boxed(right, PAGE_CHOICE_WIDTH)),
             Control::Swatch(_) => {
                 let code = boxed(right, PAGE_CODE_WIDTH);
@@ -101,7 +99,7 @@ impl ControlPlace {
     // What of it can be pressed, and where.
     pub(super) fn parts(self) -> Vec<(Rect, Part)> {
         match self {
-            Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => {
+            Self::Toggle(place) | Self::Choice(place) => {
                 vec![(place, Part::Control)]
             }
             Self::Stepper { less, number, more } => vec![
@@ -118,7 +116,7 @@ impl ControlPlace {
     // What is beside it on the row ends before this.
     pub(super) const fn left(self) -> f32 {
         match self {
-            Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => place.origin.x,
+            Self::Toggle(place) | Self::Choice(place) => place.origin.x,
             Self::Stepper { less, .. } => less.origin.x,
             Self::Swatch { swatch, .. } => swatch.origin.x,
         }
@@ -127,7 +125,7 @@ impl ControlPlace {
     // The part that is typed in, where it is.
     pub(super) const fn field(self) -> Rect {
         match self {
-            Self::Toggle(place) | Self::Text(place) | Self::Choice(place) => place,
+            Self::Toggle(place) | Self::Choice(place) => place,
             Self::Stepper { number, .. } => number,
             Self::Swatch { code, .. } => code,
         }

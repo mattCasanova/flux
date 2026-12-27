@@ -6,14 +6,14 @@ use cosmic_text::{
 };
 
 use flux_drawlist::CellText;
-use flux_font::{Face, Font, LINE_SPACING, Slant, TerminalFace, Weight};
+use flux_font::{Face, Families, Font, LINE_SPACING, Slant, TerminalFace, Weight};
 use flux_math::Scale;
 use flux_math::num::f32_from_u32;
 
 use crate::atlas::{Atlas, Uv};
 use crate::cell_glyphs::{CellGlyphs, Look};
 use crate::constants::{MEASURED_LETTER, PROBE_SIZE};
-use crate::{cell, interface, mono, pixels};
+use crate::{cell, families, interface, mono, pixels};
 
 // A glyph of a shaped line, in pixels from the line's top left.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -244,6 +244,10 @@ impl Glyphs {
             .layout_runs()
             .next()
             .map_or(0.0, |run| run.line_w)
+    }
+
+    pub(crate) fn families(&self) -> Families {
+        families::installed(self.fonts.db())
     }
 
     pub(crate) fn mono_family(&self) -> &str {
