@@ -3,12 +3,13 @@ use flux_drawlist::{DrawList, Icon, Text};
 use flux_math::{Padding, Point, Rect};
 use flux_theme::Theme;
 
-use super::Sidebar;
 use super::words::{FIRST_FONT, SECOND_FONT, Words};
+use super::{Sidebar, found};
 use crate::constants::{
-    DOT, DOT_REACH, DOT_RING, ICON_SIZE, PAGE_NAME, ROW_GAP, ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET,
-    ROW_PADDING, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
+    DOT, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP, ROW_HEIGHT,
+    ROW_ICON_GAP, ROW_INSET, ROW_PADDING, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
 };
+use crate::fit;
 use crate::row_says::Dot;
 use crate::view::Context;
 
@@ -30,8 +31,12 @@ pub(super) fn draw(
 ) {
     let shown = sidebar.form.words(context.now);
     let tabs = context.tabs;
+    let listed = found::listed(sidebar, tabs, context.frames, context.home);
+    if listed.is_empty() && shown > WORDS_SHOW_FROM {
+        none_found(sidebar, open, shown, context, list);
+    }
     let places = places(bounds).zip(places(open));
-    for (index, (tab, (row, open_row))) in tabs.tabs().iter().zip(places).enumerate() {
+    for ((index, tab), (row, open_row)) in listed.into_iter().zip(places) {
         let look = Look::of(
             context.theme,
             index == tabs.current(),
@@ -77,6 +82,34 @@ pub(super) fn draw(
                 let dim = context.theme.ui.input_dim;
                 line(second, under, SECOND_FONT, dim);
             }
+        });
+    }
+}
+
+// Where the first row would be, while a search finds no tab: the mux
+// always has one, so no row means that.
+fn none_found(
+    sidebar: &Sidebar,
+    open: Rect,
+    shown: f32,
+    context: Context<'_>,
+    list: &mut DrawList,
+) {
+    if found::looked_for(sidebar).is_empty() {
+        return;
+    }
+    let Some(row) = places(open).next() else {
+        return;
+    };
+    let room = words_room(row);
+    let [origin, _] = lines(row, room.origin.x, false, context);
+    let dim = context.theme.ui.input_dim;
+    if let Some(content) = fit::cut(NO_TAB_FOUND, FIRST_FONT, room.size.width, context.text) {
+        list.text(Text {
+            content,
+            origin,
+            font: FIRST_FONT,
+            color: dim.with_alpha(dim.a * shown),
         });
     }
 }

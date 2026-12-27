@@ -1,11 +1,13 @@
+use std::path::Path;
 use std::time::Instant;
 
 use flux_drawlist::Icon;
-use flux_input::{Composing, KeyInput, Modifiers};
+use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::Rect;
 use flux_mux::Mux;
 
 use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
+use crate::frames::Frames;
 use crate::hit::{Hit, SidebarHit};
 use crate::line_edit::Answer;
 use crate::text_field::TextField;
@@ -16,6 +18,7 @@ use self::reveal::End;
 
 mod draw;
 mod form;
+mod found;
 mod reveal;
 mod rows;
 mod words;
@@ -132,8 +135,8 @@ impl Sidebar {
         self.width
     }
 
-    // What is typed in it leaves no row out yet: searching waits for
-    // groups.
+    // While it has the keys, what is typed in it leaves out the rows it
+    // is not found in (`found.rs`).
     #[must_use]
     pub const fn search(&self) -> &TextField {
         &self.search
@@ -172,7 +175,7 @@ impl Sidebar {
         }
     }
 
-    // A left press. A row is a tab, in the mux's order, until groups
+    // A left press. A row is a tab, by its number in the mux, until groups
     // have rows of their own. True when it changed what is shown.
     pub fn press(&mut self, hit: SidebarHit, mux: &mut Mux) -> bool {
         match hit {
@@ -237,9 +240,34 @@ impl Sidebar {
         match self.search.key(key, modifiers) {
             Answer::Edited | Answer::Moved => true,
             Answer::Escape => self.leave_search(),
-            // Nothing is searched yet, so Enter has nothing to do.
+            // Enter is `picks`'s, which is asked first.
             Answer::Enter | Answer::Nothing => false,
         }
+    }
+
+    // Enter while tabs are searched goes to the first found, and the keys
+    // leave the field: the search is over. None where the key is no such
+    // Enter, and is `key`'s. With no tab found it does nothing.
+    pub fn picks(
+        &mut self,
+        key: &KeyInput,
+        tabs: &mut Mux,
+        frames: &dyn Frames,
+        home: Option<&Path>,
+    ) -> Option<bool> {
+        let is_enter = key.press == Press::Pressed
+            && !key.repeat
+            && key.logical == Key::Named(NamedKey::Enter);
+        if !is_enter || found::looked_for(self).is_empty() {
+            return None;
+        }
+        let first = found::listed(self, tabs, frames, home)
+            .first()
+            .map(|(index, _)| *index);
+        Some(first.is_some_and(|index| {
+            let _was_another = tabs.select_tab(index);
+            self.leave_search()
+        }))
     }
 
     // What an input method sends goes where a key that types does:

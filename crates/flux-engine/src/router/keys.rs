@@ -1,6 +1,6 @@
 use flux_input::{Composed, Composing, KeyInput, Press};
 use flux_keys::{Action, KeyIs};
-use flux_mux::PaneId;
+use flux_mux::{Mux, PaneId};
 use flux_views::Sidebar;
 
 use super::{State, actions, blink, editing};
@@ -43,7 +43,12 @@ fn key_does(state: &mut State, key: &KeyInput, handed: Handed<'_>) -> bool {
                     rules: state.contents.rules(),
                 },
             };
-            hand(typist, &mut state.sidebar, &mut state.contents, typed).new
+            let places = Places {
+                sidebar: &mut state.sidebar,
+                tabs: &mut state.mux,
+                contents: &mut state.contents,
+            };
+            hand(typist, places, typed).new
         }
     }
 }
@@ -150,18 +155,31 @@ pub(super) fn has_keyboard(state: &State) -> Option<PaneId> {
 // pane knows.
 fn typing(state: &mut State, typed: Typing<'_>) -> Typed<bool> {
     let typist = typist(state);
-    hand(typist, &mut state.sidebar, &mut state.contents, typed)
+    let places = Places {
+        sidebar: &mut state.sidebar,
+        tabs: &mut state.mux,
+        contents: &mut state.contents,
+    };
+    hand(typist, places, typed)
 }
 
-// The two places apart, as a key is lent a part of the state beside them.
-fn hand(
-    typist: Option<Typist>,
-    sidebar: &mut Sidebar,
-    contents: &mut Contents,
-    typed: Typing<'_>,
-) -> Typed<bool> {
+// The places a key may go, apart, as a key is lent a part of the state
+// beside them: the sidebar with the tabs its rows are of, and what fills
+// the panes.
+struct Places<'a> {
+    sidebar: &'a mut Sidebar,
+    tabs: &'a mut Mux,
+    contents: &'a mut Contents,
+}
+
+fn hand(typist: Option<Typist>, places: Places<'_>, typed: Typing<'_>) -> Typed<bool> {
+    let Places {
+        sidebar,
+        tabs,
+        contents,
+    } = places;
     match typist {
-        Some(Typist::Sidebar) => in_the_sidebar(sidebar, typed),
+        Some(Typist::Sidebar) => in_the_sidebar(sidebar, tabs, contents, typed),
         // What fills the panes asks its pages first.
         Some(Typist::Pane(pane) | Typist::Page(pane)) => contents.type_in(pane, typed),
         None => Typed::nothing(),
@@ -170,10 +188,18 @@ fn hand(
 
 // The sidebar is the views' and cannot name the engine's message, so
 // each kind is handed to the method it has for it.
-fn in_the_sidebar(sidebar: &mut Sidebar, typed: Typing<'_>) -> Typed<bool> {
+fn in_the_sidebar(
+    sidebar: &mut Sidebar,
+    tabs: &mut Mux,
+    contents: &Contents,
+    typed: Typing<'_>,
+) -> Typed<bool> {
     let new = match typed {
-        // A field of Flux's own reads no key as a program would.
-        Typing::Key { key, held, .. } => sidebar.key(key, held),
+        // A field of Flux's own reads no key as a program would. Whether a
+        // key picks a tab its search found is the sidebar's to say.
+        Typing::Key { key, held, by, .. } => sidebar
+            .picks(key, tabs, contents, by.home)
+            .unwrap_or_else(|| sidebar.key(key, held)),
         Typing::Composing(composing) => sidebar.compose(composing),
         Typing::Composed(composed) => sidebar.composed(&composed.text),
         Typing::Paste(Pasted::Text(text)) => sidebar.paste(text),

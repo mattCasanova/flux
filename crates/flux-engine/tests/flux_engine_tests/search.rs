@@ -10,6 +10,9 @@ use crate::drive::{
     in_front, press, said, with_tabs,
 };
 
+// Every tab here is in the home folder, which nothing typed here is in.
+const NO_TAB: &str = "No tab found";
+
 fn type_key(router: &mut Router, text: &str) -> bool {
     router.given(Input::Key(typed(text)))
 }
@@ -66,21 +69,13 @@ fn what_is_typed_takes_the_placeholder_s_place_and_the_caret_follows_it() {
     let mut router = searching();
     assert!(type_key(&mut router, "f"));
     assert!(type_key(&mut router, "l"));
-    assert_eq!(said(&router), ["fl", "~"]);
+    assert_eq!(said(&router), ["fl", NO_TAB]);
     assert_eq!(caret(&router).map(|caret| caret.origin.x), Some(76.0));
     assert!(press_named(&mut router, NamedKey::Backspace));
-    assert_eq!(said(&router), ["f", "~"]);
+    assert_eq!(said(&router), ["f", NO_TAB]);
     assert!(press_named(&mut router, NamedKey::Backspace));
     assert_eq!(said(&router), [PLACEHOLDER, "~"]);
     assert!(!press_named(&mut router, NamedKey::Backspace), "none left");
-}
-
-#[test]
-fn what_is_typed_leaves_no_row_out_yet() {
-    let mut router = with_tabs(3);
-    assert!(click(&mut router, ON_THE_SEARCH));
-    assert!(type_key(&mut router, "zzz"));
-    assert_eq!(in_front(&router), [false, false, true]);
 }
 
 #[test]
@@ -131,12 +126,30 @@ fn a_capital_typed_with_shift_held_goes_in_as_a_capital() {
     assert_eq!(searched(&router), "F");
 }
 
+// Every tab here is in the home folder, `~`.
+#[test]
+fn what_is_typed_leaves_out_the_tabs_it_is_not_found_in_and_enter_goes_to_the_first() {
+    let mut router = with_tabs(2);
+    assert_eq!(in_front(&router), [false, true]);
+    assert!(click(&mut router, ON_THE_SEARCH));
+    assert!(type_key(&mut router, "zz"));
+    assert_eq!(said(&router), ["zz", NO_TAB]);
+    assert!(!press_named(&mut router, NamedKey::Enter), "none to go to");
+    assert!(press_named(&mut router, NamedKey::Backspace));
+    assert!(press_named(&mut router, NamedKey::Backspace));
+    assert!(type_key(&mut router, "~"));
+    assert_eq!(said(&router), ["~", "~", "~"]);
+    assert!(press_named(&mut router, NamedKey::Enter));
+    assert_eq!(in_front(&router), [true, false]);
+    assert_eq!(caret(&router), None, "the search is over");
+}
+
 #[test]
 fn a_chord_runs_its_action_while_searching_and_types_nothing() {
     let mut router = searching();
     assert!(type_key(&mut router, "a"));
     assert!(press(&mut router, chord_of(Action::NewTab)));
-    assert_eq!(in_front(&router), [false, true], "a tab opened");
+    assert_eq!(ids(&router).len(), 2, "a tab opened");
     assert_eq!(searched(&router), "a", "the chord's letter was not typed");
     assert!(
         caret(&router).is_some(),

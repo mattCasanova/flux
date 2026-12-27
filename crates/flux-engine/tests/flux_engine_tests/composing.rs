@@ -80,7 +80,7 @@ fn composing_then_composed_leaves_the_composed_text_in_the_search_field() {
     assert!(router.given(ended()));
     assert!(router.given(composed("你")));
     assert_eq!(searched(&router), "你");
-    assert_eq!(said(&router), ["你", "~"]);
+    assert_eq!(said(&router), ["你", "No tab found"]);
     assert!(!is_composing(&router));
 }
 
@@ -116,7 +116,7 @@ fn a_dead_key_and_its_letter_type_the_one_character_once() {
         let _redrawn = router.given(sent);
     }
     assert_eq!(searched(&router), "é");
-    assert_eq!(said(&router), ["é", "~"]);
+    assert_eq!(said(&router), ["é", "No tab found"]);
     assert!(!is_composing(&router));
 }
 

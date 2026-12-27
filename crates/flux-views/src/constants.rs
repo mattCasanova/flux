@@ -68,6 +68,7 @@ pub(crate) const SIDEBAR_EDGE_REACH: f32 = 3.0;
 // the sidebar. The settings file may say less or more.
 pub(crate) const SIDEBAR_DRAG_WIDTHS: (f32, f32) = (120.0, 480.0);
 pub(crate) const SEARCH_PLACEHOLDER: &str = "Search tabs...";
+pub(crate) const NO_TAB_FOUND: &str = "No tab found";
 // The ends of a line that are not control characters: what is one line
 // has neither.
 pub(crate) const LINE_BREAKS: [char; 2] = ['\u{2028}', '\u{2029}'];

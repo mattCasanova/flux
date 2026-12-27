@@ -3,7 +3,7 @@ use flux_keys::Action;
 use flux_math::{Point, Rect};
 
 use super::form::Form;
-use super::{Sidebar, rows};
+use super::{Sidebar, found, rows};
 use crate::constants::{
     FIELD_GAP, ICON_PADDING, ICON_SIZE, LINE, RAIL_WIDTH, ROW_INSET, ROW_PADDING,
     SIDEBAR_EDGE_REACH, SIDEBAR_HEAD, SIDEBAR_HEAD_INSET,
@@ -62,10 +62,10 @@ impl View for Sidebar {
                     .and_then(|search| self.search.hit(search, context, at))
             })
             .or_else(|| {
-                rows::places(bounds)
-                    .take(context.tabs.tabs().len())
-                    .position(|row| row.contains(at))
-                    .map(|row| Hit::Sidebar(SidebarHit::Row(row)))
+                let listed = found::listed(self, context.tabs, context.frames, context.home);
+                let mut rows = listed.iter().zip(rows::places(bounds));
+                rows.find(|(_, row)| row.contains(at))
+                    .map(|((index, _), _)| Hit::Sidebar(SidebarHit::Row(*index)))
             })
             .or(Some(Hit::Sidebar(SidebarHit::Ground)))
     }

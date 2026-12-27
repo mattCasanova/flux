@@ -32,9 +32,9 @@ const SECOND_RING: Rect = Rect::new(25.0, 143.0, 12.0, 12.0);
 // Says of each tab what a test has it say, and counts how often it is
 // asked.
 #[derive(Debug, Default)]
-struct Said {
-    rows: HashMap<TabId, RowSays>,
-    asked: RefCell<Vec<TabId>>,
+pub(crate) struct Said {
+    pub(crate) rows: HashMap<TabId, RowSays>,
+    pub(crate) asked: RefCell<Vec<TabId>>,
 }
 
 impl Frames for Said {
@@ -68,7 +68,7 @@ impl Frames for Said {
     }
 }
 
-fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>) -> RowSays {
+pub(crate) fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>) -> RowSays {
     let hidden = |text: &str| text.as_bytes().to_vec().into();
     RowSays {
         command: command.map(hidden),
@@ -79,7 +79,7 @@ fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>) -> RowSay
 }
 
 // A tab for each, the first in front.
-fn tabs<const N: usize>(rows: [RowSays; N]) -> (Given, Said) {
+pub(crate) fn tabs<const N: usize>(rows: [RowSays; N]) -> (Given, Said) {
     let given = given_tabs(N, 0);
     let ids = given.tabs.tabs().iter().map(Tab::id);
     let said = Said {
@@ -89,11 +89,11 @@ fn tabs<const N: usize>(rows: [RowSays; N]) -> (Given, Said) {
     (given, said)
 }
 
-fn full() -> Sidebar {
+pub(crate) fn full() -> Sidebar {
     Sidebar::new(SidebarForm::Full, FULL)
 }
 
-fn drawn_at(
+pub(crate) fn drawn_at(
     sidebar: &Sidebar,
     width: f32,
     (given, said): &(Given, Said),
@@ -120,7 +120,7 @@ fn words(list: &DrawList) -> Vec<&Text> {
     list.texts().filter(|text| text.origin.y > 68.0).collect()
 }
 
-fn said(list: &DrawList) -> Vec<&str> {
+pub(crate) fn said(list: &DrawList) -> Vec<&str> {
     let words = words(list).into_iter();
     words.map(|text| text.content.as_str()).collect()
 }
