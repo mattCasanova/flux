@@ -96,7 +96,7 @@ fn lines_of(tab: &Tab, context: Context<'_>) -> (Vec<Line>, Vec<(Tone, String)>)
     let folder = said.or_else(|| kept().map(|folder| path_said(folder, home)));
     let branch = foot.branch.as_ref().or(row.branch.as_ref()).map(as_a_line);
     let known = [
-        (None, folder, Kind::Folder),
+        (Some(Icon::FolderFilled), folder, Kind::Folder),
         (Some(Icon::GitBranch), branch, Kind::Plain),
         (None, row.title.as_ref().and_then(title_line), Kind::Title),
         (
@@ -190,6 +190,7 @@ impl TabCard {
 
     pub(crate) fn draw(&self, context: Context<'_>, list: &mut DrawList) {
         let ui = &context.theme.ui;
+        card::shadow(self.frame, MENU_RADIUS, list);
         card::ground(self.frame, MENU_RADIUS, ui, list);
         let left = self.frame.origin.x + TAB_CARD_PADDING;
         let mut top = self.frame.origin.y + TAB_CARD_PADDING;

@@ -158,7 +158,7 @@ fn the_colors_a_program_asked_for_are_the_colors_of_the_cells_and_the_fills_its_
         .iter()
         .filter_map(|item| match item {
             Item::CellGrid(grid) => Some(grid),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect();
     assert_eq!(grids.len(), 1);
@@ -211,7 +211,7 @@ fn bold_red_is_drawn_in_bright_red_where_the_settings_say_so_and_in_red_where_th
         let list = router.drawn();
         let drawn = list.items().iter().find_map(|item| match item {
             Item::CellGrid(grid) => grid.rows.first().and_then(|row| row.cells.first().cloned()),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         });
         let theme = router.theme();
         (drawn.map(|cell| cell.color), theme.ansi[1], theme.ansi[9])

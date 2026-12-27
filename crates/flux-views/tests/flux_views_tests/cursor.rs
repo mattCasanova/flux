@@ -58,7 +58,7 @@ fn grids(list: &DrawList) -> Vec<(CellGrid, Option<Rect>)> {
     list.clipped()
         .filter_map(|(item, clip)| match item {
             Item::CellGrid(grid) => Some((grid.clone(), clip)),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect()
 }

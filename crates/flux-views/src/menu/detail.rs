@@ -13,6 +13,10 @@ use crate::constants::{
 use crate::fit;
 use crate::view::Context;
 
+// A line of the name is as tall as one of Flux's own words that size, and
+// not as a line of the terminal: how far apart those are is a setting, and
+// would spread the card's lines with it.
+const NAME_LINE: Font = Font::ui(NAME.size, Weight::Regular);
 const FACT: Font = Font::ui(DETAIL_TEXT_SIZE, Weight::Regular);
 const MODE: Font = Font {
     size: DETAIL_TEXT_SIZE,
@@ -57,7 +61,7 @@ impl<'a> DetailCard<'a> {
         } else {
             DETAIL_GAP
         };
-        let names = number(name.len()) * text.line_height(NAME);
+        let names = number(name.len()) * text.line_height(NAME_LINE);
         let tall = 2.0 * DETAIL_PADDING + names + gap + number(under) * DETAIL_FACT_ROW;
         let top = down(beside, tall.round(), bounds)?;
         Some(Self {
@@ -74,7 +78,7 @@ impl<'a> DetailCard<'a> {
         let left = self.frame.origin.x + DETAIL_PADDING;
         let wide = 2.0_f32.mul_add(-DETAIL_PADDING, self.frame.size.width);
         let mut top = self.frame.origin.y + DETAIL_PADDING;
-        let tall = text.line_height(NAME);
+        let tall = text.line_height(NAME_LINE);
         for name in &self.name {
             let row = Rect::new(left, top, wide, tall);
             let ink = Ink(NAME, ui.input_text);

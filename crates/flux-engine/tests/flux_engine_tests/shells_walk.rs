@@ -1404,7 +1404,7 @@ impl Walk {
             .filter(|(_, clip)| !clip.is_some_and(is_a_mark))
             .filter_map(|(item, clip)| match item {
                 Item::CellGrid(grid) => Some((grid.origin, clip, grid.rows.len())),
-                Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+                Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })
             .collect();
         self.check_the_grids(&grids, &on_screen, after);

@@ -71,7 +71,7 @@ pub(crate) fn grids(list: &DrawList) -> Vec<(&CellGrid, Rect)> {
     list.clipped()
         .filter_map(|(item, clip)| match item {
             Item::CellGrid(grid) => Some((grid, clip.expect("a pane clips"))),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect()
 }
@@ -81,7 +81,7 @@ fn words(list: &DrawList) -> Vec<(&str, f32, f32)> {
         .iter()
         .filter_map(|item| match item {
             Item::Text(text) => Some((text.content.as_str(), text.origin.x, text.origin.y)),
-            Item::Rect { .. } | Item::CellGrid(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::CellGrid(_) | Item::Icon { .. } => None,
         })
         .collect()
 }

@@ -4,7 +4,7 @@
 
 use flux_color::Color;
 use flux_drawlist::{
-    Cell, CellGrid, CellRow, CellText, DrawList, Fill, FillKind, Icon, Item, Outline, Text,
+    Cell, CellGrid, CellRow, CellText, DrawList, Fill, FillKind, Icon, Item, Outline, Shadow, Text,
 };
 use flux_font::{Face, Font, Slant, Weight};
 use flux_math::{Point, Rect};
@@ -474,5 +474,40 @@ fn a_list_appended_comes_after_and_keeps_its_clips_inside_the_one_open() {
             both,
             both
         ]
+    );
+}
+
+const SHADE: Shadow = Shadow {
+    blur: 8.0,
+    right: 1.0,
+    down: 4.0,
+    color: Color::new(0.0, 0.0, 0.0, 0.5),
+};
+
+#[test]
+fn a_shadow_is_an_item_of_its_own_and_no_rect() {
+    let mut list = DrawList::new();
+    let cast = Rect::new(10.0, 10.0, 20.0, 20.0);
+    list.shadow(cast, 6.0, SHADE);
+    list.rounded(cast, 6.0, RED);
+    assert_eq!(list.shadows().collect::<Vec<_>>(), [(cast, 6.0, SHADE)]);
+    assert_eq!(list.rects().collect::<Vec<_>>(), [(cast, RED)]);
+    assert_eq!(list.shaped().count(), 1);
+    assert!(matches!(list.items()[0], Item::Shadow { .. }));
+}
+
+#[test]
+fn a_shadow_zoomed_spreads_and_falls_as_many_times_as_far() {
+    let mut list = DrawList::new();
+    list.shadow(Rect::new(10.0, 10.0, 20.0, 20.0), 6.0, SHADE);
+    let twice = Shadow {
+        blur: 16.0,
+        right: 2.0,
+        down: 8.0,
+        ..SHADE
+    };
+    assert_eq!(
+        list.zoomed(2.0).shadows().collect::<Vec<_>>(),
+        [(Rect::new(20.0, 20.0, 40.0, 40.0), 12.0, twice)]
     );
 }

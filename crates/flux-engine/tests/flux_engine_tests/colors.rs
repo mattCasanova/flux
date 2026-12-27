@@ -126,7 +126,7 @@ fn a_program_is_told_the_color_its_cell_is_drawn_in() {
         .iter()
         .filter_map(|item| match item {
             Item::CellGrid(grid) => Some(grid),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .flat_map(|grid| &grid.rows)
         .flat_map(|row| &row.cells)

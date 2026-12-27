@@ -163,6 +163,7 @@ impl View for Sheet {
         let (ui, text) = (&context.theme.ui, context.text);
         let (sections, foot) = (sections(context.keymap), foot(context.keymap));
         let layout = Self::layout(&sections, &foot, bounds, text);
+        card::shadow(layout.card, MENU_RADIUS, list);
         card::ground(layout.card, MENU_RADIUS, ui, list);
         let left = layout.card.origin.x + SHEET_PADDING;
         let across = layout.card.size.width - 2.0 * SHEET_PADDING;

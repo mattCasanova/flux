@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use flux_color::Color;
+use flux_drawlist::Shadow;
 
 // The old Flux's title bar: its height, and its sidebar button's
 // 16-point icon with the room on each side of it.
@@ -14,6 +15,14 @@ pub(crate) const WASH_RADIUS: f32 = 4.0;
 // How near a floating card comes to the edges of what it floats over, and a
 // menu to what it is for.
 pub(crate) const CARD_MARGIN: f32 = 4.0;
+// The old Flux's shadow under what floats: how far it spreads, how far it
+// falls, and how dark it is.
+pub(crate) const CARD_SHADOW: Shadow = Shadow {
+    blur: 28.0,
+    right: 0.0,
+    down: 10.0,
+    color: Color::new(0.0, 0.0, 0.0, 0.5),
+};
 // The old Flux had no tooltips, so these are Flux's own: smaller text
 // than a row's, the room around it, between a name and its keys, and
 // under the button.
@@ -30,6 +39,12 @@ pub(crate) const NOTICE_HEIGHT: f32 = 28.0;
 pub(crate) const NOTICE_PADDING: f32 = 14.0;
 pub(crate) const NOTICE_MARGIN: f32 = 8.0;
 pub(crate) const NOTICE_RADIUS: f32 = 7.0;
+pub(crate) const NOTICE_SHADOW: Shadow = Shadow {
+    blur: 12.0,
+    right: 0.0,
+    down: 4.0,
+    color: Color::new(0.0, 0.0, 0.0, 0.35),
+};
 pub(crate) const CUT_MARK: char = '…';
 // What stands for a character that would not show as itself, or is no text.
 pub(crate) const NO_TEXT: char = '\u{fffd}';
@@ -209,6 +224,8 @@ pub(crate) const DOT_REACH: f32 = 3.0;
 pub(crate) const DOT_RING: f32 = 2.0;
 // The old Flux's: its rows' inset and padding, and its interface text.
 pub(crate) const ROW_INSET: f32 = 6.0;
+// The corners of the mark behind the tab in front, and the row pointed at.
+pub(crate) const ROW_RADIUS: f32 = 7.0;
 pub(crate) const ROW_PADDING: f32 = 10.0;
 // The old Flux's: between a row's icon and its title.
 pub(crate) const ROW_ICON_GAP: f32 = 10.0;
@@ -245,7 +262,7 @@ pub(crate) const MENU_BAR_LEAST: f32 = 12.0;
 // at, the room inside its edge and between its name and what is under it, the
 // most lines its name is given, a line's height under that, and that text's
 // size.
-pub(crate) const DETAIL_AWAY: f32 = 9.0;
+pub(crate) const DETAIL_AWAY: f32 = 6.0;
 pub(crate) const DETAIL_WIDTH: f32 = 300.0;
 pub(crate) const DETAIL_LEAST_WIDTH: f32 = 150.0;
 pub(crate) const DETAIL_PADDING: f32 = 12.0;

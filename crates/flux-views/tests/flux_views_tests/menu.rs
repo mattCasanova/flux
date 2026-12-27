@@ -30,7 +30,10 @@ const MARGIN: f32 = 4.0;
 const BAR: f32 = 3.0;
 // The card beside the menu: how far from it, how wide, the room inside its
 // edge, and a line's height under its name.
-const AWAY: f32 = 9.0;
+const AWAY: f32 = 6.0;
+// A line of the card's name: 13 points of Flux's own words, whatever the
+// terminal's lines are set to.
+const NAME_LINE: f32 = 13.0 * 1.3;
 const DETAIL: f32 = 300.0;
 const DETAIL_PAD: f32 = 12.0;
 const FACT_ROW: f32 = 22.0;
@@ -236,7 +239,7 @@ impl Scene {
             .skip_while(|item| !matches!(item, Item::Rect { rect, .. } if *rect == frame));
         let said = its_own.filter_map(|item| match item {
             Item::Text(text) => Some(text.clone()),
-            Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
         });
         Some((frame, said.collect()))
     }
@@ -453,7 +456,11 @@ fn one_with_a_title_is_as_wide_as_its_pane_over_the_whole_box_and_counts_from_th
     let list = scene.drawn();
     let mut labels = list.items().iter().filter_map(|item| match item {
         Item::Text(text) if text.content == "File" => Some(text.origin.x),
-        Item::Text(_) | Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+        Item::Text(_)
+        | Item::Rect { .. }
+        | Item::Shadow { .. }
+        | Item::Icon { .. }
+        | Item::CellGrid(_) => None,
     });
     let label = labels.next().expect("what a row says");
     assert!(label > card.right() - 60.0, "at the right: {label}");
@@ -532,7 +539,11 @@ fn rects_at(list: &DrawList, place: Rect) -> Vec<(Color, Option<Color>)> {
                 outline,
                 ..
             } if *rect == place => Some((*color, outline.map(|edge| edge.color))),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
+            Item::Rect { .. }
+            | Item::Shadow { .. }
+            | Item::Text(_)
+            | Item::Icon { .. }
+            | Item::CellGrid(_) => None,
         })
         .collect()
 }
@@ -540,7 +551,11 @@ fn rects_at(list: &DrawList, place: Rect) -> Vec<(Color, Option<Color>)> {
 fn rects_of(list: &DrawList, ground: Color) -> impl Iterator<Item = Rect> + '_ {
     list.items().iter().filter_map(move |item| match item {
         Item::Rect { rect, color, .. } if *color == ground => Some(*rect),
-        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
+        Item::Rect { .. }
+        | Item::Shadow { .. }
+        | Item::Text(_)
+        | Item::Icon { .. }
+        | Item::CellGrid(_) => None,
     })
 }
 
@@ -693,7 +708,7 @@ fn it_is_drawn_over_the_panes_and_under_a_notice() {
     });
     let names = items().rposition(|item| match item {
         Item::Text(text) => text.content.contains("00004"),
-        Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => false,
+        Item::Rect { .. } | Item::Shadow { .. } | Item::Icon { .. } | Item::CellGrid(_) => false,
     });
     let pill = items().position(|item| matches!(item, Item::Rect { color, .. } if *color == back));
     assert!(
@@ -770,8 +785,8 @@ fn a_file() -> (Vec<String>, Option<&'static str>) {
     (facts.map(str::to_owned).to_vec(), Some("rw-r--r--"))
 }
 
-// The name is a line as tall as a cell; under it a gap of four and three
-// lines of 22: 110 with the room inside its edge.
+// The name is a line of 16.9; under it a gap of four and three lines of 22:
+// 111, on a whole point, with the room inside its edge.
 #[test]
 fn what_is_known_of_the_row_chosen_is_on_a_card_right_of_the_menu_that_ends_where_it_does() {
     let scene = Scene {
@@ -783,7 +798,7 @@ fn what_is_known_of_the_row_chosen_is_on_a_card_right_of_the_menu_that_ends_wher
     let (frame, said) = scene.detail().expect("a card beside it");
     assert_eq!(
         frame,
-        Rect::new(card.right() + AWAY, card.bottom() - 110.0, DETAIL, 110.0)
+        Rect::new(card.right() + AWAY, card.bottom() - 111.0, DETAIL, 111.0)
     );
     let words: Vec<&str> = said.iter().map(|text| text.content.as_str()).collect();
     assert_eq!(
@@ -856,8 +871,8 @@ fn where_the_left_has_more_room_the_card_is_left_of_the_menu() {
 }
 
 // A pane 500 wide leaves the card 500 less the menu's 160, its four from the
-// pane's edge and three gaps of nine: 309 at most, and 300 is taken. One of 320
-// leaves 129, under the least it is shown at.
+// pane's edge and three gaps of six: 318 at most, and 300 is taken. One of 320
+// leaves 138, under the least it is shown at.
 #[test]
 fn it_is_no_wider_than_the_room_beside_the_menu_and_not_there_where_that_is_too_little() {
     let with_a_pane = |wide: f32| Scene {
@@ -897,7 +912,7 @@ fn a_long_name_is_on_three_lines_at_most_each_broken_after_a_slash() {
         "{}",
         lines[2]
     );
-    let tall = 2.0 * DETAIL_PAD + 3.0 * CELL.height;
+    let tall = 3.0_f32.mul_add(NAME_LINE, 2.0 * DETAIL_PAD).round();
     assert_eq!(frame.size.height.to_bits(), tall.to_bits());
 }
 
@@ -944,4 +959,31 @@ fn a_list_longer_than_its_view_has_a_bar_down_its_right_edge_where_its_rows_are(
 #[test]
 fn a_list_all_in_view_has_no_bar() {
     assert_eq!(Scene::new(Names::of(&["one", "two", "six"])).bar(), None);
+}
+
+// Each before either ground: a shadow drawn after a card would darken it.
+#[test]
+fn the_menu_and_the_card_beside_it_cast_their_shadows_under_them_both() {
+    let scene = Scene {
+        chosen: 1,
+        detail: Some(a_file()),
+        ..Scene::new(Names::of(&["one", "two", "six"]))
+    };
+    let list = scene.drawn();
+    let card = scene.card().expect("a card");
+    let (beside, _) = scene.detail().expect("a card beside it");
+    let cast: Vec<Rect> = list.shadows().map(|(rect, ..)| rect).collect();
+    assert_eq!(cast, [card, beside]);
+    let is_a_shadow = |item: &Item| matches!(item, Item::Shadow { .. });
+    let last_shadow = list.items().iter().rposition(is_a_shadow);
+    let first_ground = list
+        .items()
+        .iter()
+        .position(|item| matches!(item, Item::Rect { rect, .. } if *rect == card));
+    assert!(
+        last_shadow < first_ground,
+        "{last_shadow:?} {first_ground:?}"
+    );
+    let alone = Scene::new(Names::of(&["one", "two"]));
+    assert_eq!(alone.drawn().shadows().count(), 1);
 }

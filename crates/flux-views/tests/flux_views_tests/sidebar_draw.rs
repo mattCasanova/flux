@@ -172,6 +172,13 @@ fn the_row_under_the_pointer_is_marked_fainter_than_the_one_in_front() {
     assert_ne!(faint, ui.tab_bg);
     let marks: Vec<_> = marks(&list).collect();
     assert_eq!(marks, [(SECOND_ROW, ui.tab_focused_bg), (THIRD_ROW, faint)]);
+    // The old Flux's corners, seven points round.
+    for row in [SECOND_ROW, THIRD_ROW] {
+        let round = list.shaped().any(|(rect, radius, edge)| {
+            rect == row && radius.to_bits() == 7.0_f32.to_bits() && edge.is_none()
+        });
+        assert!(round, "{row:?}");
+    }
     let colors: Vec<Color> = titles(&list).map(|text| text.color).collect();
     assert_eq!(colors, [ui.tab_text, ui.tab_focused_text, ui.tab_text]);
 }

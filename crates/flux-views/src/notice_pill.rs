@@ -3,7 +3,9 @@ use flux_font::{Font, Measure, Weight};
 use flux_math::{Point, Rect};
 use flux_notices::{Notice, Tone};
 
-use crate::constants::{NOTICE_HEIGHT, NOTICE_MARGIN, NOTICE_PADDING, NOTICE_RADIUS, TEXT_SIZE};
+use crate::constants::{
+    NOTICE_HEIGHT, NOTICE_MARGIN, NOTICE_PADDING, NOTICE_RADIUS, NOTICE_SHADOW, TEXT_SIZE,
+};
 use crate::fit;
 use crate::hit::Hit;
 use crate::view::{Context, View};
@@ -63,6 +65,7 @@ impl View for NoticePill<'_> {
             Tone::Warning => (ui.notice_bg, ui.notice_text),
             Tone::Info => (ui.popup_selected_bg, ui.popup_selected_text),
         };
+        list.shadow(layout.frame, NOTICE_RADIUS, NOTICE_SHADOW);
         list.rounded(layout.frame, NOTICE_RADIUS, back);
         list.text(Text {
             content: layout.words,
@@ -106,6 +109,12 @@ mod tests {
         let list = drawn(&Notice::warning("no room".to_owned()), AREA);
         let frames: Vec<Rect> = list.rects().map(|(rect, _)| rect).collect();
         assert_eq!(frames, [Rect::new(578.0, 42.0, 74.0, 28.0)]);
+        // The old Flux's shadow under it, smaller than a card's.
+        let cast: Vec<_> = list
+            .shadows()
+            .map(|(rect, _, shade)| (rect, shade.blur.to_bits(), shade.down.to_bits()))
+            .collect();
+        assert_eq!(cast, [(frames[0], 12.0_f32.to_bits(), 4.0_f32.to_bits())]);
         let words: Vec<(&str, Point)> = list
             .texts()
             .map(|text| (text.content.as_str(), text.origin))

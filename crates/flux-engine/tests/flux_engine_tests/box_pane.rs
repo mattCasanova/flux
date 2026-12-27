@@ -251,7 +251,7 @@ impl Pane {
                 Item::CellGrid(grid) => clip
                     .filter(|clip| is_a_foot(clip.bottom()) && !is_a_mark(*clip))
                     .map(|clip| (grid.clone(), clip)),
-                Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+                Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })
             .collect()
     }
@@ -310,7 +310,7 @@ impl Pane {
                         row.push_str(&text.content);
                     }
                 }
-                Item::Rect { .. } | Item::Text(_) | Item::CellGrid(_) => {}
+                Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::CellGrid(_) => {}
             }
         }
         Some(rows)
@@ -325,7 +325,11 @@ impl Pane {
         its_own
             .filter_map(|item| match item {
                 Item::Text(text) if text.font.face != Face::Mono => Some(text.content.clone()),
-                Item::Text(_) | Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+                Item::Text(_)
+                | Item::Rect { .. }
+                | Item::Shadow { .. }
+                | Item::Icon { .. }
+                | Item::CellGrid(_) => None,
             })
             .collect()
     }

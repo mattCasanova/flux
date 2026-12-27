@@ -126,7 +126,8 @@ fn the_plus_over_the_icons_is_hit_marked_and_has_its_tooltip() {
         .shaped()
         .map(|(rect, ..)| rect)
         .collect();
-    assert_eq!(washes, [Rect::new(10.0, 37.0, 28.0, 28.0)]);
+    // After it, the mark behind the tab in front.
+    assert_eq!(washes.first(), Some(&Rect::new(10.0, 37.0, 28.0, 28.0)));
     let mut window = DrawList::new();
     Root {
         sidebar: &RAIL,

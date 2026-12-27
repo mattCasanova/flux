@@ -174,7 +174,16 @@ mod tests {
         assert_ne!(pill, BACKGROUND, "left of its words, inside it");
         assert_eq!(frame.pixel(225, 44), Some(pill), "and right of them");
         assert_eq!(frame.pixel(200, 38), Some(BACKGROUND), "above it");
-        assert_eq!(frame.pixel(200, 74), Some(BACKGROUND), "below it");
+        // Its shadow falls under it, 12 points of spread from 4 down, and is
+        // gone past that.
+        let under = frame.pixel(200, 74).expect("a pixel");
+        let darker = under
+            .iter()
+            .zip(BACKGROUND)
+            .take(3)
+            .all(|(shade, bare)| *shade < bare);
+        assert!(darker, "{under:?} is its shadow");
+        assert_eq!(frame.pixel(200, 90), Some(BACKGROUND), "below its shadow");
         assert_eq!(frame.pixel(100, 56), Some(BACKGROUND), "beside it");
         let inked = (180..220).any(|x| frame.pixel(x, 57).is_some_and(|ink| ink != pill));
         assert!(inked, "its words are on it");

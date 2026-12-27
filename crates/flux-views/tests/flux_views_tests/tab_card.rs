@@ -223,7 +223,7 @@ fn the_card_is_beside_the_sidebar_level_with_its_row_and_says_all_of_the_tab() {
     assert_eq!(
         said,
         [
-            ("~/src/orbit", 248.0),
+            ("~/src/orbit", 265.0),
             ("main", 265.0),
             ("cargo build", 265.0),
             ("Terminal", 265.0),
@@ -240,6 +240,7 @@ fn the_card_is_beside_the_sidebar_level_with_its_row_and_says_all_of_the_tab() {
     assert_eq!(
         icons,
         [
+            (Icon::FolderFilled, Point::new(248.0, 183.0), ui.input_text),
             (Icon::GitBranch, Point::new(248.0, 205.0), ui.input_text),
             (Icon::ChevronRight, Point::new(248.0, 227.0), ui.input_text),
             (Icon::SquareTerminal, Point::new(248.0, 249.0), ui.input_dim),
@@ -359,4 +360,15 @@ fn a_count_that_would_take_half_the_card_is_left_off() {
         texts.last().map(|text| text.content.as_str()),
         Some("Terminal")
     );
+}
+
+#[test]
+fn the_card_casts_a_shadow_and_with_no_card_there_is_none() {
+    let given = three();
+    let says = building();
+    let list = drawn(&given, &says, Some(ON_THE_THIRD_ROW));
+    let frame = card(&list, &given).expect("a card");
+    let cast: Vec<Rect> = list.shadows().map(|(rect, ..)| rect).collect();
+    assert_eq!(cast, [frame]);
+    assert_eq!(drawn(&given, &says, None).shadows().count(), 0);
 }

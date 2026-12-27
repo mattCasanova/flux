@@ -9,7 +9,7 @@ use crate::cell_grid;
 use crate::clip::Clipped;
 use crate::glyphs::{Glyph, Glyphs, Line};
 use crate::icons::Icons;
-use crate::quad::{PixelRect, Quad, Shape};
+use crate::quad::{PixelRect, Quad, Shape, shadow_quad};
 
 // A draw list's items as the quads that draw them, in the list's
 // order. It borrows what of the renderer that takes for the length of
@@ -43,6 +43,14 @@ impl ToQuads<'_> {
                     shape: Shape::from_points(*radius, *outline, self.scale),
                     clip: PixelRect::EVERYWHERE,
                 }),
+                Item::Shadow {
+                    rect,
+                    radius,
+                    shadow,
+                } => {
+                    let white = self.atlas.white();
+                    out.extend(shadow_quad(*rect, *radius, *shadow, self.scale, white));
+                }
                 Item::Text(text) => out.extend(self.text_quads(text)),
                 Item::Icon { icon, rect, color } => {
                     out.extend(self.icon_quad(*icon, *rect, *color));

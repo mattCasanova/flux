@@ -4,7 +4,8 @@ struct Quad {
     @location(1) uv: vec4<f32>,      // left, top, right, bottom, in the atlas
     @location(2) color: vec4<f32>,
     // x: 1 for a glyph with colors of its own. For a box, in pixels:
-    // y its corner radius, z the width of its border.
+    // y its corner radius, z the width of its border. w, in pixels, is
+    // how far a shadow spreads: the quad is then no box but its shadow.
     @location(3) kind: vec4<f32>,
     @location(4) size: vec4<f32>,    // width, height, in pixels
     @location(5) border_color: vec4<f32>,
@@ -80,6 +81,19 @@ fn fs_main(vertex: Vertex) -> @location(0) vec4<f32> {
     }
     let radius = vertex.kind.y;
     let border = vertex.kind.z;
+    let blur = vertex.kind.w;
+    if (blur > 0.0) {
+        // The old Flux's shadow: the quad is the box that casts it
+        // grown by `blur` on every side, and the color fades out
+        // across that margin.
+        let spread = vertex.size * 0.5;
+        let casts = max(spread - vec2<f32>(blur, blur), vec2<f32>(0.0, 0.0));
+        let corner = min(radius, min(casts.x, casts.y));
+        let from_edge = round_box(vertex.local - spread, casts, corner);
+        let fade = 1.0 - smoothstep(-blur, blur, from_edge);
+        let shade = vertex.color.a * fade * fade;
+        return vec4<f32>(vertex.color.rgb * shade, shade);
+    }
     if (radius <= 0.0 && border <= 0.0) {
         let alpha = vertex.color.a * texel.a;
         return vec4<f32>(vertex.color.rgb * alpha, alpha);

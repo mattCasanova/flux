@@ -4,7 +4,7 @@ use flux_font::{Font, Measure};
 use flux_math::{Point, Rect};
 use flux_theme::UiColors;
 
-use crate::constants::{CARD_MARGIN, LINE};
+use crate::constants::{CARD_MARGIN, CARD_SHADOW, LINE};
 
 // What floats over the rest lies on one ground and keeps inside what it floats
 // over by one rule, so a menu, a tooltip and what is said beside a row look
@@ -16,6 +16,12 @@ pub(crate) fn ground(frame: Rect, radius: f32, ui: &UiColors, list: &mut DrawLis
         color: ui.divider,
     };
     list.outlined(frame, radius, ui.popup_bg, Some(edge));
+}
+
+// What a card casts on what it floats over. Before its ground, and before
+// the ground of a card beside it, so neither is darkened by the other's.
+pub(crate) fn shadow(frame: Rect, radius: f32, list: &mut DrawList) {
+    list.shadow(frame, radius, CARD_SHADOW);
 }
 
 // Where a card so wide is, that would start at `starts`: no nearer either side
@@ -56,7 +62,7 @@ mod tests {
     use flux_math::Rect;
     use flux_testscene::given;
 
-    use super::{ground, kept_in};
+    use super::{ground, kept_in, shadow};
 
     const WITHIN: Rect = Rect::new(100.0, 0.0, 400.0, 300.0);
 
@@ -76,6 +82,24 @@ mod tests {
             list.shaped().collect::<Vec<_>>(),
             [(frame, 10.0, Some(edge))]
         );
+    }
+
+    // The old Flux's: 28 points of spread, 10 down, half black.
+    #[test]
+    fn it_casts_a_soft_shadow_that_falls_under_it() {
+        let frame = Rect::new(120.0, 40.0, 200.0, 80.0);
+        let mut list = DrawList::new();
+        shadow(frame, 10.0, &mut list);
+        let cast: Vec<_> = list.shadows().collect();
+        let [(rect, radius, shade)] = cast[..] else {
+            panic!("one shadow: {cast:?}");
+        };
+        assert_eq!((rect, radius.to_bits()), (frame, 10.0_f32.to_bits()));
+        assert_eq!(
+            [shade.blur, shade.right, shade.down, shade.color.a].map(f32::to_bits),
+            [28.0_f32, 0.0, 10.0, 0.5].map(f32::to_bits)
+        );
+        assert_eq!(list.rects().count(), 0);
     }
 
     #[test]

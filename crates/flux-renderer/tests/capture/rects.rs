@@ -1,5 +1,5 @@
 use flux_color::Color;
-use flux_drawlist::{DrawList, Outline};
+use flux_drawlist::{DrawList, Outline, Shadow};
 use flux_math::{PixelSize, Rect, Scale};
 
 use crate::helpers::{BLUE, BLUE_INK, RED, RED_INK, WHITE, capture, capture_at};
@@ -188,4 +188,62 @@ fn on_retina_a_rect_covers_twice_the_pixels() {
     assert_eq!(frame.pixel(29, 29), Some(RED), "bottom right corner");
     assert_eq!(frame.pixel(9, 10), Some(WHITE), "left of it");
     assert_eq!(frame.pixel(30, 29), Some(WHITE), "right of it");
+}
+
+const SHADE: Shadow = Shadow {
+    blur: 8.0,
+    right: 0.0,
+    down: 0.0,
+    color: Color::new(0.0, 0.0, 0.0, 1.0),
+};
+
+fn gray(frame: &flux_renderer::Frame, x: u32, y: u32) -> u8 {
+    let [red, green, blue, _] = frame.pixel(x, y).expect("inside the frame");
+    assert_eq!(
+        (red, green),
+        (green, blue),
+        "a black shadow on white is gray"
+    );
+    red
+}
+
+// Black on white: the darker, the more of the shadow.
+#[test]
+fn a_shadow_is_darkest_under_its_box_and_fades_to_nothing_past_its_blur() {
+    let mut list = DrawList::new();
+    list.shadow(Rect::new(24.0, 16.0, 16.0, 16.0), 0.0, SHADE);
+    let Some(frame) = capture(64, 48, &list) else {
+        return;
+    };
+    let across: Vec<u8> = [32, 39, 42, 46].map(|x| gray(&frame, x, 24)).into();
+    assert!(across.is_sorted(), "{across:?} lightens going out");
+    assert!(across[0] < 80, "{} is dark under the box", across[0]);
+    assert!(across[3] > 200, "{} is nearly gone", across[3]);
+    assert_eq!(frame.pixel(49, 24), Some(WHITE));
+    assert_eq!(frame.pixel(32, 41), Some(WHITE));
+    assert_eq!(frame.pixel(14, 24), Some(WHITE));
+}
+
+#[test]
+fn a_shadow_falls_as_far_down_as_it_is_told() {
+    let mut list = DrawList::new();
+    let fallen = Shadow { down: 6.0, ..SHADE };
+    list.shadow(Rect::new(24.0, 10.0, 16.0, 16.0), 0.0, fallen);
+    let Some(frame) = capture(64, 48, &list) else {
+        return;
+    };
+    assert!(gray(&frame, 32, 36) < gray(&frame, 32, 4));
+    assert_eq!(frame.pixel(32, 41), Some(WHITE));
+}
+
+#[test]
+fn a_box_lies_on_its_shadow() {
+    let mut list = DrawList::new();
+    list.shadow(BOX, 0.0, SHADE);
+    list.rect(BOX, RED_INK);
+    let Some(frame) = capture(64, 48, &list) else {
+        return;
+    };
+    assert_eq!(frame.pixel(20, 20), Some(RED));
+    assert!(gray(&frame, 32, 20) < 255);
 }

@@ -109,7 +109,7 @@ fn the_terminals_font_and_the_theme_are_drawn_as_the_file_says_now() {
         .iter()
         .filter_map(|item| match item {
             Item::CellGrid(grid) => Some(grid.size),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect();
     assert!(!sizes.is_empty(), "a pane draws its rows");

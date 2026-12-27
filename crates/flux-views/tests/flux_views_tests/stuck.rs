@@ -81,7 +81,7 @@ fn across(list: &DrawList, place: Rect) -> Vec<(f32, f32, Color)> {
 fn last_grid(list: &DrawList, place: Rect) -> (f32, usize, bool) {
     let mut grids = list.items().iter().filter_map(|item| match item {
         Item::CellGrid(grid) => Some(grid),
-        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
     });
     let grid = grids.next_back().expect("a grid");
     let cells = &grid.rows[0].cells;
@@ -139,7 +139,7 @@ fn one_the_next_header_pushes_off_is_cut_at_the_panes_top_and_has_no_rule() {
     assert!((down - (STRIP - CELL.height)).abs() < 0.01, "{down}");
     let clips = list.clipped().filter_map(|(item, clip)| match item {
         Item::CellGrid(_) => clip,
-        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
     });
     assert_eq!(clips.last(), Some(place), "shown only inside the pane");
 }

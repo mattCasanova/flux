@@ -39,7 +39,7 @@ fn cursors(router: &Router) -> Vec<Vec<Fill>> {
                     .cloned()
                     .collect(),
             ),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect()
 }
@@ -135,7 +135,7 @@ fn the_character_under_the_block_is_drawn_in_the_theme_s_cursor_text() {
         .iter()
         .filter_map(|item| match item {
             Item::CellGrid(grid) => Some(grid.rows[0].cells.clone()),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .flatten()
         .collect();
@@ -292,7 +292,7 @@ fn a_test_card_s_cursor_is_on_the_last_figure_of_its_size() {
             .iter()
             .filter_map(|item| match item {
                 Item::CellGrid(grid) => Some(grid),
-                Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+                Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
             })
             .collect();
         assert_eq!(grids.len(), 1);

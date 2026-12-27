@@ -22,6 +22,16 @@ pub struct Outline {
     pub color: Color,
 }
 
+// What a box casts on what is under it: how far it spreads past the box's
+// edge, fading as it goes, and how far right and down of the box it falls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub blur: f32,
+    pub right: f32,
+    pub down: f32,
+    pub color: Color,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     Rect {
@@ -29,6 +39,12 @@ pub enum Item {
         color: Color,
         radius: f32,
         outline: Option<Outline>,
+    },
+    // `rect` is the box that casts it, and `radius` that box's corners.
+    Shadow {
+        rect: Rect,
+        radius: f32,
+        shadow: Shadow,
     },
     Text(Text),
     Icon {
@@ -94,6 +110,15 @@ impl DrawList {
         });
     }
 
+    // Added before the box that casts it, which then lies on it.
+    pub fn shadow(&mut self, rect: Rect, radius: f32, shadow: Shadow) {
+        self.add(Item::Shadow {
+            rect,
+            radius,
+            shadow,
+        });
+    }
+
     pub fn text(&mut self, text: Text) {
         self.add(Item::Text(text));
     }
@@ -127,6 +152,17 @@ impl DrawList {
                     if let Some(outline) = outline {
                         outline.width *= by;
                     }
+                }
+                Item::Shadow {
+                    rect,
+                    radius,
+                    shadow,
+                } => {
+                    *rect = rect.scaled(by);
+                    *radius *= by;
+                    shadow.blur *= by;
+                    shadow.right *= by;
+                    shadow.down *= by;
                 }
                 Item::Text(text) => {
                     text.origin = text.origin.scaled(by);
@@ -166,7 +202,7 @@ impl DrawList {
     pub fn rects(&self) -> impl Iterator<Item = (Rect, Color)> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Rect { rect, color, .. } => Some((*rect, *color)),
-            Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
+            Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
     }
 
@@ -179,6 +215,21 @@ impl DrawList {
                 outline,
                 ..
             } if *radius > 0.0 || outline.is_some() => Some((*rect, *radius, *outline)),
+            Item::Rect { .. }
+            | Item::Shadow { .. }
+            | Item::Text(_)
+            | Item::Icon { .. }
+            | Item::CellGrid(_) => None,
+        })
+    }
+
+    pub fn shadows(&self) -> impl Iterator<Item = (Rect, f32, Shadow)> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            Item::Shadow {
+                rect,
+                radius,
+                shadow,
+            } => Some((*rect, *radius, *shadow)),
             Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
     }
@@ -186,21 +237,21 @@ impl DrawList {
     pub fn texts(&self) -> impl Iterator<Item = &Text> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Text(text) => Some(text),
-            Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
     }
 
     pub fn icons(&self) -> impl Iterator<Item = (Icon, Rect, Color)> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Icon { icon, rect, color } => Some((*icon, *rect, *color)),
-            Item::Rect { .. } | Item::Text(_) | Item::CellGrid(_) => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::CellGrid(_) => None,
         })
     }
 
     pub fn cell_grids(&self) -> impl Iterator<Item = &CellGrid> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::CellGrid(grid) => Some(grid),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
     }
 

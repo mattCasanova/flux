@@ -69,7 +69,7 @@ fn beside(pane: &Pane) -> Vec<String> {
     its_own
         .filter_map(|item| match item {
             Item::Text(text) => Some(text.content.clone()),
-            Item::Rect { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Icon { .. } | Item::CellGrid(_) => None,
         })
         .collect()
 }

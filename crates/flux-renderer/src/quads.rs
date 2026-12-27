@@ -198,6 +198,7 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
             radius,
             border,
             border_color,
+            blur,
         } = quad.shape;
         let quad_width = quad.area.right - quad.area.left;
         let quad_height = quad.area.bottom - quad.area.top;
@@ -217,7 +218,7 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
             kind,
             radius,
             border,
-            0.0,
+            blur,
             quad_width,
             quad_height,
             0.0,
@@ -278,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn each_quad_is_corners_atlas_color_kind_size_border_and_clip_in_little_endian() {
+    fn each_quad_is_corners_atlas_color_kind_blur_size_border_and_clip_in_little_endian() {
         let quad = Quad {
             area: WHOLE,
             uv: Uv {
@@ -293,6 +294,7 @@ mod tests {
                 radius: 4.0,
                 border: 1.5,
                 border_color: Color::new(0.1, 0.2, 0.3, 0.4),
+                blur: 2.5,
             },
             clip: PixelRect {
                 left: 10.0,
@@ -310,7 +312,7 @@ mod tests {
             .collect();
         let one = [
             -1.0, 1.0, 1.0, -1.0, 0.125, 0.25, 0.375, 0.5, 0.25, 0.5, 0.75, 1.0, 1.0, 4.0, 1.5,
-            0.0, 800.0, 600.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.4, 10.0, 20.0, 300.0, 400.0,
+            2.5, 800.0, 600.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.4, 10.0, 20.0, 300.0, 400.0,
         ];
         assert_eq!(floats, [one, one].concat());
     }

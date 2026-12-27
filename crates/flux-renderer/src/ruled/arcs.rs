@@ -28,6 +28,7 @@ impl Bend {
                 radius: f32_from_u32(self.radius),
                 border: f32_from_u32(self.thick),
                 border_color: color,
+                blur: 0.0,
             },
             clip: seen,
         }

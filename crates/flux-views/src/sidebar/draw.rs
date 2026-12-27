@@ -321,8 +321,9 @@ mod tests {
     fn the_pointer_on_the_plus_marks_it_and_gives_its_tooltip() {
         let given = given();
         let list = drawn_under(&given, Some(ON_THE_PLUS));
+        // After it, the mark behind the tab in front.
         let washes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
-        assert_eq!(washes, [Rect::new(10.0, 37.0, 28.0, 28.0)]);
+        assert_eq!(washes.first(), Some(&Rect::new(10.0, 37.0, 28.0, 28.0)));
         let tip = tooltip(BOUNDS, given.context(Some(ON_THE_PLUS)));
         assert_eq!(tip.map(|tip| tip.action), Some(Action::NewTab));
         assert_eq!(tooltip(BOUNDS, given.context(None)), None);

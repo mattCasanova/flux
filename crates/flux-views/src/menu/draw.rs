@@ -265,6 +265,10 @@ impl View for MenuView<'_> {
         };
         let ui = &context.theme.ui;
         let detail = self.beside(&layout, bounds, context.text);
+        card::shadow(layout.card, MENU_RADIUS, list);
+        if let Some(detail) = &detail {
+            card::shadow(detail.frame, MENU_RADIUS, list);
+        }
         card::ground(layout.card, MENU_RADIUS, ui, list);
         if let Some(bar) = self.bar(&layout) {
             list.rounded(bar, MENU_BAR_WIDTH / 2.0, ui.divider);

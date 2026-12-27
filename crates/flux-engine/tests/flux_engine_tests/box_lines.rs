@@ -60,7 +60,7 @@ fn above(pane: &Pane) -> (Vec<String>, f32) {
             let rows = text_of(grid).split('\n').map(str::to_owned).collect();
             Some((rows, clip.bottom()))
         }
-        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
     });
     // With nothing over it all that is blank, and no rows are drawn.
     let line = list.rects().map(|(rect, _)| rect).find(|rect| {

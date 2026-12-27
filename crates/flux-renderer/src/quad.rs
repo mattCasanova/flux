@@ -1,5 +1,5 @@
 use flux_color::Color;
-use flux_drawlist::Outline;
+use flux_drawlist::{Outline, Shadow};
 use flux_math::{Rect, Scale};
 
 use crate::atlas::Uv;
@@ -58,12 +58,15 @@ impl PixelRect {
 }
 
 // A box's round corners and the border just inside its edge, in
-// pixels, as the old Flux's shader drew them.
+// pixels, as the old Flux's shader drew them. With a blur the quad is a
+// shadow and no box: the box that casts it, grown by the blur on every
+// side, its color fading out across that margin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Shape {
     pub(crate) radius: f32,
     pub(crate) border: f32,
     pub(crate) border_color: Color,
+    pub(crate) blur: f32,
 }
 
 impl Shape {
@@ -71,6 +74,7 @@ impl Shape {
         radius: 0.0,
         border: 0.0,
         border_color: Color::new(0.0, 0.0, 0.0, 0.0),
+        blur: 0.0,
     };
 
     // Not on whole pixels: the shader fades a corner's edge across
@@ -80,8 +84,50 @@ impl Shape {
             radius: scale.pixels(radius).max(0.0),
             border: outline.map_or(0.0, |outline| scale.pixels(outline.width).max(0.0)),
             border_color: outline.map_or(Self::SQUARE.border_color, |outline| outline.color),
+            blur: 0.0,
         }
     }
+}
+
+// The quad of a shadow, cast by a box at `rect` in points. None with no
+// blur: a shadow with a hard edge is a second box.
+pub(crate) fn shadow_quad(
+    rect: Rect,
+    radius: f32,
+    shadow: Shadow,
+    scale: Scale,
+    uv: Uv,
+) -> Option<Quad> {
+    let blur = scale.pixels(shadow.blur);
+    if blur <= 0.0 {
+        return None;
+    }
+    let cast = PixelRect::from_points(
+        Rect::new(
+            rect.origin.x + shadow.right,
+            rect.origin.y + shadow.down,
+            rect.size.width,
+            rect.size.height,
+        ),
+        scale,
+    );
+    Some(Quad {
+        area: PixelRect {
+            left: cast.left - blur,
+            top: cast.top - blur,
+            right: cast.right + blur,
+            bottom: cast.bottom + blur,
+        },
+        uv,
+        color: shadow.color,
+        own_colors: false,
+        shape: Shape {
+            radius: scale.pixels(radius).max(0.0),
+            blur,
+            ..Shape::SQUARE
+        },
+        clip: PixelRect::EVERYWHERE,
+    })
 }
 
 // A rect, a glyph or an icon, as the GPU draws it: an area of the
@@ -102,10 +148,11 @@ pub(crate) struct Quad {
 #[cfg(test)]
 mod tests {
     use flux_color::Color;
-    use flux_drawlist::Outline;
+    use flux_drawlist::{Outline, Shadow};
     use flux_math::{Rect, Scale};
 
-    use super::{PixelRect, Shape};
+    use super::{PixelRect, Shape, shadow_quad};
+    use crate::atlas::Uv;
 
     const WHOLE: PixelRect = PixelRect {
         left: 0.0,
@@ -156,7 +203,46 @@ mod tests {
                 radius: 8.0,
                 border: 2.0,
                 border_color: Color::WHITE,
+                blur: 0.0,
             }
+        );
+    }
+
+    const SHADE: Shadow = Shadow {
+        blur: 6.0,
+        right: 1.0,
+        down: 4.0,
+        color: Color::new(0.0, 0.0, 0.0, 0.5),
+    };
+
+    #[test]
+    fn a_shadow_is_its_box_moved_and_grown_by_its_blur_in_pixels() {
+        let cast = Rect::new(10.0, 20.0, 30.0, 40.0);
+        let quad = shadow_quad(cast, 5.0, SHADE, Scale(2.0), Uv::default());
+        let quad = quad.expect("a shadow with a blur");
+        assert_eq!(
+            quad.area,
+            PixelRect {
+                left: 10.0,
+                top: 36.0,
+                right: 94.0,
+                bottom: 140.0,
+            }
+        );
+        assert_eq!(
+            (quad.shape.radius, quad.shape.blur, quad.shape.border),
+            (10.0, 12.0, 0.0)
+        );
+        assert_eq!(quad.color, SHADE.color);
+    }
+
+    #[test]
+    fn with_no_blur_there_is_no_shadow() {
+        let cast = Rect::new(10.0, 20.0, 30.0, 40.0);
+        let hard = Shadow { blur: 0.0, ..SHADE };
+        assert_eq!(
+            shadow_quad(cast, 5.0, hard, Scale(2.0), Uv::default()),
+            None
         );
     }
 

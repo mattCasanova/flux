@@ -431,3 +431,12 @@ fn the_sheet_is_its_own_to_press_and_nothing_under_it_is() {
     assert_eq!(hit(ON_A_TAB_S_ROW), None);
     assert_eq!(hit(Point::new(1100.0, 700.0)), None);
 }
+
+#[test]
+fn the_sheet_casts_a_shadow_on_what_is_dimmed_under_it() {
+    let given = given_tabs(1, 0);
+    let list = sheet_drawn(&given, Rect::new(0.0, 0.0, 1200.0, 800.0));
+    let frame = card(&list, &given).expect("a card");
+    let cast: Vec<Rect> = list.shadows().map(|(rect, ..)| rect).collect();
+    assert_eq!(cast, [frame]);
+}

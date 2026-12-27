@@ -922,7 +922,7 @@ fn has_an_open_box(router: &Router) -> bool {
     let list = router.draw_list(handed());
     let mut grids = list.items().iter().rev().filter_map(|item| match item {
         Item::CellGrid(grid) => Some(grid),
-        Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+        Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
     });
     let has_a_caret = grids.next().is_some_and(|line| !line.fills.is_empty());
     let is_the_mark = |cell: &flux_drawlist::Cell| match &cell.text {

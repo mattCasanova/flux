@@ -8,7 +8,8 @@ use super::words::{BRANCH_MARK, FIRST_FONT, SECOND_FONT, Words};
 use super::{Sidebar, found};
 use crate::constants::{
     BRANCH_ICON, DOT, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP, ROW_HEIGHT,
-    ROW_ICON_GAP, ROW_INSET, ROW_PADDING, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
+    ROW_ICON_GAP, ROW_INSET, ROW_PADDING, ROW_RADIUS, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING,
+    WORDS_SHOW_FROM,
 };
 use crate::fit;
 use crate::row_says::Dot;
@@ -42,7 +43,7 @@ pub(super) fn draw(
         let pointed_at = context.pointer.is_some_and(|at| row.contains(at));
         let look = Look::of(context.theme, index == tabs.current(), pointed_at);
         if let Some(mark) = look.mark {
-            list.rect(row, mark);
+            list.rounded(row, ROW_RADIUS, mark);
         }
         let says = context.frames.row(tab);
         let icon = icon_place(row);

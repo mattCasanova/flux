@@ -231,7 +231,7 @@ fn above_the_pane(router: &Router) -> f32 {
         .iter()
         .filter_map(|item| match item {
             Item::CellGrid(grid) => Some(THE_PANES_TOP - grid.origin.y),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect();
     assert_eq!(tops.len(), 1, "one pane");

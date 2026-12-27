@@ -50,7 +50,7 @@ fn grids(list: &DrawList) -> Vec<(&CellGrid, Option<Rect>)> {
     list.clipped()
         .filter_map(|(item, clip)| match item {
             Item::CellGrid(grid) => Some((grid, clip)),
-            Item::Rect { .. } | Item::Text(_) | Item::Icon { .. } => None,
+            Item::Rect { .. } | Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } => None,
         })
         .collect()
 }
@@ -483,6 +483,7 @@ fn the_grids_are_drawn_over_the_background_and_under_the_lines() {
         .iter()
         .map(|item| match item {
             Item::Rect { .. } => "rect",
+            Item::Shadow { .. } => "shadow",
             Item::CellGrid(_) => "grid",
             Item::Text(_) | Item::Icon { .. } => "other",
         })
