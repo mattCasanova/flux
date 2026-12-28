@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# The same reading tests in Flux and in other terminals, at Flux's grid
+# size and with none of a person's settings, a column a terminal. For a
+# terminal not started here, run perf-reads.sh in it by hand.
+set -euo pipefail
+
+wait_seconds=150
+cd "$(git rev-parse --show-toplevel)"
+out=${1:?"perf-compare: name the folder to write to"}
+source scripts/perf-common.sh
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+fat=target/fat/release/flux
+alacritty=$HOME/src/alacritty/target/release/osx/Alacritty.app/Contents/MacOS/alacritty
+ghostty=/Applications/Ghostty.app/Contents/MacOS/ghostty
+
+# Starts what follows the name, and waits for the tests in it to end.
+terminal() {
+    local name=$1 pid began=$SECONDS
+    shift
+    echo "perf: $name"
+    rm -f "$out/$name.txt"
+    "$@" >"$out/$name.log" 2>&1 &
+    pid=$!
+    until [ -e "$out/$name.txt" ]; do
+        if [ $((SECONDS - began)) -ge "$wait_seconds" ] || ! kill -0 "$pid" 2>/dev/null; then
+            kill -TERM "$pid" 2>/dev/null || true
+            fail "$name did not finish: see $out/$name.log"
+        fi
+        sleep 0.5
+    done
+    sleep 5
+    footprint -p "$pid" -f bytes --noCategories |
+        awk '/Footprint:/ { for (i = 1; i <= NF; i++) if ($i == "Footprint:") { printf "after-MB %.0f\n", $(i + 1) / 1e6; exit } }' >>"$out/$name.txt"
+    kill -TERM "$pid"
+    wait "$pid" 2>/dev/null || true
+}
+job() {
+    printf '#!/bin/bash\n"%s/scripts/perf-reads.sh" "%s/%s.txt" 2>"%s/%s.err"\nexec sleep 1000\n' "$PWD" "$out" "$1" "$out" "$1" >"$work/$1.sh"
+    chmod +x "$work/$1.sh"
+}
+flux_as() {
+    local name=$1 binary=$2 run=$work/$1
+    mkdir -p "$run/config/flux/themes" "$run/state" "$run/data"
+    job "$name"
+    terminal "$name" env XDG_CONFIG_HOME="$run/config" XDG_STATE_HOME="$run/state" \
+        XDG_DATA_HOME="$run/data" SHELL="$work/$name.sh" "$binary"
+}
+
+wake_screen
+check_screen
+flux_as flux "$flux"
+[ ! -x "$fat" ] || flux_as flux-fat "$fat"
+grid=$(awk '/^grid/ { print $2 }' "$out/flux.txt")
+rows=${grid%x*} cols=${grid#*x}
+job alacritty
+terminal alacritty "$alacritty" --config-file /dev/null -o "window.dimensions.columns=$cols" \
+    -o "window.dimensions.lines=$rows" -e "$work/alacritty.sh"
+job ghostty
+terminal ghostty "$ghostty" --config-default-files=false --auto-update=off --quit-after-last-window-closed=true \
+    --window-width="$cols" --window-height="$rows" -e "$work/ghostty.sh"
+check_screen
