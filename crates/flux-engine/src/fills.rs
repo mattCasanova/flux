@@ -3,14 +3,14 @@ use std::time::Instant;
 
 use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::TerminalSize;
-use flux_paneframe::{PaneFrame, Spot};
+use flux_paneframe::{BlockId, BlockOffers, BlockPart, BlockText, PaneFrame, Spot};
 use flux_views::{FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::changes::ChangesRead;
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
-use crate::pane_shell::PaneShell;
+use crate::pane_shell::{PaneShell, blocks};
 use crate::program_copies::ProgramCopies;
 use crate::reason::Reason;
 use crate::run_time::RunTime;
@@ -117,6 +117,21 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.has_the_whole_screen(),
             Self::Reason(_) => false,
+        }
+    }
+
+    // A reason has no blocks.
+    pub(crate) fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        match self {
+            Self::Shell(shell) => blocks::offers(shell, prompt),
+            Self::Reason(_) => None,
+        }
+    }
+
+    pub(crate) fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        match self {
+            Self::Shell(shell) => blocks::text(shell, prompt, part),
+            Self::Reason(_) => None,
         }
     }
 

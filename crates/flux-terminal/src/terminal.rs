@@ -1,6 +1,6 @@
 use std::mem;
 
-use flux_blocks::{Block, BranchTold, ChangesTold};
+use flux_blocks::{Block, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold};
 use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Latest, Selecting};
@@ -146,6 +146,21 @@ impl Terminal {
     #[must_use]
     pub fn selected_text(&self) -> Option<String> {
         self.output.selected_text()
+    }
+
+    // What the block of one of its prompts has to copy, as it is now. None
+    // where the prompt has gone, and behind the alternate screen.
+    #[must_use]
+    pub fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        self.output.of_a_block(|column| column.block_offers(prompt))
+    }
+
+    // A part of that block's text, read now: what is on the screen still
+    // is in it. None as above.
+    #[must_use]
+    pub fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        self.output
+            .of_a_block(|column| column.block_text(prompt, part))
     }
 
     // What has left the screen, a block for each prompt and each command

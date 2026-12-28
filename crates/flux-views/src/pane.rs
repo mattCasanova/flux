@@ -1,4 +1,7 @@
+mod blocks;
 mod stuck;
+
+pub use blocks::BlockSpot;
 
 use std::time::Instant;
 
@@ -320,6 +323,7 @@ impl View for PaneView<'_> {
             }
             self.headers(bounds, context, list);
             stuck::draw(*self, bounds, context, list);
+            self.draw_button(bounds, context, list);
         });
         if let Some((view, place)) = input_box {
             list.clip(place, |list| view.draw(place, context, list));

@@ -182,6 +182,18 @@ pub(crate) const TAB_CLOSE_OTHERS: &str = "Close other tabs";
 pub(crate) const TAB_CLOSE_ABOVE: &str = "Close tabs above";
 pub(crate) const TAB_CLOSE_BELOW: &str = "Close tabs below";
 
+// And a block's: the two it shares with a tab's say the same.
+pub(crate) const BLOCK_COPY_COMMAND: &str = "Copy command";
+pub(crate) const BLOCK_COPY_OUTPUT: &str = "Copy output";
+pub(crate) const BLOCK_COPY_BOTH: &str = "Copy command and output";
+pub(crate) const BLOCK_COPY_FOLDER: &str = TAB_COPY_FOLDER;
+pub(crate) const BLOCK_COPY_BRANCH: &str = TAB_COPY_BRANCH;
+// What a pick there says where it could not copy all it was asked for: the
+// old Flux's words.
+pub(crate) const BLOCK_GONE: &str = "that block is gone";
+pub(crate) const BLOCK_EMPTY: &str = "nothing to copy";
+pub(crate) const BLOCK_LOST_ITS_START: &str = "the start of this block is no longer kept";
+
 // Beside each thing a list on the settings page offers.
 pub(crate) const CHOICE_ICON: Icon = Icon::Palette;
 // A list of more than this is searched: the fonts installed are hundreds.

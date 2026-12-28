@@ -25,8 +25,8 @@ use flux_marks::Nonce;
 use flux_math::{PixelSize, Rect, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{
-    BoxRoom, BoxStands, BranchTold, ChangesTold, Facts, Headed, HiddenBytes, Latest, PaneFrame,
-    Replied, Reply, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BoxRoom, BoxStands, BranchTold, ChangesTold, Facts,
+    Headed, HiddenBytes, Latest, PaneFrame, Replied, Reply, Selecting,
 };
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
@@ -1059,6 +1059,14 @@ impl EngineShell for NotedShell {
         None
     }
 
+    fn block_offers(&self, _prompt: BlockId) -> Option<BlockOffers> {
+        None
+    }
+
+    fn block_text(&self, _prompt: BlockId, _part: BlockPart) -> Option<BlockText> {
+        None
+    }
+
     fn signs(&self) -> Signs {
         Signs::default()
     }
@@ -1206,6 +1214,14 @@ impl EngineShell for OnTheDesk {
 
     fn selected_text(&self) -> Option<String> {
         self.terminal.borrow().selected_text()
+    }
+
+    fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        self.terminal.borrow().block_offers(prompt)
+    }
+
+    fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        self.terminal.borrow().block_text(prompt, part)
     }
 
     // The reads are counted as a session's are, at each feed. Whether a

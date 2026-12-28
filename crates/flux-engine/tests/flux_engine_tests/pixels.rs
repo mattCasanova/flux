@@ -10,7 +10,9 @@ use flux_font::CellSize;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_math::{GridSize, PaneHeights, PixelSize, RowsTall, RowsUp, Scale, Size, TerminalSize};
-use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
+use flux_paneframe::{
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Selecting,
+};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use flux_testscene::{CELL_PIXELS, HalfItsSize, STRIP_HEIGHT, WithCell, WithPixels};
@@ -281,6 +283,14 @@ impl EngineShell for Bare {
 
     fn selected_text(&self) -> Option<String> {
         self.terminal.selected_text()
+    }
+
+    fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        self.terminal.block_offers(prompt)
+    }
+
+    fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        self.terminal.block_text(prompt, part)
     }
 
     fn signs(&self) -> Signs {

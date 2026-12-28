@@ -23,6 +23,7 @@ use crate::told::Told;
 use crate::typing::{NewInPane, ReadBy, Typed, Typing};
 use crate::wheel_arrows::WheelArrows;
 
+pub(crate) mod blocks;
 mod mouse;
 mod typed;
 

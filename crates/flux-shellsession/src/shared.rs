@@ -2,7 +2,10 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use flux_math::{GridSize, PaneHeights, RowsUp};
-use flux_paneframe::{BranchTold, ChangesTold, Facts, Latest, Modes, Selecting};
+use flux_paneframe::{
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
+    Selecting,
+};
 use flux_terminal::Terminal;
 
 use crate::fair_lock::{FairLock, Poisoned};
@@ -157,6 +160,14 @@ impl Shared {
 
     pub(crate) fn selected_text(&self) -> Option<String> {
         self.terminal.lock().ok()?.selected_text()
+    }
+
+    pub(crate) fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        self.terminal.lock().ok()?.block_offers(prompt)
+    }
+
+    pub(crate) fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        self.terminal.lock().ok()?.block_text(prompt, part)
     }
 
     pub(crate) fn branch_is(&self, told: BranchTold) {

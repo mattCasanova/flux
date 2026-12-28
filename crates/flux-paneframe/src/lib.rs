@@ -11,8 +11,8 @@ mod selecting;
 pub use copy::{ClipboardAsk, NotRead};
 pub use facts::{Facts, ProgramSays};
 pub use flux_blocks::{
-    Blank, BlockId, BranchTold, By, Changed, ChangesTold, Command, CommandLine, DrawnPrompt, End,
-    Ended, Headed, HiddenBytes, Run, Runs, Strip, Stuck,
+    Blank, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, By, Changed, ChangesTold,
+    Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes, Run, Runs, Strip, Stuck,
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use input_box::{BoxRoom, BoxStands};

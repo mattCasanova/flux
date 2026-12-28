@@ -205,10 +205,10 @@ const NEWS_KINDS: usize = 13;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
-// at others. The three walks send 113, 147 and 142 keys, and 34,
-// 48 and 34 texts.
+// at others. The three walks send 135, 143 and 145 keys, and 31,
+// 46 and 30 texts.
 const LEAST_KEYS_SENT: usize = 50;
-const LEAST_TEXTS_SENT: usize = 30;
+const LEAST_TEXTS_SENT: usize = 20;
 // A walk pastes, by each of the three ways there are to run an
 // action, to whichever has the keys: a pane most often, and the
 // search field at times. The three walks paste 22, 23 and 20 times

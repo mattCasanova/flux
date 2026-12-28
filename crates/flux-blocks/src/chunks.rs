@@ -62,6 +62,10 @@ impl<'a> Chunks<'a> {
         }
     }
 
+    pub(crate) const fn kept(&self) -> &'a Scrollback {
+        self.kept
+    }
+
     pub(crate) const fn width(&self) -> u16 {
         self.width
     }

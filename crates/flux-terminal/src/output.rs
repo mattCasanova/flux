@@ -356,6 +356,14 @@ impl Output {
         }
     }
 
+    // Asked of the blocks, which are the main screen's: behind the
+    // alternate one its rows are out of reach, and none is read.
+    pub(crate) fn of_a_block<R>(&self, ask: impl FnOnce(&Column<'_>) -> Option<R>) -> Option<R> {
+        (self.screen.in_front() == Screen::Main)
+            .then(|| self.in_the_column(ask))
+            .flatten()
+    }
+
     // One on the main screen is as it was behind the other. One on that goes
     // with it.
     fn hold_the_selection(&mut self) {

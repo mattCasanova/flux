@@ -3,7 +3,8 @@ use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, Sig
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
 use flux_paneframe::{
-    BranchTold, ChangesTold, Facts, Latest, Modes, Mouse, Replied, Reply, Screen, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
+    Mouse, Replied, Reply, Screen, Selecting,
 };
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
@@ -75,6 +76,14 @@ impl EngineShell for Threadless {
 
     fn selected_text(&self) -> Option<String> {
         self.0.selected_text()
+    }
+
+    fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        self.0.block_offers(prompt)
+    }
+
+    fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        self.0.block_text(prompt, part)
     }
 
     fn signs(&self) -> Signs {
@@ -351,6 +360,14 @@ impl EngineShell for NeverAFrame {
         None
     }
 
+    fn block_offers(&self, _prompt: BlockId) -> Option<BlockOffers> {
+        None
+    }
+
+    fn block_text(&self, _prompt: BlockId, _part: BlockPart) -> Option<BlockText> {
+        None
+    }
+
     fn signs(&self) -> Signs {
         Signs::default()
     }
@@ -414,6 +431,14 @@ impl EngineShell for OneFrame {
     fn select(&mut self, _: Selecting) {}
 
     fn selected_text(&self) -> Option<String> {
+        None
+    }
+
+    fn block_offers(&self, _prompt: BlockId) -> Option<BlockOffers> {
+        None
+    }
+
+    fn block_text(&self, _prompt: BlockId, _part: BlockPart) -> Option<BlockText> {
         None
     }
 

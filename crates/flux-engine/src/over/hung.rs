@@ -2,7 +2,8 @@ use std::borrow::Cow;
 use std::fmt::{self, Debug, Formatter};
 
 use flux_math::Rect;
-use flux_mux::{Others, TabId};
+use flux_mux::{Others, PaneId, TabId};
+use flux_paneframe::{BlockId, BlockPart};
 use flux_views::{Menu, MenuRow, MenuRows, MenuTone};
 
 // What a menu is of. It is held by what is its own for as long as it lives,
@@ -10,14 +11,18 @@ use flux_views::{Menu, MenuRow, MenuRows, MenuTone};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Thing {
     Tab(TabId),
+    // By its prompt, as its header names it, in the pane that shows it.
+    Block(PaneId, BlockId),
 }
 
 // What a row of a thing's menu does. A copy holds what it copies, read once
 // as the menu opened: a pick copies what the row was offered for, whatever
-// has changed since.
+// has changed since. But a block's own text, which may be long, and longer
+// by the pick where its command runs still: that is read at the pick.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Deed {
     Copy(String),
+    CopyBlock(PaneId, BlockId, BlockPart),
     CloseTab(TabId),
     CloseOthers(TabId, Others),
 }
@@ -27,6 +32,9 @@ impl Debug for Deed {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Copy(_) => f.write_str("Copy(hidden)"),
+            Self::CopyBlock(pane, block, part) => {
+                write!(f, "CopyBlock({pane:?}, {block:?}, {part:?})")
+            }
             Self::CloseTab(tab) => write!(f, "CloseTab({tab:?})"),
             Self::CloseOthers(tab, which) => write!(f, "CloseOthers({tab:?}, {which:?})"),
         }

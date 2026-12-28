@@ -9,6 +9,7 @@ use crate::foot::{self, FootIs, FootStrip};
 use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
+use crate::pane::BlockSpot;
 use crate::pane_spot::{OutputSpot, PaneSpot};
 use crate::sidebar::{self, Sidebar, TabCard};
 use crate::title_bar::TitleBar;
@@ -132,6 +133,18 @@ impl Root<'_> {
         context: Context<'_>,
     ) -> Option<OutputSpot> {
         self.main_area.output_spot(self.main(bounds), on, context)
+    }
+
+    // The block of a pane of the tab in front that a point is on, and
+    // where its header's button for the rest is. None where it is on none.
+    #[must_use]
+    pub fn block_at(
+        self,
+        bounds: Rect,
+        on: (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<BlockSpot> {
+        self.main_area.block_at(self.main(bounds), on, context)
     }
 
     #[must_use]
@@ -290,7 +303,15 @@ impl View for Root<'_> {
         // And nothing does under what lies over the whole window.
         let below = with_pointer(hit.is_none() && context.over.is_none());
         self.draw_title_bar(layout.title_bar, below, list);
-        self.main_area.draw(layout.main, below, list);
+        // Nor does a pane under a rail that is open over it.
+        let is_on_the_sidebar = context
+            .pointer
+            .is_some_and(|at| self.sidebar_reaches(bounds, at, context.now));
+        let panes = Context {
+            pointer: below.pointer.filter(|_| !is_on_the_sidebar),
+            ..below
+        };
+        self.main_area.draw(layout.main, panes, list);
         if let (Some(foot), Some(strip)) = (layout.foot, self.strip()) {
             strip.draw(foot, below, list);
         }

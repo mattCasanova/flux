@@ -1,7 +1,7 @@
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 use flux_mux::PaneId;
-use flux_views::{Context, Hit, OutputSpot, PaneSpot, Root, View as _};
+use flux_views::{BlockSpot, Context, Hit, OutputSpot, PaneSpot, Root, View as _};
 
 use super::{State, blink, foot, keys, over, pointer};
 use crate::handed::Handed;
@@ -37,6 +37,15 @@ pub(super) fn output_spot(
     on: (PaneId, Point),
 ) -> Option<OutputSpot> {
     root(state, handed).output_spot(bounds(state), on, context(state, handed))
+}
+
+// The block a point of a pane is on, and its header's button.
+pub(super) fn block_at(
+    state: &State,
+    handed: Handed<'_>,
+    on: (PaneId, Point),
+) -> Option<BlockSpot> {
+    root(state, handed).block_at(bounds(state), on, context(state, handed))
 }
 
 pub(super) fn box_byte(state: &State, handed: Handed<'_>, on: (PaneId, Point)) -> Option<usize> {

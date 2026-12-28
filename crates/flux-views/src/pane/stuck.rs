@@ -9,6 +9,22 @@ use crate::look::Looks;
 use crate::view::{Context, View as _};
 use crate::wide::in_view;
 
+// Where it lies, its header and the line under that: lifted off the pane's
+// top by as much as the next header has pushed it.
+pub(super) fn place(pane: PaneView<'_>, bounds: Rect, context: Context<'_>) -> Option<Rect> {
+    let Stuck { typed, lift, .. } = pane.frame.stuck()?;
+    let cell = context.text.cell(context.terminal.font().size).height;
+    let strip = pane.frame.strip_height().get() * cell;
+    let rows = if typed.is_some() { cell } else { 0.0 };
+    let Rect { origin, size } = bounds;
+    Some(Rect::new(
+        origin.x,
+        origin.y - lift.get() * cell,
+        size.width,
+        strip + rows,
+    ))
+}
+
 // The old Flux's sticky header: the header of the block the pane's top is
 // in, over the pane's top rows, with the line typed at its prompt under
 // it, each as its block shows it. The rows it covers slide under it. A
@@ -18,18 +34,12 @@ pub(super) fn draw(pane: PaneView<'_>, bounds: Rect, context: Context<'_>, list:
     let Some(Stuck { heads, typed, lift }) = pane.frame.stuck() else {
         return;
     };
+    let Some(all) = place(pane, bounds, context) else {
+        return;
+    };
     let theme = context.theme;
     let font = context.terminal.font().size;
-    let cell = context.text.cell(font).height;
-    let strip = pane.frame.strip_height().get() * cell;
-    let rows = if typed.is_some() { cell } else { 0.0 };
-    let Rect { origin, size } = bounds;
-    let all = Rect::new(
-        origin.x,
-        origin.y - lift.get() * cell,
-        size.width,
-        strip + rows,
-    );
+    let strip = pane.frame.strip_height().get() * context.text.cell(font).height;
     let ended = heads.command.as_ref().map(Command::run);
     let has_failed = matches!(ended, Some(Run::Ended(end)) if end.has_failed());
     let ground = if has_failed {

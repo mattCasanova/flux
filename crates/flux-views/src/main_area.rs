@@ -7,7 +7,7 @@ use crate::constants::{LINE, PANE_EDGE_SLACK};
 use crate::frames::{BoxMenu, MenuStands};
 use crate::hit::Hit;
 use crate::menu::MenuView;
-use crate::pane::{self, PaneView};
+use crate::pane::{self, BlockSpot, PaneView};
 use crate::pane_spot::{OutputSpot, PaneSpot};
 use crate::settings_page::{self, SettingsPage};
 use crate::view::{Context, View};
@@ -139,6 +139,16 @@ impl MainArea {
     ) -> Option<OutputSpot> {
         let (view, place) = self.drawn(bounds, pane, context)?;
         Some(view.output_spot(place, at, context))
+    }
+
+    pub(crate) fn block_at(
+        &self,
+        bounds: Rect,
+        (pane, at): (PaneId, Point),
+        context: Context<'_>,
+    ) -> Option<BlockSpot> {
+        let (view, place) = self.drawn(bounds, pane, context)?;
+        view.block_at(place, at, context)
     }
 
     pub(crate) fn box_byte(

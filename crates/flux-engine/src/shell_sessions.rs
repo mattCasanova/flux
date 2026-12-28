@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
+use flux_paneframe::{
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Selecting,
+};
 use flux_shell::{Known, Launch, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
@@ -185,6 +187,14 @@ impl EngineShell for ShellSession {
 
     fn selected_text(&self) -> Option<String> {
         Self::selected_text(self)
+    }
+
+    fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        Self::block_offers(self, prompt)
+    }
+
+    fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        Self::block_text(self, prompt, part)
     }
 
     fn signs(&self) -> Signs {

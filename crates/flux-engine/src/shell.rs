@@ -4,7 +4,9 @@ use std::path::Path;
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
+use flux_paneframe::{
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Selecting,
+};
 use flux_terminal::TerminalSetup;
 
 // What the engine asks of one running shell, and no more: a trait,
@@ -60,6 +62,13 @@ pub trait EngineShell: fmt::Debug {
     fn select(&mut self, what: Selecting);
     // The text selected, wherever its view is. None where nothing is.
     fn selected_text(&self) -> Option<String>;
+    // What the block of one of its prompts has to copy, as it is now, for
+    // the block's menu. None where the prompt has gone.
+    fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers>;
+    // A part of that block's text, read as it is asked for: of a command
+    // that runs, what it has written so far. None where the prompt has
+    // gone, and empty where that part has nothing in it.
+    fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText>;
     // What can be told of its program from outside, shown or not, for the
     // guess at whether it is at work or waits for the person. It waits on
     // nothing and wakes nobody.

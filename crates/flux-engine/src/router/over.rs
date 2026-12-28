@@ -1,5 +1,6 @@
 use flux_input::{KeyInput, Wheel};
 use flux_keys::Action;
+use flux_math::{Rect, Size};
 use flux_settings::Change;
 use flux_theme::{DEFAULT_THEME, Theme};
 use flux_views::{Hit, MenuHit};
@@ -133,12 +134,27 @@ pub(super) fn fit(state: &mut State, handed: Handed<'_>) -> bool {
 }
 
 // Whether the menu that is open is of a tab that has closed since: its
-// shell ended, or its last pane went. Then it has nothing to do.
+// shell ended, or its last pane went. Then it has nothing to do. So with a
+// block whose pane is no longer in the tab in front. A block that left its
+// pane is not asked about at each keep: a pick of its row says it is gone.
 fn thing_is_gone(state: &State) -> bool {
     match state.over.hung_of() {
         Some(Thing::Tab(tab)) => state.mux.tabs().iter().all(|open| open.id() != tab),
+        Some(Thing::Block(pane, _)) => {
+            let in_front = state.mux.current_tab();
+            in_front.is_none_or(|tab| tab.pane(pane).is_none())
+        }
         None => false,
     }
+}
+
+// What a menu asked for by a right press hangs from: where the pointer is.
+pub(super) fn at_the_pointer(state: &State) -> Option<Rect> {
+    let at = state.pointer?;
+    Some(Rect {
+        origin: at,
+        size: Size::new(0.0, 0.0),
+    })
 }
 
 fn done(state: &mut State, did: Did, handed: Handed<'_>) -> bool {

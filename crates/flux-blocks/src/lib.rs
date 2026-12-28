@@ -1,5 +1,6 @@
 mod blank;
 mod block;
+mod block_text;
 mod chunks;
 mod column;
 mod command;
@@ -18,6 +19,7 @@ mod wrap;
 
 pub use blank::Blank;
 pub use block::{Block, BlockId, Ended, Runs};
+pub use block_text::{BlockOffers, BlockPart, BlockText};
 pub use column::Column;
 pub use command::{Command, CommandLine, End, HiddenBytes, Run};
 pub use in_view::InView;

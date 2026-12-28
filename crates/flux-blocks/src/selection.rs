@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use flux_cells::{Row, is_of_a_word};
 
+use crate::block::BlockId;
+use crate::block_text::{self, BlockOffers, BlockPart, BlockText};
 use crate::column::Column;
 use crate::join::join;
 use crate::line::Line;
@@ -42,9 +44,21 @@ impl Selection {
 }
 
 // A character of a line: the cells of the line it is on, and itself.
-type On = (Range<usize>, char);
+pub(crate) type On = (Range<usize>, char);
 
 impl Column<'_> {
+    // What a block has to copy, and its text (`block_text.rs`). Each is None
+    // where the block's prompt has gone.
+    #[must_use]
+    pub fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        block_text::offers(self, prompt)
+    }
+
+    #[must_use]
+    pub fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        block_text::text(self, prompt, part)
+    }
+
     // The text it takes, as places it keeps: what is written on after it is
     // no part of it. None where it takes nothing, or its line is gone.
     #[must_use]
@@ -148,7 +162,7 @@ impl Column<'_> {
 
     // Of a line by its number: what is kept of it, and what goes on under
     // that.
-    fn characters_of(&self, line: usize) -> Vec<On> {
+    pub(crate) fn characters_of(&self, line: usize) -> Vec<On> {
         let under = join(None, &self.chunks().rows_of(line));
         let mut cells = 0;
         self.chunks()

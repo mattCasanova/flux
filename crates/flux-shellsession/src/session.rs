@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::{BranchTold, ChangesTold, Latest, Selecting};
+use flux_paneframe::{
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Selecting,
+};
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
 use flux_terminal::{Terminal, TerminalSetup};
@@ -205,6 +207,19 @@ impl ShellSession {
     #[must_use]
     pub fn selected_text(&self) -> Option<String> {
         self.shared.selected_text()
+    }
+
+    // What the block of one of its prompts has to copy, and a part of its
+    // text: read as they are now, with what is on the screen still. None
+    // where the prompt has gone.
+    #[must_use]
+    pub fn block_offers(&self, prompt: BlockId) -> Option<BlockOffers> {
+        self.shared.block_offers(prompt)
+    }
+
+    #[must_use]
+    pub fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
+        self.shared.block_text(prompt, part)
     }
 
     // How many reads of what its program wrote there have been: a number

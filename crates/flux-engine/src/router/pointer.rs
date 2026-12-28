@@ -5,7 +5,8 @@ use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
 use super::{
-    State, actions, foot, keys, mouse, over, page, scene, selecting, tab_buttons, tab_menu,
+    State, actions, block_menu, foot, keys, mouse, over, page, scene, selecting, tab_buttons,
+    tab_menu,
 };
 use crate::contents::menus;
 use crate::handed::Handed;
@@ -19,11 +20,16 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
     tab_buttons::moved(state, pointer);
     let Some(held) = held(state) else {
         let before = shown_under_the_pointer(state, handed);
+        // A block's header shows its button while the pointer is over any
+        // of the block.
+        let block_before = block_menu::under_the_pointer(state, handed);
         let is_elsewhere = pointer != state.pointer;
         state.pointer = pointer;
         let told = mouse::moved(state, handed);
         let chose = is_elsewhere && choose_the_row_under_it(state, handed);
-        return shown_under_the_pointer(state, handed) != before || told || chose;
+        let is_on_another = shown_under_the_pointer(state, handed) != before
+            || block_menu::under_the_pointer(state, handed) != block_before;
+        return is_on_another || told || chose;
     };
     state.pointer = pointer;
     let Some(at) = pointer else {
@@ -86,9 +92,14 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
         Some(Hit::Sidebar(hit)) => tab_buttons::press(state, hit, handed),
         Some(Hit::Pane(pane)) => {
             let focused = state.mux.focus_pane(pane);
+            // In the old Flux's order: the pane has the keys first, then a
+            // program that asked for the mouse has the press, then a
+            // header's button, and what is left selects.
             let (is_the_programs, told) = mouse::press(state, pane, handed);
-            let selected = !is_the_programs && selecting::press(state, pane, handed);
-            told || selected || focused
+            let on_a_button = !is_the_programs && block_menu::press(state, pane, handed);
+            let is_free = !is_the_programs && !on_a_button;
+            let selected = is_free && selecting::press(state, pane, handed);
+            told || on_a_button || selected || focused
         }
         Some(Hit::Gap(gap)) => press_gap(state, gap),
         Some(Hit::Menu(MenuHit::Row(index))) => keys::has_the_menu(state)
@@ -101,7 +112,8 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
 }
 
 // A right press: on a tab's row it opens the tab's menu where the pointer
-// is, and elsewhere it does nothing at all. What lies over the window
+// is, on a block its pane has the keys and the block's menu opens there,
+// and elsewhere it does nothing at all. What lies over the window
 // closes at one off it, as at a left press, and it goes no further. A menu
 // open over a pane closes as this one opens: there is never more than one.
 pub(super) fn right_press(state: &mut State, handed: Handed<'_>) -> bool {
@@ -109,14 +121,18 @@ pub(super) fn right_press(state: &mut State, handed: Handed<'_>) -> bool {
     if state.over.is_open() {
         return over::right_press(state, hit);
     }
+    let mut focused = false;
     let opened = match hit {
         Some(Hit::Sidebar(
             SidebarHit::Row(row) | SidebarHit::Close(row) | SidebarHit::More(row),
         )) => tab_menu::open_at_the_pointer(state, row),
+        Some(Hit::Pane(pane)) => {
+            focused = state.mux.focus_pane(pane);
+            block_menu::open_at_the_pointer(state, pane, handed)
+        }
         Some(
             Hit::Sidebar(SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground)
             | Hit::Button(_)
-            | Hit::Pane(_)
             | Hit::Gap(_)
             | Hit::Menu(_)
             | Hit::Foot(_)
@@ -128,7 +144,7 @@ pub(super) fn right_press(state: &mut State, handed: Handed<'_>) -> bool {
         let _closed =
             keys::has_the_menu(state).is_some_and(|pane| menus::close(&mut state.contents, pane));
     }
-    opened
+    opened || focused
 }
 
 fn press_button(state: &mut State, action: Action, handed: Handed<'_>) -> bool {

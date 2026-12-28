@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use flux_math::{Rect, Size};
+use flux_math::Rect;
 use flux_mux::{Others, Pane, Tab};
 use flux_views::Frames as _;
 
-use super::{State, scene};
+use super::{State, over, scene};
 use crate::constants::{
     TAB_CLOSE, TAB_CLOSE_ABOVE, TAB_CLOSE_BELOW, TAB_CLOSE_OTHERS, TAB_COPY_BRANCH,
     TAB_COPY_FOLDER, TAB_COPY_TITLE,
@@ -25,21 +25,13 @@ pub(super) fn open_under_its_button(state: &mut State, row: usize, handed: Hande
         );
     }
     button
-        .or_else(|| at_the_pointer(state))
+        .or_else(|| over::at_the_pointer(state))
         .is_some_and(|from| open(state, row, from))
 }
 
 // A right press on its row lets it down from where the pointer is.
 pub(super) fn open_at_the_pointer(state: &mut State, row: usize) -> bool {
-    at_the_pointer(state).is_some_and(|from| open(state, row, from))
-}
-
-fn at_the_pointer(state: &State) -> Option<Rect> {
-    let at = state.pointer?;
-    Some(Rect {
-        origin: at,
-        size: Size::new(0.0, 0.0),
-    })
+    over::at_the_pointer(state).is_some_and(|from| open(state, row, from))
 }
 
 fn open(state: &mut State, row: usize, from: Rect) -> bool {

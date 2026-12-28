@@ -1,9 +1,11 @@
 mod before;
+mod ran;
 
 use std::collections::VecDeque;
 use std::iter;
 
 pub(crate) use before::prompt_before;
+pub(crate) use ran::{AtPrompt, Ran, at_prompt};
 
 use crate::command::{Command, CommandLine, End, HiddenBytes, Run};
 use crate::line::Line;

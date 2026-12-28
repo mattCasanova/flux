@@ -2,6 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod block_spot;
 mod box_keys;
 mod box_rows;
 mod box_walk;

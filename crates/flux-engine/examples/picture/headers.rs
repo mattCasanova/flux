@@ -67,7 +67,20 @@ const BEFORE: [(&str, u64); 8] = [
     ("git pull --rebase", 1),
 ];
 const A_DAY: u64 = 86_400;
-pub(crate) const SCENES: [&str; 17] = [
+// A block's button, shown by the pointer over the block; its menu, let down
+// from that button; and the menu where a right press on the block was.
+const POINTED_AT: &str = "header-pointed-at";
+const MENU: &str = "header-menu";
+const RIGHT_PRESSED: &str = "header-right-press";
+// In the rows of the second command, on the button of its header, and in
+// the rows of the third.
+const ON_A_BLOCK: Point = Point::new(700.0, 530.0);
+const ON_ITS_BUTTON: Point = Point::new(1178.0, 504.0);
+const ON_THE_NEXT_BLOCK: Point = Point::new(600.0, 620.0);
+pub(crate) const SCENES: [&str; 20] = [
+    POINTED_AT,
+    MENU,
+    RIGHT_PRESSED,
     BOX_HISTORY,
     BOX_SEARCH,
     BOX_COLORS,
@@ -350,11 +363,31 @@ fn ran_before() -> Step {
     Step::Tell(News::History(Found::Before(entries.collect())))
 }
 
+// The pointer comes over a block, and presses its button or the block.
+fn to_a_block(scene: &str) -> Option<Vec<Step>> {
+    let pressed = |button| {
+        Step::Give(Input::Button {
+            button,
+            press: Press::Pressed,
+        })
+    };
+    let moved = |to| Step::Give(Input::PointerMoved(to));
+    match scene {
+        POINTED_AT => Some(vec![moved(ON_A_BLOCK)]),
+        MENU => Some(vec![moved(ON_ITS_BUTTON), pressed(Button::Left)]),
+        RIGHT_PRESSED => Some(vec![moved(ON_THE_NEXT_BLOCK), pressed(Button::Right)]),
+        _ => None,
+    }
+}
+
 // The scrolled one stops with the second command's header half off the
 // pane's top: the first's header, its line and its output are above.
 pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
     let above = f32::from(u8::try_from(STATUS.printed.len() + 1).unwrap_or(u8::MAX));
     let wheel = |y| Step::Give(Input::Wheel(Wheel::Distance { x: 0.0, y }));
+    if let Some(steps) = to_a_block(scene) {
+        return steps;
+    }
     match scene {
         SCROLLED => vec![
             Step::Give(Input::PointerMoved(ON_THE_PANE)),
