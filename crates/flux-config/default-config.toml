@@ -228,9 +228,8 @@ enabled = true
 
 [footer]
 # A strip along the foot of each tab of panes: the shell's folder, its
-# git branch, and how many files it changed and by how many lines. A
-# click on the count shows the changes. false gives the room back to
-# the panes.
+# git branch, and how many files it changed and by how many lines.
+# false gives the room back to the panes.
 show = true
 # true draws its buttons in gray, with only the lines added and removed
 # in color. false draws them in the theme's color for them.

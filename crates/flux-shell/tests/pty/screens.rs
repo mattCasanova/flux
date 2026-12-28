@@ -1,5 +1,5 @@
-// The proof the design of blocks stands on (`shell-design.md`, T2c):
-// with a real zsh, the screen as it is at each mark's own byte.
+// The proof the design of blocks stands on: with a real zsh, the
+// screen as it is at each mark's own byte.
 
 use flux_screenbuffer::{Cleared, Screen};
 

@@ -9,8 +9,9 @@ repo root is the new Flux.
 - `old/`: the previous Flux (0.6.0), frozen. Read it to port a piece,
   never edit it. It is its own workspace on its own toolchain (1.94.1)
   and still runs, for comparing the two: `cd old && cargo run`.
-- The plan and its checklist: `~/workspace/flux/plans/rewrite-plan.md`.
-  The rest of that folder describes the old code, now under `old/`.
+- What is left to build: `~/workspace/flux/plans/backlog.md`, beside
+  the plan in force. The designs kept in that folder were written for
+  the old code, now under `old/`.
 
 ## Layers
 
