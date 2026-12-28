@@ -40,6 +40,28 @@ fail() {
     exit 1
 }
 
+# Behind a locked or sleeping screen Flux's window is hidden and draws
+# nothing, and the numbers look good and are false. The display can be
+# woken from here, and a lock cannot be opened. The one that keeps it
+# awake is started in a subshell, so that `stop` does not wait for it.
+wake_screen() {
+    (caffeinate -di -w $$ >/dev/null 2>&1 &)
+    caffeinate -u -t 5
+}
+check_screen() {
+    local session displays
+    session=$(ioreg -n Root -d1)
+    displays=$(system_profiler SPDisplaysDataType)
+    case $session in
+        *'"CGSSessionScreenIsLocked"=Yes'*) fail "the screen is locked, so Flux would draw nothing: no row written" ;;
+    esac
+    case $displays in
+        *'Display Asleep: Yes'*) fail "the display is asleep, so Flux would draw nothing: no row written" ;;
+        *'Online: Yes'*) ;;
+        *) fail "no display is online: no row written" ;;
+    esac
+}
+
 # Starts Flux with `shell` in its one pane, under `time`, which says at
 # the end what the most memory held was. The pid kept is Flux's own,
 # the child of `time`: a Flux a person has open is never the one found.
@@ -142,6 +164,8 @@ EOF
 }
 
 cargo build --release --locked
+wake_screen
+check_screen
 
 echo "perf: idle for $idle_seconds seconds"
 idle
@@ -161,6 +185,7 @@ for n in $(seq 1 "$flood_runs"); do
     fi
 done
 
+check_screen
 commit=$(git rev-parse --short HEAD)
 [ -z "$(git status --porcelain)" ] || commit=$commit-changed
 row="$(date +%Y-%m-%dT%H:%M:%S),$commit,$(hostname -s),$(stat -f %z "$flux"),$idle_scale,$start_cpu,$start_peak,$idle_cpu,$idle_wakeups,$idle_bytes,$flood_scale,$flood_seconds,$flood_cpu,$flood_most,$flood_bytes"
