@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Flux</string>
+  <key>CFBundleDisplayName</key>
+  <string>Flux</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.mattcasanova.flux</string>
+  <key>CFBundleExecutable</key>
+  <string>flux</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <!-- scripts/bundle.sh writes the version over these two. -->
+  <key>CFBundleShortVersionString</key>
+  <string>0.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>0.0.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <!-- macOS holds Flux to account for what a program in a pane asks
+       for, and refuses the program outright where Flux gives no
+       reason here. -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>A program running in Flux wants to control another app.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>A program running in Flux wants to use Bluetooth.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>A program running in Flux wants to read your calendars.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>A program running in Flux wants to use the camera.</string>
+  <key>NSContactsUsageDescription</key>
+  <string>A program running in Flux wants to read your contacts.</string>
+  <key>NSLocationUsageDescription</key>
+  <string>A program running in Flux wants to know where this Mac is.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>A program running in Flux wants to know where this Mac is.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>A program running in Flux wants to use the microphone.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>A program running in Flux wants to read your reminders.</string>
+  <key>NSSystemAdministrationUsageDescription</key>
+  <string>A program running in Flux wants to change this Mac's settings.</string>
+</dict>
+</plist>
