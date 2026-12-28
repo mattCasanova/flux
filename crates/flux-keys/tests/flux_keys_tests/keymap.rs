@@ -303,12 +303,12 @@ fn a_line_that_cannot_be_used_is_named_and_the_rest_still_applies() {
 
 #[test]
 fn an_action_the_old_flux_had_waits_and_is_no_mistake() {
-    let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("pick_theme", "cmd+k")]);
+    let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("open_config", "cmd+k")]);
     assert_eq!(
         said(&problems),
         [
             "[keys] new_group: Flux has no such action yet; kept for when it does",
-            "[keys] pick_theme: Flux has no such action yet; kept for when it does",
+            "[keys] open_config: Flux has no such action yet; kept for when it does",
         ]
     );
     assert!(!problems.iter().any(OverrideProblem::is_mistake));

@@ -79,6 +79,7 @@ struct Scene<'a> {
     things: &'a Things,
     looked_for: &'a str,
     title: &'a str,
+    shows_through: bool,
 }
 
 impl<'a> Scene<'a> {
@@ -91,6 +92,7 @@ impl<'a> Scene<'a> {
             things,
             looked_for: "",
             title: "COMMANDS",
+            shows_through: false,
         }
     }
 
@@ -101,6 +103,7 @@ impl<'a> Scene<'a> {
                 rows: self.things,
                 title: self.title,
                 looked_for: self.looked_for,
+                shows_through: self.shows_through,
             })),
             has_keyboard: None,
             ..self.given.context(pointer)
@@ -191,6 +194,31 @@ fn all_that_is_under_it_is_dimmed_the_title_bar_too() {
     assert!(scrim < ground, "and the card is not");
     let dims = rects.iter().filter(|(_, color)| *color == SCRIM).count();
     assert_eq!(dims, 1);
+}
+
+// A list of themes: the window under it is what is being chosen.
+#[test]
+fn one_that_shows_through_dims_nothing_and_is_drawn_and_pressed_as_any() {
+    let things = three();
+    let dimmed = Scene::of(&things);
+    let clear = Scene {
+        shows_through: true,
+        ..Scene::of(&things)
+    };
+    let list = clear.drawn();
+    assert_eq!(list.rects().filter(|(_, color)| *color == SCRIM).count(), 0);
+    let texts = |drawn: &DrawList| -> Vec<String> {
+        drawn.texts().map(|text| text.content.clone()).collect()
+    };
+    // The same but for its last line, which says what its keys do here.
+    let (said, as_any) = (texts(&list), texts(&dimmed.drawn()));
+    let keys = said.len() - 1;
+    assert_eq!(said[..keys], as_any[..keys]);
+    assert_eq!(
+        said[keys],
+        "\u{2191} \u{2193} to preview    enter to keep    esc to put back"
+    );
+    assert_eq!(list.rects().count() + 1, dimmed.drawn().rects().count());
 }
 
 #[test]

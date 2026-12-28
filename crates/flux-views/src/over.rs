@@ -3,7 +3,9 @@ use std::fmt::{self, Debug, Formatter};
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 
-use crate::constants::{CHOICES_KEYS, CHOICES_PLACEHOLDER, OVER_TOP, OVER_WIDTH, SCRIM};
+use crate::constants::{
+    CHOICES_KEYS, CHOICES_PLACEHOLDER, OVER_TOP, OVER_WIDTH, PREVIEW_KEYS, SCRIM,
+};
 use crate::hit::Hit;
 use crate::menu::{Menu, MenuKind, MenuRows, MenuSearch, MenuView, OpenMenu};
 use crate::view::{Context, View as _};
@@ -33,6 +35,9 @@ pub struct Choices<'a> {
     pub rows: &'a dyn MenuRows,
     pub title: &'a str,
     pub looked_for: &'a str,
+    // The window under it is left as it is, and not dimmed: it is what is
+    // being chosen.
+    pub shows_through: bool,
 }
 
 // It was typed.
@@ -50,7 +55,11 @@ impl<'a> Over<'a> {
             rows: choices.rows,
             kind: MenuKind::Choices {
                 title: choices.title,
-                keys: CHOICES_KEYS,
+                keys: if choices.shows_through {
+                    PREVIEW_KEYS
+                } else {
+                    CHOICES_KEYS
+                },
                 search: MenuSearch {
                     looked_for: choices.looked_for,
                     placeholder: CHOICES_PLACEHOLDER,
@@ -84,7 +93,10 @@ impl<'a> Over<'a> {
 
     // What is under it is dimmed, the title bar too: none of it takes a press.
     pub(crate) fn draw(self, window: Rect, room: Rect, context: Context<'_>, list: &mut DrawList) {
-        list.rect(window, SCRIM);
+        let shows_through = matches!(self, Self::Choices(choices) if choices.shows_through);
+        if !shows_through {
+            list.rect(window, SCRIM);
+        }
         match self {
             Self::Choices(choices) => {
                 let (menu, within) = Self::menu(choices, room);

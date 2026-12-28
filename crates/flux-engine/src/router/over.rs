@@ -1,14 +1,36 @@
 use flux_input::{KeyInput, Wheel};
 use flux_keys::Action;
+use flux_settings::Change;
+use flux_theme::{DEFAULT_THEME, Theme};
 use flux_views::{Hit, MenuHit};
 
-use super::{State, actions, scene};
+use super::{State, actions, live, scene};
 use crate::handed::Handed;
 use crate::over::Did;
 
 pub(super) fn toggle_palette(state: &mut State) {
     state.over.toggle_palette(&state.keymap);
     let _left = state.sidebar.leave_search();
+}
+
+// The old Flux's: each theme is seen in the window as its row is chosen, and
+// only a pick changes the settings file.
+pub(super) fn toggle_themes(state: &mut State) {
+    let in_use = state.theme_named.as_deref().unwrap_or(DEFAULT_THEME);
+    state.over.toggle_themes(&state.themes, in_use);
+    let _left = state.sidebar.leave_search();
+}
+
+// The colors the window is shown in: its own, but while the list of themes
+// is open on another.
+pub(super) fn theme(state: &State) -> &Theme {
+    state.over.previewed().unwrap_or(&state.theme)
+}
+
+// The themes there are changed: a list of them that is open has the new
+// ones. True where one is.
+pub(super) fn themes_listed(state: &mut State) -> bool {
+    state.over.themes_listed(&state.themes)
 }
 
 pub(super) fn toggle_sheet(state: &mut State) {
@@ -23,6 +45,7 @@ pub(super) fn gives_way_to(state: &mut State, action: Action) {
     match action {
         Action::CommandPalette
         | Action::ShowShortcuts
+        | Action::PickTheme
         | Action::Undo
         | Action::Redo
         | Action::Cut
@@ -106,6 +129,10 @@ fn done(state: &mut State, did: Did, handed: Handed<'_>) -> bool {
         Did::Changed | Did::Closed => true,
         Did::Picked(action) => {
             actions::run(state, action, handed);
+            true
+        }
+        Did::Kept(name) => {
+            live::set(state, &Change::Theme(name));
             true
         }
     }

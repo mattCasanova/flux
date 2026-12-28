@@ -12,6 +12,7 @@ pub const MENUS: [Menu; 7] = [
             Entry::System(SystemItem::About),
             Entry::Separator,
             Entry::Action(Action::OpenSettings),
+            Entry::Action(Action::PickTheme),
             Entry::Separator,
             Entry::System(SystemItem::Services),
             Entry::Separator,

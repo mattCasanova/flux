@@ -304,6 +304,9 @@ pub(crate) const OVER_TOP: f32 = 16.0;
 // while nothing is typed.
 pub(crate) const CHOICES_KEYS: &str =
     "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss";
+// Of a list whose rows are seen in the window under it.
+pub(crate) const PREVIEW_KEYS: &str =
+    "\u{2191} \u{2193} to preview    enter to keep    esc to put back";
 pub(crate) const CHOICES_PLACEHOLDER: &str = "type to search";
 // A list that is searched is as wide as its control, and no narrower than
 // this: room for a font's name beside its field's count.

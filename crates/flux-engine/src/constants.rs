@@ -157,6 +157,9 @@ pub(crate) const NOTHING_MATCHES: &str = "nothing matches";
 // before each.
 pub(crate) const PALETTE_TITLE: &str = "COMMANDS";
 pub(crate) const PALETTE_ICON: Icon = Icon::ChevronRight;
+pub(crate) const THEMES_TITLE: &str = "CHANGE THEME";
+pub(crate) const THEMES_ICON: Icon = Icon::Palette;
+pub(crate) const THEME_IN_USE: &str = "in use";
 pub(crate) const HISTORY_KEYS: &str =
     "\u{2191} \u{2193} to navigate    enter to run    esc to dismiss    ctrl R to search";
 pub(crate) const SEARCH_KEYS: &str =

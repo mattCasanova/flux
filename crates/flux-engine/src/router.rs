@@ -71,8 +71,8 @@ impl Router {
     }
 
     #[must_use]
-    pub const fn theme(&self) -> &Theme {
-        &self.door.state().theme
+    pub fn theme(&self) -> &Theme {
+        over::theme(self.door.state())
     }
 
     #[must_use]

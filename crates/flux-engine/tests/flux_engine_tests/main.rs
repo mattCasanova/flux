@@ -64,6 +64,7 @@ mod tab_rows;
 mod tabs;
 mod terminals;
 mod theme_colors;
+mod theme_picker;
 mod themes;
 mod typing;
 mod wheel;

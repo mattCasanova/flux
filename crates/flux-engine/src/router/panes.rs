@@ -168,7 +168,9 @@ fn keep_once(state: &mut State, handed: Handed<'_>) -> Kept {
     let with = KeepWith {
         text: handed.text,
         pixels: handed.pixels,
-        theme: &state.theme,
+        // As `over::theme` has it, of the fields alone: the contents are
+        // changed in the same breath.
+        theme: state.over.previewed().unwrap_or(&state.theme),
         has_keyboard: keys::has_keyboard(state),
         now: handed.now,
     };

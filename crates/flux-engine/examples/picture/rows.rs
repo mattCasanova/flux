@@ -1,9 +1,11 @@
 use std::time::Duration;
 
-use flux_input::Input;
+use flux_engine::News;
+use flux_input::{Input, NamedKey};
 use flux_keys::Action;
 use flux_math::Point;
-use flux_testscene::typed;
+use flux_testscene::{named, typed};
+use flux_theme::Themes;
 
 use crate::Step;
 use crate::headers::{BUILD, FIX, LIST, LONG, MAIN, PROJECT, Ran, STATUS, Session, session, wrote};
@@ -22,7 +24,11 @@ pub(crate) const POINTED_AT: &str = "rows-card";
 pub(crate) const PALETTE: &str = "palette";
 pub(crate) const PALETTE_TYPED: &str = "palette-typed";
 pub(crate) const SHORTCUTS: &str = "shortcuts";
-pub(crate) const SCENES: [&str; 7] = [
+// The list of themes, moved down a few rows: the window is in the colors of
+// the one chosen.
+pub(crate) const THEMES: &str = "themes";
+const DOWN_THE_THEMES: usize = 4;
+pub(crate) const SCENES: [&str; 8] = [
     ROWS,
     RAIL,
     OPENING,
@@ -30,6 +36,7 @@ pub(crate) const SCENES: [&str; 7] = [
     PALETTE,
     PALETTE_TYPED,
     SHORTCUTS,
+    THEMES,
 ];
 pub(crate) const OPENS_FOR: Duration = Duration::from_millis(35);
 
@@ -122,6 +129,13 @@ pub(crate) fn steps(scene: &str) -> Vec<Step> {
         .collect();
     if scene == POINTED_AT {
         steps.push(Step::Give(Input::PointerMoved(ON_A_ROW)));
+        return steps;
+    }
+    if scene == THEMES {
+        steps.push(Step::Tell(News::Themes(Themes::built_in().listed().into())));
+        steps.push(Step::Run(Action::PickTheme));
+        let down = || Step::Give(Input::Key(named(NamedKey::ArrowDown)));
+        steps.extend(std::iter::repeat_with(down).take(DOWN_THE_THEMES));
         return steps;
     }
     if scene == SHORTCUTS {

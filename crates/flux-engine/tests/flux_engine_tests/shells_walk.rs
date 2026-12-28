@@ -145,10 +145,11 @@ const ACTIONS: [Action; 18] = [
     Action::NewTab,
     Action::Paste,
 ];
-// What lies over the window, now and then: the palette opens, the sheet
-// takes its place, and closes. Nothing is open after them, so the rest of
+// What lies over the window, now and then: the list of themes opens, the
+// palette takes its place, the sheet takes the palette's, and closes. Nothing is open after them, so the rest of
 // the walk's keys go where they did.
-const OVER: [Action; 3] = [
+const OVER: [Action; 4] = [
+    Action::PickTheme,
     Action::CommandPalette,
     Action::ShowShortcuts,
     Action::ShowShortcuts,

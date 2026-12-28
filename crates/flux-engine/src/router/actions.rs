@@ -17,6 +17,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
     match action {
         Action::CommandPalette => over::toggle_palette(state),
         Action::ShowShortcuts => over::toggle_sheet(state),
+        Action::PickTheme => over::toggle_themes(state),
         Action::ToggleSidebar => state.sidebar.toggle(),
         Action::SidebarRail => state.sidebar.toggle_rail(),
         Action::ToggleFooter => foot::toggle(state),

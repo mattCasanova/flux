@@ -3,7 +3,7 @@ use flux_math::{Point, Rect};
 use flux_mux::PaneId;
 use flux_views::{Context, Hit, OutputSpot, PaneSpot, Root, View as _};
 
-use super::{State, blink, foot, keys, pointer};
+use super::{State, blink, foot, keys, over, pointer};
 use crate::handed::Handed;
 
 pub(super) fn draw_list(state: &State, handed: Handed<'_>) -> DrawList {
@@ -77,7 +77,7 @@ fn root<'a>(state: &'a State, handed: Handed<'_>) -> Root<'a> {
 
 fn context<'a>(state: &'a State, handed: Handed<'a>) -> Context<'a> {
     Context {
-        theme: &state.theme,
+        theme: over::theme(state),
         now: handed.now,
         pointer: pointer::free_pointer(state),
         keymap: &state.keymap,

@@ -10,7 +10,7 @@ use flux_theme::{Theme, ThemeListed, Themes};
 use crate::drive::{Drive as _, WINDOW, at_any_moment, chord_of, click, noting, press, said};
 use crate::live::at_the_start;
 
-fn listed(name: &str) -> ThemeListed {
+pub(crate) fn listed(name: &str) -> ThemeListed {
     let loaded = Themes::built_in().load(name);
     let loaded = loaded.unwrap_or_else(|error| panic!("{name}: {error}"));
     ThemeListed {
@@ -20,11 +20,11 @@ fn listed(name: &str) -> ThemeListed {
     }
 }
 
-fn colors(name: &str) -> Theme {
+pub(crate) fn colors(name: &str) -> Theme {
     listed(name).theme
 }
 
-fn hears(router: &mut Router, news: News) -> bool {
+pub(crate) fn hears(router: &mut Router, news: News) -> bool {
     router.hear(news, at_any_moment(&HalfItsSize))
 }
 
@@ -52,13 +52,13 @@ fn on_the_themes_row() -> Router {
     router
 }
 
-fn keys(router: &mut Router, each: &[NamedKey]) {
+pub(crate) fn keys(router: &mut Router, each: &[NamedKey]) {
     for one in each {
         let _drawn = router.given(Input::Key(named(*one)));
     }
 }
 
-fn says(router: &Router, words: &str) -> bool {
+pub(crate) fn says(router: &Router, words: &str) -> bool {
     said(router).iter().any(|text| text == words)
 }
 
@@ -72,12 +72,12 @@ fn on(router: &Router, words: &str) -> Point {
     Point::new(origin.x + 1.0, origin.y + 1.0)
 }
 
-fn click_on(router: &mut Router, words: &str) {
+pub(crate) fn click_on(router: &mut Router, words: &str) {
     let at = on(router, words);
     let _drawn = click(router, at);
 }
 
-fn asked(router: &mut Router) -> Vec<Change> {
+pub(crate) fn asked(router: &mut Router) -> Vec<Change> {
     router.asked_to_save()
 }
 

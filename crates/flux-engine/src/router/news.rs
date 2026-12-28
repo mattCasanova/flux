@@ -1,4 +1,4 @@
-use super::{State, colors, foot, live};
+use super::{State, colors, foot, live, over};
 use crate::contents::{beside, changes, completions, menus};
 use crate::handed::Handed;
 use crate::history::seconds;
@@ -46,7 +46,7 @@ pub(super) fn hear(state: &mut State, news: News, handed: Handed<'_>) -> bool {
         // The page is told at the keep that follows.
         News::Themes(listed) => {
             state.themes = listed;
-            false
+            over::themes_listed(state)
         }
         News::Fonts(installed) => {
             state.fonts = installed;

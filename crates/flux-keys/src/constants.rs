@@ -38,6 +38,7 @@ actions! {
         ToggleSidebar => "toggle_sidebar", "Toggle sidebar";
         SidebarRail => "sidebar_rail", "Shrink sidebar to icons";
         ToggleFooter => "toggle_footer", "Toggle footer";
+        PickTheme => "pick_theme", "Change theme";
         OpenSettings => "open_settings", "Settings";
         Quit => "quit", "Quit Flux";
     }
@@ -46,7 +47,7 @@ actions! {
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 33] = [
+pub(crate) const LATER_ACTIONS: [&str; 32] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -79,7 +80,6 @@ pub(crate) const LATER_ACTIONS: [&str; 33] = [
     "font_smaller",
     "font_reset",
     "open_config",
-    "pick_theme",
 ];
 
 // Flux's own keys lead with Cmd on a Mac. On Linux, Super belongs to
@@ -143,7 +143,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 23] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 24] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -181,6 +181,8 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 23] {
         (Action::ToggleSidebar, letter(leader, 'b')),
         (Action::SidebarRail, letter(sibling, 'b')),
         (Action::ToggleFooter, letter(leader, 'j')),
+        // The old Flux's: K for colors.
+        (Action::PickTheme, letter(sibling, 'k')),
         (Action::OpenSettings, letter(settings, ',')),
         (Action::Quit, letter(leader, 'q')),
     ]
