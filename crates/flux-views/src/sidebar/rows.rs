@@ -43,7 +43,7 @@ pub(super) fn draw(
         let pointed_at = context.pointer.is_some_and(|at| row.contains(at));
         let look = Look::of(context.theme, index == tabs.current(), pointed_at);
         if let Some(mark) = look.mark {
-            list.rounded(row, ROW_RADIUS, mark);
+            list.rounded(ground(row), ROW_RADIUS, mark);
         }
         let says = context.frames.row(tab);
         let icon = icon_place(row);
@@ -80,6 +80,14 @@ pub(super) fn draw(
     if let Some(buttons) = over {
         buttons.draw(context, list);
     }
+}
+
+// What marks a row is no taller than it is wide: square on a closed rail
+// (Matt, 2026-12-27), and the whole row once a rail is open that far.
+fn ground(row: Rect) -> Rect {
+    let tall = row.size.height.min(row.size.width);
+    let down = (row.size.height - tall) / 2.0;
+    Rect::new(row.origin.x, row.origin.y + down, row.size.width, tall)
 }
 
 #[derive(Clone, Copy)]

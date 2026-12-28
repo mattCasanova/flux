@@ -63,10 +63,16 @@ fn a_rail_is_its_head_and_a_slot_a_tab_with_the_one_in_front_marked() {
             (Rect::new(0.0, 34.0, 48.0, 34.0), given.theme.background),
             (Rect::new(0.0, 67.0, 48.0, 1.0), ui.divider),
             (Rect::new(47.0, 34.0, 1.0, 566.0), ui.divider),
-            (SECOND_SLOT, ui.tab_focused_bg),
-            (THIRD_SLOT, ui.tab_bg.between(ui.tab_focused_bg)),
+            (square_in(SECOND_SLOT), ui.tab_focused_bg),
+            (square_in(THIRD_SLOT), ui.tab_bg.between(ui.tab_focused_bg)),
         ]
     );
+}
+
+// A slot is 36 wide and 44 tall, and its mark as tall as it is wide, in
+// its middle.
+fn square_in(slot: Rect) -> Rect {
+    Rect::new(slot.origin.x, slot.origin.y + 4.0, 36.0, 36.0)
 }
 
 #[test]
