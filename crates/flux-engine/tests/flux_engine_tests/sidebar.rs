@@ -76,7 +76,7 @@ fn a_click_in_the_main_area_changes_nothing() {
 }
 
 #[test]
-fn the_button_is_where_the_window_says_its_own_buttons_end() {
+fn the_button_is_at_the_far_end_whatever_the_window_s_own_buttons_take() {
     let mut router = flux();
     assert!(!click(&mut router, ON_THE_WINDOWS_BUTTONS));
     assert!(sidebar_drawn(&router).is_some());
@@ -89,7 +89,9 @@ fn the_button_is_where_the_window_says_its_own_buttons_end() {
         Keymap::defaults(),
         Config::default().sidebar,
     );
-    assert!(click(&mut elsewhere, ON_THE_WINDOWS_BUTTONS));
+    assert!(!click(&mut elsewhere, ON_THE_WINDOWS_BUTTONS));
+    assert!(sidebar_drawn(&elsewhere).is_some());
+    assert!(click(&mut elsewhere, ON_THE_BUTTON));
     assert_eq!(sidebar_drawn(&elsewhere), None);
 }
 
@@ -105,7 +107,7 @@ fn the_pointer_coming_onto_the_button_redraws_it_marked() {
 fn the_pointer_moving_on_the_button_draws_nothing_new() {
     let mut router = hidden();
     assert!(router.given(Input::PointerMoved(ON_THE_BUTTON)));
-    assert!(!router.given(Input::PointerMoved(Point::new(95.0, 20.0))));
+    assert!(!router.given(Input::PointerMoved(Point::new(943.0, 20.0))));
     assert_eq!(washes(&router), [WASH]);
 }
 

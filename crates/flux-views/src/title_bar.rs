@@ -2,14 +2,15 @@ use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
-use crate::constants::{ICON_PADDING, ICON_SIZE, LINE, TITLE_BAR_END_GAP};
+use crate::constants::{ICON_PADDING, ICON_SIZE, LINE, TITLE_BAR_BUTTON_GAP, TITLE_BAR_END_GAP};
 use crate::hit::Hit;
 use crate::icon_button::IconButton;
 use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
 
 // The strip across the window's top, where the system's title bar
-// was. On a Mac the window's own buttons sit over its left end.
+// was. On a Mac the window's own buttons sit over its left end, and
+// Flux's are at the other.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TitleBar {
     pub(crate) window_buttons_width: f32,
@@ -35,18 +36,19 @@ impl TitleBar {
         }
     }
 
-    // The sidebar's at the left, over the sidebar, and the foot's at the
-    // far end (Matt, 2026-12-27), a little in from the window's corner.
+    // Both at the far end, a little in from the window's corner: the
+    // foot's last, and the sidebar's left of it (Matt, 2026-12-28). In a
+    // window too narrow for that the sidebar's stays clear of the window's
+    // own buttons.
     fn buttons(self, bounds: Rect) -> [(IconButton, Rect); 2] {
         let wide = ICON_SIZE + 2.0 * ICON_PADDING;
         let at = |left: f32| Rect::new(left, bounds.origin.y, wide, bounds.size.height);
-        let sidebars = at(bounds.origin.x + self.window_buttons_width);
+        let foots = bounds.right() - TITLE_BAR_END_GAP - wide;
+        let after_the_windows_own = bounds.origin.x + self.window_buttons_width;
+        let sidebars = (foots - TITLE_BAR_BUTTON_GAP - wide).max(after_the_windows_own);
         [
-            (self.sidebar_button(), sidebars),
-            (
-                self.foot_button(),
-                at(bounds.right() - TITLE_BAR_END_GAP - wide),
-            ),
+            (self.sidebar_button(), at(sidebars)),
+            (self.foot_button(), at(foots)),
         ]
     }
 
@@ -103,7 +105,8 @@ mod tests {
         window_buttons_width: 0.0,
         ..ON_A_MAC
     };
-    const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
+    const WASH: Rect = Rect::new(924.0, 3.0, 28.0, 28.0);
+    const ON_THE_SIDEBARS: Point = Point::new(938.0, 17.0);
 
     fn shaped(bar: TitleBar, given: &Given, pointer: Option<Point>) -> Vec<Rect> {
         let mut list = DrawList::new();
@@ -126,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebars_button_sits_right_of_the_windows_own_and_the_foots_at_the_far_end() {
+    fn the_foots_button_is_at_the_far_end_and_the_sidebars_left_of_it() {
         let given = given();
         let mut list = DrawList::new();
         ON_A_MAC.draw(BOUNDS, given.context(None), &mut list);
@@ -134,8 +137,8 @@ mod tests {
         assert_eq!(
             list.icons().collect::<Vec<_>>(),
             [
-                (Icon::PanelLeft, Rect::new(84.0, 9.0, 16.0, 16.0), color),
-                (Icon::PanelBottom, Rect::new(970.0, 9.0, 16.0, 16.0), color),
+                (Icon::PanelLeft, Rect::new(930.0, 9.0, 16.0, 16.0), color),
+                (Icon::PanelBottom, Rect::new(964.0, 9.0, 16.0, 16.0), color),
             ]
         );
     }
@@ -154,10 +157,7 @@ mod tests {
     #[test]
     fn the_sidebar_button_is_marked_while_the_pointer_is_on_it() {
         let given = given();
-        assert_eq!(
-            shaped(ON_A_MAC, &given, Some(Point::new(90.0, 17.0))),
-            [WASH]
-        );
+        assert_eq!(shaped(ON_A_MAC, &given, Some(ON_THE_SIDEBARS)), [WASH]);
         assert_eq!(shaped(ON_A_MAC, &given, Some(Point::new(600.0, 17.0))), []);
     }
 
@@ -165,10 +165,10 @@ mod tests {
     fn the_button_under_the_pointer_has_a_tooltip_hung_from_it() {
         let given = given();
         assert_eq!(
-            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(90.0, 17.0)))),
+            ON_A_MAC.tooltip(BOUNDS, given.context(Some(ON_THE_SIDEBARS))),
             Some(Tooltip {
                 tells: Tells::Action(Action::ToggleSidebar),
-                anchor: Rect::new(78.0, 0.0, 28.0, 34.0),
+                anchor: Rect::new(924.0, 0.0, 28.0, 34.0),
             })
         );
         for elsewhere in [None, Some(Point::new(600.0, 17.0))] {
@@ -176,26 +176,50 @@ mod tests {
         }
     }
 
-    #[test]
-    fn where_the_window_has_no_buttons_of_its_own_the_buttons_start_the_strip() {
+    fn icons(bar: TitleBar, bounds: Rect) -> Vec<Rect> {
         let given = given();
         let mut list = DrawList::new();
-        ELSEWHERE.draw(BOUNDS, given.context(None), &mut list);
-        let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).collect();
-        let both = [
-            Rect::new(6.0, 9.0, 16.0, 16.0),
-            Rect::new(970.0, 9.0, 16.0, 16.0),
-        ];
-        assert_eq!(icons, both);
+        bar.draw(bounds, given.context(None), &mut list);
+        list.icons().map(|(_, rect, _)| rect).collect()
     }
 
-    // The 28 points that end 8 short of the strip's end: it runs its own action, is marked
-    // while the strip is asked for, and says what it does.
+    #[test]
+    fn the_buttons_are_at_the_far_end_whatever_the_window_s_own_take() {
+        let both = [
+            Rect::new(930.0, 9.0, 16.0, 16.0),
+            Rect::new(964.0, 9.0, 16.0, 16.0),
+        ];
+        assert_eq!(icons(ELSEWHERE, BOUNDS), both);
+        assert_eq!(icons(ON_A_MAC, BOUNDS), both);
+    }
+
+    // The marks behind the two are 6 points apart.
+    #[test]
+    fn the_marks_behind_the_two_buttons_do_not_touch() {
+        let given = given();
+        let both = TitleBar {
+            sidebar_shown: true,
+            foot_shown: true,
+            ..ON_A_MAC
+        };
+        let washes = shaped(both, &given, None);
+        assert_eq!(washes, [WASH, Rect::new(958.0, 3.0, 28.0, 28.0)]);
+        assert!(washes[0].right() < washes[1].origin.x);
+    }
+
+    #[test]
+    fn in_a_window_too_narrow_the_sidebars_button_stays_clear_of_the_window_s_own() {
+        let narrow = Rect::new(0.0, 0.0, 130.0, 34.0);
+        assert_eq!(icons(ON_A_MAC, narrow)[0].origin.x, 84.0);
+    }
+
+    // The 28 points that end 14 short of the strip's end: it runs its own
+    // action, is marked while the strip is asked for, and says what it does.
     #[test]
     fn the_foots_button_is_at_the_far_end_and_is_marked_while_the_foot_is_asked_for() {
         let given = given();
         let context = given.context(None);
-        for at in [Point::new(964.0, 0.0), Point::new(991.0, 33.0)] {
+        for at in [Point::new(958.0, 0.0), Point::new(985.0, 33.0)] {
             assert_eq!(
                 ON_A_MAC.hit(BOUNDS, context, at),
                 Some(Hit::Button(Action::ToggleFooter)),
@@ -206,13 +230,13 @@ mod tests {
             foot_shown: true,
             ..ON_A_MAC
         };
-        let wash = Rect::new(964.0, 3.0, 28.0, 28.0);
+        let wash = Rect::new(958.0, 3.0, 28.0, 28.0);
         assert_eq!(shaped(shown, &given, None), [wash]);
         assert_eq!(
-            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(978.0, 17.0)))),
+            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(972.0, 17.0)))),
             Some(Tooltip {
                 tells: Tells::Action(Action::ToggleFooter),
-                anchor: Rect::new(964.0, 0.0, 28.0, 34.0),
+                anchor: Rect::new(958.0, 0.0, 28.0, 34.0),
             })
         );
     }
@@ -221,7 +245,7 @@ mod tests {
     fn a_point_on_the_button_hits_it_at_any_height_of_the_strip() {
         let given = given();
         let context = given.context(None);
-        for at in [Point::new(78.0, 0.0), Point::new(105.0, 33.0)] {
+        for at in [Point::new(924.0, 0.0), Point::new(951.0, 33.0)] {
             assert_eq!(
                 ON_A_MAC.hit(BOUNDS, context, at),
                 Some(Hit::Button(Action::ToggleSidebar)),
@@ -231,18 +255,20 @@ mod tests {
     }
 
     // The window's own buttons take a click there before Flux sees it;
-    // the rest of the strip is where the window is dragged from.
+    // the rest of the strip is where the window is dragged from, the gap
+    // between the two buttons too.
     #[test]
-    fn a_point_on_the_strip_beside_the_button_hits_nothing() {
+    fn a_point_on_the_strip_beside_the_buttons_hits_nothing() {
         let given = given();
         let context = given.context(None);
         for at in [
             Point::new(40.0, 17.0),
-            Point::new(77.0, 17.0),
-            Point::new(106.0, 17.0),
+            Point::new(90.0, 17.0),
             Point::new(600.0, 17.0),
-            Point::new(963.0, 17.0),
-            Point::new(992.0, 17.0),
+            Point::new(923.0, 17.0),
+            Point::new(952.0, 17.0),
+            Point::new(957.0, 17.0),
+            Point::new(986.0, 17.0),
         ] {
             assert_eq!(ON_A_MAC.hit(BOUNDS, context, at), None, "{at:?}");
         }

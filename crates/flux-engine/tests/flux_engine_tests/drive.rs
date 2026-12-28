@@ -94,9 +94,10 @@ pub(crate) const WINDOW: WindowShape = WindowShape {
     buttons_width: 78.0,
 };
 pub(crate) const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
-pub(crate) const ON_THE_BUTTON: Point = Point::new(90.0, 17.0);
+// The sidebar's, left of the foot's at the title bar's far end.
+pub(crate) const ON_THE_BUTTON: Point = Point::new(938.0, 17.0);
 pub(crate) const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
-pub(crate) const WASH: Rect = Rect::new(78.0, 3.0, 28.0, 28.0);
+pub(crate) const WASH: Rect = Rect::new(924.0, 3.0, 28.0, 28.0);
 
 pub(crate) fn said(router: &Router) -> Vec<String> {
     router

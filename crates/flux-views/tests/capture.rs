@@ -643,34 +643,35 @@ mod tests {
 
     #[test]
     fn the_button_has_a_round_wash_behind_it_under_the_pointer_or_while_the_sidebar_shows() {
-        let on_the_button = Some(Point::new(90.0, 17.0));
+        let on_the_button = Some(Point::new(336.0, 17.0));
         for (shown, pointer) in [(false, on_the_button), (true, None)] {
             let sidebar = if shown { &SHOWN } else { &HIDDEN };
             let Some(frame) = capture(sidebar, pointer) else {
                 return;
             };
-            assert!(washed(&frame, 81, 16), "left of the icon: {shown}");
-            assert!(washed(&frame, 92, 5), "above the icon: {shown}");
-            assert_eq!(frame.pixel(78, 3), Some(TITLE_BAR), "a round corner");
-            assert_eq!(frame.pixel(77, 16), Some(TITLE_BAR), "left of the wash");
-            assert_eq!(frame.pixel(106, 16), Some(TITLE_BAR), "right of it");
-            assert_eq!(frame.pixel(92, 2), Some(TITLE_BAR), "above it");
+            assert!(washed(&frame, 327, 16), "left of the icon: {shown}");
+            assert!(washed(&frame, 338, 5), "above the icon: {shown}");
+            assert_eq!(frame.pixel(324, 3), Some(TITLE_BAR), "a round corner");
+            assert_eq!(frame.pixel(323, 16), Some(TITLE_BAR), "left of the wash");
+            assert_eq!(frame.pixel(352, 16), Some(TITLE_BAR), "right of it");
+            assert_eq!(frame.pixel(355, 16), Some(TITLE_BAR), "before the foot's");
+            assert_eq!(frame.pixel(338, 2), Some(TITLE_BAR), "above it");
             assert!(icon_drawn(&frame));
         }
     }
 
-    // The box hangs from 38 down to 63.6, its middle under the button's
-    // at 92, around text the real font measured.
+    // The box hangs from 38 down to 63.6, under the button, whose middle
+    // is at 338, around text the real font measured.
     #[test]
-    fn under_the_pointer_the_button_has_a_tooltip_hung_below_it_over_the_sidebar() {
-        let Some(frame) = capture(&SHOWN, Some(Point::new(90.0, 17.0))) else {
+    fn under_the_pointer_the_button_has_a_tooltip_hung_below_it_over_the_main_area() {
+        let Some(frame) = capture(&SHOWN, Some(Point::new(336.0, 17.0))) else {
             return;
         };
-        assert_eq!(frame.pixel(92, 36), Some(HEAD), "the gap under the strip");
-        assert_eq!(frame.pixel(92, 38), Some(LINE), "the box's top edge");
-        assert_eq!(frame.pixel(92, 40), Some(TOOLTIP));
-        assert_eq!(frame.pixel(92, 61), Some(TOOLTIP));
-        assert_eq!(frame.pixel(92, 66), Some(HEAD), "below the box");
+        assert_eq!(frame.pixel(338, 36), Some(BACKGROUND), "under the strip");
+        assert_eq!(frame.pixel(338, 38), Some(LINE), "the box's top edge");
+        assert_eq!(frame.pixel(338, 40), Some(TOOLTIP));
+        assert_eq!(frame.pixel(338, 61), Some(TOOLTIP));
+        assert_eq!(frame.pixel(338, 66), Some(BACKGROUND), "below the box");
         let across: Vec<[u8; 4]> = (0..400).filter_map(|x| frame.pixel(x, 50)).collect();
         let lettered = across
             .iter()
@@ -844,13 +845,13 @@ mod tests {
         })
     }
 
-    // The line down the sidebar icon, right of where a Mac's window
-    // buttons are: at 16 pixels its strokes are a pixel and a third
+    // The line down the sidebar icon, near the title bar's far end, left
+    // of the foot's: at 16 pixels its strokes are a pixel and a third
     // wide, so no pixel takes the icon's color whole, but this one is
     // most of the way there.
     fn icon_drawn(frame: &Frame) -> bool {
         frame
-            .pixel(90, 17)
+            .pixel(336, 17)
             .is_some_and(|pixel| brightness(pixel) > brightness(TITLE_BAR) + 200)
     }
 }

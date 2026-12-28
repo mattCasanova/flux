@@ -37,7 +37,7 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             ),
             (Rect::new(0.0, 33.0, 1000.0, 1.0), given.theme.ui.divider),
             (
-                Rect::new(78.0, 3.0, 28.0, 28.0),
+                Rect::new(924.0, 3.0, 28.0, 28.0),
                 given.theme.ui.tab_text.with_alpha(0.18)
             ),
             (Rect::new(230.0, 34.0, 770.0, 566.0), given.theme.background),
@@ -57,12 +57,12 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
         [
             (
                 Icon::PanelLeft,
-                Rect::new(84.0, 9.0, 16.0, 16.0),
+                Rect::new(930.0, 9.0, 16.0, 16.0),
                 given.theme.ui.tab_text
             ),
             (
                 Icon::PanelBottom,
-                Rect::new(970.0, 9.0, 16.0, 16.0),
+                Rect::new(964.0, 9.0, 16.0, 16.0),
                 given.theme.ui.tab_text
             ),
             (
@@ -101,7 +101,7 @@ fn a_hidden_sidebar_draws_nothing_and_the_button_stays() {
 #[test]
 fn with_the_pointer_on_the_button_its_tooltip_is_drawn_last_over_the_rest() {
     let given = given();
-    let on_button = Some(Point::new(90.0, 17.0));
+    let on_button = Some(Point::new(938.0, 17.0));
     let mut list = DrawList::new();
     SHOWN.draw(WINDOW, given.context(on_button), &mut list);
     let rects: Vec<(Rect, Color)> = list.rects().collect();
@@ -141,7 +141,7 @@ fn with_the_pointer_anywhere_else_no_tooltip_is_drawn() {
 #[test]
 fn the_button_toggles_the_sidebar_shown_or_hidden() {
     let given = given();
-    let on_button = Point::new(90.0, 17.0);
+    let on_button = Point::new(938.0, 17.0);
     for root in [SHOWN, HIDDEN] {
         assert_eq!(
             root.hit(WINDOW, given.context(None), on_button),
@@ -256,38 +256,38 @@ fn the_title_bar_keeps_its_size_on_screen_and_the_rest_starts_below_it() {
         [
             Rect::new(0.0, 0.0, 500.0, 17.0),
             Rect::new(0.0, 16.5, 500.0, 0.5),
-            Rect::new(39.0, 1.5, 14.0, 14.0),
+            Rect::new(462.0, 1.5, 14.0, 14.0),
             Rect::new(230.0, 17.0, 270.0, 283.0),
             Rect::new(0.0, 17.0, 230.0, 283.0),
         ],
         "the bar, its line, its button's mark, the main area, the sidebar"
     );
     let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).take(1).collect();
-    assert_eq!(icons, [Rect::new(42.0, 4.5, 8.0, 8.0)]);
+    assert_eq!(icons, [Rect::new(465.0, 4.5, 8.0, 8.0)]);
 }
 
 #[test]
 fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
     let given = given();
     let context = given.context(None);
-    for on_it in [Point::new(39.0, 0.0), Point::new(52.5, 16.5)] {
+    for on_it in [Point::new(462.0, 0.0), Point::new(475.5, 16.5)] {
         assert_eq!(
             TWICE.hit(HALF_THE_WINDOW, context, on_it),
             Some(Hit::Button(Action::ToggleSidebar)),
             "{on_it:?}"
         );
     }
-    // The foot's button is 14 points that end 4 short of the bar's end, at
-    // this zoom.
+    // The foot's button is 14 points that end 7 short of the bar's end, at
+    // this zoom, and 3 from the sidebar's.
     assert_eq!(
-        TWICE.hit(HALF_THE_WINDOW, context, Point::new(489.0, 8.0)),
+        TWICE.hit(HALF_THE_WINDOW, context, Point::new(486.0, 8.0)),
         Some(Hit::Button(Action::ToggleFooter))
     );
     for beside in [
-        Point::new(38.0, 8.0),
-        Point::new(53.5, 8.0),
-        Point::new(481.0, 8.0),
-        Point::new(497.0, 8.0),
+        Point::new(45.0, 8.0),
+        Point::new(461.0, 8.0),
+        Point::new(477.5, 8.0),
+        Point::new(494.0, 8.0),
     ] {
         assert_eq!(
             TWICE.hit(HALF_THE_WINDOW, context, beside),
@@ -296,7 +296,7 @@ fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
         );
     }
     // Where the button would be were it twice as large.
-    let below = Point::new(45.0, 20.0);
+    let below = Point::new(468.0, 20.0);
     assert_ne!(
         TWICE.hit(HALF_THE_WINDOW, context, below),
         Some(Hit::Button(Action::ToggleSidebar))
@@ -305,14 +305,14 @@ fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
         let mut list = DrawList::new();
         root.draw(HALF_THE_WINDOW, given.context(Some(at)), &mut list);
         list.shaped()
-            .any(|(rect, _, _)| rect == Rect::new(39.0, 1.5, 14.0, 14.0))
+            .any(|(rect, _, _)| rect == Rect::new(462.0, 1.5, 14.0, 14.0))
     };
     let hidden = Root {
         zoom: 2.0,
         ..HIDDEN
     };
-    assert!(marked(hidden, Point::new(45.0, 8.0)));
-    assert!(!marked(hidden, Point::new(90.0, 17.0)));
+    assert!(marked(hidden, Point::new(468.0, 8.0)));
+    assert!(!marked(hidden, below));
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn the_title_bars_tooltip_hangs_from_the_button_as_it_is_drawn() {
     let mut list = DrawList::new();
     TWICE.draw(
         HALF_THE_WINDOW,
-        given.context(Some(Point::new(45.0, 8.0))),
+        given.context(Some(Point::new(468.0, 8.0))),
         &mut list,
     );
     let Some((frame, color)) = list.rects().last() else {
