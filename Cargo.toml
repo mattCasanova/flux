@@ -42,7 +42,7 @@ alacritty_terminal = { version = "0.26.0", default-features = false }
 pty-process = "0.5.4"
 # What the PTY needs besides: the signal that hangs a program up.
 # Named by `flux-pty` and no other crate.
-rustix = { version = "1.1", features = ["process"] }
+rustix = { version = "1.1", features = ["process", "termios"] }
 # The system's clipboard, as the old Flux had it, with its default
 # feature: a picture on the clipboard is read, to say that one is
 # there. Named by `flux-clipboard` and no other crate.

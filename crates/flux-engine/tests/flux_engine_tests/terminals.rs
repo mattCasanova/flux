@@ -1,5 +1,5 @@
 use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, CellText, DrawList, Fill, Item};
-use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, StateStart};
+use flux_engine::{EngineShell, MakeShell, NoShell, Router, Sent, ShellStart, Signs, StateStart};
 use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
 use flux_paneframe::{
@@ -75,6 +75,10 @@ impl EngineShell for Threadless {
 
     fn selected_text(&self) -> Option<String> {
         self.0.selected_text()
+    }
+
+    fn signs(&self) -> Signs {
+        Signs::default()
     }
 }
 
@@ -346,6 +350,10 @@ impl EngineShell for NeverAFrame {
     fn selected_text(&self) -> Option<String> {
         None
     }
+
+    fn signs(&self) -> Signs {
+        Signs::default()
+    }
 }
 
 #[derive(Debug)]
@@ -407,6 +415,10 @@ impl EngineShell for OneFrame {
 
     fn selected_text(&self) -> Option<String> {
         None
+    }
+
+    fn signs(&self) -> Signs {
+        Signs::default()
     }
 }
 

@@ -7,9 +7,9 @@ use super::buttons::Floating;
 use super::words::{BRANCH_MARK, FIRST_FONT, SECOND_FONT, Words};
 use super::{Sidebar, found};
 use crate::constants::{
-    BRANCH_ICON, DOT, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP, ROW_HEIGHT,
-    ROW_ICON_GAP, ROW_INSET, ROW_PADDING, ROW_RADIUS, SIDEBAR_HEAD, SIDEBAR_TOP_PADDING,
-    WORDS_SHOW_FROM,
+    BRANCH_ICON, DOT, DOT_LINE, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP,
+    ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET, ROW_PADDING, ROW_RADIUS, SIDEBAR_HEAD,
+    SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
 };
 use crate::fit;
 use crate::row_says::Dot;
@@ -204,15 +204,20 @@ impl Look {
 fn draw_dot(dot: Dot, icon: Rect, ground: Color, theme: &Theme, list: &mut DrawList) {
     let ui = &theme.ui;
     let color = match dot {
-        Dot::Running => ui.sidebar_running,
+        Dot::Running | Dot::Waiting => ui.sidebar_running,
         Dot::Finished => ui.sidebar_finished,
         Dot::Failed => ui.sidebar_failed,
     };
     let ring = 2.0_f32.mul_add(DOT_RING, DOT);
-    for (side, past, filled) in [
+    // The old Flux's: one that waits is a ring of the color and no disc.
+    let hollow = 2.0_f32.mul_add(-DOT_LINE, DOT);
+    let discs = [
         (ring, DOT_REACH + DOT_RING, ground),
         (DOT, DOT_REACH, color),
-    ] {
+        (hollow, DOT_REACH - DOT_LINE, ground),
+    ];
+    let drawn = if dot == Dot::Waiting { 3 } else { 2 };
+    for (side, past, filled) in discs.into_iter().take(drawn) {
         let [x, y] = [icon.right() + past - side, icon.bottom() + past - side];
         list.rounded(Rect::new(x, y, side, side), side / 2.0, filled);
     }

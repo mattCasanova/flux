@@ -237,7 +237,7 @@ fn a_dot_is_on_the_icon_s_lower_right_corner_in_its_color_ringed_by_its_row_s() 
         let list = drawn(FULL, &tabs);
         let ui = &tabs.0.theme.ui;
         let color = match dot {
-            Dot::Running => ui.sidebar_running,
+            Dot::Running | Dot::Waiting => ui.sidebar_running,
             Dot::Finished => ui.sidebar_finished,
             Dot::Failed => ui.sidebar_failed,
         };
@@ -252,6 +252,30 @@ fn a_dot_is_on_the_icon_s_lower_right_corner_in_its_color_ringed_by_its_row_s() 
             "{name}"
         );
     }
+}
+
+// The old Flux's: a ring of the running color, a point and a half thick,
+// with the row's own color inside it.
+#[test]
+fn a_command_that_waits_for_the_person_has_a_hollow_dot_in_the_running_color() {
+    let tabs = tabs([says(None, None, Some(Dot::Waiting)), RowSays::default()]);
+    let list = drawn(FULL, &tabs);
+    let ui = &tabs.0.theme.ui;
+    let inside = Rect::new(FIRST_DOT.origin.x + 1.5, FIRST_DOT.origin.y + 1.5, 5.0, 5.0);
+    assert_eq!(
+        discs(&list),
+        [
+            (FIRST_RING, ui.tab_focused_bg),
+            (FIRST_DOT, ui.sidebar_running),
+            (inside, ui.tab_focused_bg),
+        ]
+    );
+}
+
+#[test]
+fn the_strongest_of_a_tabs_dots_is_shown_and_one_that_waits_is_under_one_at_work() {
+    let weakest_first = [Dot::Finished, Dot::Waiting, Dot::Running, Dot::Failed];
+    assert!(weakest_first.is_sorted());
 }
 
 #[test]

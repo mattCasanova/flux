@@ -222,6 +222,9 @@ type On = (&'static Ran, Option<&'static str>);
 pub(crate) struct Session {
     pub(crate) pieces: Vec<Piece>,
     pub(crate) behind: Vec<Piece>,
+    // Whether its program reads keys as they are pressed, as an editor or
+    // an agent does: one that has gone quiet then waits for the person.
+    pub(crate) reads_keys: bool,
 }
 
 pub(crate) const MAIN: &str = "main";
@@ -242,6 +245,7 @@ pub(crate) fn session(folder: &str, commands: &[On]) -> Session {
     Session {
         pieces,
         behind: Vec::new(),
+        reads_keys: false,
     }
 }
 
@@ -306,6 +310,7 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
             vec![Session {
                 pieces: vec![opened],
                 behind: Vec::new(),
+                reads_keys: false,
             }]
         }
         BOX | BOX_COLORS | BOX_OFFER | BOX_HISTORY | BOX_SEARCH | SELECTED | BOX_LINES

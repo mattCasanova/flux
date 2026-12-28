@@ -60,6 +60,20 @@ pub trait EngineShell: fmt::Debug {
     fn select(&mut self, what: Selecting);
     // The text selected, wherever its view is. None where nothing is.
     fn selected_text(&self) -> Option<String>;
+    // What can be told of its program from outside, shown or not, for the
+    // guess at whether it is at work or waits for the person. It waits on
+    // nothing and wakes nobody.
+    fn signs(&self) -> Signs;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Signs {
+    // How many reads of what the program wrote there have been. It only
+    // grows.
+    pub reads: u64,
+    // Whether the program reads keys as they are pressed, as an editor or
+    // an agent does and a compiler does not.
+    pub reads_keys: bool,
 }
 
 // What became of bytes sent a shell's program. Taken is queued,

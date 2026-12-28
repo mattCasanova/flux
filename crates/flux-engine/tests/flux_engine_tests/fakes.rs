@@ -15,7 +15,7 @@ use flux_drawlist::DrawList;
 use flux_engine::{
     BranchAsked, ChangesAsked, Clock, CompletionAsked, DetailAsked, EngineBranches, EngineChanges,
     EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineRenderer, EngineShell,
-    EngineWindow, MakeShell, NoShell, PathsAsked, Sent, Settings, ShellStart, TestCards,
+    EngineWindow, MakeShell, NoShell, PathsAsked, Sent, Settings, ShellStart, Signs, TestCards,
     ThemeFiles, ThemeJob,
 };
 use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace, Weight};
@@ -1058,6 +1058,10 @@ impl EngineShell for NotedShell {
     fn selected_text(&self) -> Option<String> {
         None
     }
+
+    fn signs(&self) -> Signs {
+        Signs::default()
+    }
 }
 
 impl Drop for NotedShell {
@@ -1078,6 +1082,8 @@ pub(crate) struct Desk {
     answered: RefCell<Vec<(PaneId, Vec<u8>)>>,
     rested: RefCell<Vec<PaneId>>,
     refusing: Cell<bool>,
+    reads: RefCell<HashMap<PaneId, u64>>,
+    reading_keys: RefCell<HashSet<PaneId>>,
 }
 
 impl Desk {
@@ -1088,6 +1094,7 @@ impl Desk {
     // No program is there to be answered: what one would have been
     // is noted, with the pane whose terminal answered.
     pub(crate) fn feed(&self, pane: PaneId, written: &[u8]) {
+        *self.reads.borrow_mut().entry(pane).or_default() += 1;
         let answers = self.terminal(pane).borrow_mut().feed(written);
         if !answers.is_empty() {
             self.answered.borrow_mut().push((pane, answers));
@@ -1104,6 +1111,17 @@ impl Desk {
 
     pub(crate) fn end(&self, pane: PaneId) {
         self.terminal(pane).borrow_mut().end();
+    }
+
+    // The program in a pane reads keys as they are pressed from now on, as
+    // an editor or an agent does, or no longer.
+    pub(crate) fn reads_keys(&self, pane: PaneId, reads_keys: bool) {
+        let mut reading = self.reading_keys.borrow_mut();
+        if reads_keys {
+            reading.insert(pane);
+        } else {
+            reading.remove(&pane);
+        }
     }
 
     // Each terminal whose view was told to rest since the last
@@ -1188,6 +1206,21 @@ impl EngineShell for OnTheDesk {
 
     fn selected_text(&self) -> Option<String> {
         self.terminal.borrow().selected_text()
+    }
+
+    // The reads are counted as a session's are, at each feed. Whether a
+    // program reads keys is the system's to say, and here the test's.
+    fn signs(&self) -> Signs {
+        Signs {
+            reads: self
+                .desk
+                .reads
+                .borrow()
+                .get(&self.pane)
+                .copied()
+                .unwrap_or(0),
+            reads_keys: self.desk.reading_keys.borrow().contains(&self.pane),
+        }
     }
 }
 

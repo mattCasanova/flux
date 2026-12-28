@@ -180,6 +180,20 @@ impl Fills {
         }
     }
 
+    pub(crate) fn look_for_quiet(&mut self, now: Instant) -> bool {
+        match self {
+            Self::Shell(shell) => shell.look_for_quiet(now),
+            Self::Reason(_) => false,
+        }
+    }
+
+    pub(crate) fn next_look(&self) -> Option<Instant> {
+        match self {
+            Self::Shell(shell) => shell.told().quiet.next_look(),
+            Self::Reason(_) => None,
+        }
+    }
+
     pub(crate) fn tick_the_box(&mut self, now: Instant) -> bool {
         match self {
             Self::Shell(shell) => shell.tick_the_box(now),

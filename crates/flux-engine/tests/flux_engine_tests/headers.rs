@@ -133,7 +133,8 @@ fn a_pane_behind_draws_no_time_and_one_shown_again_has_its_own() {
     let mut pane = OnePane::new();
     pane.writes(&started(2), t0);
     pane.router.run(Action::NewTab, handed(t0));
-    assert_eq!(pane.router.next_wake(t0), None);
+    // Its command is still looked at, for its tab's row: no time is drawn.
+    assert_eq!(pane.router.next_wake(t0), Some(t0 + SECOND));
     let later = t0 + SECOND * 5;
     assert!(!pane.router.tick(later));
     pane.router.run(Action::PrevTab, handed(later));

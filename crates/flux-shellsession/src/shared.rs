@@ -1,5 +1,5 @@
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_paneframe::{BranchTold, ChangesTold, Facts, Latest, Modes, Selecting};
@@ -15,6 +15,8 @@ pub(crate) struct Shared {
     terminal: FairLock<Terminal>,
     wakes: Wakes,
     wake: Box<dyn Fn() + Send + Sync>,
+    // How many reads of what the program wrote have been fed.
+    reads: AtomicU64,
     // The session was dropped: nobody will take another frame, so
     // the reader feeds none.
     stopped: AtomicBool,
@@ -28,6 +30,7 @@ impl Shared {
             terminal: FairLock::new(terminal),
             wakes: Wakes::new(),
             wake,
+            reads: AtomicU64::new(0),
             stopped: AtomicBool::new(false),
             poisoned: AtomicBool::new(false),
         }
@@ -43,6 +46,7 @@ impl Shared {
     // is fed once it is taken is none.
     pub(crate) fn feed(&self, bytes: &[u8]) -> Result<Vec<u8>, Poisoned> {
         let (answers, due) = self.fed(bytes)?;
+        self.reads.fetch_add(1, Ordering::SeqCst);
         self.wake_if(due);
         Ok(answers)
     }
@@ -71,6 +75,10 @@ impl Shared {
             terminal.end();
         }
         self.wake_if(self.wakes.happened());
+    }
+
+    pub(crate) fn reads(&self) -> u64 {
+        self.reads.load(Ordering::SeqCst)
     }
 
     pub(crate) fn stop(&self) {

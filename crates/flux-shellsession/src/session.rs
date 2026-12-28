@@ -1,4 +1,6 @@
+use std::error::Error as _;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
@@ -28,6 +30,9 @@ pub struct ShellSession {
     pty: Pty,
     outbox: Outbox,
     told: Told,
+    // Whether the log has it that the PTY would not say how its program
+    // reads keys.
+    modes_refused: AtomicBool,
 }
 
 impl ShellSession {
@@ -113,6 +118,7 @@ impl ShellSession {
             pty,
             outbox,
             told,
+            modes_refused: AtomicBool::new(false),
         })
     }
 
@@ -199,6 +205,33 @@ impl ShellSession {
     #[must_use]
     pub fn selected_text(&self) -> Option<String> {
         self.shared.selected_text()
+    }
+
+    // How many reads of what its program wrote there have been: a number
+    // that only grows, for whoever asks whether it wrote since they last
+    // asked, shown or not. No lock is taken and nobody is woken.
+    #[must_use]
+    pub fn reads(&self) -> u64 {
+        self.shared.reads()
+    }
+
+    // Whether the program in front reads keys as they are pressed
+    // (`Pty::reads_keys`). Where the system will not say, it is taken not
+    // to, as a program that only runs: a warning in the log, once.
+    #[must_use]
+    pub fn reads_keys(&self) -> bool {
+        match self.pty.reads_keys() {
+            Ok(reads_keys) => reads_keys,
+            Err(error) => {
+                if !self.modes_refused.swap(true, Ordering::SeqCst) {
+                    // Whole, by hand: this crate has no `flux-log`.
+                    let cause = error.source();
+                    let cause = cause.map_or_else(String::new, |cause| format!(": {cause}"));
+                    log::warn!("a shell's program is taken not to read keys: {error}{cause}");
+                }
+                false
+            }
+        }
     }
 
     // The branch one of its prompts was drawn on, for the prompt's header.

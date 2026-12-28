@@ -346,6 +346,8 @@ impl PaneContent {
             run_time.and_then(RunTime::next_tick),
             pane_box.and_then(PaneBox::next_tick),
             self.fills.copies().and_then(ProgramCopies::deadline),
+            // Shown or not: a tab behind is the one whose row is read.
+            self.fills.next_look(),
         ];
         ticks.into_iter().flatten().min()
     }
@@ -356,7 +358,8 @@ impl PaneContent {
         let run_time = self.fills.run_time_mut().filter(|_| shows_a_time);
         let ticked = run_time.is_some_and(|run_time| run_time.tick(now));
         let dimmed = shows_a_box && self.fills.tick_the_box(now);
-        ticked || dimmed
+        let quieted = self.fills.look_for_quiet(now);
+        ticked || dimmed || quieted
     }
 
     pub(crate) const fn ended(&self) -> bool {

@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use flux_config::Config;
 use flux_engine::{
-    EngineShell, Handed, MakeShell, News, NoShell, Router, Sent, ShellStart, WindowShape,
+    EngineShell, Handed, MakeShell, News, NoShell, Router, Sent, ShellStart, Signs, WindowShape,
 };
 use flux_font::CellSize;
 use flux_input::Input;
@@ -281,6 +281,10 @@ impl EngineShell for Bare {
 
     fn selected_text(&self) -> Option<String> {
         self.terminal.selected_text()
+    }
+
+    fn signs(&self) -> Signs {
+        Signs::default()
     }
 }
 

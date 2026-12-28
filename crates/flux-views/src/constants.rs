@@ -230,6 +230,7 @@ pub(crate) const TAB_IS_A_SHELL: &str = "Terminal";
 pub(crate) const DOT: f32 = 8.0;
 pub(crate) const DOT_REACH: f32 = 3.0;
 pub(crate) const DOT_RING: f32 = 2.0;
+pub(crate) const DOT_LINE: f32 = 1.5;
 // The old Flux's: its rows' inset and padding, and its interface text.
 pub(crate) const ROW_INSET: f32 = 6.0;
 // The corners of the mark behind the tab in front, and the row pointed at.

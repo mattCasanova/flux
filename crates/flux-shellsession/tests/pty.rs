@@ -52,6 +52,9 @@ const SIZE: TerminalSize = of(80, 24);
 const FLOOD: &str = "i=0; while [ $i -lt 3000 ]; do echo \"$i of a flood, each line some sixty characters long, as these are\"; i=$((i+1)); done; : > flooded";
 const LAST_OF_THE_FLOOD: &str =
     "2999 of a flood, each line some sixty characters long, as these are";
+// Takes whole lines, echoed, until the file `go` is there, and then reads
+// each key itself. Each file is written after `stty` is done.
+const COOKED_THEN_RAW: &str = "stty sane; : > cooked; until [ -e go ]; do sleep 0.05; done; stty -icanon -echo; : > raw; sleep 30";
 const FLOOD_WITHOUT_END: &str = "trap '' HUP; while :; do echo a flood that does not end; done";
 const DEAF_FLOOD_WITHOUT_END: &str =
     "trap '' HUP; stty raw -echo; while :; do echo a deaf flood that does not end; done";
@@ -440,6 +443,27 @@ fn a_shell_that_is_not_shown_wakes_for_no_flood_and_once_when_it_is_shown_again(
     running.until_woken("shown again with a screen that changed");
     assert_eq!(running.waiting_wakes(), 0, "once");
     running.until_row(LAST_OF_THE_FLOOD);
+}
+
+// Nobody is woken for what a shell not shown writes: the count is how its
+// holder knows of it all the same, and the modes how it knows a program
+// that reads each key from one that only runs.
+#[test]
+fn what_a_program_writes_is_counted_shown_or_not_and_it_is_known_to_read_keys() {
+    let Some(mut running) = shell() else { return };
+    running.hide();
+    let before = running.session.reads();
+    running.typed(FLOOD);
+    running.until_file("flooded");
+    assert!(running.session.reads() > before);
+    assert_eq!(running.waiting_wakes(), 0, "and nobody was woken");
+
+    running.typed(COOKED_THEN_RAW);
+    running.until_file("cooked");
+    assert!(!running.session.reads_keys());
+    fs::write(running.home.path().join("go"), "").expect("a file in the made-up home");
+    running.until_file("raw");
+    assert!(running.session.reads_keys());
 }
 
 // The marks are files the shell prints, as this one signs none itself.

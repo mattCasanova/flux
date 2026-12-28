@@ -2,6 +2,7 @@
 // it.
 
 use std::slice;
+use std::time::{Duration, Instant};
 
 use flux_drawlist::{DrawList, Icon};
 use flux_engine::{News, Router};
@@ -10,6 +11,7 @@ use flux_keys::Action;
 use flux_math::Rect;
 use flux_mux::PaneId;
 use flux_testlog::logged_by;
+use flux_testscene::typed;
 use flux_theme::Theme;
 use flux_views::Dot;
 use flux_window::App as _;
@@ -57,7 +59,11 @@ pub(crate) fn rows_drawn(list: &DrawList, theme: &Theme) -> Vec<RowDrawn> {
         };
         let at = Rect::new(27.0, icon.bottom() - 5.0, 8.0, 8.0);
         let color = list.rects().find(|(rect, _)| *rect == at);
+        // One that waits is hollow: its row's own color is inside it.
+        let inside = Rect::new(28.5, icon.bottom() - 3.5, 5.0, 5.0);
+        let is_hollow = list.rects().any(|(rect, _)| rect == inside);
         let dot = color.map(|(_, color)| match color {
+            color if color == ui.sidebar_running && is_hollow => Dot::Waiting,
             color if color == ui.sidebar_running => Dot::Running,
             color if color == ui.sidebar_finished => Dot::Finished,
             color if color == ui.sidebar_failed => Dot::Failed,
@@ -124,6 +130,89 @@ fn the_row_in_front_says_the_branch_at_a_prompt_and_what_runs_before_it_with_a_d
         assert_eq!(rows(&panes.router), at_a_prompt, "it was seen to end");
         assert!(panes.wrote(pane, &starts("x")));
     }
+}
+
+const SECOND: Duration = Duration::from_secs(1);
+
+// The first tab's pane with a command that runs and reads keys as they are
+// pressed, as an agent does, and the moment it was seen to start.
+fn an_agent_runs() -> (Panes, PaneId, Instant) {
+    let (mut panes, pane) = on_main();
+    assert!(panes.wrote(pane, &starts("agent")));
+    panes.reads_keys(pane, true);
+    (panes, pane, Instant::now())
+}
+
+// The old Flux's guess: quiet for three seconds while it reads keys. The
+// engine looks each second, so a look is where it is seen.
+#[test]
+fn a_command_that_reads_keys_and_has_gone_quiet_waits_and_is_at_work_when_it_writes_again() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)]);
+    assert!(panes.router.next_wake(t0) <= Some(t0 + SECOND));
+    assert!(panes.router.tick(t0 + SECOND), "it has written nothing");
+    assert_eq!(dots(&panes.router), [Some(Dot::Waiting)]);
+
+    panes.feed(pane, "thinking");
+    assert!(panes.router.tick(t0 + SECOND * 2));
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)]);
+    // A tick may draw the time its command has run anew, so the dot is
+    // what is read.
+    for quiet in [3, 4] {
+        let _timed = panes.router.tick(t0 + SECOND * quiet);
+        assert_eq!(dots(&panes.router), [Some(Dot::Running)], "{quiet}");
+    }
+    assert!(panes.router.tick(t0 + SECOND * 5), "three seconds quiet");
+    assert_eq!(dots(&panes.router), [Some(Dot::Waiting)]);
+    let _timed = panes.router.tick(t0 + SECOND * 60);
+    assert_eq!(dots(&panes.router), [Some(Dot::Waiting)], "and waits on");
+}
+
+#[test]
+fn a_command_that_reads_no_keys_is_at_work_however_quiet_it_is() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    panes.reads_keys(pane, false);
+    let _timed = panes.router.tick(t0 + SECOND * 60);
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)]);
+}
+
+// Nobody is told of what a pane behind writes: the look alone finds it.
+#[test]
+fn the_row_of_a_tab_behind_says_its_command_waits_and_then_that_it_is_at_work() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    panes.router.act(Action::NewTab);
+    assert!(panes.router.tick(t0 + SECOND));
+    assert_eq!(dots(&panes.router), [Some(Dot::Waiting), None]);
+    panes.feed(pane, "at work");
+    assert!(panes.router.tick(t0 + SECOND * 2));
+    assert_eq!(dots(&panes.router), [Some(Dot::Running), None]);
+}
+
+// A key typed at a program that waits is answered with its echo, which is
+// no work. One at work stays at work.
+#[test]
+fn what_a_command_that_waits_writes_as_it_is_typed_at_leaves_it_waiting() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    assert!(panes.router.tick(t0 + SECOND));
+    let _sent = panes.router.given(Input::Key(typed("y")));
+    panes.feed(pane, "y");
+    let _timed = panes.router.tick(t0 + SECOND * 2);
+    assert_eq!(dots(&panes.router), [Some(Dot::Waiting)]);
+    panes.feed(pane, "on it");
+    assert!(panes.router.tick(t0 + SECOND * 3));
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)]);
+}
+
+#[test]
+fn a_command_that_ended_is_looked_at_no_more_and_the_next_is_watched_from_its_start() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    assert!(panes.router.tick(t0 + SECOND));
+    let _drawn = panes.wrote(pane, &ends(0));
+    assert_eq!(dots(&panes.router), [None]);
+    assert!(!panes.router.tick(t0 + SECOND * 10));
+    panes.reads_keys(pane, false);
+    assert!(panes.wrote(pane, &starts("make")));
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)], "not as the last");
 }
 
 #[test]

@@ -9,7 +9,7 @@ use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
 
 use crate::marked_shells::{MarkedShells, SignedStart};
-use crate::shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart};
+use crate::shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart, Signs};
 use crate::wake::Wake;
 
 // Which shell every pane starts. It is worked out once, where Flux
@@ -185,6 +185,13 @@ impl EngineShell for ShellSession {
 
     fn selected_text(&self) -> Option<String> {
         Self::selected_text(self)
+    }
+
+    fn signs(&self) -> Signs {
+        Signs {
+            reads: self.reads(),
+            reads_keys: self.reads_keys(),
+        }
     }
 }
 

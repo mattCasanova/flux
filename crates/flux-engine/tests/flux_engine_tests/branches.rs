@@ -105,6 +105,10 @@ impl Panes {
         self.desk.end(pane);
     }
 
+    pub(crate) fn reads_keys(&self, pane: PaneId, reads_keys: bool) {
+        self.desk.reads_keys(pane, reads_keys);
+    }
+
     pub(crate) fn rows(&self, pane: PaneId) -> u16 {
         self.desk.rows(pane)
     }

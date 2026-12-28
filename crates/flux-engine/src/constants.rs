@@ -65,6 +65,12 @@ pub(crate) const REFUSAL_SAID_EVERY: u64 = 1000;
 // The old Flux's: a blinking cursor is on for this long and off for as
 // long.
 pub(crate) const CURSOR_TURN: Duration = Duration::from_millis(530);
+// The old Flux's: a program that reads keys waits for the person once it has
+// written nothing this long. Longer than the usual programs that draw again
+// by themselves take to (`top` 1s, `htop` 1.5s, `watch` 2s), so those read
+// as at work. And how often a command that runs is looked at for it.
+pub(crate) const QUIET_AFTER: Duration = Duration::from_secs(3);
+pub(crate) const LOOKS_EVERY: Duration = Duration::from_secs(1);
 pub(crate) const RANDOM_SOURCE: &str = "/dev/urandom";
 // The one place the engine says which platform's keyboard a key
 // typed to a shell is read as. What the keyboard is, the platform

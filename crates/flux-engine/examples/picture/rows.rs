@@ -39,6 +39,9 @@ pub(crate) const SCENES: [&str; 8] = [
     THEMES,
 ];
 pub(crate) const OPENS_FOR: Duration = Duration::from_millis(35);
+// Long enough for one look at the commands that run: those that read keys
+// and wrote nothing since are drawn as waiting.
+pub(crate) const LOOKED_AT_AFTER: Duration = Duration::from_millis(1_100);
 
 const ON_THE_RAIL: Point = Point::new(24.0, 400.0);
 // The seventh, whose command and branch are too long for a row.
@@ -87,17 +90,24 @@ fn after(session: Session, behind: &'static Ran, branch: &'static str) -> Sessio
     }
 }
 
+fn reading_keys(session: Session) -> Session {
+    Session {
+        reads_keys: true,
+        ..session
+    }
+}
+
 // In the order their tabs are opened.
 pub(crate) fn sessions() -> Vec<Session> {
     let at_a_prompt = |folder, branch| session(folder, &[(&LIST, branch)]);
     vec![
         session(PROJECT, &[(&STATUS, Some(MAIN)), (&BUILD, Some(MAIN))]),
         session("/Users/someone/src/orbit-api", &[(&SERVES, Some(MAIN))]),
-        session(PROJECT, &[(&CLAUDE, Some(FIX))]),
-        session(
+        reading_keys(session(PROJECT, &[(&CLAUDE, Some(FIX))])),
+        reading_keys(session(
             "/Users/someone/src/orbit-simulation",
             &[(&EDITS, Some(MAIN))],
-        ),
+        )),
         after(
             at_a_prompt("/Users/someone/src/orbit-web", Some(FIX)),
             &FAILS,

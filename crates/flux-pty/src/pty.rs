@@ -2,8 +2,10 @@ use std::fmt;
 use std::process::Child;
 use std::sync::Arc;
 
+use rustix::termios::{LocalModes, tcgetattr};
+
 use crate::child::hang_up;
-use crate::error::{ResizeError, io_error};
+use crate::error::{ModesError, ResizeError, io_error};
 use crate::size::PtySize;
 
 pub(crate) type Master = pty_process::blocking::Pty;
@@ -34,6 +36,17 @@ impl Pty {
         self.master
             .resize(size.told())
             .map_err(|error| ResizeError(io_error(error)))
+    }
+
+    // Whether the program in front reads keys as they are pressed: its
+    // terminal hands it no whole lines, or echoes nothing. An editor, a
+    // prompt that edits its own line and an agent set it so, and a
+    // compiler does not. The old Flux's test.
+    pub fn reads_keys(&self) -> Result<bool, ModesError> {
+        let modes = tcgetattr(self.master.as_ref())
+            .map_err(|errno| ModesError(errno.into()))?
+            .local_modes;
+        Ok(!modes.contains(LocalModes::ICANON) || !modes.contains(LocalModes::ECHO))
     }
 }
 

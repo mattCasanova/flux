@@ -237,6 +237,18 @@ impl PaneShell {
     pub(crate) fn stamp(&mut self, now: Instant) {
         self.told.run_time.stamp(now);
         self.pane_box.stamp(now);
+        if self.told.quiet.is_new() {
+            self.told.quiet.stamp(now, self.shell.signs().reads);
+        }
+    }
+
+    // True when its tab's row says another thing: its command went quiet,
+    // or wrote again.
+    pub(crate) fn look_for_quiet(&mut self, now: Instant) -> bool {
+        self.told.quiet.is_due(now) && {
+            let signs = self.shell.signs();
+            self.told.look(now, signs)
+        }
     }
 
     // True when the box is drawn another way.
@@ -435,6 +447,7 @@ impl PaneShell {
     // session is sent once its writing has ended it drops by
     // itself.
     fn send(&mut self, bytes: Vec<u8>) -> Sent {
+        self.told.quiet.typed();
         self.shell.send(bytes)
     }
 }

@@ -30,7 +30,7 @@ use flux_engine::{
     BranchAsked, ChangesAsked, ChangesRead, CompletionAsked, DetailAsked, EngineBranches,
     EngineChanges, EngineClipboard, EngineCompletions, EngineHistory, EnginePaths, EngineShell,
     FaceNamed, Handed, Lens, MakeShell, News, NoShell, NotSaved, PaneRules, PathsAsked, Router,
-    Sent, ShellStart, StateStart, TestCards, WindowShape,
+    Sent, ShellStart, Signs, StateStart, TestCards, WindowShape,
 };
 use flux_font::{Families, Measure as _, TerminalFace, Weight};
 use flux_history::Entry;
@@ -220,6 +220,7 @@ struct Threadless {
     behind: Vec<headers::Piece>,
     // The takes made here to know each prompt, as some things are given once.
     said: Vec<Latest>,
+    reads_keys: bool,
 }
 
 impl Threadless {
@@ -228,6 +229,7 @@ impl Threadless {
             terminal,
             behind: Vec::new(),
             said: Vec::new(),
+            reads_keys: false,
         }
     }
 }
@@ -317,6 +319,15 @@ impl EngineShell for Threadless {
     fn selected_text(&self) -> Option<String> {
         self.terminal.selected_text()
     }
+
+    // Nothing is written after a scene's steps, so every look is a quiet
+    // one.
+    fn signs(&self) -> Signs {
+        Signs {
+            reads: 0,
+            reads_keys: self.reads_keys,
+        }
+    }
 }
 
 // Makes each pane's shell, and notes the size the last was made at.
@@ -351,6 +362,7 @@ impl MakeShell for Shells {
                     terminal,
                     behind: session.behind,
                     said,
+                    reads_keys: session.reads_keys,
                 }))
             }
         }
@@ -735,6 +747,7 @@ fn drawn_at(scene: &str, now: Instant) -> Instant {
     match header_scene(scene) {
         Some(headers::RUNNING | headers::BOX_RUNNING) => now + headers::RUNS_FOR,
         _ if scene == rows::OPENING => now + rows::OPENS_FOR,
+        _ if rows::SCENES.contains(&scene) => now + rows::LOOKED_AT_AFTER,
         _ => now,
     }
 }

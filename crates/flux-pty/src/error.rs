@@ -32,6 +32,10 @@ pub enum StartError {
 #[error("the PTY did not take its new size")]
 pub struct ResizeError(#[source] pub(crate) io::Error);
 
+#[derive(Debug, Error)]
+#[error("the PTY did not say how its program reads keys")]
+pub struct ModesError(#[source] pub(crate) io::Error);
+
 // The library's error is one of these two inside, and its own type
 // stays in this crate.
 pub(crate) fn io_error(error: pty_process::Error) -> io::Error {

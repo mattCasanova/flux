@@ -2,13 +2,16 @@ use std::ffi::OsStr;
 use std::mem;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
+use std::time::Instant;
 
 use flux_mux::PaneId;
 use flux_paneframe::{BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes};
 use flux_views::{Dot, FootSays, RowSays};
 
 use crate::branches::BranchAsked;
+use crate::quiet::Quiet;
 use crate::run_time::RunTime;
+use crate::shell::Signs;
 use crate::watched::Watched;
 
 // What a shell's marks told of it at the last take, and what comes of that:
@@ -29,6 +32,7 @@ pub(crate) struct Told {
     // the folder it was asked of.
     changes: Option<(HiddenBytes, Changed)>,
     pub(crate) run_time: RunTime,
+    pub(crate) quiet: Quiet,
 }
 
 impl Told {
@@ -41,6 +45,7 @@ impl Told {
             branch_asked: None,
             changes: None,
             run_time: RunTime::default(),
+            quiet: Quiet::default(),
         }
     }
 
@@ -65,8 +70,9 @@ impl Told {
 
     pub(crate) fn learn(&mut self, facts: Facts) {
         let said = self.says();
-        self.run_time
-            .seen(facts.running.as_ref().map(|runs| runs.block));
+        let running = facts.running.as_ref().map(|runs| runs.block);
+        self.run_time.seen(running);
+        self.quiet.seen(running);
         let was = mem::replace(&mut self.facts, facts);
         self.watched.learn(&was, &self.facts);
         self.row_changed |= self.says() != said;
@@ -80,6 +86,22 @@ impl Told {
                 self.pane
             );
         }
+    }
+
+    fn at_work_or_waiting(&self) -> Dot {
+        if self.quiet.waits() {
+            Dot::Waiting
+        } else {
+            Dot::Running
+        }
+    }
+
+    // A look at the command that runs, by the clock. True when its row says
+    // another thing for it.
+    pub(crate) fn look(&mut self, now: Instant, signs: Signs) -> bool {
+        let changed = self.quiet.look(now, signs);
+        self.row_changed |= changed;
+        changed
     }
 
     // What its tab's row says of it. The branch is the newest prompt's,
@@ -98,7 +120,9 @@ impl Told {
             branch: prompt
                 .filter(|prompt| prompt.folder == self.facts.folder)
                 .and_then(|prompt| prompt.branch.clone()),
-            dot: runs.map(|_| Dot::Running).max(self.watched.unseen()),
+            dot: runs
+                .map(|_| self.at_work_or_waiting())
+                .max(self.watched.unseen()),
         }
     }
 

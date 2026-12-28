@@ -251,6 +251,25 @@ fn the_program_is_told_the_size_at_its_start_and_each_new_size() {
     shell.output.until_printed("31 97");
 }
 
+// A program that takes whole lines, echoed, is one that only runs. One
+// that turns either off reads each key itself, as an editor or an agent
+// does. The file is written after `stty` is done.
+#[test]
+fn the_pty_says_whether_its_program_reads_keys_as_they_are_pressed() {
+    for (modes, reads_keys) in [
+        ("sane", false),
+        ("-icanon", true),
+        ("-echo", true),
+        ("raw -echo", true),
+    ] {
+        let Some(mut shell) = shell() else { return };
+        shell.typed(&format!("stty sane; stty {modes}; echo s''et; sleep 30"));
+        shell.output.until_printed("set");
+        let said = shell.pty.reads_keys().expect("the PTY says its modes");
+        assert_eq!(said, reads_keys, "{modes}");
+    }
+}
+
 // `/dev/tty` is a program's controlling terminal, and opens for no
 // program that has none.
 #[test]

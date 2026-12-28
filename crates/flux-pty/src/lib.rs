@@ -7,7 +7,7 @@ mod sides;
 mod size;
 mod start;
 
-pub use error::{ResizeError, StartError};
+pub use error::{ModesError, ResizeError, StartError};
 pub use pty::Pty;
 pub use sides::{PtyReader, PtyWriter};
 pub use size::PtySize;

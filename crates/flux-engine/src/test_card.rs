@@ -7,7 +7,7 @@ use flux_paneframe::{BranchTold, ChangesTold, Facts, Latest, Modes, PaneFrame, S
 use crate::constants::{
     CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
 };
-use crate::shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart};
+use crate::shell::{EngineShell, MakeShell, NoShell, Sent, ShellStart, Signs};
 
 // A stand-in for a shell: no program runs, and its screen is a card
 // that shows its own size. A ruler runs along the first row with a
@@ -83,6 +83,10 @@ impl EngineShell for TestCard {
 
     fn selected_text(&self) -> Option<String> {
         None
+    }
+
+    fn signs(&self) -> Signs {
+        Signs::default()
     }
 }
 
