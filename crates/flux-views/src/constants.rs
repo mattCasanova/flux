@@ -6,6 +6,7 @@ use flux_drawlist::Shadow;
 // The old Flux's title bar: its height, and its sidebar button's
 // 16-point icon with the room on each side of it.
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 34.0;
+pub(crate) const TITLE_BAR_END_GAP: f32 = 8.0;
 pub(crate) const ICON_SIZE: f32 = 16.0;
 pub(crate) const ICON_PADDING: f32 = 6.0;
 // The old Flux's mark behind an icon button: the icon's own color,

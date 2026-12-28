@@ -16,8 +16,8 @@ use crate::fakes::NotingShells;
 const ON_THE_FOLDER: Point = Point::new(245.0, 577.0);
 const ON_ITS_GROUND: Point = Point::new(990.0, 577.0);
 const OVER_THE_STRIP: Point = Point::new(600.0, 300.0);
-// In the title bar, after a Mac's own buttons and the sidebar's.
-const ON_ITS_BUTTON: Point = Point::new(120.0, 17.0);
+// Near the far end of the title bar, in a window 1000 wide.
+const ON_ITS_BUTTON: Point = Point::new(978.0, 17.0);
 
 fn moves(panes: &mut Panes, to: Point) -> bool {
     panes.router.given(Input::PointerMoved(to))
@@ -142,7 +142,7 @@ fn the_strip_is_there_for_a_pane_in_focus_beside_one_whose_program_has_the_whole
     assert_eq!(panes.headers().last().map(String::as_str), Some("/one"));
 }
 
-// Its action, by the button beside the sidebar's in the title bar: for this
+// Its action, by the button at the title bar's far end: for this
 // window, as the sidebar's key is, so nothing is asked of the settings file.
 #[test]
 fn the_strips_action_and_its_button_take_it_away_and_bring_it_back_and_save_nothing() {

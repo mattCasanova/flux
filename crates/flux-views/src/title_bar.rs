@@ -2,7 +2,7 @@ use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
-use crate::constants::{ICON_PADDING, ICON_SIZE, LINE};
+use crate::constants::{ICON_PADDING, ICON_SIZE, LINE, TITLE_BAR_END_GAP};
 use crate::hit::Hit;
 use crate::icon_button::IconButton;
 use crate::tooltip::Tooltip;
@@ -35,14 +35,18 @@ impl TitleBar {
         }
     }
 
-    // The sidebar's first, then the foot's beside it.
+    // The sidebar's at the left, over the sidebar, and the foot's at the
+    // far end (Matt, 2026-12-27), a little in from the window's corner.
     fn buttons(self, bounds: Rect) -> [(IconButton, Rect); 2] {
         let wide = ICON_SIZE + 2.0 * ICON_PADDING;
-        let left = bounds.origin.x + self.window_buttons_width;
-        let at = |nth: f32| Rect::new(left + nth * wide, bounds.origin.y, wide, bounds.size.height);
+        let at = |left: f32| Rect::new(left, bounds.origin.y, wide, bounds.size.height);
+        let sidebars = at(bounds.origin.x + self.window_buttons_width);
         [
-            (self.sidebar_button(), at(0.0)),
-            (self.foot_button(), at(1.0)),
+            (self.sidebar_button(), sidebars),
+            (
+                self.foot_button(),
+                at(bounds.right() - TITLE_BAR_END_GAP - wide),
+            ),
         ]
     }
 
@@ -122,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebars_button_sits_right_of_the_windows_own_and_the_foots_beside_it() {
+    fn the_sidebars_button_sits_right_of_the_windows_own_and_the_foots_at_the_far_end() {
         let given = given();
         let mut list = DrawList::new();
         ON_A_MAC.draw(BOUNDS, given.context(None), &mut list);
@@ -131,7 +135,7 @@ mod tests {
             list.icons().collect::<Vec<_>>(),
             [
                 (Icon::PanelLeft, Rect::new(84.0, 9.0, 16.0, 16.0), color),
-                (Icon::PanelBottom, Rect::new(112.0, 9.0, 16.0, 16.0), color),
+                (Icon::PanelBottom, Rect::new(970.0, 9.0, 16.0, 16.0), color),
             ]
         );
     }
@@ -180,18 +184,18 @@ mod tests {
         let icons: Vec<Rect> = list.icons().map(|(_, rect, _)| rect).collect();
         let both = [
             Rect::new(6.0, 9.0, 16.0, 16.0),
-            Rect::new(34.0, 9.0, 16.0, 16.0),
+            Rect::new(970.0, 9.0, 16.0, 16.0),
         ];
         assert_eq!(icons, both);
     }
 
-    // The second button, 28 points on: it runs its own action, is marked
+    // The 28 points that end 8 short of the strip's end: it runs its own action, is marked
     // while the strip is asked for, and says what it does.
     #[test]
-    fn the_foots_button_is_beside_the_sidebars_and_is_marked_while_the_foot_is_asked_for() {
+    fn the_foots_button_is_at_the_far_end_and_is_marked_while_the_foot_is_asked_for() {
         let given = given();
         let context = given.context(None);
-        for at in [Point::new(106.0, 0.0), Point::new(133.0, 33.0)] {
+        for at in [Point::new(964.0, 0.0), Point::new(991.0, 33.0)] {
             assert_eq!(
                 ON_A_MAC.hit(BOUNDS, context, at),
                 Some(Hit::Button(Action::ToggleFooter)),
@@ -202,13 +206,13 @@ mod tests {
             foot_shown: true,
             ..ON_A_MAC
         };
-        let wash = Rect::new(106.0, 3.0, 28.0, 28.0);
+        let wash = Rect::new(964.0, 3.0, 28.0, 28.0);
         assert_eq!(shaped(shown, &given, None), [wash]);
         assert_eq!(
-            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(120.0, 17.0)))),
+            ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(978.0, 17.0)))),
             Some(Tooltip {
                 tells: Tells::Action(Action::ToggleFooter),
-                anchor: Rect::new(106.0, 0.0, 28.0, 34.0),
+                anchor: Rect::new(964.0, 0.0, 28.0, 34.0),
             })
         );
     }
@@ -235,8 +239,10 @@ mod tests {
         for at in [
             Point::new(40.0, 17.0),
             Point::new(77.0, 17.0),
-            Point::new(134.0, 17.0),
+            Point::new(106.0, 17.0),
             Point::new(600.0, 17.0),
+            Point::new(963.0, 17.0),
+            Point::new(992.0, 17.0),
         ] {
             assert_eq!(ON_A_MAC.hit(BOUNDS, context, at), None, "{at:?}");
         }

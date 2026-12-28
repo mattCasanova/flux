@@ -765,6 +765,19 @@ impl Walk {
         self.input(LEFT_RELEASE);
     }
 
+    // In the last 36 points of the title bar is the button that takes the
+    // strip at the window's foot away. The walk works the panes' room out
+    // by itself, so it takes the strip away by its action alone, and a
+    // press that would land there lands under it. `foot.rs` presses it.
+    fn off_the_foots_button(&self, at: Point) -> Point {
+        let across = self.window.width - 36.0..self.window.width;
+        if at.y < 34.0 && across.contains(&at.x) {
+            Point::new(at.x, 34.0)
+        } else {
+            at
+        }
+    }
+
     fn anywhere(&mut self) -> Point {
         Point::new(
             self.dice.between(0, 1_800) - 20.0,
@@ -1349,7 +1362,8 @@ impl Walk {
     // On the title bar's button, a tab's row, the plus, the search
     // field, a pane or a gap, as the dice have it.
     fn click(&mut self) -> String {
-        let at = self.anywhere();
+        let anywhere = self.anywhere();
+        let at = self.off_the_foots_button(anywhere);
         let button = self.dice.one_of(&BUTTONS);
         self.input(Input::PointerMoved(at));
         self.input(Input::Button {

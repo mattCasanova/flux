@@ -62,7 +62,7 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             ),
             (
                 Icon::PanelBottom,
-                Rect::new(112.0, 9.0, 16.0, 16.0),
+                Rect::new(970.0, 9.0, 16.0, 16.0),
                 given.theme.ui.tab_text
             ),
             (
@@ -277,12 +277,18 @@ fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
             "{on_it:?}"
         );
     }
-    // The foot's button is the 14 points after it, at this zoom.
+    // The foot's button is 14 points that end 4 short of the bar's end, at
+    // this zoom.
     assert_eq!(
-        TWICE.hit(HALF_THE_WINDOW, context, Point::new(53.5, 8.0)),
+        TWICE.hit(HALF_THE_WINDOW, context, Point::new(489.0, 8.0)),
         Some(Hit::Button(Action::ToggleFooter))
     );
-    for beside in [Point::new(38.0, 8.0), Point::new(67.5, 8.0)] {
+    for beside in [
+        Point::new(38.0, 8.0),
+        Point::new(53.5, 8.0),
+        Point::new(481.0, 8.0),
+        Point::new(497.0, 8.0),
+    ] {
         assert_eq!(
             TWICE.hit(HALF_THE_WINDOW, context, beside),
             None,
