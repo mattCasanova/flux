@@ -9,7 +9,11 @@ use flux_keys::{Action, Keymap};
 // While a program has the keys, the key of each of these is the program's,
 // and the line says why it did nothing (`block_keys.rs` holds what each
 // does).
-const SAY_WHY_NOT: [Action; 2] = [Action::CopyBlockOutput, Action::RerunBlock];
+const SAY_WHY_NOT: [Action; 3] = [
+    Action::CopyBlockOutput,
+    Action::RerunBlock,
+    Action::ClearPane,
+];
 
 #[test]
 fn a_line_picked_in_the_menu_bar_does_what_its_key_does() {

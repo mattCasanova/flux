@@ -1,12 +1,12 @@
 use std::time::Instant;
 
 use flux_mux::{PaneId, Tab};
-use flux_paneframe::{Beside, BlockId, BlockPart, Picking};
+use flux_paneframe::{Beside, BlockId, BlockPart, NoClear, Picking};
 
 use super::{State, deeds, keys};
 use crate::constants::{
     BLOCK_COMMAND_RUNS, BLOCK_GONE, BLOCK_LINE_NOT_KEPT, BLOCK_LINE_TOO_LONG, BLOCK_NO_BOX,
-    BLOCK_NONE_TO_COPY, BLOCK_NONE_TO_RUN,
+    BLOCK_NONE_TO_COPY, BLOCK_NONE_TO_RUN, CLEAR_FULL_SCREEN, CLEAR_NO_PROMPT, CLEAR_NO_SHELL,
 };
 use crate::contents::blocks;
 use crate::pane_shell::picks::NoRerun;
@@ -79,6 +79,23 @@ pub(super) fn run_again_in(state: &mut State, pane: PaneId, block: Option<BlockI
         Err(NoRerun::Gone) => BLOCK_GONE,
         Err(NoRerun::NotKept) => BLOCK_LINE_NOT_KEPT,
         Err(NoRerun::TooLong) => BLOCK_LINE_TOO_LONG,
+    };
+    deeds::say(state, why, now);
+}
+
+// The pane in focus is cleared down to its shell's prompt, which is sent
+// nothing: the old Flux's Cmd+K. What is typed in its box stays. Why not
+// is said.
+pub(super) fn clear(state: &mut State, now: Instant) {
+    let cleared = pane(state).map_or(Err(NoClear::NoShell), |pane| {
+        blocks::clear(&mut state.contents, pane)
+    });
+    let why = match cleared {
+        Ok(()) => return,
+        Err(NoClear::NoShell) => CLEAR_NO_SHELL,
+        Err(NoClear::FullScreen) => CLEAR_FULL_SCREEN,
+        Err(NoClear::CommandRuns) => BLOCK_COMMAND_RUNS,
+        Err(NoClear::NoPrompt) => CLEAR_NO_PROMPT,
     };
     deeds::say(state, why, now);
 }

@@ -3,9 +3,10 @@ use flux_blocks::{
 };
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{ClipboardAsk, Facts, Modes, PaneFrame, Picking, Reply, Selecting};
-use flux_screenbuffer::{Mouse, Screen, ScreenBuffer};
+use flux_paneframe::{ClipboardAsk, Facts, Modes, NoClear, PaneFrame, Picking, Reply, Selecting};
+use flux_screenbuffer::{Screen, ScreenBuffer};
 
+use crate::cleared;
 use crate::clipboard::Copies;
 use crate::cuts::{Prompt, follow_the_prompt};
 use crate::feed::{Fed, Marked, feed};
@@ -13,6 +14,7 @@ use crate::frame::{Under, alternate_frame};
 use crate::input_box::Laid;
 use crate::lost::Lost;
 use crate::marks::Marks;
+use crate::modes;
 use crate::picked;
 use crate::selected::Selected;
 use crate::shown::Shown;
@@ -23,9 +25,9 @@ use crate::status::Records;
 // the two and never in both, and none is in neither.
 //
 // That is held here and nowhere else. The fields are this file's
-// own, and the screen is changed in two ways only, `feed` and
-// `resize`, each of which ends with the whole lines above the
-// screen kept and the rows the screen lost counted. So whoever
+// own, and the screen is changed in three ways only, `feed`,
+// `resize` and `clear`, each of which ends with the whole lines above
+// the screen kept and the rows the screen lost counted. So whoever
 // holds one cannot feed its screen and leave rows waiting, nor
 // forget to look for a loss: there is no way to write it. The
 // rest is reading, and the view.
@@ -265,38 +267,32 @@ impl Output {
         self.screen.size()
     }
 
-    // The screen says what a program asked for in a type of its
-    // own, and a pane's frame in another, so that neither crate
-    // names the other: one is turned into the other here, every
-    // field by name, so one the screen comes to tell stops the
-    // build here and is not left unsaid.
     pub(crate) fn modes(&self) -> Modes {
-        let flux_screenbuffer::Modes {
-            app_cursor,
-            in_front,
-            mouse,
-            mouse_sgr,
-            alternate_scroll,
-            bracketed_paste,
-            focus_reports,
-        } = self.screen.modes();
-        Modes {
-            app_cursor,
-            in_front: match in_front {
-                Screen::Main => flux_paneframe::Screen::Main,
-                Screen::Alternate => flux_paneframe::Screen::Alternate,
-            },
-            mouse: match mouse {
-                Mouse::NotAsked => flux_paneframe::Mouse::NotAsked,
-                Mouse::Presses => flux_paneframe::Mouse::Presses,
-                Mouse::Drags => flux_paneframe::Mouse::Drags,
-                Mouse::Moves => flux_paneframe::Mouse::Moves,
-            },
-            mouse_sgr,
-            alternate_scroll,
-            bracketed_paste,
-            focus_reports,
+        modes::of(&self.screen)
+    }
+
+    // The pane's own clear, at its shell's prompt: every line kept goes,
+    // and every row above the prompt, which is then the screen's first
+    // with what is typed at it. The view is at rest, with nothing picked
+    // or selected. Nothing is written to the shell, which goes back to
+    // its prompt by counting rows up from its cursor. Why not, where
+    // nothing is cleared.
+    pub(crate) fn clear(&mut self) -> Result<(), NoClear> {
+        let runs = self.scrollback.running().is_some();
+        if let Some(why) = cleared::why_not(self.screen.in_front(), self.prompt(), runs) {
+            return Err(why);
         }
+        let above = self.screen.lift_above_prompt();
+        let above = above.ok_or(NoClear::NoPrompt)?;
+        // They are kept before all goes, so that the prompt's block
+        // begins where the lines that went end.
+        self.scrollback.keep(&above);
+        self.scrollback.wipe();
+        self.scrolled = None;
+        self.selected = None;
+        self.picked = None;
+        self.settle();
+        Ok(())
     }
 
     // What a pane shows. The alternate screen is the frame, and has no

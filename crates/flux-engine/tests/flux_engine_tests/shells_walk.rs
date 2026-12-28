@@ -172,12 +172,14 @@ const SCROLLS: [Action; 4] = [
     Action::ScrollPageDown,
 ];
 const SCROLLS_EVERY: usize = 29;
-// Those that work on a block of the pane in focus, all of them now and then.
-const BLOCKS: [Action; 4] = [
+// Those that work on a block of the pane in focus, and the clear that takes
+// its blocks away, all of them now and then.
+const BLOCKS: [Action; 5] = [
     Action::PrevBlock,
     Action::NextBlock,
     Action::CopyBlockOutput,
     Action::RerunBlock,
+    Action::ClearPane,
 ];
 const BLOCKS_EVERY: usize = 41;
 // The settings page is opened and closed again now and then, and not by the

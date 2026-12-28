@@ -53,6 +53,7 @@ actions! {
         NextBlock => "next_block", "Select next block";
         CopyBlockOutput => "copy_block_output", "Copy block output";
         RerunBlock => "rerun_block", "Re-run block";
+        ClearPane => "clear_pane", "Clear pane";
     }
 }
 
@@ -69,7 +70,7 @@ pub(crate) const HELD_RUNS_AGAIN: [Action; 4] = [
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 24] = [
+pub(crate) const LATER_ACTIONS: [&str; 23] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -87,7 +88,6 @@ pub(crate) const LATER_ACTIONS: [&str; 24] = [
     "group_8",
     "group_9",
     "zoom_pane",
-    "clear_pane",
     "find",
     "show_changes",
     "font_bigger",
@@ -170,7 +170,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 32] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 33] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -225,6 +225,8 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 32] {
         (Action::NextBlock, named(sibling, NamedKey::ArrowDown)),
         (Action::CopyBlockOutput, letter(sibling, 'c')),
         (Action::RerunBlock, letter(leader, 'r')),
+        // K for clear, as in the Mac's own terminals.
+        (Action::ClearPane, letter(leader, 'k')),
     ]
 }
 

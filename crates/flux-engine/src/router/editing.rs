@@ -94,8 +94,9 @@ pub(super) fn undo(state: &mut State, undoing: Undoing) {
 
 // Whether an action has nothing to act on, and its key is then typed: the move
 // to another pane where there is one alone, an undo while a program has
-// the keys, a key that scrolls or works on a block wherever a pane's box has
-// not got them, and a copy of a block's output with no block to copy from.
+// the keys, a key that scrolls, works on a block or clears the pane wherever
+// a pane's box has not got them, and a copy of a block's output with no block
+// to copy from.
 // The old Flux's rules.
 pub(super) fn declines(state: &State, action: Action) -> bool {
     match action {
@@ -114,7 +115,8 @@ pub(super) fn declines(state: &State, action: Action) -> bool {
         | Action::ScrollPageDown
         | Action::PrevBlock
         | Action::NextBlock
-        | Action::RerunBlock => !keys::pane_with_the_keys(state)
+        | Action::RerunBlock
+        | Action::ClearPane => !keys::pane_with_the_keys(state)
             .is_some_and(|pane| selected::box_has_the_keys(&state.contents, pane)),
         // From anywhere, as in the old Flux: a program that has the keys has
         // this one too only where there is no block to copy from.

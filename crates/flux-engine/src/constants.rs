@@ -204,6 +204,10 @@ pub(crate) const BLOCK_COMMAND_RUNS: &str = "a command is running";
 pub(crate) const BLOCK_NO_BOX: &str = "this pane has no input box";
 pub(crate) const BLOCK_LINE_NOT_KEPT: &str = "Flux kept no line for that command";
 pub(crate) const BLOCK_LINE_TOO_LONG: &str = "that command is too long for the input box";
+// And why a pane was not cleared: `BLOCK_COMMAND_RUNS` is one more.
+pub(crate) const CLEAR_FULL_SCREEN: &str = "a program has the whole pane";
+pub(crate) const CLEAR_NO_PROMPT: &str = "the shell is not at a prompt";
+pub(crate) const CLEAR_NO_SHELL: &str = "there is no shell here to clear";
 
 // Beside each thing a list on the settings page offers.
 pub(crate) const CHOICE_ICON: Icon = Icon::Palette;

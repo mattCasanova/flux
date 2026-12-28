@@ -5,7 +5,8 @@ use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_paneframe::{
-    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Picking, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, NoClear, Picking,
+    Selecting,
 };
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
@@ -231,6 +232,17 @@ impl ShellSession {
     )]
     pub fn pick(&mut self, what: Picking) {
         self.shared.pick(what);
+    }
+
+    // The pane's own clear, down to its shell's prompt, which is sent
+    // nothing. The take after gives a frame. Why not, where nothing is
+    // cleared.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: what its pane keeps is one caller's to clear"
+    )]
+    pub fn clear(&mut self) -> Result<(), NoClear> {
+        self.shared.clear()
     }
 
     #[must_use]

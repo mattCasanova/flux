@@ -50,6 +50,7 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::NextBlock => block_keys::step(state, Beside::Below),
         Action::CopyBlockOutput => block_keys::copy_output(state, handed.now),
         Action::RerunBlock => block_keys::run_again(state, handed.now),
+        Action::ClearPane => block_keys::clear(state, handed.now),
     }
 }
 

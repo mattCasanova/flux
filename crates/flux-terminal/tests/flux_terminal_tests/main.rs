@@ -5,6 +5,7 @@
 mod block_text;
 mod blocks;
 mod box_rest;
+mod clear;
 mod clipboard;
 mod colors;
 mod facts;

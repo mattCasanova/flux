@@ -14,6 +14,9 @@ use crate::style::Unasked;
 pub(crate) enum DownTo {
     // The cursor's row, which stays and becomes the first.
     Cursor,
+    // The row a shell's prompt starts on, so many down the screen: it
+    // stays and becomes the first.
+    Prompt(usize),
     // The last row a program has come to: the lower of the cursor's
     // and the last with anything on it. None stays.
     LastWritten,
@@ -43,6 +46,7 @@ pub(crate) fn lift_on_screen(
     let (first, waiting) = (grid.topmost_line(), grid.history_size());
     let count = match down_to {
         DownTo::Cursor => above_the_cursor(grid),
+        DownTo::Prompt(row) => row.min(grid.screen_lines()),
         DownTo::LastWritten => written(grid, unasked),
     };
     let mut rows = span(grid, unasked, first, waiting + count);
@@ -51,7 +55,7 @@ pub(crate) fn lift_on_screen(
     }
     blank(term.grid_mut(), first, waiting + count);
     bound.with_no_row_above(term, |emptied| match down_to {
-        DownTo::Cursor => move_what_stays_up(emptied, count),
+        DownTo::Cursor | DownTo::Prompt(_) => move_what_stays_up(emptied, count),
         DownTo::LastWritten => leave_empty(emptied),
     });
     move_up(&mut term.grid_mut().saved_cursor, count);

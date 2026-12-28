@@ -19,4 +19,4 @@ pub use frame::{Latest, PaneFrame, RowRun};
 pub use input_box::{BoxRoom, BoxStands};
 pub use modes::{Modes, Mouse, Screen};
 pub use reply::{Replied, Reply};
-pub use selecting::{Picking, Selecting, Spot};
+pub use selecting::{NoClear, Picking, Selecting, Spot};

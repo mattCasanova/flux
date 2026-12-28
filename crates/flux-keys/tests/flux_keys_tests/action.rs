@@ -72,6 +72,7 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::NextBlock, "next_block"),
         (Action::CopyBlockOutput, "copy_block_output"),
         (Action::RerunBlock, "rerun_block"),
+        (Action::ClearPane, "clear_pane"),
     ];
     for (action, name) in names {
         assert_eq!(action.name(), name);

@@ -12,6 +12,7 @@ mod helpers;
 mod history;
 mod laid;
 mod lift;
+mod lift_above_prompt;
 mod lift_at_mark;
 mod lift_at_mark_and_waiting;
 mod lift_at_mark_generated;

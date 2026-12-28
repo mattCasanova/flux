@@ -325,3 +325,78 @@ fn a_block_s_menu_offers_to_run_it_again_where_its_shell_said_its_line() {
     assert!(says(&unsaid, "Copy output"));
     assert!(!says(&unsaid, "Run again"));
 }
+
+// What is in view but the box's own rows, and the rows with nothing on them.
+fn output_in_view(pane: &Pane) -> Vec<String> {
+    let typed = pane.text();
+    let is_the_boxs = |line: &String| line == "\u{276f}" || *line == typed.trim();
+    let lines = in_view(pane).into_iter();
+    lines
+        .filter(|line| !line.is_empty() && !is_the_boxs(line))
+        .collect()
+}
+
+#[test]
+fn the_key_clears_the_pane_down_to_its_prompt_and_keeps_what_is_typed() {
+    let mut pane = after_a_long_one();
+    pane.types("git st");
+    assert!(steps(&mut pane, NamedKey::ArrowUp));
+    assert!(wash(&pane).is_some());
+    let _asked = pane.sent();
+    assert_ne!(output_in_view(&pane), [""; 0]);
+    assert!(pane.presses(typed("k"), CMD));
+    assert_eq!(output_in_view(&pane), [""; 0], "no row of output is left");
+    assert_eq!(wash(&pane), None, "nor a block picked");
+    assert_eq!(pane.text().trim(), "git st");
+    assert_eq!(pane.sent(), [b""; 0], "the shell is sent nothing");
+    assert_eq!(copied(&mut pane), None, "no block is there to copy");
+    pane.board.hold(Held::Nothing);
+    assert!(pane.presses(typed("c"), CMD_SHIFT));
+    assert!(says(&pane, "no block to copy from"));
+    assert!(pane.presses(typed("z"), CMD), "the box's undo is as it was");
+    assert_ne!(pane.text().trim(), "git st");
+}
+
+#[test]
+fn a_command_run_after_a_clear_has_its_block_as_ever() {
+    let mut pane = after_two();
+    assert!(pane.presses(typed("k"), CMD));
+    pane.writes(&[&*runs_line("echo three"), "three\r\n", &ends()].concat());
+    at_the_next_prompt(&mut pane, 4);
+    assert!(in_view(&pane).contains(&"three".to_owned()));
+    assert!(!in_view(&pane).contains(&"two".to_owned()));
+    assert!(steps(&mut pane, NamedKey::ArrowUp));
+    assert_eq!(copied(&mut pane).as_deref(), Some("echo three\nthree"));
+    let _again = steps(&mut pane, NamedKey::ArrowUp);
+    assert_eq!(
+        copied(&mut pane).as_deref(),
+        Some("echo three\nthree"),
+        "none is above it"
+    );
+}
+
+#[test]
+fn while_a_command_runs_the_clear_s_key_is_the_program_s_and_the_menu_bar_says_why() {
+    let mut pane = after_two();
+    pane.types("make");
+    assert!(pane.enters());
+    pane.writes(&[&*runs_line("make"), "cc\r\n"].concat());
+    let _sent = pane.sent();
+    assert!(!pane.presses(typed("k"), CMD));
+    assert!(in_view(&pane).contains(&"two".to_owned()), "nothing went");
+    runs_from_the_menu_bar(&mut pane, Action::ClearPane);
+    assert!(says(&pane, "a command is running"));
+    assert!(in_view(&pane).contains(&"two".to_owned()));
+    assert_eq!(pane.sent(), [b""; 0]);
+}
+
+#[test]
+fn a_program_with_the_whole_pane_is_not_cleared() {
+    let mut pane = after_two();
+    pane.types("vim");
+    assert!(pane.enters());
+    pane.writes(&[&*runs_line("vim"), "\x1b[?1049hfile"].concat());
+    runs_from_the_menu_bar(&mut pane, Action::ClearPane);
+    assert!(says(&pane, "a program has the whole pane"));
+    assert!(in_view(&pane).contains(&"file".to_owned()));
+}

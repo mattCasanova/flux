@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
-    Picking, Selecting,
+    NoClear, Picking, Selecting,
 };
 use flux_terminal::Terminal;
 
@@ -174,6 +174,13 @@ impl Shared {
         if let Ok(mut terminal) = self.terminal.lock() {
             terminal.pick(what);
         }
+    }
+
+    // A lock nobody can be handed again is a shell that has ended, which
+    // the take after says.
+    pub(crate) fn clear(&self) -> Result<(), NoClear> {
+        let mut terminal = self.terminal.lock().map_err(|_ended| NoClear::NoShell)?;
+        terminal.clear()
     }
 
     pub(crate) fn last_ended_block(&self) -> Option<BlockId> {

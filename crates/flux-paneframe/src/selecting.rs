@@ -33,3 +33,16 @@ pub enum Picking {
     Beside(Beside),
     Nothing,
 }
+
+// Why a pane was not cleared down to its shell's prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoClear {
+    // It has no shell: none started, or one that has ended.
+    NoShell,
+    // A program has the whole screen.
+    FullScreen,
+    CommandRuns,
+    // Its shell is at no prompt it marked, or that prompt starts above the
+    // screen.
+    NoPrompt,
+}

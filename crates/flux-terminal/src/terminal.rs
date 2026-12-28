@@ -3,7 +3,7 @@ use std::mem;
 use flux_blocks::{Block, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold};
 use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Latest, Picking, Selecting};
+use flux_paneframe::{Facts, Latest, NoClear, Picking, Selecting};
 
 use crate::cuts::Prompt;
 use crate::marks::Marks;
@@ -168,6 +168,16 @@ impl Terminal {
     // after gives a frame where that is another, or the view moved to it.
     pub fn pick(&mut self, what: Picking) {
         self.changed |= self.output.pick(what);
+    }
+
+    // The pane's own clear, down to its shell's prompt, which is sent
+    // nothing: the lines kept and the blocks go, and the rows above the
+    // prompt. The take after gives a frame. Why not, where nothing is
+    // cleared.
+    pub fn clear(&mut self) -> Result<(), NoClear> {
+        self.output.clear()?;
+        self.changed = true;
+        Ok(())
     }
 
     // The newest block whose command has ended, by its prompt's name. None

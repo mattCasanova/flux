@@ -6,7 +6,7 @@ use flux_complete::Look;
 use flux_history::History;
 use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::{BlockId, PaneFrame, Picking, Selecting, Spot};
+use flux_paneframe::{BlockId, NoClear, PaneFrame, Picking, Selecting, Spot};
 use flux_views::{BoxMenu, BoxShown, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
@@ -200,6 +200,15 @@ impl PaneContent {
         };
         let new = picks::run_again(shell, block)?;
         let _drawn = self.keep_new(new);
+        Ok(())
+    }
+
+    pub(crate) fn clear(&mut self) -> Result<(), NoClear> {
+        let Fills::Shell(shell) = &mut self.fills else {
+            return Err(NoClear::NoShell);
+        };
+        let frame = picks::clear(shell)?;
+        let _drawn = self.keep(frame);
         Ok(())
     }
 

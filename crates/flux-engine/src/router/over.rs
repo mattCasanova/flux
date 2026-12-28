@@ -75,6 +75,7 @@ pub(super) fn gives_way_to(state: &mut State, action: Action) {
         | Action::NextBlock
         | Action::CopyBlockOutput
         | Action::RerunBlock
+        | Action::ClearPane
         | Action::Quit => {
             let _was_open = state.over.close();
         }

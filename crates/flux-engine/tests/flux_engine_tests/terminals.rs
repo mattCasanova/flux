@@ -4,7 +4,7 @@ use flux_keys::Keymap;
 use flux_math::{GridSize, RowsUp, Size, TerminalSize};
 use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
-    Mouse, Picking, Replied, Reply, Screen, Selecting,
+    Mouse, NoClear, Picking, Replied, Reply, Screen, Selecting,
 };
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
@@ -92,6 +92,10 @@ impl EngineShell for Threadless {
 
     fn last_ended_block(&self) -> Option<BlockId> {
         self.0.last_ended_block()
+    }
+
+    fn clear(&mut self) -> Result<(), NoClear> {
+        self.0.clear()
     }
 
     fn signs(&self) -> Signs {
@@ -382,6 +386,10 @@ impl EngineShell for NeverAFrame {
         None
     }
 
+    fn clear(&mut self) -> Result<(), NoClear> {
+        Err(NoClear::NoShell)
+    }
+
     fn signs(&self) -> Signs {
         Signs::default()
     }
@@ -460,6 +468,10 @@ impl EngineShell for OneFrame {
 
     fn last_ended_block(&self) -> Option<BlockId> {
         None
+    }
+
+    fn clear(&mut self) -> Result<(), NoClear> {
+        Err(NoClear::NoShell)
     }
 
     fn signs(&self) -> Signs {

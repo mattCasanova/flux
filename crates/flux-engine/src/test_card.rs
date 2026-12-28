@@ -4,7 +4,7 @@ use flux_cells::{Ansi, Cell as Written, CellColor, Cursor, Row};
 use flux_math::{GridSize, RowsUp, TerminalSize};
 use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
-    PaneFrame, Picking, Selecting,
+    NoClear, PaneFrame, Picking, Selecting,
 };
 
 use crate::constants::{
@@ -100,6 +100,10 @@ impl EngineShell for TestCard {
 
     fn last_ended_block(&self) -> Option<BlockId> {
         None
+    }
+
+    fn clear(&mut self) -> Result<(), NoClear> {
+        Err(NoClear::NoShell)
     }
 
     fn signs(&self) -> Signs {

@@ -236,6 +236,31 @@ fn a_prompt_under_two_left_empty_is_drawn_once_at_every_width() {
     holds(&mut zsh, SIZE.rows, &[]);
 }
 
+// The pane's own clear sends zsh nothing: it finds its prompt at the
+// pane's top by counting rows up from its cursor, as ever.
+#[test]
+fn a_prompt_after_the_pane_s_own_clear_is_alone_and_drawn_once_at_every_width() {
+    let Some(mut zsh) = Zsh::at_a_prompt(TWO_ROWS) else {
+        return;
+    };
+    zsh.run("print x");
+    zsh.run("");
+    zsh.send(HALF);
+    let typed = number(HALF.len());
+    zsh.until_shown_in_the_pane(HALF, |rows, (column, _)| {
+        column == typed && rows.iter().any(|row| row == HALF)
+    });
+    assert_eq!(zsh.pane.clear(), Ok(()));
+    zsh.until_shown_in_the_pane("the prompt alone", |rows, cursor| {
+        cursor == (typed, 0) && rows[0] == HALF && rows[1..].iter().all(String::is_empty)
+    });
+    holds(&mut zsh, SIZE.rows, &[]);
+    zsh.send("\x15print y\r");
+    zsh.until_shown_in_the_pane("a command run after", |rows, _| {
+        rows.iter().any(|row| row == "y") && !rows.iter().any(|row| row == "x")
+    });
+}
+
 // Each leaves lines on the screen above the prompt that is open, or in
 // it, that no mark told of.
 #[test]

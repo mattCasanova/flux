@@ -140,7 +140,7 @@ fn a_chord_runs_at_its_press_alone_and_held_down_or_let_go_it_is_the_rest_of_the
 #[test]
 fn a_key_that_is_no_chords_is_typing_at_its_press_held_down_and_let_go() {
     let keymap = Keymap::defaults_for(true);
-    for (key, modifiers) in [(press("b"), NONE), (press("k"), CMD)] {
+    for (key, modifiers) in [(press("b"), NONE), (press("y"), CMD)] {
         let held = KeyInput {
             repeat: true,
             ..key.clone()
@@ -359,12 +359,14 @@ fn the_keys_that_work_on_a_block_are_the_old_flux_s() {
         (Action::NextBlock, "cmd+shift+down"),
         (Action::CopyBlockOutput, "cmd+shift+c"),
         (Action::RerunBlock, "cmd+r"),
+        (Action::ClearPane, "cmd+k"),
     ];
     let on_linux = [
         (Action::PrevBlock, "ctrl+alt+up"),
         (Action::NextBlock, "ctrl+alt+down"),
         (Action::CopyBlockOutput, "ctrl+alt+c"),
         (Action::RerunBlock, "ctrl+shift+r"),
+        (Action::ClearPane, "ctrl+shift+k"),
     ];
     for (is_mac, chords) in [(true, on_a_mac), (false, on_linux)] {
         let keymap = Keymap::defaults_for(is_mac);

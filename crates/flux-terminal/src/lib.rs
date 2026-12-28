@@ -1,4 +1,5 @@
 mod answers;
+mod cleared;
 mod clipboard;
 mod color_question;
 mod constants;
@@ -8,6 +9,7 @@ mod frame;
 mod input_box;
 mod lost;
 mod marks;
+mod modes;
 mod output;
 mod picked;
 mod selected;

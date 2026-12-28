@@ -5,7 +5,8 @@ use std::path::Path;
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{
-    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Picking, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, NoClear, Picking,
+    Selecting,
 };
 use flux_terminal::TerminalSetup;
 
@@ -75,6 +76,10 @@ pub trait EngineShell: fmt::Debug {
     fn pick(&mut self, what: Picking);
     // The newest block whose command has ended. None where there is none.
     fn last_ended_block(&self) -> Option<BlockId>;
+    // Its pane is cleared down to its shell's prompt, which is sent
+    // nothing: the lines kept and the blocks go. The take after gives a
+    // frame. Why not, where nothing is cleared.
+    fn clear(&mut self) -> Result<(), NoClear>;
     // What can be told of its program from outside, shown or not, for the
     // guess at whether it is at work or waits for the person. It waits on
     // nothing and wakes nobody.

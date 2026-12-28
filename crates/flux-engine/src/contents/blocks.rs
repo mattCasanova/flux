@@ -1,5 +1,5 @@
 use flux_mux::PaneId;
-use flux_paneframe::{BlockId, BlockOffers, BlockPart, BlockText, Headed, Picking};
+use flux_paneframe::{BlockId, BlockOffers, BlockPart, BlockText, Headed, NoClear, Picking};
 use flux_views::Frames as _;
 
 use super::Contents;
@@ -56,4 +56,10 @@ pub(crate) fn run_again(
 ) -> Result<(), NoRerun> {
     let content = contents.panes.get_mut(&pane).ok_or(NoRerun::Gone)?;
     content.run_again(block)
+}
+
+// The pane is cleared down to its shell's prompt, and its blocks go.
+pub(crate) fn clear(contents: &mut Contents, pane: PaneId) -> Result<(), NoClear> {
+    let content = contents.panes.get_mut(&pane).ok_or(NoClear::NoShell)?;
+    content.clear()
 }

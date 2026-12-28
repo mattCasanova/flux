@@ -156,10 +156,24 @@ impl ScreenBuffer {
         rows
     }
 
+    // For a pane's own clear, at its shell's prompt: every row that
+    // waits and then the screen's rows above the one the prompt starts
+    // on, as `Feed::lift_above_cursor` gives them. The prompt's row
+    // becomes the first, with all that is under it. A shell goes back
+    // to its prompt by counting rows up from its cursor, so it finds
+    // it there. None with the alternate screen in front, and where no
+    // prompt starts on the screen.
+    #[must_use = "to lift is to move: a result dropped is rows in no store"]
+    pub fn lift_above_prompt(&mut self) -> Option<Vec<Row>> {
+        let row = self.prompt_row()?;
+        self.lift_on_screen(DownTo::Prompt(row))
+    }
+
     // The rows that wait and then the screen's own, down to a place
-    // on it. It is a feed's alone (`Feed::lift_above_cursor`,
-    // `Feed::lift_all`), as it is for a mark, and outside a feed the
-    // screen may be past the mark's byte.
+    // on it. Down to the cursor or the last row written it is a
+    // feed's alone (`Feed::lift_above_cursor`, `Feed::lift_all`), as
+    // it is for a mark, and outside a feed the screen may be past the
+    // mark's byte.
     pub(crate) fn lift_on_screen(&mut self, down_to: DownTo) -> Option<Vec<Row>> {
         if self.in_front() == Screen::Alternate {
             return None;

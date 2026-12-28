@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{
-    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Picking, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, NoClear, Picking,
+    Selecting,
 };
 use flux_shell::{Known, Launch, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
@@ -203,6 +204,10 @@ impl EngineShell for ShellSession {
 
     fn last_ended_block(&self) -> Option<BlockId> {
         Self::last_ended_block(self)
+    }
+
+    fn clear(&mut self) -> Result<(), NoClear> {
+        Self::clear(self)
     }
 
     fn signs(&self) -> Signs {

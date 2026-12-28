@@ -67,6 +67,8 @@ pub const MENUS: [Menu; 7] = [
             Entry::Action(Action::ScrollPageUp),
             Entry::Action(Action::ScrollPageDown),
             Entry::Separator,
+            Entry::Action(Action::ClearPane),
+            Entry::Separator,
             Entry::System(SystemItem::Fullscreen),
         ],
     },

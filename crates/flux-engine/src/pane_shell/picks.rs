@@ -1,7 +1,7 @@
 use std::mem;
 
 use flux_input::{Key, Modifiers, NamedKey, Press};
-use flux_paneframe::{Beside, BlockId, BlockPart, By, PaneFrame, Picking};
+use flux_paneframe::{Beside, BlockId, BlockPart, By, NoClear, PaneFrame, Picking};
 use flux_views::BoxPaste;
 
 use super::{PaneShell, typed};
@@ -99,4 +99,13 @@ pub(crate) fn run_again(
     let new = typed::completed(pane, true);
     let frame = pane.take().or(new.frame);
     Ok(NewInPane { frame, ..new })
+}
+
+// The pane is cleared down to its shell's prompt, the old Flux's Cmd+K:
+// its blocks go, and the one picked with them. What is typed in the box
+// stays, its undo too.
+pub(crate) fn clear(pane: &mut PaneShell) -> Result<Option<PaneFrame>, NoClear> {
+    pane.shell.clear()?;
+    pane.wheel_turned = false;
+    Ok(pane.take())
 }
