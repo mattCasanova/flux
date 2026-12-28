@@ -160,10 +160,10 @@ pub(crate) const CHANGED_ADDED: char = '+';
 pub(crate) const CHANGED_REMOVED: char = '\u{2212}';
 pub(crate) const CHANGED_AND_MORE: &str = "+";
 // How strong a button's ground is, of the text's color, and under the
-// pointer; and its edge there, of its own color.
+// pointer; and its edge, of its own color, which is whole under the pointer.
 pub(crate) const FOOT_LIFT: f32 = 0.05;
 pub(crate) const FOOT_HOVER_LIFT: f32 = 0.1;
-pub(crate) const FOOT_HOVER_EDGE: f32 = 0.6;
+pub(crate) const FOOT_EDGE: f32 = 0.8;
 // The old Flux's, before the first row of what is typed; and how many columns
 // that takes, which are blank before the others.
 pub(crate) const PROMPT_MARK: char = '\u{276f}';

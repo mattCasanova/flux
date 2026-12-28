@@ -112,3 +112,6 @@ pane_accent = "#7aa2f7e6"
 # The input box: the lines above and below it, and its ❯.
 input_rule   = "#4d5473"
 input_prompt = "#7aa2f7"
+
+# The buttons at the window's foot: their words, icons and outlines.
+footer_button = "#e0af68"

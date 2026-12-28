@@ -169,14 +169,14 @@ fn it_says_the_folder_from_home_and_the_branch_each_in_a_button_with_its_icon() 
     let list = drawn(&in_a_repository(), None);
     assert_eq!(words(&list), ["~/src/flux", "main"]);
     let theme = given().theme;
-    let blue = theme.ansi[4];
+    let own = theme.ui.footer_button;
     let buttons: Vec<_> = list
         .shaped()
         .filter(|(at, ..)| STRIP.contains(at.origin))
         .collect();
     let edge = Some(Outline {
         width: 1.0,
-        color: theme.ui.divider,
+        color: own.with_alpha(0.8),
     });
     assert_eq!(buttons, [(FOLDER, 5.0, edge), (BRANCH, 5.0, edge)]);
     let icons: Vec<(Icon, Rect, Color)> = list
@@ -186,23 +186,16 @@ fn it_says_the_folder_from_home_and_the_branch_each_in_a_button_with_its_icon() 
     assert_eq!(
         icons,
         [
-            (Icon::Folder, Rect::new(250.0, 570.5, 13.0, 13.0), blue),
-            (
-                Icon::GitBranch,
-                Rect::new(362.0, 570.5, 13.0, 13.0),
-                theme.foreground
-            ),
+            (Icon::Folder, Rect::new(250.0, 570.5, 13.0, 13.0), own),
+            (Icon::GitBranch, Rect::new(362.0, 570.5, 13.0, 13.0), own),
         ]
     );
     let texts: Vec<_> = list
         .texts()
         .filter(|text| STRIP.contains(text.origin))
         .collect();
-    assert_eq!((texts[0].origin.x, texts[0].color), (269.0, blue));
-    assert_eq!(
-        (texts[1].origin.x, texts[1].color),
-        (381.0, theme.foreground)
-    );
+    assert_eq!((texts[0].origin.x, texts[0].color), (269.0, own));
+    assert_eq!((texts[1].origin.x, texts[1].color), (381.0, own));
     // The terminal's own font, as the old Flux's strip had.
     for text in texts {
         assert_eq!((text.font.face, text.font.size), (Face::Mono, 13.0));
@@ -260,7 +253,7 @@ fn a_point_on_a_button_is_that_buttons_and_any_other_of_the_strip_is_its_ground(
 }
 
 #[test]
-fn the_button_under_the_pointer_has_a_stronger_ground_and_an_edge_of_its_own_color() {
+fn the_button_under_the_pointer_has_a_stronger_ground_and_its_edge_whole() {
     let theme = given().theme;
     let grounds = |pointer: Option<Point>| -> Vec<(Color, Option<Outline>)> {
         let list = drawn(&in_a_repository(), pointer);
@@ -275,52 +268,40 @@ fn the_button_under_the_pointer_has_a_stronger_ground_and_an_edge_of_its_own_col
         });
         buttons.collect()
     };
-    let plain = (
-        theme.foreground.with_alpha(0.05),
-        Some(Outline {
-            width: 1.0,
-            color: theme.ui.divider,
-        }),
-    );
-    let marked = |color: Color| {
-        (
-            theme.foreground.with_alpha(0.1),
-            Some(Outline {
-                width: 1.0,
-                color: color.with_alpha(0.6),
-            }),
-        )
+    let own = theme.ui.footer_button;
+    let edged = |strength: f32, color: Color| {
+        let outline = Outline { width: 1.0, color };
+        (theme.foreground.with_alpha(strength), Some(outline))
     };
+    let plain = edged(0.05, own.with_alpha(0.8));
+    let marked = edged(0.1, own);
     assert_eq!(grounds(None), [plain, plain]);
     assert_eq!(grounds(Some(BETWEEN_THEM)), [plain, plain]);
-    assert_eq!(grounds(Some(ON_THE_FOLDER)), [marked(theme.ansi[4]), plain]);
-    assert_eq!(
-        grounds(Some(ON_THE_BRANCH)),
-        [plain, marked(theme.foreground)]
-    );
+    assert_eq!(grounds(Some(ON_THE_FOLDER)), [marked, plain]);
+    assert_eq!(grounds(Some(ON_THE_BRANCH)), [plain, marked]);
 }
 
 // The old Flux's count: how many files, then the lines added and removed,
 // with a true minus sign.
 #[test]
-fn it_says_what_is_changed_after_the_branch_each_number_in_its_color() {
+fn it_says_what_is_changed_after_the_branch_with_what_was_added_and_removed_in_their_colors() {
     let list = drawn(&with(in_a_repository(), changed(3, 58, 9)), None);
     assert_eq!(
         words(&list),
         ["~/src/flux", "main", "3 \u{b7} ", "+58 ", "\u{2212}9"]
     );
     let theme = given().theme;
-    let [red, green, magenta] = [theme.ansi[1], theme.ansi[2], theme.ansi[5]];
+    let [red, green, own] = [theme.ansi[1], theme.ansi[2], theme.ui.footer_button];
     let edge = Some(Outline {
         width: 1.0,
-        color: theme.ui.divider,
+        color: own.with_alpha(0.8),
     });
     let buttons = list.shaped().filter(|(at, ..)| STRIP.contains(at.origin));
     assert_eq!(buttons.last(), Some((COUNT, 5.0, edge)));
     let icons = list.icons().filter(|(_, at, _)| STRIP.contains(at.origin));
     assert_eq!(
         icons.last(),
-        Some((Icon::File, Rect::new(435.0, 570.5, 13.0, 13.0), magenta))
+        Some((Icon::File, Rect::new(435.0, 570.5, 13.0, 13.0), own))
     );
     let texts: Vec<_> = list
         .texts()
@@ -328,7 +309,7 @@ fn it_says_what_is_changed_after_the_branch_each_number_in_its_color() {
         .map(|text| (text.origin.x, text.color))
         .skip(2)
         .collect();
-    assert_eq!(texts, [(454.0, magenta), (480.0, green), (506.0, red)]);
+    assert_eq!(texts, [(454.0, own), (480.0, green), (506.0, red)]);
 }
 
 #[test]

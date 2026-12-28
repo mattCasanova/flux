@@ -1,4 +1,3 @@
-use flux_cells::Ansi;
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Outline, Text};
 use flux_font::{Face, Font, Slant, Weight};
@@ -9,7 +8,7 @@ use flux_theme::Theme;
 
 use crate::changed::{self, Tone};
 use crate::constants::{
-    FOOT_BRANCH_TIP, FOOT_CHIP_PAD, FOOT_FOLDER_TIP, FOOT_GAP, FOOT_HOVER_EDGE, FOOT_HOVER_LIFT,
+    FOOT_BRANCH_TIP, FOOT_CHIP_PAD, FOOT_EDGE, FOOT_FOLDER_TIP, FOOT_GAP, FOOT_HOVER_LIFT,
     FOOT_ICON, FOOT_ICON_GAP, FOOT_INSET, FOOT_LIFT, FOOT_PAD, FOOT_RADIUS, FOOT_TEXT_SIZE, LINE,
 };
 use crate::fit;
@@ -127,17 +126,8 @@ fn chips(bounds: Rect, context: Context<'_>) -> Vec<Chip> {
     chips.collect()
 }
 
-// The old Flux's: the folder in the terminal's blue, the branch in the
-// text's color, and the count in its own.
-fn color_of(part: FootHit, theme: &Theme) -> Color {
-    match part {
-        FootHit::Folder => theme.indexed(Ansi::Blue.number()),
-        FootHit::Branch | FootHit::Ground => theme.foreground,
-        FootHit::Changes => changed::own_color(theme),
-    }
-}
-
-// A button's words are in its own color.
+// A button's words are in the strip's one color (Matt, 2026-12-28), which
+// is the theme's to say, and what was added and removed in their own.
 fn tone_of(tone: Tone, own: Color, theme: &Theme) -> Color {
     match tone {
         Tone::Own => own,
@@ -192,14 +182,14 @@ impl View for FootStrip {
         let theme = context.theme;
         // The main area's ground ends above it.
         list.rect(bounds, theme.background);
+        let color = theme.ui.footer_button;
         for Chip { part, words, at } in chips(bounds, context) {
-            let color = color_of(part, theme);
             let is_under =
                 is_a_button(part) && context.pointer.is_some_and(|pointer| at.contains(pointer));
             let (strength, edge) = if is_under {
-                (FOOT_HOVER_LIFT, color.with_alpha(FOOT_HOVER_EDGE))
+                (FOOT_HOVER_LIFT, color)
             } else {
-                (FOOT_LIFT, theme.ui.divider)
+                (FOOT_LIFT, color.with_alpha(FOOT_EDGE))
             };
             let outline = Outline {
                 width: LINE,

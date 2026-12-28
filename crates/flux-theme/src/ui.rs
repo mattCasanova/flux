@@ -85,6 +85,8 @@ ui_colors! {
     pane_accent,
     input_rule,
     input_prompt,
+    // The buttons at the window's foot: their words, icons and outlines.
+    footer_button,
 }
 
 // Every chrome color worked out from a theme's own: what a theme file
@@ -141,6 +143,7 @@ pub(crate) fn from_palette(
         pane_accent: with_alpha(accent, PANE_ACCENT_ALPHA),
         input_rule: toward_text(DIVIDER_SHARE),
         input_prompt: accent,
+        footer_button: readable(ansi[YELLOW], background, DIM_CONTRAST),
     }
 }
 
@@ -190,7 +193,7 @@ mod tests {
                 .collect();
             assert_eq!(found, [*name]);
         }
-        assert_eq!(UiColors::NAMES.len(), 37);
+        assert_eq!(UiColors::NAMES.len(), 38);
     }
 
     #[test]

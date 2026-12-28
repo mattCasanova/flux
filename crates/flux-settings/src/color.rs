@@ -54,6 +54,7 @@ pub(crate) fn detail(slot: Slot) -> &'static str {
         "pane_accent" => "The border of the pane in focus",
         "input_rule" => "The lines above and below the input box",
         "input_prompt" => "The input box's \u{276f}",
+        "footer_button" => "The footer's folder, branch and count",
         "sidebar_running" | "sidebar_finished" | "sidebar_failed" | "sidebar_bell" => {
             "A tab's status dot"
         }

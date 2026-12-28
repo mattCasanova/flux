@@ -92,3 +92,6 @@ pane_accent = "#88c0d0e6"
 
 input_rule   = "#434c5e"
 input_prompt = "#88c0d0"
+
+# The buttons at the window's foot: their words, icons and outlines.
+footer_button = "#ebcb8b"
