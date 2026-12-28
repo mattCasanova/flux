@@ -352,7 +352,7 @@ impl MenuRows for Offer {
             Kind::Command => (Icon::SquareTerminal, MenuTone::Plain),
         };
         Some(MenuRow {
-            icon,
+            icon: Some(icon),
             name,
             typed,
             says: says.into(),

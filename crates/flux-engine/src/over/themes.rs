@@ -153,7 +153,7 @@ impl MenuRows for ThemePicker {
             ("", MenuTone::Plain)
         };
         Some(MenuRow {
-            icon: THEMES_ICON,
+            icon: Some(THEMES_ICON),
             name: theme.title.clone(),
             typed: 0,
             says: says.into(),

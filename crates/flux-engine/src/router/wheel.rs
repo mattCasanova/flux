@@ -17,6 +17,14 @@ use crate::scrolling::Scrolling;
 // fills the pane's. A turn that scrolls nothing is handed to
 // nobody.
 pub(super) fn turned(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> bool {
+    let is_turned = to_what_is_under_it(state, wheel, handed);
+    // A menu's rows went by under the pointer: the one under it now is the
+    // one chosen, so the row marked is still the one a press takes.
+    let _chose = is_turned && pointer::choose_the_row_under_it(state, handed);
+    is_turned
+}
+
+fn to_what_is_under_it(state: &mut State, wheel: Wheel, handed: Handed<'_>) -> bool {
     // Its list turns wherever over the window the pointer is.
     if state.over.is_open() {
         return over::turned(state, wheel);

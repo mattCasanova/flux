@@ -22,11 +22,14 @@ const THIRD_ROW: Rect = Rect::new(6.0, 166.0, 218.0, 44.0);
 // The background, the head, its line and the edge line.
 const BEFORE_THE_MARKS: usize = 4;
 
-// The rows' marks: less the head's rects, and the box of the buttons over
-// the row under the pointer, which is as wide as it is tall.
+// The box of the buttons over the row under the pointer is 22 tall, and
+// the wash under one of them less.
+const BUTTONS_TALL: f32 = 22.0;
+
+// The rows' marks: less the head's rects, and that box.
 fn marks(list: &DrawList) -> impl Iterator<Item = (Rect, Color)> + '_ {
     let rows = list.rects().skip(BEFORE_THE_MARKS);
-    rows.filter(|(rect, _)| rect.size.width > rect.size.height)
+    rows.filter(|(rect, _)| rect.size.height > BUTTONS_TALL)
 }
 
 // Three tabs with the second in front.

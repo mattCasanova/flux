@@ -12,8 +12,9 @@ use super::{MenuKind, MenuRow, MenuSearch, OpenMenu};
 use crate::card::{self, Ink, line, middle};
 use crate::constants::{
     CARD_MARGIN, MENU_BAR_INSET, MENU_BAR_LEAST, MENU_BAR_WIDTH, MENU_ICON, MENU_ICON_GAP,
-    MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING, MENU_RADIUS, MENU_ROW_HEIGHT, MENU_ROW_PADDING,
-    MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, SEARCHED_WIDTH, TITLED_LINES, TITLED_MOST_ROWS,
+    MENU_LABEL_GAP, MENU_MOST_ROWS, MENU_PADDING, MENU_PART_GAP, MENU_RADIUS, MENU_ROW_HEIGHT,
+    MENU_ROW_PADDING, MENU_ROW_RADIUS, MENU_ROWS_ENOUGH, OF_A_THING_MOST, SEARCHED_WIDTH,
+    TITLED_LINES, TITLED_MOST_ROWS,
 };
 use crate::fit;
 use crate::hit::{Hit, MenuHit};
@@ -44,6 +45,8 @@ struct Layout<'a> {
     side: Side,
     // By its number, in order.
     rows: Vec<(usize, Rect, MenuRow)>,
+    // The lines between two parts of them.
+    parts: Vec<Rect>,
     columns: Columns,
     // Its title, over the rows, and what is said under them.
     title: Option<(String, Rect)>,
@@ -56,7 +59,7 @@ impl<'a> MenuView<'a> {
     // The most rows, and the lines that are there whatever rows there are.
     const fn most_and_lines(self) -> (usize, usize) {
         match self.open.kind {
-            MenuKind::Names | MenuKind::Hung => (MENU_MOST_ROWS, 0),
+            MenuKind::Names | MenuKind::Hung | MenuKind::OfAThing => (MENU_MOST_ROWS, 0),
             MenuKind::Titled { .. } | MenuKind::Choices { .. } | MenuKind::Searched { .. } => {
                 (TITLED_MOST_ROWS, TITLED_LINES)
             }
@@ -68,15 +71,17 @@ impl<'a> MenuView<'a> {
     // side as the list grows shorter.
     fn room(self, bounds: Rect) -> Option<(Side, usize)> {
         let (_, lines) = self.most_and_lines();
+        let between = number(self.parts_after(0..self.open.rows.count())) * MENU_PART_GAP;
         let of = |within: Rect| {
-            let rows = |room: f32| rows_in(room).saturating_sub(lines);
+            let rows = |room: f32| rows_in(room - between).saturating_sub(lines);
             let above = rows(self.anchor.origin.y - within.origin.y);
             let below = rows(within.bottom() - self.anchor.bottom());
             let first = match self.open.kind {
                 MenuKind::Names | MenuKind::Titled { .. } => (Side::Above, above),
-                MenuKind::Hung | MenuKind::Searched { .. } | MenuKind::Choices { .. } => {
-                    (Side::Below, below)
-                }
+                MenuKind::Hung
+                | MenuKind::OfAThing
+                | MenuKind::Searched { .. }
+                | MenuKind::Choices { .. } => (Side::Below, below),
             };
             let other = match first.0 {
                 Side::Above => (Side::Below, below),
@@ -126,7 +131,10 @@ impl<'a> MenuView<'a> {
         let columns = self.columns(&rows, most, text)?;
         let (_, around) = self.most_and_lines();
         let lines = in_view + usize::from(is_counted) + around;
-        let tall = number(lines) * MENU_ROW_HEIGHT + 2.0 * MENU_PADDING;
+        let over = self.parts_over(top, in_view);
+        let between = over.last().copied().unwrap_or_default();
+        let tall =
+            number(lines) * MENU_ROW_HEIGHT + 2.0 * MENU_PADDING + number(between) * MENU_PART_GAP;
         let up = match side {
             Side::Above => self.anchor.origin.y - CARD_MARGIN - tall,
             Side::Below => self.anchor.bottom() + CARD_MARGIN,
@@ -134,8 +142,8 @@ impl<'a> MenuView<'a> {
         let left = self.left(columns.width);
         // On whole points, so that its parts land on the same pixels.
         let card = Rect::new(left.round(), up.round(), columns.width, tall);
-        let line = |nth: usize| {
-            let down = MENU_PADDING + number(nth) * MENU_ROW_HEIGHT;
+        let line_under = |nth: usize, parts: usize| {
+            let down = MENU_PADDING + number(nth) * MENU_ROW_HEIGHT + number(parts) * MENU_PART_GAP;
             Rect::new(
                 card.origin.x + MENU_PADDING,
                 card.origin.y + down,
@@ -146,23 +154,27 @@ impl<'a> MenuView<'a> {
         let (title, search, foot) = match self.open.kind.lines() {
             Some((title, keys, search)) => {
                 let title = self.counted(title, in_view);
-                let keys = (keys.to_owned(), line(in_view + 1));
-                (Some((title, line(0))), search, Some(keys))
+                let keys = (keys.to_owned(), line_under(in_view + 1, between));
+                (Some((title, line_under(0, 0))), search, Some(keys))
             }
             None if is_counted => {
                 let its = format!("{} of {count}", self.open.menu.chosen + 1);
-                (None, None, Some((its, line(in_view))))
+                (None, None, Some((its, line_under(in_view, between))))
             }
             None => (None, None, None),
         };
         let first = usize::from(title.is_some());
-        let rows = rows.into_iter().enumerate();
+        let rows: Vec<(usize, Rect, MenuRow)> = rows
+            .into_iter()
+            .zip(&over)
+            .enumerate()
+            .map(|(nth, ((index, row), parts))| (index, line_under(first + nth, *parts), row))
+            .collect();
         Some(Layout {
             card,
             side,
-            rows: rows
-                .map(|(nth, (index, row))| (index, line(first + nth), row))
-                .collect(),
+            parts: self.lines_between(&rows),
+            rows,
             columns,
             title,
             search,
@@ -174,6 +186,7 @@ impl<'a> MenuView<'a> {
         let (widest_face, _) = self.open.kind.faces();
         match self.open.kind {
             MenuKind::Names => Columns::of(rows, most, widest_face, text),
+            MenuKind::OfAThing => Columns::of(rows, most.min(OF_A_THING_MOST), widest_face, text),
             // No narrower than what it hangs from.
             MenuKind::Hung => {
                 let columns = Columns::of(rows, most, widest_face, text)?;
@@ -194,9 +207,10 @@ impl<'a> MenuView<'a> {
     // Where a card so wide starts, kept to its pane.
     fn left(self, width: f32) -> f32 {
         let starts = match self.open.kind {
-            MenuKind::Names | MenuKind::Titled { .. } | MenuKind::Choices { .. } => {
-                self.anchor.origin.x
-            }
+            MenuKind::Names
+            | MenuKind::Titled { .. }
+            | MenuKind::Choices { .. }
+            | MenuKind::OfAThing => self.anchor.origin.x,
             // Its right edge is its control's, which is at its row's end.
             MenuKind::Hung | MenuKind::Searched { .. } => self.anchor.right() - width,
         };
@@ -248,7 +262,7 @@ impl<'a> MenuView<'a> {
         }
         let nth = match self.open.kind {
             MenuKind::Choices { .. } | MenuKind::Searched { .. } => self.open.menu.chosen + 1,
-            MenuKind::Names | MenuKind::Titled { .. } | MenuKind::Hung => {
+            MenuKind::Names | MenuKind::Titled { .. } | MenuKind::Hung | MenuKind::OfAThing => {
                 count.saturating_sub(self.open.menu.chosen)
             }
         };
@@ -290,16 +304,14 @@ impl View for MenuView<'_> {
             (Some(title), None) => say(title, context, list),
             (None, _) => {}
         }
+        for part in &layout.parts {
+            list.rect(*part, ui.divider);
+        }
+        // One row is marked: the pointer chooses the row it moves onto.
         for (index, place, row) in &layout.rows {
             let is_chosen = *index == self.open.menu.chosen;
-            let is_pointed_at = context.pointer.is_some_and(|at| place.contains(at));
             if is_chosen {
                 list.rounded(*place, MENU_ROW_RADIUS, ui.popup_selected_bg);
-            } else if is_pointed_at {
-                let faint = ui.popup_bg.between(ui.popup_selected_bg);
-                list.rounded(*place, MENU_ROW_RADIUS, faint);
-            } else {
-                // It lies on the card.
             }
             let faces = self.open.kind.faces();
             draw_row(
@@ -358,12 +370,16 @@ fn draw_row(
     } else {
         (row.tone.color(ui), ui.input_dim)
     };
-    let icon_left = place.origin.x + MENU_ROW_PADDING;
-    let icon = Rect::new(icon_left, middle(place, MENU_ICON), MENU_ICON, MENU_ICON);
-    list.icon(row.icon, icon, ink);
+    let mut left = place.origin.x + MENU_ROW_PADDING;
+    if columns.has_icons {
+        let icon = Rect::new(left, middle(place, MENU_ICON), MENU_ICON, MENU_ICON);
+        if let Some(drawn) = row.icon {
+            list.icon(drawn, icon, ink);
+        }
+        left = icon.right() + MENU_ICON_GAP;
+    }
     let name = fit::cut(&in_a_line(&row.name), face, columns.name, text).unwrap_or_default();
     let (typed, rest) = parted(&name, row.typed);
-    let mut left = icon.right() + MENU_ICON_GAP;
     for (part, font) in [(typed, typed_face), (rest, face)] {
         if !part.is_empty() {
             list.text(line(part.to_owned(), left, place, Ink(font, ink), text));

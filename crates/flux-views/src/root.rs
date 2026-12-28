@@ -108,6 +108,14 @@ impl Root<'_> {
             .or_else(|| self.main_area.caret_area(layout.main, context))
     }
 
+    // Where the button that opens a tab's menu is, by the tab's number in
+    // the mux. None where its row is not drawn with one.
+    #[must_use]
+    pub fn more_button(self, bounds: Rect, context: Context<'_>, tab: usize) -> Option<Rect> {
+        let sidebar = self.reach(bounds, context.now)?;
+        self.sidebar.more_button(sidebar, context, tab)
+    }
+
     // Where in a pane of the tab in front a point is, for a press on it; and,
     // for a drag that began in its output or in its box, the nearest place
     // there, wherever the point is. None where there is no such pane, or box.

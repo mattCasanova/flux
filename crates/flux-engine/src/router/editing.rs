@@ -50,7 +50,7 @@ pub(super) fn cut(state: &mut State, now: Instant) {
 
 // False where nothing was, which is said on screen but for there being
 // nothing to write.
-fn write(state: &mut State, text: Option<String>, now: Instant) -> bool {
+pub(super) fn write(state: &mut State, text: Option<String>, now: Instant) -> bool {
     let Some(text) = text else {
         log::debug!("nothing is selected: nothing is copied");
         return false;

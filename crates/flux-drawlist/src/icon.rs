@@ -3,6 +3,7 @@
 pub enum Icon {
     ChevronDown,
     ChevronRight,
+    EllipsisVertical,
     File,
     Folder,
     // The same, with its inside filled: a row of a list that is a folder.

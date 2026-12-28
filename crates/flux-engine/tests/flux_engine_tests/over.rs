@@ -300,3 +300,17 @@ fn quit_from_the_palette_quits() {
     assert!(key(&mut router, NamedKey::Enter));
     assert!(router.quitting());
 }
+
+#[test]
+fn the_pointer_on_a_row_of_the_palette_chooses_it_and_enter_runs_it() {
+    let mut router = with_tabs(1);
+    open_the_palette(&mut router);
+    assert!(says(&router, ALL_OF_THEM));
+    assert!(router.given(Input::PointerMoved(ON_THE_FIFTH_ROW)));
+    assert!(says(&router, "COMMANDS \u{b7} 5 of 23"));
+    assert!(key(&mut router, NamedKey::ArrowUp));
+    assert!(says(&router, "COMMANDS \u{b7} 4 of 23"));
+    assert!(router.given(Input::PointerMoved(Point::new(510.0, 195.0))));
+    assert!(key(&mut router, NamedKey::Enter), "Split right");
+    assert_eq!(every_pane(&router).len(), 2);
+}

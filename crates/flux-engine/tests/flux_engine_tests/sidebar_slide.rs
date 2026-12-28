@@ -11,8 +11,8 @@ use flux_testscene::{HalfItsSize, named, typed};
 use flux_window::App as _;
 
 use crate::drive::{
-    LEFT_PRESS, LEFT_RELEASE, WINDOW, any_moment, chord_of, every_pane, flux_with, handed, key_of,
-    noting,
+    LEFT_PRESS, LEFT_RELEASE, RIGHT_PRESS, WINDOW, any_moment, chord_of, every_pane, flux_with,
+    handed, key_of, noting,
 };
 use crate::engine::running_on;
 use crate::fakes::ShellsRecord;
@@ -158,7 +158,8 @@ fn a_press_on_a_tab_selects_it_and_the_rail_stays_until_the_pointer_leaves() {
     slide.run(Action::NewTab);
     let _set_off = slide.point(ON_THE_FIRST_SLOT);
     slide.settle();
-    let _along_the_row = slide.point(Point::new(180.0, 90.0));
+    // Short of the buttons that float over its end.
+    let _along_the_row = slide.point(Point::new(120.0, 90.0));
     assert!(slide.give(LEFT_PRESS));
     assert_eq!(slide.router.tabs().current(), 0);
     slide.settle();
@@ -258,6 +259,47 @@ fn its_field_s_keys_hold_it_open_with_the_pointer_gone_until_they_leave() {
     assert!(slide.give(Input::Key(named(NamedKey::Escape))));
     slide.settle();
     assert!(slide.is_as_wide_as(RAIL));
+}
+
+// The button for the rest, over the end of the first row of an open rail.
+const ON_THE_FIRST_MORE: Point = Point::new(190.0, 88.0);
+
+fn has_a_tab_s_menu(slide: &Slide) -> bool {
+    let list = slide.router.draw_list(handed(slide.now));
+    list.texts().any(|text| text.content == "Close tab")
+}
+
+#[test]
+fn a_tab_s_menu_holds_it_open_with_the_pointer_gone_until_the_menu_closes() {
+    let mut slide = Slide::open();
+    let _to_its_button = slide.point(ON_THE_FIRST_MORE);
+    assert!(slide.give(LEFT_PRESS));
+    let _let_go = slide.give(LEFT_RELEASE);
+    assert!(has_a_tab_s_menu(&slide));
+    let _gone = slide.point(FAR_FROM_IT);
+    slide.settle();
+    assert!(slide.is_as_wide_as(FULL), "its row is still under it");
+    assert!(slide.give(Input::Key(named(NamedKey::Escape))));
+    assert!(!has_a_tab_s_menu(&slide));
+    slide.settle();
+    assert!(slide.is_as_wide_as(RAIL));
+}
+
+#[test]
+fn a_press_off_a_tab_s_menu_closes_it_and_the_rail_with_it() {
+    let mut slide = Slide::open();
+    let _to_its_row = slide.point(ON_THE_FIRST_SLOT);
+    assert!(slide.give(RIGHT_PRESS));
+    assert!(has_a_tab_s_menu(&slide));
+    let _gone = slide.point(FAR_FROM_IT);
+    slide.settle();
+    assert!(slide.is_as_wide_as(FULL));
+    assert!(slide.give(LEFT_PRESS));
+    let _let_go = slide.give(LEFT_RELEASE);
+    assert!(!has_a_tab_s_menu(&slide));
+    slide.settle();
+    assert!(slide.is_as_wide_as(RAIL));
+    assert_eq!(slide.shells.told(), [], "and no shell is told a size");
 }
 
 #[test]

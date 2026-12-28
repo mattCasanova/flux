@@ -32,7 +32,7 @@ impl Hit {
     pub const fn shows_the_pointer(self) -> bool {
         match self {
             Self::Button(_)
-            | Self::Sidebar(SidebarHit::Row(_) | SidebarHit::Close(_))
+            | Self::Sidebar(SidebarHit::Row(_) | SidebarHit::Close(_) | SidebarHit::More(_))
             | Self::Menu(MenuHit::Row(_))
             | Self::Foot(FootHit::Folder | FootHit::Branch)
             | Self::Page(PageHit::Section(_) | PageHit::Row(..)) => true,
@@ -52,6 +52,8 @@ pub enum SidebarHit {
     Row(usize),
     // The button over a row that closes its tab, by that row.
     Close(usize),
+    // The button beside it, for the rest there is to do with its tab.
+    More(usize),
     // The field over the rows, its icon with it.
     Search,
     // Its right edge, which a drag moves.

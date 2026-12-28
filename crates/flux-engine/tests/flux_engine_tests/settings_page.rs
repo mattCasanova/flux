@@ -433,6 +433,23 @@ fn a_weight_picked_for_fluxs_own_text_is_the_windows_at_once_and_its_line_is_ask
     assert!(!says(&router, "Bold"), "and its list is shut");
 }
 
+// One row of a list is marked, the last the pointer or a key went to.
+#[test]
+fn the_pointer_on_a_row_of_a_setting_s_list_chooses_it_and_enter_picks_it() {
+    let (mut router, _shells) = flux();
+    open(&mut router);
+    click_on(&mut router, "Interface");
+    click_on(&mut router, "Normal");
+    let on_bold = on(&router, "Bold");
+    assert!(router.given(Input::PointerMoved(on_bold)));
+    keys(&mut router, &[NamedKey::ArrowUp, NamedKey::Enter]);
+    assert_eq!(
+        asked(&mut router),
+        [UI_FONT_WEIGHT.set_to(UiWeight::Semibold)],
+        "the one over Bold"
+    );
+}
+
 // Twelve families, of which Courier and Menlo are marked monospace.
 fn hear_of_twelve_fonts(router: &mut Router) {
     let every = [

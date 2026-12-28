@@ -257,6 +257,11 @@ impl Page {
         list.is_some_and(|list| list.scroll(wheel))
     }
 
+    pub(crate) fn point_in_the_list(&mut self, index: usize) -> bool {
+        let list = self.list.as_mut();
+        list.is_some_and(|list| list.point_at(index))
+    }
+
     fn key_on_the_rows(&mut self, key: &KeyInput, shift: bool) {
         let fits = self.rows_that_fit;
         match &key.logical {

@@ -4,9 +4,9 @@ use flux_settings::Change;
 use flux_theme::{DEFAULT_THEME, Theme};
 use flux_views::{Hit, MenuHit};
 
-use super::{State, actions, live, scene};
+use super::{State, actions, deeds, live, scene};
 use crate::handed::Handed;
-use crate::over::Did;
+use crate::over::{Did, Thing};
 
 pub(super) fn toggle_palette(state: &mut State) {
     state.over.toggle_palette(&state.keymap);
@@ -103,6 +103,12 @@ pub(super) fn press(state: &mut State, hit: Option<Hit>, handed: Handed<'_>) -> 
     done(state, did, handed)
 }
 
+// A right press picks nothing: off it, it closes as at a left press, and
+// on it nothing is done.
+pub(super) fn right_press(state: &mut State, hit: Option<Hit>) -> bool {
+    !matches!(hit, Some(Hit::Menu(_))) && state.over.close()
+}
+
 pub(super) fn turned(state: &mut State, wheel: Wheel) -> bool {
     state.over.scroll(wheel)
 }
@@ -111,6 +117,9 @@ pub(super) fn turned(state: &mut State, wheel: Wheel) -> bool {
 // closes where there is room for none, as it would take the keys unseen. True
 // where it closed.
 pub(super) fn fit(state: &mut State, handed: Handed<'_>) -> bool {
+    if thing_is_gone(state) {
+        return state.over.close();
+    }
     if !state.over.has_a_list() {
         return false;
     }
@@ -120,6 +129,15 @@ pub(super) fn fit(state: &mut State, handed: Handed<'_>) -> bool {
             false
         }
         None => state.over.close(),
+    }
+}
+
+// Whether the menu that is open is of a tab that has closed since: its
+// shell ended, or its last pane went. Then it has nothing to do.
+fn thing_is_gone(state: &State) -> bool {
+    match state.over.hung_of() {
+        Some(Thing::Tab(tab)) => state.mux.tabs().iter().all(|open| open.id() != tab),
+        None => false,
     }
 }
 
@@ -133,6 +151,10 @@ fn done(state: &mut State, did: Did, handed: Handed<'_>) -> bool {
         }
         Did::Kept(name) => {
             live::set(state, &Change::Theme(name));
+            true
+        }
+        Did::Deed(deed) => {
+            deeds::run(state, deed, handed.now);
             true
         }
     }

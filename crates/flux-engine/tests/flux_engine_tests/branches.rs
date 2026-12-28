@@ -14,7 +14,7 @@ use flux_testlog::logged;
 use log::Level;
 
 use crate::drive::{Drive as _, WINDOW, any_moment, every_pane, start_with, told};
-use crate::fakes::{Counts, Desk, DeskShells, Lookups};
+use crate::fakes::{Board, Counts, Desk, DeskShells, Lookups};
 use crate::headers::{mark_saying, nonce};
 
 pub(crate) struct Panes {
@@ -26,16 +26,21 @@ pub(crate) struct Panes {
 
 impl Panes {
     pub(crate) fn new() -> Self {
-        Self::started(false)
+        Self::started(false, &Board::empty())
+    }
+
+    // With what stands in for the clipboard.
+    pub(crate) fn with_a_board(board: &Rc<Board>) -> Self {
+        Self::started(false, board)
     }
 
     // With the strip at the window's foot, which says the folder and the
     // branch of a prompt that waits.
     pub(crate) fn with_the_strip() -> Self {
-        Self::started(true)
+        Self::started(true, &Board::empty())
     }
 
-    fn started(with_the_strip: bool) -> Self {
+    fn started(with_the_strip: bool, board: &Rc<Board>) -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
         let lookups = Rc::<Lookups>::default();
         let counts = Rc::<Counts>::default();
@@ -43,6 +48,7 @@ impl Panes {
         let start = StateStart {
             branches: lookups.stand_in(),
             changes: counts.stand_in(),
+            clipboard: board.stand_in(),
             footer: Footer {
                 show: with_the_strip,
                 muted: false,

@@ -175,3 +175,17 @@ fn the_palette_opens_it_by_its_name() {
     keys(&mut router, &[NamedKey::Enter]);
     assert!(says(&router, ITS_TITLE) && is_open(&router));
 }
+
+#[test]
+fn the_pointer_on_a_theme_s_row_shows_it_in_the_window_as_a_key_does() {
+    let mut router = open_with_three();
+    let list = router.drawn();
+    let row = list.texts().find(|text| text.content == "Dracula");
+    let at = row.map(|text| text.origin).expect("its row");
+    let on_it = flux_math::Point::new(at.x + 4.0, at.y + 4.0);
+    assert!(router.given(Input::PointerMoved(on_it)));
+    assert_eq!(*router.theme(), colors("dracula"));
+    keys(&mut router, &[NamedKey::ArrowUp]);
+    assert_eq!(*router.theme(), colors("nord"), "the keys go on from it");
+    assert_eq!(asked(&mut router), [], "and nothing is asked of the file");
+}

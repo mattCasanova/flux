@@ -78,11 +78,11 @@ impl MenuRows for Names {
         self.asked.borrow_mut().push(index);
         let name = self.names.get(index)?.clone();
         Some(MenuRow {
-            icon: if name.ends_with('/') {
+            icon: Some(if name.ends_with('/') {
                 Icon::Folder
             } else {
                 Icon::File
-            },
+            }),
             tone: match name.as_str() {
                 "link" => MenuTone::Link,
                 "main" => MenuTone::Current,
@@ -201,8 +201,11 @@ impl Scene {
             MenuKind::Names | MenuKind::Hung | MenuKind::Searched { .. } => {
                 MenuStands::AtTheWord(self.at)
             }
-            // One of things to do lies over the window: `over.rs` has its tests.
-            MenuKind::Titled { .. } | MenuKind::Choices { .. } => MenuStands::OverTheBox,
+            // One of things to do, or of one thing, lies over the window:
+            // `over.rs` has its tests.
+            MenuKind::Titled { .. } | MenuKind::Choices { .. } | MenuKind::OfAThing => {
+                MenuStands::OverTheBox
+            }
         }
     }
 
@@ -613,7 +616,7 @@ fn a_draw_and_a_hit_ask_for_the_rows_in_view_and_no_others() {
 }
 
 #[test]
-fn the_row_chosen_and_the_one_pointed_at_are_marked_and_what_is_typed_stands_out() {
+fn only_the_row_chosen_is_marked_whatever_the_pointer_is_over_and_what_is_typed_stands_out() {
     let scene = Scene::new(Names::of(&["dir/", "link", "main", "file"]));
     let card = scene.card().expect("a card");
     let on_the_third = Point::new(card.origin.x + 20.0, card.origin.y + PAD + 2.5 * ROW);
@@ -628,8 +631,7 @@ fn the_row_chosen_and_the_one_pointed_at_are_marked_and_what_is_typed_stands_out
         .filter(|(rect, _)| rect.size.height.to_bits() == ROW.to_bits())
         .map(|(rect, color)| (rect.origin.y - card.origin.y - PAD, color))
         .collect();
-    let faint = ui.popup_bg.between(ui.popup_selected_bg);
-    assert_eq!(marks, [(0.0, ui.popup_selected_bg), (2.0 * ROW, faint)]);
+    assert_eq!(marks, [(0.0, ui.popup_selected_bg)]);
 
     let parts: Vec<_> = list
         .texts()
@@ -721,7 +723,7 @@ fn it_is_drawn_over_the_panes_and_under_a_notice() {
 }
 
 #[test]
-fn a_press_on_a_notice_over_a_row_is_on_no_row_and_the_pointer_marks_none() {
+fn a_press_on_a_notice_over_a_row_is_on_no_row() {
     let mut scene = under_a_notice();
     let back = scene.given.theme.ui.notice_bg;
     let list = scene.drawn();
@@ -742,18 +744,11 @@ fn a_press_on_a_notice_over_a_row_is_on_no_row_and_the_pointer_marks_none() {
         Some(Hit::Menu(MenuHit::Row(1))),
         "a row it leaves free"
     );
-    let ui = scene.given.theme.ui.clone();
-    let faint = ui.popup_bg.between(ui.popup_selected_bg);
-    let marks = |of: &Scene| {
-        let drawn = of.drawn();
-        drawn.rects().filter(|(_, color)| *color == faint).count()
-    };
-    scene.chosen = 4;
-    scene.pointer = Some(on_both);
-    assert_eq!(marks(&scene), 0);
     scene.notice = None;
-    assert!(matches!(hit(&scene), Some(Hit::Menu(MenuHit::Row(_)))));
-    assert_eq!(marks(&scene), 1, "once it is gone");
+    assert!(
+        matches!(hit(&scene), Some(Hit::Menu(MenuHit::Row(_)))),
+        "once it is gone"
+    );
 }
 
 // The menu starts right of a closed rail, and so over one that is open.
@@ -988,4 +983,18 @@ fn the_menu_and_the_card_beside_it_cast_their_shadows_under_them_both() {
     );
     let alone = Scene::new(Names::of(&["one", "two"]));
     assert_eq!(alone.drawn().shadows().count(), 1);
+}
+
+#[test]
+fn a_row_pointed_at_is_the_one_chosen_and_the_keys_go_on_from_it() {
+    let mut menu = Menu::default();
+    menu.fit(4, 4);
+    assert!(menu.point_at(2, 4));
+    assert_eq!(menu.chosen(), 2);
+    assert!(!menu.point_at(2, 4), "it is chosen already");
+    assert!(!menu.point_at(4, 4), "there is no such row");
+    assert_eq!(menu.chosen(), 2);
+    let down = flux_testscene::named(flux_input::NamedKey::ArrowDown);
+    let _moved = menu.key(&down, flux_input::Modifiers::default(), 4);
+    assert_eq!(menu.chosen(), 3);
 }

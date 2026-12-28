@@ -61,6 +61,16 @@ pub(crate) fn scroll(contents: &mut Contents, pane: PaneId, wheel: Wheel) -> boo
     content.is_some_and(|content| content.edit_the_box(|pane_box| pane_box.scroll_the_menu(wheel)))
 }
 
+// The pointer moved onto a row: that row is the one chosen.
+pub(crate) fn point_at(contents: &mut Contents, pane: PaneId, index: usize) -> bool {
+    if let Some(page) = contents.pages.get_mut(&pane) {
+        return page.point_in_the_list(index);
+    }
+    let content = contents.panes.get_mut(&pane);
+    content
+        .is_some_and(|content| content.edit_the_box(|pane_box| pane_box.point_at_the_menu(index)))
+}
+
 // What is to be asked of the disk for the card beside the menu: the row it
 // stands on, once. A page's list has no card.
 pub(crate) fn detail_to_ask(contents: &mut Contents, pane: PaneId) -> Option<DetailAsked> {

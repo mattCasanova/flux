@@ -4,7 +4,9 @@ use flux_math::Point;
 use flux_mux::{Axis, Divider};
 use flux_views::{Hit, MenuHit, SidebarHit};
 
-use super::{State, actions, foot, keys, mouse, over, page, scene, selecting, tab_buttons};
+use super::{
+    State, actions, foot, keys, mouse, over, page, scene, selecting, tab_buttons, tab_menu,
+};
 use crate::contents::menus;
 use crate::handed::Handed;
 
@@ -17,9 +19,11 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
     tab_buttons::moved(state, pointer);
     let Some(held) = held(state) else {
         let before = shown_under_the_pointer(state, handed);
+        let is_elsewhere = pointer != state.pointer;
         state.pointer = pointer;
         let told = mouse::moved(state, handed);
-        return shown_under_the_pointer(state, handed) != before || told;
+        let chose = is_elsewhere && choose_the_row_under_it(state, handed);
+        return shown_under_the_pointer(state, handed) != before || told || chose;
     };
     state.pointer = pointer;
     let Some(at) = pointer else {
@@ -32,6 +36,21 @@ pub(super) fn moved(state: &mut State, pointer: Option<Point>, handed: Handed<'_
         Held::Selection => selecting::drag(state, at, handed),
         Held::Program => mouse::drag(state, handed),
     }
+}
+
+// A menu has one row marked, the last moved to by the pointer or by a key
+// (Matt, 2026-12-28): so the pointer coming onto a row chooses it, in
+// whichever menu is open. Only as it moves, or as the wheel moves the rows
+// under it: a menu that opens under a pointer at rest has the row its keys
+// chose.
+pub(super) fn choose_the_row_under_it(state: &mut State, handed: Handed<'_>) -> bool {
+    let Some(Hit::Menu(MenuHit::Row(row))) = under_the_pointer(state, handed) else {
+        return false;
+    };
+    if state.over.is_open() {
+        return state.over.point_at(row);
+    }
+    keys::has_the_menu(state).is_some_and(|pane| menus::point_at(&mut state.contents, pane, row))
 }
 
 // A gap whose pane closed is let go by this move, which may bring
@@ -64,7 +83,7 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     let left_search = !matches!(hit, Some(Hit::Sidebar(_))) && state.sidebar.leave_search();
     let changed = match hit {
         Some(Hit::Button(action)) => press_button(state, action, handed),
-        Some(Hit::Sidebar(hit)) => tab_buttons::press(state, hit),
+        Some(Hit::Sidebar(hit)) => tab_buttons::press(state, hit, handed),
         Some(Hit::Pane(pane)) => {
             let focused = state.mux.focus_pane(pane);
             let (is_the_programs, told) = mouse::press(state, pane, handed);
@@ -79,6 +98,37 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
         Some(Hit::Menu(MenuHit::Ground)) | None => false,
     };
     changed || left_search || closed_a_menu
+}
+
+// A right press: on a tab's row it opens the tab's menu where the pointer
+// is, and elsewhere it does nothing at all. What lies over the window
+// closes at one off it, as at a left press, and it goes no further. A menu
+// open over a pane closes as this one opens: there is never more than one.
+pub(super) fn right_press(state: &mut State, handed: Handed<'_>) -> bool {
+    let hit = under_the_pointer(state, handed);
+    if state.over.is_open() {
+        return over::right_press(state, hit);
+    }
+    let opened = match hit {
+        Some(Hit::Sidebar(
+            SidebarHit::Row(row) | SidebarHit::Close(row) | SidebarHit::More(row),
+        )) => tab_menu::open_at_the_pointer(state, row),
+        Some(
+            Hit::Sidebar(SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground)
+            | Hit::Button(_)
+            | Hit::Pane(_)
+            | Hit::Gap(_)
+            | Hit::Menu(_)
+            | Hit::Foot(_)
+            | Hit::Page(_),
+        )
+        | None => false,
+    };
+    if opened {
+        let _closed =
+            keys::has_the_menu(state).is_some_and(|pane| menus::close(&mut state.contents, pane));
+    }
+    opened
 }
 
 fn press_button(state: &mut State, action: Action, handed: Handed<'_>) -> bool {
@@ -166,6 +216,7 @@ pub(super) fn shape(state: &State, handed: Handed<'_>) -> PointerShape {
                 | Hit::Sidebar(
                     SidebarHit::Row(_)
                     | SidebarHit::Close(_)
+                    | SidebarHit::More(_)
                     | SidebarHit::Search
                     | SidebarHit::Ground,
                 ),

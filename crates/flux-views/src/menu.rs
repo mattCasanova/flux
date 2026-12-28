@@ -7,6 +7,7 @@ use flux_math::RowsUp;
 
 use crate::constants::MENU_ROW_HEIGHT;
 
+mod between;
 mod columns;
 mod detail;
 mod draw;
@@ -37,11 +38,17 @@ pub struct Menu {
 pub trait MenuRows: Debug {
     fn count(&self) -> usize;
     fn row(&self, index: usize) -> Option<MenuRow>;
+    // Whether a row is the first of a part of them, with a line over it:
+    // the copies, then the closes. Most lists are of one part.
+    fn starts_a_part(&self, _index: usize) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MenuRow {
-    pub icon: Icon,
+    // None in a list whose rows have none: its names start at its edge.
+    pub icon: Option<Icon>,
     pub name: String,
     // How many of the name's characters stand out, from its first, with the
     // accents that go with the last of them.
@@ -110,6 +117,10 @@ pub enum MenuKind<'a> {
     // As the names are, but hung under what it is of where there is room:
     // the list of a control that opens one.
     Hung,
+    // What there is to do with one thing, a tab or a block: as the names
+    // are, in the face of Flux's own words, and let down from where it was
+    // asked for, its left edge there.
+    OfAThing,
     // Hung so too, for a list too long to look through: one width
     // whatever its rows, with a field over them that they are searched by
     // and the keys under them. It is there with no row too.
@@ -171,6 +182,17 @@ impl Menu {
     // after it.
     pub const fn choose(&mut self, row: usize) {
         self.chosen = row;
+    }
+
+    // The pointer moved onto a row, which is in view: it is the one chosen,
+    // as if the keys had gone there. One row is marked, the last moved to by
+    // either (Matt, 2026-12-28). True when it was another.
+    pub const fn point_at(&mut self, row: usize, count: usize) -> bool {
+        if row >= count || row == self.chosen {
+            return false;
+        }
+        self.chosen = row;
+        true
     }
 
     // The old Flux's keys: Up and Shift+Tab, Down and Tab, round at the ends,

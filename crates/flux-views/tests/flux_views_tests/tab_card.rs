@@ -26,8 +26,10 @@ const ROOT: Root<'static> = Root {
 };
 // The third row is from 166 to 210 down, and ends 224 across.
 const ON_THE_THIRD_ROW: Point = Point::new(100.0, 190.0);
-// Three points inside its top right corner, 22 a side.
-const BUTTONS: Rect = Rect::new(199.0, 169.0, 22.0, 22.0);
+// Three points inside its top right corner: two buttons of 20 a side, a
+// point inside it. The one for the rest of its tab, then the close.
+const BUTTONS: Rect = Rect::new(179.0, 169.0, 42.0, 22.0);
+const ON_ITS_MORE: Point = Point::new(190.0, 180.0);
 const ON_ITS_CLOSE: Point = Point::new(210.0, 180.0);
 // Six points from the sidebar, level with the row.
 const CARD_LEFT: f32 = 236.0;
@@ -175,7 +177,7 @@ fn the_close_button_is_washed_under_the_pointer_and_is_a_place_of_its_own() {
     }
     // The box's own edge, and all else of the row, are the row's.
     for (x, y) in [
-        (199.5, 180.0),
+        (178.5, 180.0),
         (220.5, 180.0),
         (210.0, 191.5),
         (100.0, 190.0),
@@ -184,6 +186,51 @@ fn the_close_button_is_washed_under_the_pointer_and_is_a_place_of_its_own() {
         assert_eq!(part(Point::new(x, y)), row, "{x}, {y}");
     }
     assert!(Hit::Sidebar(SidebarHit::Close(2)).shows_the_pointer());
+}
+
+#[test]
+fn the_button_for_the_rest_is_before_the_close_and_is_a_place_of_its_own() {
+    let given = three();
+    let says = Says::default();
+    let ui = &given.theme.ui;
+    let cell = Rect::new(180.0, 170.0, 20.0, 20.0);
+    let list = drawn(&given, &says, Some(ON_ITS_MORE));
+    let wash = ui.tab_text.with_alpha(0.18);
+    assert!(list.rects().any(|at| at == (cell, wash)));
+    let dots = list
+        .icons()
+        .filter(|(icon, ..)| *icon == Icon::EllipsisVertical);
+    let place = Rect::new(184.0, 174.0, 12.0, 12.0);
+    assert_eq!(
+        dots.collect::<Vec<_>>(),
+        [(Icon::EllipsisVertical, place, ui.tab_text)]
+    );
+    let more = Some(Hit::Sidebar(SidebarHit::More(2)));
+    for (x, y) in [(190.0, 180.0), (180.0, 170.0), (199.9, 189.9)] {
+        assert_eq!(hit(&given, &says, Point::new(x, y)), more, "{x}, {y}");
+    }
+    assert!(Hit::Sidebar(SidebarHit::More(2)).shows_the_pointer());
+}
+
+// By its tab's number, wherever the pointer is: its menu hangs from it.
+#[test]
+fn the_button_for_the_rest_is_found_by_its_tab() {
+    let given = three();
+    let says = Says::default();
+    let context = Context {
+        frames: &says,
+        ..given.context(None)
+    };
+    let third = Rect::new(180.0, 170.0, 20.0, 20.0);
+    assert_eq!(ROOT.more_button(WINDOW, context, 2), Some(third));
+    let first = Rect::new(180.0, 78.0, 20.0, 20.0);
+    assert_eq!(ROOT.more_button(WINDOW, context, 0), Some(first));
+    assert_eq!(ROOT.more_button(WINDOW, context, 3), None, "no such tab");
+    let rail = Root {
+        sidebar: &Sidebar::new(SidebarForm::Rail, 230.0),
+        ..ROOT
+    };
+    assert_eq!(rail.more_button(WINDOW, context, 2), None, "a closed rail");
 }
 
 #[test]

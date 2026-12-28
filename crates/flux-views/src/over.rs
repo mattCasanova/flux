@@ -25,6 +25,17 @@ pub enum Over<'a> {
     Choices(Choices<'a>),
     // Every action with its keys, to read. It is made of the keymap alone.
     Sheet,
+    // What there is to do with one thing, where it was asked for.
+    Hung(Hung<'a>),
+}
+
+// The menu of a tab or of a block, let down from the button pressed for it,
+// or from where a right press was. The window under it is left as it is.
+#[derive(Clone, Copy, Debug)]
+pub struct Hung<'a> {
+    pub menu: &'a Menu,
+    pub rows: &'a dyn MenuRows,
+    pub from: Rect,
 }
 
 // Things to do, and what was typed to find them. It is no more than this, as
@@ -79,6 +90,21 @@ impl<'a> Over<'a> {
         (MenuView { open, anchor, pane }, pane)
     }
 
+    // It may lie over anything under the title bar, which is `room`.
+    const fn hung(hung: Hung<'a>, room: Rect) -> MenuView<'a> {
+        let open = OpenMenu {
+            menu: hung.menu,
+            rows: hung.rows,
+            kind: MenuKind::OfAThing,
+            detail: None,
+        };
+        MenuView {
+            open,
+            anchor: hung.from,
+            pane: room,
+        }
+    }
+
     // How many rows of its list are in view. None where it has no list, or no
     // room for a row of it: then it is not drawn.
     pub(crate) fn rows_in_view(self, room: Rect) -> Option<usize> {
@@ -87,13 +113,21 @@ impl<'a> Over<'a> {
                 let (menu, within) = Self::menu(choices, room);
                 menu.rows_in_view(within).map(|(rows, _)| rows)
             }
+            Self::Hung(hung) => {
+                let rows = Self::hung(hung, room).rows_in_view(room);
+                rows.map(|(rows, _)| rows)
+            }
             Self::Sheet => None,
         }
     }
 
     // What is under it is dimmed, the title bar too: none of it takes a press.
     pub(crate) fn draw(self, window: Rect, room: Rect, context: Context<'_>, list: &mut DrawList) {
-        let shows_through = matches!(self, Self::Choices(choices) if choices.shows_through);
+        let shows_through = match self {
+            Self::Choices(choices) => choices.shows_through,
+            Self::Hung(_) => true,
+            Self::Sheet => false,
+        };
         if !shows_through {
             list.rect(window, SCRIM);
         }
@@ -102,6 +136,7 @@ impl<'a> Over<'a> {
                 let (menu, within) = Self::menu(choices, room);
                 menu.draw(within, context, list);
             }
+            Self::Hung(hung) => Self::hung(hung, room).draw(room, context, list),
             Self::Sheet => Sheet.draw(room, context, list),
         }
     }
@@ -113,6 +148,7 @@ impl<'a> Over<'a> {
                 let (menu, within) = Self::menu(choices, room);
                 menu.hit(within, context, at)
             }
+            Self::Hung(hung) => Self::hung(hung, room).hit(room, context, at),
             Self::Sheet => Sheet.hit(room, context, at),
         }
     }

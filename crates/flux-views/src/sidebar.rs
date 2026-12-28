@@ -194,6 +194,9 @@ impl Sidebar {
             // What it does is whoever keeps the tabs' to say: the sidebar
             // gives up the keys, as for a press on any of its ground.
             SidebarHit::Close(_) | SidebarHit::Ground => self.leave_search(),
+            // The field keeps the keys, to have them back as the menu closes:
+            // were its words dropped, other rows would be under the menu.
+            SidebarHit::More(_) => false,
         }
     }
 
@@ -307,6 +310,13 @@ impl Sidebar {
 
     pub fn cut(&mut self) -> Option<String> {
         self.search.cut()
+    }
+
+    // Where the button that opens a tab's menu is, by the tab's number in
+    // the mux, in the bounds the sidebar is drawn in.
+    #[must_use]
+    pub fn more_button(&self, bounds: Rect, context: Context<'_>, tab: usize) -> Option<Rect> {
+        draw::more_button(self, bounds, context, tab)
     }
 
     // Where its search field's caret is, in the bounds the sidebar

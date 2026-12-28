@@ -1,5 +1,5 @@
-// What lies over the whole window: the list of things to do, and the sheet of
-// keys.
+// What lies over the whole window: the list of things to do, the sheet of
+// keys, and the menu of one thing.
 
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Text};
@@ -7,7 +7,7 @@ use flux_font::{Font, Weight};
 use flux_math::{Padding, Point, Rect};
 use flux_testscene::{Given, SIDEBAR_CHORD, given_tabs};
 use flux_views::{
-    Choices, Context, Hit, MainArea, Menu, MenuHit, MenuRow, MenuRows, MenuTone, Over, Root,
+    Choices, Context, Hit, Hung, MainArea, Menu, MenuHit, MenuRow, MenuRows, MenuTone, Over, Root,
     Sidebar, SidebarForm, View as _,
 };
 
@@ -52,7 +52,7 @@ impl MenuRows for Things {
     fn row(&self, index: usize) -> Option<MenuRow> {
         let (name, keys) = self.0.get(index)?;
         Some(MenuRow {
-            icon: Icon::ChevronRight,
+            icon: Some(Icon::ChevronRight),
             name: (*name).to_owned(),
             typed: 0,
             says: (*keys).into(),
@@ -334,14 +334,18 @@ fn nothing_under_it_marks_the_pointer() {
 }
 
 #[test]
-fn the_row_under_the_pointer_is_washed() {
+fn the_pointer_over_a_row_marks_none_of_its_own() {
     let things = three();
     let scene = Scene::of(&things);
     let ui = &scene.given.theme.ui;
-    let faint = ui.popup_bg.between(ui.popup_selected_bg);
-    let washed = |list: &DrawList| list.rects().filter(|(_, color)| *color == faint).count();
-    assert_eq!(washed(&scene.drawn()), 0);
-    assert_eq!(washed(&scene.drawn_in(WINDOW, Some(ON_THE_SECOND_ROW))), 1);
+    let marks = |list: &DrawList| {
+        let are_marks = |(_, color): &(Rect, Color)| {
+            *color == ui.popup_selected_bg || *color == ui.popup_bg.between(ui.popup_selected_bg)
+        };
+        list.rects().filter(are_marks).count()
+    };
+    assert_eq!(marks(&scene.drawn()), 1);
+    assert_eq!(marks(&scene.drawn_in(WINDOW, Some(ON_THE_SECOND_ROW))), 1);
 }
 
 #[test]
@@ -467,4 +471,222 @@ fn the_sheet_casts_a_shadow_on_what_is_dimmed_under_it() {
     let frame = card(&list, &given).expect("a card");
     let cast: Vec<Rect> = list.shadows().map(|(rect, ..)| rect).collect();
     assert_eq!(cast, [frame]);
+}
+
+// The menu of one thing, let down from a button 20 a side.
+const FROM: Rect = Rect::new(300.0, 200.0, 20.0, 20.0);
+// Four points under the button's foot, and its lines 25 tall, five inside.
+const HUNG_TOP: f32 = 224.0;
+const ON_ITS_SECOND_ROW: Point = Point::new(320.0, 266.0);
+
+struct Thing<'a> {
+    given: Given,
+    menu: Menu,
+    things: &'a Things,
+    from: Rect,
+}
+
+impl<'a> Thing<'a> {
+    fn hung(things: &'a Things, from: Rect) -> Self {
+        let mut menu = Menu::default();
+        menu.fit(things.count(), things.count());
+        Self {
+            given: given_tabs(3, 1),
+            menu,
+            things,
+            from,
+        }
+    }
+
+    fn context(&self, pointer: Option<Point>) -> Context<'_> {
+        Context {
+            over: Some(Over::Hung(Hung {
+                menu: &self.menu,
+                rows: self.things,
+                from: self.from,
+            })),
+            has_keyboard: None,
+            ..self.given.context(pointer)
+        }
+    }
+
+    fn drawn(&self) -> DrawList {
+        let mut list = DrawList::new();
+        ROOT.draw(WINDOW, self.context(None), &mut list);
+        list
+    }
+
+    fn card(&self) -> Rect {
+        card(&self.drawn(), &self.given).unwrap_or_else(|| panic!("no card"))
+    }
+
+    fn hit(&self, at: Point) -> Option<Hit> {
+        ROOT.hit(WINDOW, self.context(None), at)
+    }
+}
+
+#[test]
+fn a_thing_s_menu_is_let_down_from_where_it_hangs_its_left_edge_there() {
+    let things = three();
+    let thing = Thing::hung(&things, FROM);
+    let card = thing.card();
+    assert_eq!(card.origin, Point::new(300.0, HUNG_TOP));
+    assert!((card.size.height - (3.0 * 25.0 + 10.0)).abs() < f32::EPSILON);
+    let list = thing.drawn();
+    for (name, keys) in &things.0 {
+        assert!(says(&list, name) && says(&list, keys), "{name}");
+    }
+    assert_eq!(ROOT.over_rows_in_view(WINDOW, thing.context(None)), Some(3));
+}
+
+#[test]
+fn a_thing_s_menu_dims_nothing_under_it() {
+    let things = three();
+    let list = Thing::hung(&things, FROM).drawn();
+    assert_eq!(list.rects().filter(|(_, color)| *color == SCRIM).count(), 0);
+    assert!(says(&list, "Search tabs..."), "the window is as it was");
+}
+
+#[test]
+fn a_press_on_a_thing_s_menu_is_on_its_row_and_one_off_it_is_on_nothing() {
+    let things = three();
+    let thing = Thing::hung(&things, FROM);
+    let row = Some(Hit::Menu(MenuHit::Row(1)));
+    assert_eq!(thing.hit(ON_ITS_SECOND_ROW), row);
+    let edge = Point::new(301.0, HUNG_TOP + 1.0);
+    assert_eq!(thing.hit(edge), Some(Hit::Menu(MenuHit::Ground)));
+    for off in [ON_A_TAB_S_ROW, Point::new(310.0, 210.0), ON_THE_FIELD] {
+        assert_eq!(thing.hit(off), None, "{off:?}");
+    }
+}
+
+#[test]
+fn a_thing_s_menu_is_kept_in_the_window_and_goes_above_at_its_foot() {
+    let things = three();
+    let at_the_right = Rect::new(990.0, 200.0, 0.0, 0.0);
+    let card = Thing::hung(&things, at_the_right).card();
+    assert!(card.right() <= WINDOW.right(), "{card:?}");
+    assert!((card.origin.y - 204.0).abs() < f32::EPSILON, "{card:?}");
+    let at_the_foot = Rect::new(300.0, 590.0, 0.0, 0.0);
+    let above = Thing::hung(&things, at_the_foot).card();
+    assert!((above.bottom() - 586.0).abs() < f32::EPSILON, "{above:?}");
+    assert!((above.origin.x - 300.0).abs() < f32::EPSILON, "{above:?}");
+}
+
+// Half a point a letter of 13 points: the branch alone would be 480 wide.
+#[test]
+fn what_a_row_says_at_too_great_a_length_is_left_out_and_its_name_kept() {
+    const LONG: &str = "feature/orbits-that-cross-are-found-before-they-are-drawn-and-not-after";
+    let things = Things(vec![("Copy branch", LONG), ("Close tab", "")]);
+    let thing = Thing::hung(&things, FROM);
+    let card = thing.card();
+    assert!(card.size.width <= 360.0, "{card:?}");
+    let list = thing.drawn();
+    assert!(says(&list, "Copy branch"));
+    assert!(!says(&list, LONG));
+}
+
+// Rows with no icon, in parts: a line is over each row that starts one.
+#[derive(Debug)]
+struct Parted {
+    names: Vec<&'static str>,
+    starts: Vec<usize>,
+}
+
+impl MenuRows for Parted {
+    fn count(&self) -> usize {
+        self.names.len()
+    }
+
+    fn starts_a_part(&self, index: usize) -> bool {
+        self.starts.contains(&index)
+    }
+
+    fn row(&self, index: usize) -> Option<MenuRow> {
+        Some(MenuRow {
+            icon: None,
+            name: (*self.names.get(index)?).to_owned(),
+            typed: 0,
+            says: "".into(),
+            tone: MenuTone::Plain,
+        })
+    }
+}
+
+fn parted() -> Parted {
+    Parted {
+        names: vec!["Copy title", "Copy folder", "Close tab", "Close others"],
+        starts: vec![2],
+    }
+}
+
+fn hung_of<'a>(rows: &'a dyn MenuRows, given: &'a Given, menu: &'a Menu) -> Context<'a> {
+    Context {
+        over: Some(Over::Hung(Hung {
+            menu,
+            rows,
+            from: FROM,
+        })),
+        has_keyboard: None,
+        ..given.context(None)
+    }
+}
+
+// Nine points between two parts, and the line in their middle: four rows
+// of 25, five around them.
+#[test]
+fn a_line_lies_between_two_parts_of_a_thing_s_menu_and_the_card_is_as_much_taller() {
+    let (rows, given) = (parted(), given_tabs(3, 1));
+    let mut menu = Menu::default();
+    menu.fit(4, 4);
+    let context = hung_of(&rows, &given, &menu);
+    let mut list = DrawList::new();
+    ROOT.draw(WINDOW, context, &mut list);
+    let card = card(&list, &given).unwrap_or_else(|| panic!("no card"));
+    assert!((card.size.height - 119.0).abs() < f32::EPSILON, "{card:?}");
+    let line = Rect::new(305.0, 283.0, card.size.width - 10.0, 1.0);
+    let lines = list.rects().filter(|(rect, _)| rect.size.height <= 1.0);
+    let lines: Vec<Rect> = lines
+        .map(|(rect, _)| rect)
+        .filter(|rect| card.contains(rect.origin))
+        .collect();
+    assert_eq!(lines, [line]);
+    let third = said(&list, "Close tab").map(|text| text.origin.y);
+    let second = said(&list, "Copy folder").map(|text| text.origin.y);
+    let first = said(&list, "Copy title").map(|text| text.origin.y);
+    let apart = |upper: Option<f32>, lower: Option<f32>| upper.zip(lower).map(|(up, low)| low - up);
+    assert_eq!(apart(first, second), Some(25.0));
+    assert_eq!(apart(second, third), Some(34.0));
+
+    let hit = |y: f32| ROOT.hit(WINDOW, context, Point::new(320.0, y));
+    assert_eq!(hit(270.0), Some(Hit::Menu(MenuHit::Row(1))));
+    assert_eq!(hit(283.0), Some(Hit::Menu(MenuHit::Ground)), "between two");
+    assert_eq!(hit(300.0), Some(Hit::Menu(MenuHit::Row(2))));
+    assert_eq!(ROOT.over_rows_in_view(WINDOW, context), Some(4));
+}
+
+// A row's name is eight points inside its row, which is five inside the
+// card; an icon and its room are 22 more.
+#[test]
+fn rows_with_no_icon_have_their_names_at_the_row_s_edge() {
+    let (rows, given) = (parted(), given_tabs(3, 1));
+    let mut menu = Menu::default();
+    menu.fit(4, 4);
+    let mut list = DrawList::new();
+    ROOT.draw(WINDOW, hung_of(&rows, &given, &menu), &mut list);
+    let card = card(&list, &given).unwrap_or_else(|| panic!("no card"));
+    let name = said(&list, "Copy title").unwrap_or_else(|| panic!("no row"));
+    assert!((name.origin.x - 313.0).abs() < f32::EPSILON, "{name:?}");
+    let in_it = list
+        .icons()
+        .filter(|(_, rect, _)| card.contains(rect.origin));
+    assert_eq!(in_it.count(), 0);
+
+    let things = three();
+    let with = Thing::hung(&things, FROM).drawn();
+    let after_one = said(&with, "New tab").unwrap_or_else(|| panic!("no row"));
+    assert!(
+        (after_one.origin.x - 335.0).abs() < f32::EPSILON,
+        "{after_one:?}"
+    );
 }

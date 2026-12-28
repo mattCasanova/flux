@@ -378,6 +378,11 @@ pub(crate) const LEFT_PRESS: Input = Input::Button {
     press: Press::Pressed,
 };
 
+pub(crate) const RIGHT_PRESS: Input = Input::Button {
+    button: Button::Right,
+    press: Press::Pressed,
+};
+
 pub(crate) const ON_THE_EDGE: Point = Point::new(231.0, 300.0);
 pub(crate) const LEFT_RELEASE: Input = Input::Button {
     button: Button::Left,

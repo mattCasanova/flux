@@ -4,5 +4,6 @@
 
 mod error;
 mod mux;
+mod others;
 mod pane;
 mod seam;

@@ -43,6 +43,12 @@ pub(super) fn box_byte(state: &State, handed: Handed<'_>, on: (PaneId, Point)) -
     root(state, handed).box_byte(bounds(state), on, context(state, handed))
 }
 
+// Where the button that opens a tab's menu is, by the tab's number in the
+// mux: what the menu hangs from.
+pub(super) fn more_button(state: &State, handed: Handed<'_>, tab: usize) -> Option<Rect> {
+    root(state, handed).more_button(bounds(state), context(state, handed), tab)
+}
+
 // Of the menu that is open, if one is, with room for it.
 pub(super) fn menu_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usize> {
     root(state, handed).menu_rows_in_view(bounds(state), context(state, handed))

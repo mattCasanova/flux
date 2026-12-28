@@ -173,6 +173,15 @@ pub(crate) const SEARCH_KEYS: &str =
 // In a command of several lines, which has one row there.
 pub(crate) const A_LINE_END: &str = "\u{21b5}";
 
+// What a tab's menu offers, in Matt's words (2026-12-28).
+pub(crate) const TAB_COPY_BRANCH: &str = "Copy branch";
+pub(crate) const TAB_COPY_TITLE: &str = "Copy pane title";
+pub(crate) const TAB_COPY_FOLDER: &str = "Copy working directory";
+pub(crate) const TAB_CLOSE: &str = "Close tab";
+pub(crate) const TAB_CLOSE_OTHERS: &str = "Close other tabs";
+pub(crate) const TAB_CLOSE_ABOVE: &str = "Close tabs above";
+pub(crate) const TAB_CLOSE_BELOW: &str = "Close tabs below";
+
 // Beside each thing a list on the settings page offers.
 pub(crate) const CHOICE_ICON: Icon = Icon::Palette;
 // A list of more than this is searched: the fonts installed are hundreds.

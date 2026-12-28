@@ -291,6 +291,13 @@ impl PaneBox {
         }
     }
 
+    pub(crate) fn point_at_the_menu(&mut self, index: usize) -> bool {
+        match self.completing.menu_mut() {
+            Some((menu, count)) => menu.point_at(index, count),
+            None => self.recalling.point_at(index, &mut self.input_box),
+        }
+    }
+
     pub(crate) fn menu(&self) -> Option<BoxMenu<'_>> {
         let Some((menu, rows, at)) = self.completing.menu() else {
             let recalled = self.recalling.menu(&self.input_box);

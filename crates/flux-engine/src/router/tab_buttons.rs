@@ -1,14 +1,16 @@
 use flux_math::Point;
 use flux_views::SidebarHit;
 
-use super::{State, actions};
+use super::{State, actions, tab_menu};
+use crate::handed::Handed;
 
 // A press on the sidebar. What a row's own button does is said here, as the
 // sidebar keeps no tab: the rest is the sidebar's own.
-pub(super) fn press(state: &mut State, hit: SidebarHit) -> bool {
+pub(super) fn press(state: &mut State, hit: SidebarHit, handed: Handed<'_>) -> bool {
     let changed = state.sidebar.press(hit, &mut state.mux);
     match hit {
         SidebarHit::Close(row) => close(state, row) || changed,
+        SidebarHit::More(row) => tab_menu::open_under_its_button(state, row, handed) || changed,
         SidebarHit::Row(_) | SidebarHit::Search | SidebarHit::Edge | SidebarHit::Ground => changed,
     }
 }

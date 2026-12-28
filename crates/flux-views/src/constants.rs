@@ -312,6 +312,10 @@ pub(crate) const CHOICES_PLACEHOLDER: &str = "type to search";
 // A list that is searched is as wide as its control, and no narrower than
 // this: room for a font's name beside its field's count.
 pub(crate) const SEARCHED_WIDTH: f32 = 320.0;
+// The most a thing's menu is: a branch too long to say in that is not said.
+// And the room between two parts of its rows, with a line in its middle.
+pub(crate) const OF_A_THING_MOST: f32 = 360.0;
+pub(crate) const MENU_PART_GAP: f32 = 9.0;
 // The sheet of keys: the room inside its edge, its title's line and size, a
 // line's height, the least a column is wide, the room between a row's words
 // and its keys and between two columns, and the most columns it is laid in.

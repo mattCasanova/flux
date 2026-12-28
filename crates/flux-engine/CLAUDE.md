@@ -35,6 +35,10 @@ The app: a library, and the `flux` binary whose `main` only calls `run`.
   A rule lives in a part or a model crate, never in an arm.
 - A key goes to the keymap first. Every way to do something ends in
   `actions::run`, and every way out in `way_out::quit`.
+- The menu of one thing (a tab, and a block to come) is one kind of
+  `Over`. Who opens it hands it its rows, each row holds its `Deed`,
+  and every deed ends in `deeds::run`. It holds its thing by an id,
+  never by a place. (Claude's, 2026-12-28; Matt has not read it.)
 - Nothing typed, pasted or printed is logged, nor how much of it.
 - A new public `&mut` method of `Router`, kind of `Input` or kind of
   `News` is added to the walk (`tests/flux_engine_tests/shells_walk.rs`).

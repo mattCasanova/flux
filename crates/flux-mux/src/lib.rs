@@ -9,7 +9,7 @@ mod tree;
 
 pub use divider::{Divider, DividerMove};
 pub use error::{NoSplit, TabsFull};
-pub use mux::{Mux, Step};
+pub use mux::{Mux, Others, Step};
 pub use pane::{Pane, PaneId};
 pub use tab::{Tab, TabId};
 pub use toward::Toward;

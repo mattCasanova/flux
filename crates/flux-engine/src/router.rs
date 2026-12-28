@@ -20,6 +20,7 @@ mod actions;
 mod blink;
 mod clock;
 mod colors;
+mod deeds;
 mod door;
 mod editing;
 mod foot;
@@ -38,6 +39,7 @@ mod scene;
 mod selecting;
 mod state;
 mod tab_buttons;
+mod tab_menu;
 mod way_out;
 mod wheel;
 mod window;
@@ -85,9 +87,12 @@ impl Router {
         &self.door.state().sidebar
     }
 
+    // A thing's menu was let down from a place in the window as it was:
+    // it closes.
     pub fn resize(&mut self, size: Size, handed: Handed<'_>) {
         let _told = self.door.change(handed, |state| {
             state.window.size = size;
+            let _closed = state.over.close_what_is_hung();
             true
         });
     }
@@ -220,6 +225,10 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             button: Button::Left,
             press: Press::Released,
         } => pointer::let_go(state, handed),
+        Input::Button {
+            button: Button::Right,
+            press: Press::Pressed,
+        } => pointer::right_press(state, handed),
         Input::FocusGained => window::gained_keyboard(state),
         Input::FocusLost => window::lost_keyboard(state, handed),
         // A new scale: the layout is in points and stays, and the

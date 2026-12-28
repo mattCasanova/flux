@@ -92,7 +92,7 @@ impl MenuRows for Titles {
 
     fn row(&self, index: usize) -> Option<MenuRow> {
         Some(MenuRow {
-            icon: Icon::Palette,
+            icon: Some(Icon::Palette),
             name: self.0.get(index)?.clone(),
             typed: 0,
             says: Cow::Borrowed(""),

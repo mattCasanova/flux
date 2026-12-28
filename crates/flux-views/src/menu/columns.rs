@@ -11,6 +11,8 @@ use crate::one_line::in_a_line;
 
 // How a row's width is shared out.
 pub(super) struct Columns {
+    // Whether any row has an icon: then every name starts after its room.
+    pub(super) has_icons: bool,
     pub(super) name: f32,
     pub(super) has_labels: bool,
     // And not each after its name.
@@ -36,13 +38,15 @@ impl Columns {
         let longest = longest.clamp(cell, cells(MENU_MOST_NAME));
         let labels = rows.iter().map(|(_, row)| text.width(&row.says, SAYS));
         let label = MENU_LABEL_GAP + widest(&mut { labels });
-        let fixed = 2.0 * (MENU_PADDING + MENU_ROW_PADDING) + MENU_ICON + MENU_ICON_GAP;
+        let has_icons = has_icons(rows);
+        let fixed = fixed(has_icons);
         let beside = most - fixed - label;
         let has_labels = beside >= longest.min(cells(MENU_LEAST_NAME));
         let room = if has_labels { beside } else { most - fixed };
         let name = longest.min(room);
         let all = fixed + name + if has_labels { label } else { 0.0 };
         (name >= cell).then(|| Self {
+            has_icons,
             name,
             has_labels,
             labels_are_at_the_right: false,
@@ -56,15 +60,31 @@ impl Columns {
         let cell = text.cell(TEXT_SIZE).width;
         let labels = rows.iter().map(|(_, row)| text.width(&row.says, SAYS));
         let label = MENU_LABEL_GAP + labels.fold(0.0, f32::max);
-        let fixed = 2.0 * (MENU_PADDING + MENU_ROW_PADDING) + MENU_ICON + MENU_ICON_GAP;
+        let has_icons = has_icons(rows);
+        let fixed = fixed(has_icons);
         let beside = most - fixed - label;
         let has_labels = beside >= number(TITLED_LEAST_NAME) * cell;
         let name = if has_labels { beside } else { most - fixed };
         (name >= cell).then(|| Self {
+            has_icons,
             name,
             has_labels,
             labels_are_at_the_right: true,
             width: most.floor(),
         })
     }
+}
+
+fn has_icons(rows: &[(usize, MenuRow)]) -> bool {
+    rows.iter().any(|(_, row)| row.icon.is_some())
+}
+
+// What a row's width holds beside its name and what it says.
+fn fixed(has_icons: bool) -> f32 {
+    let icons = if has_icons {
+        MENU_ICON + MENU_ICON_GAP
+    } else {
+        0.0
+    };
+    2.0 * (MENU_PADDING + MENU_ROW_PADDING) + icons
 }

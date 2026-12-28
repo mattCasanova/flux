@@ -11,6 +11,7 @@ const fn svg(icon: Icon) -> &'static str {
     match icon {
         Icon::ChevronDown => include_str!("../lucide/chevron-down.svg"),
         Icon::ChevronRight => include_str!("../lucide/chevron-right.svg"),
+        Icon::EllipsisVertical => include_str!("../lucide/ellipsis-vertical.svg"),
         Icon::File => include_str!("../lucide/file.svg"),
         Icon::Folder => include_str!("../lucide/folder.svg"),
         Icon::FolderFilled => include_str!("../lucide/folder-filled.svg"),
@@ -81,9 +82,10 @@ mod tests {
 
     use super::rasterize;
 
-    const EVERY: [Icon; 14] = [
+    const EVERY: [Icon; 15] = [
         Icon::ChevronDown,
         Icon::ChevronRight,
+        Icon::EllipsisVertical,
         Icon::X,
         Icon::Palette,
         Icon::PanelBottom,

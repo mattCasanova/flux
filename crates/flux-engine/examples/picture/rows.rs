@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use flux_engine::News;
-use flux_input::{Input, NamedKey};
+use flux_input::{Button, Input, NamedKey, Press};
 use flux_keys::Action;
 use flux_math::Point;
 use flux_testscene::{named, typed};
@@ -28,11 +28,17 @@ pub(crate) const SHORTCUTS: &str = "shortcuts";
 // the one chosen.
 pub(crate) const THEMES: &str = "themes";
 const DOWN_THE_THEMES: usize = 4;
-pub(crate) const SCENES: [&str; 8] = [
+// A tab's menu: let down from the button over its row, and from where a
+// right press on its row was.
+pub(crate) const MORE: &str = "rows-more";
+pub(crate) const RIGHT_PRESSED: &str = "rows-right-press";
+pub(crate) const SCENES: [&str; 10] = [
     ROWS,
     RAIL,
     OPENING,
     POINTED_AT,
+    MORE,
+    RIGHT_PRESSED,
     PALETTE,
     PALETTE_TYPED,
     SHORTCUTS,
@@ -46,6 +52,8 @@ pub(crate) const LOOKED_AT_AFTER: Duration = Duration::from_millis(1_100);
 const ON_THE_RAIL: Point = Point::new(24.0, 400.0);
 // The seventh, whose command and branch are too long for a row.
 const ON_A_ROW: Point = Point::new(120.0, 372.0);
+// The first of the two buttons over that row.
+const ON_ITS_MORE: Point = Point::new(190.0, 364.0);
 const TYPED_IN_THE_PALETTE: &str = "pane";
 // The third found.
 const ON_A_CHOICE: Point = Point::new(500.0, 150.0);
@@ -153,6 +161,17 @@ pub(crate) fn steps(scene: &str) -> Vec<Step> {
         .collect();
     if scene == POINTED_AT {
         steps.push(Step::Give(Input::PointerMoved(ON_A_ROW)));
+        return steps;
+    }
+    if scene == MORE || scene == RIGHT_PRESSED {
+        let (at, button) = if scene == MORE {
+            (ON_ITS_MORE, Button::Left)
+        } else {
+            (ON_A_ROW, Button::Right)
+        };
+        let press = Press::Pressed;
+        steps.push(Step::Give(Input::PointerMoved(at)));
+        steps.push(Step::Give(Input::Button { button, press }));
         return steps;
     }
     if scene == THEMES {

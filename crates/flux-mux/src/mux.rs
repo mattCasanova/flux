@@ -16,6 +16,25 @@ pub enum Step {
     Previous,
 }
 
+// Which of the tabs beside one: all of them, or those before it in the
+// list, or those after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Others {
+    All,
+    Above,
+    Below,
+}
+
+impl Others {
+    const fn holds(self, at: usize, of: usize) -> bool {
+        match self {
+            Self::All => at != of,
+            Self::Above => at < of,
+            Self::Below => at > of,
+        }
+    }
+}
+
 // Every tab, in the sidebar's order, and which one is in front. The
 // rules are the old Flux's for one flat list. Its groups change all
 // three: a new tab goes to the end of the open group, next and
@@ -232,6 +251,50 @@ impl Mux {
             }
         }
         self.is_empty()
+    }
+
+    // A tab goes by its id, as one does by its place. An id no tab holds
+    // changes nothing. True when no tab is left.
+    pub fn close_tab_by_id(&mut self, id: TabId) -> bool {
+        match self.place_of(id) {
+            Some(place) => self.close_tab(place),
+            None => self.is_empty(),
+        }
+    }
+
+    // How many tabs there are beside one, said by its id as its place in
+    // the list is not its own. None beside a tab that has gone.
+    #[must_use]
+    pub fn others(&self, of: TabId, which: Others) -> usize {
+        let Some(place) = self.place_of(of) else {
+            return 0;
+        };
+        let places = 0..self.tabs.len();
+        places.filter(|at| which.holds(*at, place)).count()
+    }
+
+    // Those go, and it stays, so a tab is always left. The tab in front
+    // stays there where it is kept; else the one they were closed beside
+    // comes in front. True when any closed.
+    pub fn close_others(&mut self, of: TabId, which: Others) -> bool {
+        let Some(place) = self.place_of(of) else {
+            return false;
+        };
+        let in_front = self.current_tab().map(Tab::id);
+        let before = self.tabs.len();
+        let mut at = 0;
+        self.tabs.retain(|_| {
+            let goes = which.holds(at, place);
+            at += 1;
+            !goes
+        });
+        let kept = in_front.and_then(|id| self.place_of(id));
+        self.current = kept.or_else(|| self.place_of(of)).unwrap_or_default();
+        self.tabs.len() != before
+    }
+
+    fn place_of(&self, id: TabId) -> Option<usize> {
+        self.tabs.iter().position(|tab| tab.id() == id)
     }
 
     fn add(&mut self, folder: Option<PathBuf>) -> TabId {

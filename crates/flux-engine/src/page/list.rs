@@ -60,7 +60,7 @@ impl MenuRows for Found {
     fn row(&self, index: usize) -> Option<MenuRow> {
         let (_, choice) = self.0.get(index)?;
         Some(MenuRow {
-            icon: CHOICE_ICON,
+            icon: Some(CHOICE_ICON),
             name: choice.says.clone(),
             typed: 0,
             says: Cow::Borrowed(""),
@@ -182,5 +182,9 @@ impl List {
 
     pub(super) fn scroll(&mut self, wheel: Wheel) -> bool {
         self.menu.scroll(wheel, self.found.0.len())
+    }
+
+    pub(super) const fn point_at(&mut self, index: usize) -> bool {
+        self.menu.point_at(index, self.found.0.len())
     }
 }

@@ -236,6 +236,19 @@ impl Recalling {
             && input_box.keep_what_is_stood_on()
     }
 
+    // The pointer moved onto a row: it is the one chosen, and the box has
+    // its command, as when a key goes there.
+    pub(crate) fn point_at(&mut self, row: usize, input_box: &mut InputBox) -> bool {
+        let Some(list) = &mut self.list else {
+            return false;
+        };
+        if row == list.menu.chosen() {
+            return false;
+        }
+        let _is_shown = list.goes_to(Some(row), input_box);
+        list.menu.chosen() == row
+    }
+
     // The command chosen stays in view, so the box may have another.
     pub(crate) fn scroll(&mut self, wheel: Wheel, input_box: &mut InputBox) -> bool {
         let Some(list) = &mut self.list else {
@@ -324,7 +337,7 @@ impl MenuRows for List {
         let (_, entry) = self.at(index)?;
         let ran = entry.at().zip(self.now);
         Some(MenuRow {
-            icon: Icon::SquareTerminal,
+            icon: Some(Icon::SquareTerminal),
             name: entry.command().replace('\n', A_LINE_END),
             typed: 0,
             says: ran.map_or_default(|(at, now)| ago(at, now)).into(),

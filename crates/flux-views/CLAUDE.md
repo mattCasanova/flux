@@ -23,4 +23,6 @@ What Flux shows.
   2026-12-22).
 - The plus that opens a tab is at the left in every form of the sidebar
   (Matt, 2026-12-23).
+- A menu marks one row, the one chosen. The pointer marks none of its
+  own: the engine chooses the row it moves onto (Matt, 2026-12-28).
 - `Debug` prints nothing that was typed.

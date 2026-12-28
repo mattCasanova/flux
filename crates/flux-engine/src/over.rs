@@ -3,18 +3,23 @@ use std::sync::Arc;
 
 use flux_input::{Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::{Action, Chord, Keymap, found};
+use flux_math::Rect;
 use flux_theme::{Theme, ThemeListed};
-use flux_views::{Choices, Menu, MenuAnswer, MenuRow, MenuRows, MenuTone, Over as Shown};
+use flux_views::{Choices, Hung, Menu, MenuAnswer, MenuRow, MenuRows, MenuTone, Over as Shown};
 
+use self::hung::{HungMenu, Offers};
 use self::themes::ThemePicker;
 use crate::constants::{NOTHING_MATCHES, PALETTE_ICON, PALETTE_TITLE};
 
+mod hung;
 mod themes;
 
+pub(crate) use self::hung::{Deed, Offer, Thing};
+
 // What lies over the whole window, one thing at most: the old Flux's command
-// palette, where an action is picked by its name, its list of themes, or its
-// sheet of the keys that run each action. While one is open it has the keys
-// and the pointer.
+// palette, where an action is picked by its name, its list of themes, its
+// sheet of the keys that run each action, or the menu of one tab or block.
+// While one is open it has the keys and the pointer.
 #[derive(Debug, Default)]
 pub(crate) struct Over {
     open: Option<Open>,
@@ -25,6 +30,7 @@ enum Open {
     Palette(Palette),
     Themes(ThemePicker),
     Sheet,
+    Hung(HungMenu),
 }
 
 struct Palette {
@@ -53,6 +59,8 @@ pub(crate) enum Did {
     // It closed, and the window is to stay on this theme, by the name the
     // settings file takes.
     Kept(String),
+    // It closed, and this is to be done to the thing it was the menu of.
+    Deed(Deed),
 }
 
 impl Over {
@@ -69,7 +77,7 @@ impl Over {
     pub(crate) fn toggle_palette(&mut self, keymap: &Keymap) {
         self.open = match self.open {
             Some(Open::Palette(_)) => None,
-            Some(Open::Sheet | Open::Themes(_)) | None => {
+            Some(Open::Sheet | Open::Themes(_) | Open::Hung(_)) | None => {
                 Some(Open::Palette(Palette::of(String::new(), keymap)))
             }
         };
@@ -78,7 +86,7 @@ impl Over {
     pub(crate) fn toggle_themes(&mut self, all: &Arc<[ThemeListed]>, in_use: &str) {
         self.open = match self.open {
             Some(Open::Themes(_)) => None,
-            Some(Open::Sheet | Open::Palette(_)) | None => {
+            Some(Open::Sheet | Open::Palette(_) | Open::Hung(_)) | None => {
                 Some(Open::Themes(ThemePicker::open(all, in_use)))
             }
         };
@@ -87,8 +95,40 @@ impl Over {
     pub(crate) fn toggle_sheet(&mut self) {
         self.open = match self.open {
             Some(Open::Sheet) => None,
-            Some(Open::Palette(_) | Open::Themes(_)) | None => Some(Open::Sheet),
+            Some(Open::Palette(_) | Open::Themes(_) | Open::Hung(_)) | None => Some(Open::Sheet),
         };
+    }
+
+    // The menu of one thing, over whatever else was open: its rows part by
+    // part, with a line between two. With nothing to offer none opens, and
+    // what was open stays. True when it opened.
+    pub(crate) fn hang(&mut self, of: Thing, parts: Vec<Vec<Offer>>, from: Rect) -> bool {
+        let rows = Offers::of(parts);
+        if rows.rows.is_empty() {
+            return false;
+        }
+        self.open = Some(Open::Hung(HungMenu {
+            menu: Menu::default(),
+            rows,
+            from,
+            of,
+        }));
+        true
+    }
+
+    // What the menu that is open is of. None while none is.
+    pub(crate) const fn hung_of(&self) -> Option<Thing> {
+        match &self.open {
+            Some(Open::Hung(hung)) => Some(hung.of),
+            Some(Open::Palette(_) | Open::Themes(_) | Open::Sheet) | None => None,
+        }
+    }
+
+    // A thing's menu closes where the rest stay: as the window loses the
+    // keyboard or changes its size, and as its thing goes. True where one
+    // was open.
+    pub(crate) fn close_what_is_hung(&mut self) -> bool {
+        self.hung_of().is_some() && self.close()
     }
 
     // The colors the window is shown in while the list of themes is open
@@ -96,7 +136,7 @@ impl Over {
     pub(crate) fn previewed(&self) -> Option<&Theme> {
         match &self.open {
             Some(Open::Themes(picker)) => picker.previewed(),
-            Some(Open::Palette(_) | Open::Sheet) | None => None,
+            Some(Open::Palette(_) | Open::Sheet | Open::Hung(_)) | None => None,
         }
     }
 
@@ -159,6 +199,10 @@ impl Over {
                 action.map(Did::Picked)
             }
             Some(Open::Themes(picker)) => picker.pick(row),
+            Some(Open::Hung(hung)) => {
+                let offer = hung.rows.rows.get(row);
+                offer.map(|offer| Did::Deed(offer.deed.clone()))
+            }
             Some(Open::Sheet) | None => None,
         };
         let Some(did) = did else {
@@ -176,6 +220,7 @@ impl Over {
                 let count = picker.count();
                 Some((&mut picker.menu, count))
             }
+            Some(Open::Hung(hung)) => Some((&mut hung.menu, hung.rows.rows.len())),
             Some(Open::Sheet) | None => None,
         }
     }
@@ -184,7 +229,8 @@ impl Over {
         match &self.open {
             Some(Open::Palette(palette)) => Some(&palette.looked_for),
             Some(Open::Themes(picker)) => Some(&picker.looked_for),
-            Some(Open::Sheet) | None => None,
+            // Its rows are few, and are not searched.
+            Some(Open::Sheet | Open::Hung(_)) | None => None,
         }
     }
 
@@ -192,7 +238,7 @@ impl Over {
         match &mut self.open {
             Some(Open::Palette(palette)) => palette.look_for(looked_for, keymap),
             Some(Open::Themes(picker)) => picker.look_for(looked_for),
-            Some(Open::Sheet) | None => return Did::Nothing,
+            Some(Open::Sheet | Open::Hung(_)) | None => return Did::Nothing,
         }
         Did::Changed
     }
@@ -219,6 +265,19 @@ impl Over {
         }
     }
 
+    // The pointer moved onto a row of its list: that row is the one chosen,
+    // and a theme pointed at is seen in the window as one moved to by a key
+    // is. True when it was another row.
+    pub(crate) fn point_at(&mut self, row: usize) -> bool {
+        let moved = self
+            .list()
+            .is_some_and(|(menu, count)| menu.point_at(row, count));
+        if let (true, Some(Open::Themes(picker))) = (moved, &mut self.open) {
+            picker.moved();
+        }
+        moved
+    }
+
     pub(crate) fn scroll(&mut self, wheel: Wheel) -> bool {
         self.list()
             .is_some_and(|(menu, count)| menu.scroll(wheel, count))
@@ -226,7 +285,10 @@ impl Over {
 
     // Whether it has a list, whose rows are to be fitted to its room.
     pub(crate) const fn has_a_list(&self) -> bool {
-        matches!(self.open, Some(Open::Palette(_) | Open::Themes(_)))
+        matches!(
+            self.open,
+            Some(Open::Palette(_) | Open::Themes(_) | Open::Hung(_))
+        )
     }
 
     pub(crate) fn fit(&mut self, in_view: usize) {
@@ -238,6 +300,11 @@ impl Over {
     pub(crate) fn shown(&self) -> Option<Shown<'_>> {
         Some(match self.open.as_ref()? {
             Open::Sheet => Shown::Sheet,
+            Open::Hung(hung) => Shown::Hung(Hung {
+                menu: &hung.menu,
+                rows: &hung.rows,
+                from: hung.from,
+            }),
             Open::Palette(palette) => Shown::Choices(Choices {
                 menu: &palette.menu,
                 rows: palette,
@@ -293,7 +360,7 @@ impl MenuRows for Palette {
     fn row(&self, index: usize) -> Option<MenuRow> {
         let (action, keys) = self.rows.get(index)?;
         Some(MenuRow {
-            icon: PALETTE_ICON,
+            icon: Some(PALETTE_ICON),
             name: action.label().to_owned(),
             typed: 0,
             says: keys.clone().into(),

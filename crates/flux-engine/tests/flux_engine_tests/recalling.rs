@@ -263,10 +263,10 @@ fn the_wheel_goes_through_a_long_one_and_the_box_has_what_is_chosen() {
     let inside = Point::new(card.origin.x + 30.0, card.origin.y + 50.0);
     pane.gives(Input::PointerMoved(inside));
     assert!(pane.gives(Input::Wheel(Wheel::Lines { x: 0.0, y: 5.0 })));
-    assert_eq!(pane.text(), "c34", "the last in view");
-    assert_eq!(list(&pane).last().map(String::as_str), Some("*c34"));
+    assert_eq!(pane.text(), "c26", "the one under the pointer now");
+    assert!(list(&pane).contains(&"*c26".to_owned()));
     key(&mut pane, NamedKey::ArrowUp);
-    assert_eq!(pane.text(), "c33", "and the arrows go on from there");
+    assert_eq!(pane.text(), "c25", "and the arrows go on from there");
 }
 
 // As the box alone says how far a walk is.
@@ -304,4 +304,24 @@ fn a_window_without_the_keyboard_shows_none_and_has_it_again_where_it_was() {
     assert_eq!(pane.menu(), None);
     pane.gives(Input::FocusGained);
     assert_eq!(list(&pane), ["*cargo build"]);
+}
+
+// Its rows are under its title: the first is one line down the card.
+#[test]
+fn the_pointer_on_a_row_chooses_it_and_the_box_has_its_command() {
+    let mut pane = knowing(&COMMANDS);
+    key(&mut pane, NamedKey::ArrowUp);
+    let newest = pane.text();
+    let card = pane.menu_card().expect("a list");
+    let on_the_first = Point::new(card.origin.x + 30.0, card.origin.y + 42.0);
+    assert!(pane.gives(Input::PointerMoved(on_the_first)));
+    let rows = list(&pane);
+    let chosen = rows.iter().position(|row| row.starts_with('*'));
+    assert_eq!(chosen, Some(0), "the oldest: {rows:?}");
+    assert_ne!(pane.text(), newest);
+    assert_eq!(rows[0], format!("*{}", pane.text()));
+    key(&mut pane, NamedKey::ArrowDown);
+    let after = list(&pane);
+    assert_eq!(after.iter().position(|row| row.starts_with('*')), Some(1));
+    assert_eq!(after[1], format!("*{}", pane.text()));
 }

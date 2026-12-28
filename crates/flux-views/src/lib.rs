@@ -39,7 +39,7 @@ pub use main_area::{MainArea, PaneSize};
 pub use menu::{
     Menu, MenuAnswer, MenuDetail, MenuKind, MenuRow, MenuRows, MenuSearch, MenuTone, OpenMenu,
 };
-pub use over::{Choices, Over};
+pub use over::{Choices, Hung, Over};
 pub use pane_spot::{OutputSpot, PaneSpot};
 pub use root::Root;
 pub use row_says::{Dot, RowSays};

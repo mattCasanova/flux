@@ -14,20 +14,24 @@ use crate::view::Context;
 // width while the pointer is elsewhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RowButton {
+    More,
     Close,
 }
 
-const ALL: [RowButton; 1] = [RowButton::Close];
+// The close is last, at the row's end, where it was before it had company.
+const ALL: [RowButton; 2] = [RowButton::More, RowButton::Close];
 
 impl RowButton {
     const fn icon(self) -> Icon {
         match self {
+            Self::More => Icon::EllipsisVertical,
             Self::Close => Icon::X,
         }
     }
 
     pub(super) const fn hit(self, row: usize) -> SidebarHit {
         match self {
+            Self::More => SidebarHit::More(row),
             Self::Close => SidebarHit::Close(row),
         }
     }
@@ -65,6 +69,11 @@ impl Floating {
             left += ROW_BUTTON;
             (button, cell)
         })
+    }
+
+    pub(super) fn place_of(self, wanted: RowButton) -> Option<Rect> {
+        let mut cells = self.cells();
+        cells.find_map(|(button, cell)| (button == wanted).then_some(cell))
     }
 
     // The button there. The box's own edge is the row's.

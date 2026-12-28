@@ -388,7 +388,8 @@ fn the_wheel_over_it_scrolls_a_long_list_and_not_the_pane_under_it() {
     points(&mut pane, on_it);
     assert!(pane.gives(Input::Wheel(Wheel::Lines { x: 0.0, y: -2.0 })));
     let rows = menu(&pane);
-    assert_eq!((rows[0].as_str(), rows[12].as_str()), ("*c.txt", "3 of 26"));
+    assert_eq!((rows[0].as_str(), rows[12].as_str()), ("c.txt", "8 of 26"));
+    assert_eq!(rows[5], "*h.txt", "the row under the pointer now");
     assert!(clicks(&mut pane, on_it));
     assert_eq!(shown(&pane), "ls h.txt|", "the sixth that is in view");
     assert_eq!(pane.desk.rested(), []);
@@ -448,4 +449,33 @@ fn nothing_of_it_is_in_the_log() {
         key(&mut pane, NamedKey::Enter);
     });
     assert!(!format!("{lines:?}").contains("SECR"), "{lines:?}");
+}
+
+// One row is marked, the last the pointer or a key went to (Matt,
+// 2026-12-28).
+#[test]
+fn the_pointer_on_a_row_chooses_it_and_the_keys_go_on_from_there() {
+    let chosen = |pane: &Pane| menu(pane).iter().position(|row| row.starts_with('*'));
+    let mut pane = opened();
+    let on_the_third = on_the_row(&pane, 2);
+    assert!(points(&mut pane, on_the_third));
+    assert_eq!(chosen(&pane), Some(2));
+    assert!(!points(&mut pane, on_the_third), "it is chosen already");
+    assert!(key(&mut pane, NamedKey::ArrowDown));
+    assert_eq!(chosen(&pane), Some(3), "whatever the pointer is over");
+    assert!(key(&mut pane, NamedKey::Enter));
+    assert_eq!(shown(&pane), "ls food|");
+}
+
+#[test]
+fn a_menu_that_opens_under_a_pointer_at_rest_has_its_first_row_chosen() {
+    let mut pane = opened();
+    let on_the_third = on_the_row(&pane, 2);
+    assert!(key(&mut pane, NamedKey::Escape));
+    points(&mut pane, on_the_third);
+    pane.types("o");
+    let asked = asks(&mut pane);
+    assert!(is_told(&mut pane, &asked, &NAMES));
+    let rows = menu(&pane);
+    assert_eq!(rows.iter().position(|row| row.starts_with('*')), Some(0));
 }

@@ -2,7 +2,7 @@ use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
-use super::buttons::Floating;
+use super::buttons::{Floating, RowButton};
 use super::form::Form;
 use super::{Sidebar, found, rows};
 use crate::constants::{
@@ -75,14 +75,35 @@ fn row_at(sidebar: &Sidebar, bounds: Rect, context: Context<'_>, at: Point) -> O
     let ((index, _), (_, open_row)) = rows.find(|(_, (row, _))| row.contains(at))?;
     // Only where it is drawn. A press ahead of an opening rail's edge is the
     // row's: no tab is closed by a press on what was not yet seen.
-    let drawn = Rect::new(
+    let drawn = drawn(sidebar, bounds, context);
+    let button = Floating::over(open_row, drawn).and_then(|buttons| buttons.at(at));
+    Some(button.map_or(SidebarHit::Row(*index), |button| button.hit(*index)))
+}
+
+// Where the button for the rest of a row's tab is, by the tab's number in
+// the mux: what its menu hangs from. None where the row is not drawn with
+// it, as `row_at` has it.
+pub(super) fn more_button(
+    sidebar: &Sidebar,
+    bounds: Rect,
+    context: Context<'_>,
+    tab: usize,
+) -> Option<Rect> {
+    let listed = found::listed(sidebar, context.tabs, context.frames, context.home);
+    let open = rows::places(laid_out_in(sidebar, bounds));
+    let mut rows = listed.iter().zip(open);
+    let (_, open_row) = rows.find(|((index, _), _)| *index == tab)?;
+    Floating::over(open_row, drawn(sidebar, bounds, context))?.place_of(RowButton::More)
+}
+
+// As much of it as is drawn at this moment.
+fn drawn(sidebar: &Sidebar, bounds: Rect, context: Context<'_>) -> Rect {
+    Rect::new(
         bounds.origin.x,
         bounds.origin.y,
         sidebar.drawn_width(context.now).min(bounds.size.width),
         bounds.size.height,
-    );
-    let button = Floating::over(open_row, drawn).and_then(|buttons| buttons.at(at));
-    Some(button.map_or(SidebarHit::Row(*index), |button| button.hit(*index)))
+    )
 }
 
 // The head's band is the window's color, as the main area is, so the

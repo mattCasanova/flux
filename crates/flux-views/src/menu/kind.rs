@@ -26,7 +26,7 @@ impl<'a> MenuKind<'a> {
     // with no row too. None of a kind that has neither line.
     pub(super) const fn lines(self) -> Option<(&'a str, &'static str, Option<MenuSearch<'a>>)> {
         match self {
-            Self::Names | Self::Hung => None,
+            Self::Names | Self::Hung | Self::OfAThing => None,
             Self::Titled {
                 title,
                 keys,
@@ -45,7 +45,9 @@ impl<'a> MenuKind<'a> {
     pub(super) const fn faces(self) -> (Font, Font) {
         match self {
             Self::Names | Self::Titled { .. } => (TYPED, NAME),
-            Self::Hung | Self::Searched { .. } | Self::Choices { .. } => (CHOICE, CHOICE),
+            Self::Hung | Self::OfAThing | Self::Searched { .. } | Self::Choices { .. } => {
+                (CHOICE, CHOICE)
+            }
         }
     }
 }
