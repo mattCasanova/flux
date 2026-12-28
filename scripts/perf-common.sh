@@ -51,7 +51,7 @@ check_screen() {
 # the child of `time`: a Flux a person has open is never the one found.
 start() {
     local shell=$1 run=$2 timer tries=0
-    mkdir -p "$run/config" "$run/state" "$run/data" "$run/zdot"
+    mkdir -p "$run/config/flux/themes" "$run/state" "$run/data" "$run/zdot"
     XDG_CONFIG_HOME=$run/config XDG_STATE_HOME=$run/state XDG_DATA_HOME=$run/data \
         ZDOTDIR=$run/zdot SHELL=$shell \
         /usr/bin/time -l "$flux" >/dev/null 2>"$run/time.txt" &
@@ -72,4 +72,21 @@ scale_of() {
     scale=$(sed -n 's/.*the terminal.s cell is .*, scale \([0-9.]*\).*/\1/p' "$1"/state/flux/*.log | tail -1)
     [ -n "$scale" ] || fail "Flux's log in $1 does not say the screen's scale"
     echo "$scale"
+}
+
+cpu_seconds() {
+    ps -o time= -p "$watched" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; printf "%.2f", s }'
+}
+
+wakeups() {
+    top -l 1 -pid "$watched" -stats idlew | tail -1 | tr -dc '0-9'
+}
+
+held_bytes() {
+    footprint -p "$watched" -f bytes --noCategories |
+        awk '/Footprint:/ { for (i = 1; i <= NF; i++) if ($i == "Footprint:") { print $(i + 1); exit } }'
+}
+
+minus() {
+    awk -v a="$1" -v b="$2" 'BEGIN { printf "%.2f", a - b }'
 }

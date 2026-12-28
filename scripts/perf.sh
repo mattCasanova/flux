@@ -20,25 +20,8 @@ cd "$(git rev-parse --show-toplevel)"
 results=${1:-$HOME/workspace/flux/perf/$(hostname -s).csv}
 source scripts/perf-common.sh
 
-cpu_seconds() {
-    ps -o time= -p "$watched" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; printf "%.2f", s }'
-}
-
-wakeups() {
-    top -l 1 -pid "$watched" -stats idlew | tail -1 | tr -dc '0-9'
-}
-
-held_bytes() {
-    footprint -p "$watched" -f bytes --noCategories |
-        awk '/Footprint:/ { for (i = 1; i <= NF; i++) if ($i == "Footprint:") { print $(i + 1); exit } }'
-}
-
 peak_bytes() {
     awk '/peak memory footprint/ { print $1 }' "$1/time.txt"
-}
-
-minus() {
-    awk -v a="$1" -v b="$2" 'BEGIN { printf "%.2f", a - b }'
 }
 
 idle() {
