@@ -1,7 +1,7 @@
 use alacritty_terminal::vte::{Params, Parser, Perform};
 
 use crate::constants::{
-    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, CARRIAGE_RETURN, COLUMNS_MODE, CURSOR_UP,
+    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, BELL, CARRIAGE_RETURN, COLUMNS_MODE, CURSOR_UP,
     DELETE_LINES, ERASE_BELOW, ERASE_IN_DISPLAY, ERASE_SCREEN, ERASE_SCROLLBACK, FULL_RESET,
     IDENTIFY, LOOK, OSC_BETWEEN_PARTS, OSC_MOST, OSC_PARTS_KEPT, PRIVATE, REPEAT, RESET_MODE,
     SCROLL_UP, SET_MODE, ST_LAST_BYTE,
@@ -74,6 +74,10 @@ impl Finder {
         found.append(&mut self.notes.found);
         read
     }
+
+    pub(crate) const fn rang(&self) -> u64 {
+        self.notes.rang
+    }
 }
 
 // Each rule here is the library's own, read from its source
@@ -83,6 +87,10 @@ impl Finder {
 struct Notes {
     found: Vec<Found>,
     zsh_draw: ZshDraw,
+    // How many bells were rung. It is counted and not found: the parser
+    // reads a run of text whole and stops at no byte in it, so a bell
+    // has no moment to be told at. One that ends an OSC rings nothing.
+    rang: u64,
 }
 
 impl Notes {
@@ -116,6 +124,9 @@ impl Perform for Notes {
             self.zsh_draw.stayed_on_its_row();
         } else {
             self.zsh_draw.did(byte);
+        }
+        if byte == BELL {
+            self.rang = self.rang.saturating_add(1);
         }
     }
 

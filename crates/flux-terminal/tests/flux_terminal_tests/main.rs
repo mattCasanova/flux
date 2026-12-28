@@ -20,6 +20,7 @@ mod scrollback;
 mod scrolling;
 mod selecting;
 mod started;
+mod status;
 mod strips;
 mod terminal;
 mod titles;

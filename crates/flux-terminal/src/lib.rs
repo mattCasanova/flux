@@ -12,6 +12,7 @@ mod output;
 mod selected;
 mod setup;
 mod shown;
+mod status;
 mod terminal;
 mod titles;
 

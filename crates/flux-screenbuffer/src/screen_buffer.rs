@@ -264,6 +264,13 @@ impl ScreenBuffer {
         self.finder.read(bytes, found)
     }
 
+    // How many times a program has rung the bell here: a number that only
+    // grows, the same however the bytes were split. A reset leaves it.
+    #[must_use]
+    pub const fn rang(&self) -> u64 {
+        self.finder.rang()
+    }
+
     // The title is given back where these bytes set one, or put one back.
     // The library sends it at each new bound too (`bound.rs`), and what it
     // sent before these is no doing of theirs.

@@ -207,6 +207,8 @@ fn draw_dot(dot: Dot, icon: Rect, ground: Color, theme: &Theme, list: &mut DrawL
         Dot::Running | Dot::Waiting => ui.sidebar_running,
         Dot::Finished => ui.sidebar_finished,
         Dot::Failed => ui.sidebar_failed,
+        Dot::Bell => ui.sidebar_bell,
+        Dot::NeedsYou => ui.sidebar_blocked,
     };
     let ring = 2.0_f32.mul_add(DOT_RING, DOT);
     // The old Flux's: one that waits is a ring of the color and no disc.

@@ -67,6 +67,8 @@ pub(crate) fn rows_drawn(list: &DrawList, theme: &Theme) -> Vec<RowDrawn> {
             color if color == ui.sidebar_running => Dot::Running,
             color if color == ui.sidebar_finished => Dot::Finished,
             color if color == ui.sidebar_failed => Dot::Failed,
+            color if color == ui.sidebar_bell => Dot::Bell,
+            color if color == ui.sidebar_blocked => Dot::NeedsYou,
             other => panic!("a dot of {other:?}"),
         });
         RowDrawn {
@@ -213,6 +215,68 @@ fn a_command_that_ended_is_looked_at_no_more_and_the_next_is_watched_from_its_st
     panes.reads_keys(pane, false);
     assert!(panes.wrote(pane, &starts("make")));
     assert_eq!(dots(&panes.router), [Some(Dot::Running)], "not as the last");
+}
+
+fn reports(state: &str) -> String {
+    format!("\x1b]7501;state={state}:app=agent\x1b\\")
+}
+
+// A program that says what it is doing is taken at its word, however
+// quiet it is and whatever it reads: the guess is for the others.
+#[test]
+fn a_program_that_says_it_has_stopped_for_the_person_needs_you_and_at_rest_has_no_dot() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    assert!(panes.wrote(pane, &reports("working")));
+    let _timed = panes.router.tick(t0 + SECOND * 60);
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)], "not waiting");
+    assert!(panes.wrote(pane, &reports("blocked")));
+    assert_eq!(dots(&panes.router), [Some(Dot::NeedsYou)]);
+    for at_rest in ["idle", "done", "error"] {
+        assert!(panes.wrote(pane, &reports(at_rest)), "{at_rest}");
+        assert_eq!(dots(&panes.router), [None], "{at_rest}");
+    }
+    assert!(panes.wrote(pane, &reports("clear")));
+    assert_eq!(dots(&panes.router), [Some(Dot::Running)], "the guess again");
+    for later in [61, 65] {
+        let _looked = panes.router.tick(t0 + SECOND * later);
+    }
+    assert_eq!(dots(&panes.router), [Some(Dot::Waiting)], "and quiet since");
+}
+
+// An agent done with a turn in a tab behind is noted as a command that
+// ended there, until its tab is in front.
+#[test]
+fn a_program_behind_that_says_it_is_done_or_has_failed_is_noted_as_a_command_that_ended_so() {
+    for (rest, noted) in [("done", Dot::Finished), ("error", Dot::Failed)] {
+        let (mut panes, pane, _) = an_agent_runs();
+        assert!(panes.wrote(pane, &reports("working")));
+        panes.router.act(Action::NewTab);
+        assert!(panes.wrote(pane, &reports("blocked")));
+        assert_eq!(dots(&panes.router), [Some(Dot::NeedsYou), None]);
+        assert!(panes.wrote(pane, &reports(rest)));
+        assert_eq!(dots(&panes.router), [Some(noted), None], "{rest}");
+        let _again = panes.wrote(pane, &reports(rest));
+        panes.router.act(Action::PrevTab);
+        assert_eq!(dots(&panes.router), [None, None], "seen");
+    }
+}
+
+// The old Flux's: a bell in the tab in front was heard, and one behind is
+// over a command that runs and under one that failed.
+#[test]
+fn a_bell_rung_behind_marks_its_tab_until_it_is_in_front_and_one_in_front_marks_nothing() {
+    let (mut panes, pane) = on_main();
+    let _drawn = panes.wrote(pane, "\x07");
+    assert_eq!(dots(&panes.router), [None], "in front");
+    panes.router.act(Action::NewTab);
+    assert!(panes.wrote(pane, "\x07"));
+    assert_eq!(dots(&panes.router), [Some(Dot::Bell), None]);
+    assert!(panes.wrote(pane, &starts("make")));
+    assert_eq!(dots(&panes.router), [Some(Dot::Bell), None], "over running");
+    let _ended = panes.wrote(pane, &ends(1));
+    assert_eq!(dots(&panes.router), [Some(Dot::Failed), None]);
+    panes.router.act(Action::PrevTab);
+    assert_eq!(dots(&panes.router), [None, None]);
 }
 
 #[test]

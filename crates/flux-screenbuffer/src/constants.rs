@@ -80,6 +80,7 @@ pub(crate) const FULL_RESET: u8 = b'c';
 pub(crate) const ST_LAST_BYTE: u8 = b'\\';
 pub(crate) const LINE_FEED: u8 = b'\n';
 pub(crate) const CARRIAGE_RETURN: u8 = b'\r';
+pub(crate) const BELL: u8 = 0x07;
 pub(crate) const IDENTIFY: u8 = b'Z';
 
 // What an erase in display erases, by its first number.

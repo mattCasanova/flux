@@ -115,8 +115,8 @@ impl EventListener for Listener {
             // left unanswered on purpose: the question is told as
             // its OSC, and whoever is told answers it from that,
             // with colors the screen holds none of. An answer from
-            // here too would be a second one. A bell waits for the
-            // step that rings it. The rest are hints to a window, or
+            // here too would be a second one. A bell is counted by
+            // Flux's own parser (`finder.rs`). The rest are hints to a window, or
             // come from the library's own PTY loop, which is not run.
             Event::ColorRequest(..)
             | Event::Bell

@@ -72,9 +72,19 @@ const TESTS_LONG: Ran = Ran {
 };
 
 // Two that set a title: Claude Code its session's, an editor its file's.
+// Claude Code says what it is doing too, and here it has stopped to ask.
 const CLAUDE: Ran = Ran {
     line: "claude",
-    printed: &["\x1b]0;\u{2733} Quotes left open\x07> read src/parser.rs"],
+    printed: &[
+        "\x1b]0;\u{2733} Quotes left open\x07> read src/parser.rs",
+        "\x1b]7501;state=blocked:kind=permission\x1b\\Allow this edit?",
+    ],
+    ended: None,
+};
+// One that rings for the person, as it does behind.
+const RINGS: Ran = Ran {
+    line: "make deploy",
+    printed: &["Deploy to production? [y/N] \x07"],
     ended: None,
 };
 const EDITS: Ran = Ran {
@@ -123,9 +133,13 @@ pub(crate) fn sessions() -> Vec<Session> {
             &[(&TESTS_LONG, Some(LONG))],
         ),
         at_a_prompt("/Users/someone/Downloads", None),
-        at_a_prompt(
-            "/Users/someone/src/orbit-notebooks-for-the-spring-workshop",
-            Some(MAIN),
+        after(
+            at_a_prompt(
+                "/Users/someone/src/orbit-notebooks-for-the-spring-workshop",
+                Some(MAIN),
+            ),
+            &RINGS,
+            MAIN,
         ),
     ]
 }

@@ -17,8 +17,8 @@ pub struct RowSays {
 
 // The mark on a tab's icon. A tab shows the strongest of what its panes
 // say, and this order, the weakest first, is the only place that says
-// which that is. It is the old Flux's, which had two more: the bell, over
-// `Running`; and a program that asks for you, over all.
+// which that is. It is the old Flux's: a program that has stopped to ask
+// comes before everything, as it will not move until it is answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dot {
     // A command ended while its tab was not in front.
@@ -27,6 +27,12 @@ pub enum Dot {
     // person. Drawn hollow.
     Waiting,
     Running,
+    // A program rang the bell while nobody was looking. It is over
+    // `Running`, as one that rings is nearly always still running.
+    Bell,
     // One ended so, with a code that is not 0.
     Failed,
+    // A program says it has stopped for the person: to be let do
+    // something, to be answered, to be signed in.
+    NeedsYou,
 }

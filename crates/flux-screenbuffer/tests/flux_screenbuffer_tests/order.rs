@@ -28,6 +28,24 @@ fn two_things_are_each_told_with_the_screen_at_their_own_byte() {
     assert_eq!(text(&screen)[0], "abc");
 }
 
+// The bell that ends an OSC is that OSC's end and rings nothing.
+#[test]
+fn the_bells_rung_are_counted_however_the_bytes_are_split_and_an_osc_s_end_is_none() {
+    let bytes = b"a\x07b\x1b]1\x07c\x07\x07";
+    for at in 0..=bytes.len() {
+        let mut screen = screen(20, 2);
+        assert_eq!(screen.rang(), 0);
+        let parts: [&[u8]; 2] = bytes.split_at(at).into();
+        for part in parts {
+            let _told = told(&mut screen, part);
+        }
+        assert_eq!(screen.rang(), 3, "split at {at}");
+        assert_eq!(text(&screen)[0], "abc", "and a bell writes nothing");
+        let _reset = told(&mut screen, b"\x1bc\x07");
+        assert_eq!(screen.rang(), 4, "a reset leaves the count");
+    }
+}
+
 // Text of one, two and three bytes a character, a wide character and
 // a mark that combines; an OSC ended each way, one cut short by a
 // cancel, one of 15 parts and one of 16; a clear of each kind, the

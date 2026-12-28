@@ -1,0 +1,77 @@
+use flux_paneframe::ProgramSays;
+
+use crate::constants::{
+    STATUS_CLEAR, STATUS_ID_DEPTH_MOST, STATUS_ID_MOST, STATUS_ID_PART_MOST, STATUS_KEY_MOST,
+};
+
+// A report that is void as a whole: something in it was over a limit, or
+// was not what it had to be.
+pub(super) struct Void;
+
+// One report as its sequence gave it: `key=value` pairs with `:` between
+// them. Of the keys the protocol has, Flux reads the state and the id.
+// What a program calls itself and its line of what goes on are not read:
+// nothing shows them yet.
+pub(super) enum Report {
+    Says { id: String, says: ProgramSays },
+    Clear { id: String },
+    // It names no state Flux knows.
+    Nothing,
+}
+
+impl Report {
+    pub(super) fn read(body: &str) -> Result<Self, Void> {
+        let mut id = "";
+        // The last one wins, as for every key.
+        let mut state = None;
+        for pair in body.split(':') {
+            // A pair with no `=`, or a key that is not lower-case letters,
+            // is passed over, and the rest of the report stands.
+            let Some((key, value)) = pair.split_once('=') else {
+                continue;
+            };
+            let (key, value) = (key.trim(), value.trim());
+            if key.len() > STATUS_KEY_MOST {
+                return Err(Void);
+            }
+            match key {
+                // A report for a record Flux cannot name must not land on
+                // another.
+                "id" if is_well_formed(value) => id = value,
+                "id" => return Err(Void),
+                "state" => state = Some(value),
+                _ => {}
+            }
+        }
+        let id = id.to_owned();
+        Ok(match state {
+            Some(STATUS_CLEAR) => Self::Clear { id },
+            Some(word) => named(word).map_or(Self::Nothing, |says| Self::Says { id, says }),
+            None => Self::Nothing,
+        })
+    }
+}
+
+fn named(word: &str) -> Option<ProgramSays> {
+    match word {
+        "idle" => Some(ProgramSays::Idle),
+        "working" => Some(ProgramSays::Working),
+        "done" => Some(ProgramSays::Done),
+        "blocked" => Some(ProgramSays::Blocked),
+        "error" => Some(ProgramSays::Error),
+        _ => None,
+    }
+}
+
+// A byte a part of an id may hold.
+fn is_of_a_name(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"_.+-".contains(&byte)
+}
+
+fn is_well_formed(id: &str) -> bool {
+    id.len() <= STATUS_ID_MOST
+        && id.split('/').count() <= STATUS_ID_DEPTH_MOST
+        && id.split('/').all(|part| {
+            !part.is_empty() && part.len() <= STATUS_ID_PART_MOST && part.bytes().all(is_of_a_name)
+        })
+}

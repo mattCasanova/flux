@@ -12,6 +12,7 @@ use crate::color_question::{self, Answer};
 use crate::frame::Under;
 use crate::input_box::Laid;
 use crate::marks::Marks;
+use crate::status::Records;
 
 // Feeds the screen what a program wrote and acts on each thing that
 // happens in it, the screen then as it was at that thing's byte.
@@ -26,7 +27,7 @@ use crate::marks::Marks;
 pub(crate) fn feed(
     screen: &mut ScreenBuffer,
     scrollback: &mut Scrollback,
-    palette: &Palette,
+    (palette, status): (&Palette, &mut Records),
     mut marked: Option<Marked<'_>>,
     bytes: &[u8],
 ) -> Fed {
@@ -41,6 +42,10 @@ pub(crate) fn feed(
                 copies.extend(clipboard::asked(&payload));
                 if let Some(Marked { marks, heights }) = &mut marked {
                     marks.osc(&payload, *heights, &mut feed, scrollback);
+                }
+                let running = || scrollback.running().map(|runs| runs.block);
+                if let Some(asked) = status.hear(&payload, running) {
+                    answers.status_is_listened_to(asked);
                 }
             }
             Happened::OscNotWhole(why) => osc_not_whole(why),
@@ -95,7 +100,9 @@ pub(crate) struct Fed {
 // answers: it gives back `Answer`s, which hold none of them
 // (`answers.rs`). A shell's mark is read beside this (`marks.rs`),
 // and is answered nothing, and so is an ask of the clipboard
-// (`clipboard.rs`), which is told to whoever holds the terminal.
+// (`clipboard.rs`), which is told to whoever holds the terminal. A
+// program's word of what it is doing is read there too (`status.rs`),
+// and its question whether anyone listens is answered in fixed words.
 fn osc(payload: &[u8], ended: OscEnd, palette: &Palette) -> Vec<Answer> {
     color_question::answers(payload, ended, palette)
 }

@@ -232,6 +232,8 @@ fn a_dot_is_on_the_icon_s_lower_right_corner_in_its_color_ringed_by_its_row_s() 
         (Dot::Running, "running"),
         (Dot::Finished, "finished"),
         (Dot::Failed, "failed"),
+        (Dot::Bell, "the bell"),
+        (Dot::NeedsYou, "needs you"),
     ] {
         let tabs = tabs([says(None, None, Some(dot)), says(None, None, Some(dot))]);
         let list = drawn(FULL, &tabs);
@@ -240,6 +242,8 @@ fn a_dot_is_on_the_icon_s_lower_right_corner_in_its_color_ringed_by_its_row_s() 
             Dot::Running | Dot::Waiting => ui.sidebar_running,
             Dot::Finished => ui.sidebar_finished,
             Dot::Failed => ui.sidebar_failed,
+            Dot::Bell => ui.sidebar_bell,
+            Dot::NeedsYou => ui.sidebar_blocked,
         };
         assert_eq!(
             discs(&list),
@@ -273,8 +277,15 @@ fn a_command_that_waits_for_the_person_has_a_hollow_dot_in_the_running_color() {
 }
 
 #[test]
-fn the_strongest_of_a_tabs_dots_is_shown_and_one_that_waits_is_under_one_at_work() {
-    let weakest_first = [Dot::Finished, Dot::Waiting, Dot::Running, Dot::Failed];
+fn the_dots_are_in_the_old_flux_s_order_with_one_that_needs_you_over_all() {
+    let weakest_first = [
+        Dot::Finished,
+        Dot::Waiting,
+        Dot::Running,
+        Dot::Bell,
+        Dot::Failed,
+        Dot::NeedsYou,
+    ];
     assert!(weakest_first.is_sorted());
 }
 

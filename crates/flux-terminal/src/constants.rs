@@ -23,6 +23,25 @@ pub(crate) const OSC: &str = "\x1b]";
 pub(crate) const BELL: &str = "\x07";
 pub(crate) const ST: &str = "\x1b\\";
 
+// The OSC of the Program Status Protocol, by its first part; what asks
+// whether the terminal listens; and what Flux answers, the old Flux's
+// word for word: the states it understands, and the kinds of "blocked",
+// which nothing here reads yet.
+pub(crate) const STATUS: &str = "7501";
+pub(crate) const STATUS_QUESTION: &str = "?";
+pub(crate) const STATUS_ANSWER: &str =
+    "\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
+pub(crate) const STATUS_CLEAR: &str = "clear";
+// The old Flux's bounds: the longest a whole report may be, the most
+// records kept, and the longest a key, an id, a part of an id and how
+// many parts.
+pub(crate) const STATUS_MOST_BYTES: usize = 4096;
+pub(crate) const STATUS_MOST_RECORDS: usize = 256;
+pub(crate) const STATUS_KEY_MOST: usize = 16;
+pub(crate) const STATUS_ID_MOST: usize = 128;
+pub(crate) const STATUS_ID_PART_MOST: usize = 32;
+pub(crate) const STATUS_ID_DEPTH_MOST: usize = 8;
+
 // How many lines a terminal keeps of what has left its screen's top
 // where nobody says: what the settings have where their file says
 // nothing, which a test of the engine holds this to.

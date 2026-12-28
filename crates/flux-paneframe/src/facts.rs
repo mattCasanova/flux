@@ -1,7 +1,8 @@
 use flux_blocks::{BlockId, DrawnPrompt, Ended, HiddenBytes, Runs};
 
 // What a shell's own marks tell of it that a frame may never show, as it
-// stands at a take. A shell that sends none has none of these.
+// stands at a take. A shell that sends none has none of these but how
+// often its bell rang.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
     // As the shell said it last: bytes from the root that need be no
@@ -29,6 +30,23 @@ pub struct Facts {
     // that one failed. Else it is an earlier one, which may have ended since
     // the last take too, with only this to say so.
     pub last_failed: Option<BlockId>,
+    // What the command that runs says it is doing, where it says: the
+    // most pressing of what it said last.
+    pub says: Option<ProgramSays>,
+    // How many times a program here has rung the bell. It only grows.
+    pub rang: u64,
+}
+
+// What a program says it is doing (the Program Status Protocol), in the
+// order of how much it wants the person: nothing going on, finished,
+// stopped on a failure, at work, stopped for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ProgramSays {
+    Idle,
+    Done,
+    Error,
+    Working,
+    Blocked,
 }
 
 impl Facts {
@@ -40,5 +58,7 @@ impl Facts {
         running: None,
         last_ended: None,
         last_failed: None,
+        says: None,
+        rang: 0,
     };
 }

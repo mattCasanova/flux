@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use flux_mux::PaneId;
-use flux_paneframe::{BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes};
+use flux_paneframe::{BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes, ProgramSays};
 use flux_views::{Dot, FootSays, RowSays};
 
 use crate::branches::BranchAsked;
@@ -88,11 +88,16 @@ impl Told {
         }
     }
 
-    fn at_work_or_waiting(&self) -> Dot {
-        if self.quiet.waits() {
-            Dot::Waiting
-        } else {
-            Dot::Running
+    // What the command that runs shows for itself. One that says what it
+    // is doing is taken at its word, and at rest it shows nothing: the old
+    // Flux's. The guess is for those that say nothing.
+    fn runs_dot(&self) -> Option<Dot> {
+        self.facts.running.as_ref()?;
+        match self.facts.says {
+            Some(ProgramSays::Blocked) => Some(Dot::NeedsYou),
+            Some(ProgramSays::Idle | ProgramSays::Done | ProgramSays::Error) => None,
+            None if self.quiet.waits() => Some(Dot::Waiting),
+            Some(ProgramSays::Working) | None => Some(Dot::Running),
         }
     }
 
@@ -120,9 +125,7 @@ impl Told {
             branch: prompt
                 .filter(|prompt| prompt.folder == self.facts.folder)
                 .and_then(|prompt| prompt.branch.clone()),
-            dot: runs
-                .map(|_| self.at_work_or_waiting())
-                .max(self.watched.unseen()),
+            dot: self.runs_dot().max(self.watched.unseen()),
         }
     }
 

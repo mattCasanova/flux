@@ -13,6 +13,7 @@ use crate::lost::Lost;
 use crate::marks::Marks;
 use crate::selected::Selected;
 use crate::shown::Shown;
+use crate::status::Records;
 
 // All that is kept of what a program wrote: its screen, and the
 // lines kept of what has left the screen's top. A row is in one of
@@ -47,6 +48,7 @@ pub(crate) struct Output {
     marks: Option<Marks>,
     // What programs asked of the clipboard since the last take.
     copies: Copies,
+    status: Records,
     // As they were told: `heights` is what a view is laid out by.
     told: PaneHeights,
     // How many lines the settings ask for.
@@ -68,6 +70,7 @@ impl Output {
             selected: None,
             marks,
             copies: Copies::default(),
+            status: Records::default(),
             told,
             scrollback_lines,
         };
@@ -123,14 +126,17 @@ impl Output {
     }
 
     pub(crate) fn facts(&self) -> Facts {
+        let running = self.scrollback.running();
         Facts {
             folder: self.marks.as_ref().and_then(Marks::folder).cloned(),
             prompt: self.scrollback.newest_prompt(),
             box_is_open: self.laid().is_open(),
             prompts_opened: self.marks.as_ref().map_or(0, Marks::prompts_opened),
-            running: self.scrollback.running(),
+            says: self.status.says(running.as_ref().map(|runs| runs.block)),
+            running,
             last_ended: self.scrollback.last_ended(),
             last_failed: self.scrollback.last_failed(),
+            rang: self.screen.rang(),
         }
     }
 
@@ -187,7 +193,7 @@ impl Output {
         } = feed(
             &mut self.screen,
             &mut self.scrollback,
-            palette,
+            (palette, &mut self.status),
             marked,
             bytes,
         );
