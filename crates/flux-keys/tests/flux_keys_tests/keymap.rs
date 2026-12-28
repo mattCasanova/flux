@@ -301,6 +301,35 @@ fn a_line_that_cannot_be_used_is_named_and_the_rest_still_applies() {
     );
 }
 
+// As a letter held is typed again. Let go, it is the rest of its chord as
+// any other is.
+#[test]
+fn a_key_that_scrolls_runs_again_each_time_the_system_sends_it_held_down() {
+    let keymap = Keymap::defaults_for(true);
+    let page_up = key(Key::Named(NamedKey::PageUp), Key::Named(NamedKey::PageUp));
+    let arrow = key(
+        Key::Named(NamedKey::ArrowDown),
+        Key::Named(NamedKey::ArrowDown),
+    );
+    let alt = Modifiers { alt: true, ..NONE };
+    for (pressed, with, action) in [
+        (page_up, NONE, Action::ScrollPageUp),
+        (arrow, alt, Action::ScrollLineDown),
+    ] {
+        let held = KeyInput {
+            repeat: true,
+            ..pressed.clone()
+        };
+        let let_go = KeyInput {
+            press: Press::Released,
+            ..pressed.clone()
+        };
+        assert_eq!(keymap.key_is(&pressed, with), KeyIs::Action(action));
+        assert_eq!(keymap.key_is(&held, with), KeyIs::Action(action));
+        assert_eq!(keymap.key_is(&let_go, with), KeyIs::RestOfChord);
+    }
+}
+
 // With no leader, so on a Mac and on Linux alike.
 #[test]
 fn the_keys_that_scroll_are_the_old_flux_s_and_can_be_set_in_the_settings_file() {

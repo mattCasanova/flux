@@ -2,7 +2,7 @@
 // the pane's edge that says where the view is.
 
 use flux_drawlist::Item;
-use flux_input::{Modifiers, NamedKey};
+use flux_input::{Input, KeyInput, Modifiers, NamedKey};
 use flux_keys::Action;
 use flux_math::Rect;
 use flux_testscene::named;
@@ -104,6 +104,47 @@ fn alt_with_an_arrow_goes_a_line_at_a_time() {
     assert!(pane.presses(named(NamedKey::ArrowDown), ALT));
     assert_eq!(in_view(&pane), (first, last), "at rest again");
     assert_eq!(pane.sent(), [b""; 0]);
+}
+
+// The key as the system sends it again while it is held down.
+fn holds(pane: &mut Pane, key: NamedKey, held: Modifiers) -> bool {
+    pane.gives(Input::Modifiers(held));
+    let again = KeyInput {
+        repeat: true,
+        ..named(key)
+    };
+    let drawn = pane.gives(Input::Key(again));
+    pane.gives(Input::Modifiers(Modifiers::default()));
+    drawn
+}
+
+#[test]
+fn a_key_held_down_goes_on_scrolling() {
+    let mut pane = listed();
+    let (first, _) = in_view(&pane);
+    assert!(pane.presses(named(NamedKey::ArrowUp), ALT));
+    assert!(holds(&mut pane, NamedKey::ArrowUp, ALT));
+    assert!(holds(&mut pane, NamedKey::ArrowUp, ALT));
+    assert_eq!(in_view(&pane).0 + 3, first, "a line a time it is sent");
+    assert!(holds(&mut pane, NamedKey::PageUp, NONE));
+    assert!(in_view(&pane).1 < first, "and a page");
+    assert_eq!(pane.sent(), [b""; 0]);
+}
+
+// One whose program reads it, as `less` does, is that program's each time
+// too: held down it goes on paging there.
+#[test]
+fn a_key_held_down_while_a_program_has_the_keys_is_sent_it_again() {
+    let mut pane = listing_still();
+    pane.presses(named(NamedKey::PageUp), NONE);
+    holds(&mut pane, NamedKey::PageUp, NONE);
+    holds(&mut pane, NamedKey::ArrowDown, ALT);
+    assert_eq!(
+        pane.sent(),
+        [&b"\x1b[5~"[..], b"\x1b[5~", b"\x1b[1;3B"],
+        "none of them is swallowed as the rest of a chord"
+    );
+    assert_eq!(bar(&pane), None);
 }
 
 // Its thumb is higher the further up the view is, and it is gone at rest.

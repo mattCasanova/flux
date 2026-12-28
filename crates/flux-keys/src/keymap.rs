@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use flux_input::{Key, KeyInput, Modifiers, Press};
 
 use crate::chord::Chord;
-use crate::constants::{Action, LATER_ACTIONS, default_chords};
+use crate::constants::{Action, HELD_RUNS_AGAIN, LATER_ACTIONS, default_chords};
 use crate::error::OverrideProblem;
 
 // A value the state owns, so remapping a key is handing it another
@@ -20,7 +20,9 @@ pub struct Keymap {
 // What a key is to the keymap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyIs {
-    // The press of a chord: its action runs, once.
+    // The press of a chord: its action runs, once. And each time the
+    // system sends it again, held down, where the action is one that
+    // runs again so (`HELD_RUNS_AGAIN`).
     Action(Action),
     // A chord held down, as the system sends it again, or let go.
     // It is nobody's: typed, a held Ctrl+Shift+Enter would send a
@@ -147,6 +149,9 @@ impl Keymap {
     pub fn key_is(&self, key: &KeyInput, modifiers: Modifiers) -> KeyIs {
         match self.bound(key, modifiers) {
             Some(action) if key.press == Press::Pressed && !key.repeat => KeyIs::Action(action),
+            Some(action) if key.press == Press::Pressed && HELD_RUNS_AGAIN.contains(&action) => {
+                KeyIs::Action(action)
+            }
             Some(_) => KeyIs::RestOfChord,
             None => KeyIs::Typing,
         }

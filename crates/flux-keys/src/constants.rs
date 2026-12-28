@@ -50,6 +50,16 @@ actions! {
     }
 }
 
+// Those a key held down runs again each time the system sends it again, as
+// a letter held is typed again: a view goes on scrolling (Matt, 2026-12-28).
+// Every other chord runs once a press.
+pub(crate) const HELD_RUNS_AGAIN: [Action; 4] = [
+    Action::ScrollLineUp,
+    Action::ScrollLineDown,
+    Action::ScrollPageUp,
+    Action::ScrollPageDown,
+];
+
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
