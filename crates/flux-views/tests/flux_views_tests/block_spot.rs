@@ -110,11 +110,11 @@ impl Scene {
             .collect()
     }
 
-    // Where the button of a header so far down is: 20 a side, in the
-    // middle of the 22 by 24 its header keeps at its right end.
+    // Where the button of a header so far down is: 22 a side, 4 in from
+    // its header's right end, in the middle of the header's 24.
     fn button(&self, down: f32) -> Rect {
-        let top = self.place.origin.y + down + 2.0;
-        Rect::new(self.place.right() - 21.0, top, 20.0, 20.0)
+        let top = self.place.origin.y + down + 1.0;
+        Rect::new(self.place.right() - 26.0, top, 22.0, 22.0)
     }
 
     fn dots(&self, pointer: Option<Point>) -> Vec<Rect> {
@@ -159,18 +159,14 @@ fn a_point_on_a_header_or_on_a_row_under_it_is_on_that_header_s_block() {
 fn the_button_is_at_the_right_end_of_the_block_s_header() {
     let scene = Scene::of(frame(0.0, true));
     let wide = scene.place.size.width;
-    let on_it = scene.at(wide - 11.0, 28.0).expect("on make's header");
+    let on_it = scene.at(wide - 15.0, 28.0).expect("on make's header");
     assert_eq!(on_it.button, scene.button(16.0));
     assert!(on_it.is_on_the_button);
-    for (across, down) in [
-        (wide - 23.0, 28.0),
-        (wide - 11.0, 17.0),
-        (wide - 11.0, 50.0),
-    ] {
+    for (across, down) in [(wide - 27.0, 28.0), (wide - 3.0, 28.0), (wide - 15.0, 50.0)] {
         let beside = scene.at(across, down).expect("on make's block");
         assert!(!beside.is_on_the_button, "{across} {down}");
     }
-    let of_the_next = scene.at(wide - 11.0, 100.0).expect("on ls's header");
+    let of_the_next = scene.at(wide - 15.0, 100.0).expect("on ls's header");
     assert_eq!(of_the_next.button, scene.button(88.0));
     assert!(of_the_next.is_on_the_button);
 }
@@ -202,7 +198,7 @@ fn a_point_off_the_pane_s_rows_is_on_no_block() {
 #[test]
 fn the_button_is_drawn_on_the_header_of_the_block_the_pointer_is_over_and_on_no_other() {
     let scene = Scene::of(frame(0.0, true));
-    let inside = |button: Rect| Rect::new(button.origin.x + 4.0, button.origin.y + 4.0, 12.0, 12.0);
+    let inside = |button: Rect| Rect::new(button.origin.x + 3.0, button.origin.y + 3.0, 16.0, 16.0);
     assert_eq!(scene.dots(None), []);
     assert_eq!(
         scene.dots(Some(Point::new(100.0, 300.0))),
@@ -225,7 +221,7 @@ fn the_button_under_the_pointer_has_a_wash_behind_it() {
     let washes = |pointer: Point| {
         let mut list = DrawList::new();
         ROOT.draw(WINDOW, scene.given.context(Some(pointer)), &mut list);
-        let wash = scene.given.theme.ui.tab_text.with_alpha(0.18);
+        let wash = scene.given.theme.foreground.with_alpha(0.18);
         let washed = list
             .rects()
             .filter(|(rect, color)| *color == wash && scene.place.contains(rect.origin));

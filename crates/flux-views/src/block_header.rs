@@ -12,7 +12,7 @@ use flux_theme::Theme;
 use crate::changed::{self, Tone};
 use crate::constants::{
     HEADER_BRANCH, HEADER_DOT, HEADER_GAP, HEADER_LINE_ALPHA, HEADER_MENU_ROOM, HEADER_SMALLER,
-    HEADER_TEXT_LEAST, HEADER_TEXT_MOST, LINE,
+    HEADER_TEXT_LEAST, HEADER_TEXT_MOST, HEADER_TIME, LINE,
 };
 use crate::fit;
 use crate::hit::Hit;
@@ -35,11 +35,12 @@ fn font(terminal: TerminalStyle) -> Font {
 }
 
 // What Flux says above a prompt, in the strip of room there, which is
-// its bounds: the folder and its branch at its left, and at its right how
-// the command typed there runs or ended. The command itself is not said:
-// it stands right under. Without one, at a prompt that is open or that
-// Ctrl+C left, there is nothing at the right. The old Flux's heading had it all
-// at the left.
+// its bounds: the folder, its branch, and after them how the command typed
+// there runs or ended, its time in brackets, all at the left as Warp's and
+// the old Flux's heading had it (Matt, 2026-12-28). The command itself is
+// not said: it stands right under. Without one, at a prompt that is open or
+// that Ctrl+C left, nothing comes after the branch. The right end is the
+// menu button's alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct BlockHeader<'a> {
     pub(crate) heads: &'a Headed,
@@ -54,8 +55,8 @@ struct Words {
     at: Rect,
 }
 
-// Where each part lies. The room at the right end is a menu button's,
-// which comes later.
+// Where each part lies. The room at the right end is a menu button's
+// (`pane/blocks.rs`).
 #[derive(Clone, Debug, PartialEq)]
 struct Layout {
     line: Rect,
@@ -100,10 +101,11 @@ impl BlockHeader<'_> {
         }
     }
 
-    // From the right: the time, and the code or the dot before it. What
-    // they leave is the folder's last name's, then the branch's, then the
-    // rest of the folder's. A part with no room is left off, the time
-    // first where the code failed.
+    // Room is taken from the right: for the time, and the code or the dot
+    // before it. What they leave is the folder's last name's, then the
+    // branch's, then the rest of the folder's. A part with no room is left
+    // off, the time first where the code failed. Then how it went is
+    // brought back to stand right after the words at the left.
     fn layout(self, bounds: Rect, context: Context<'_>) -> Layout {
         let went = self.went(context.now);
         let has_failed = went.failed.is_some();
@@ -119,7 +121,8 @@ impl BlockHeader<'_> {
             .failed
             .as_ref()
             .map_or(0.0, |code| context.text.width(code, font) + HEADER_GAP);
-        let time = went.time.and_then(|time| room.words(time, code_wide));
+        let time = went.time.map(|time| HEADER_TIME.join(&time));
+        let time = time.and_then(|time| room.words(time, code_wide));
         let failed = went.failed.and_then(|code| room.words(code, 0.0));
         let dot = went
             .runs
@@ -127,6 +130,22 @@ impl BlockHeader<'_> {
             .flatten()
             .map(|x| Rect::new(x, middle(bounds, HEADER_DOT), HEADER_DOT, HEADER_DOT));
         let (folder, branch, changes) = self.place(room, context.home);
+        let count = changes.last().map(|(_, words)| words);
+        let said = count.or(branch.as_ref()).or(folder.as_ref());
+        let after = said.map_or(bounds.origin.x, |last| last.at.right() + HEADER_GAP);
+        let back = room.right + HEADER_GAP - after;
+        let brought = |words: Words| Words {
+            at: Rect {
+                origin: Point::new(words.at.origin.x - back, words.at.origin.y),
+                ..words.at
+            },
+            ..words
+        };
+        let dot = dot.map(|dot| Rect {
+            origin: Point::new(dot.origin.x - back, dot.origin.y),
+            ..dot
+        });
+        let (failed, time) = (failed.map(brought), time.map(brought));
         Layout {
             line: Rect::new(bounds.origin.x, bounds.origin.y, bounds.size.width, LINE),
             font,
@@ -455,14 +474,14 @@ mod tests {
     }
 
     #[test]
-    fn one_that_ended_says_how_long_it_took_before_the_room_at_the_right_end() {
+    fn one_that_ended_says_how_long_it_took_in_brackets_after_its_folder() {
         let given = given();
         let list = drawn(&given, FOLDER, ended(0, 420), 0, STRIP);
         assert_eq!(
             said(&list),
             [
                 ("~/src/flux", 0.0, given.theme.ansi[4]),
-                ("0.4s", 400.0 - 22.0 - 24.0, given.theme.ansi[6])
+                ("(0.4s)", 60.0 + 8.0, given.theme.ansi[6])
             ]
         );
         assert_eq!(list.rects().count(), 1);
@@ -476,8 +495,8 @@ mod tests {
         assert_eq!(
             said(&list)[1..],
             [
-                ("\u{2718} 101", 400.0 - 22.0 - 12.0 - 8.0 - 30.0, red),
-                ("3s", 400.0 - 22.0 - 12.0, given.theme.ansi[6])
+                ("\u{2718} 101", 60.0 + 8.0, red),
+                ("(3s)", 68.0 + 30.0 + 8.0, given.theme.ansi[6])
             ]
         );
         assert_eq!(list.rects().map(|(_, color)| color).next(), Some(red));
@@ -492,12 +511,12 @@ mod tests {
             assert_eq!(color, given.theme.ui.sidebar_running);
             (rect.origin.x - STRIP.origin.x, rect.size.width)
         };
-        assert_eq!(dot(0), (400.0 - 22.0 - 6.0, 6.0));
+        assert_eq!(dot(0), (60.0 + 8.0, 6.0));
         assert_eq!(at(FOLDER, Went::Runs, 0, STRIP).len(), 1);
-        assert_eq!(dot(72), (400.0 - 22.0 - 36.0 - 8.0 - 6.0, 6.0));
+        assert_eq!(dot(72), (60.0 + 8.0, 6.0));
         assert_eq!(
             at(FOLDER, Went::Runs, 72, STRIP)[1],
-            ("1m 12s".to_owned(), 400.0 - 22.0 - 36.0)
+            ("(1m 12s)".to_owned(), 68.0 + 6.0 + 8.0)
         );
     }
 
@@ -517,13 +536,13 @@ mod tests {
     fn a_long_folder_is_cut_from_its_start_to_what_the_rest_leaves() {
         let long = "/a/folder/with/a/very/long/way/down/to/where/it/is/flux";
         let narrow = Rect::new(240.0, 100.0, 160.0, 22.0);
-        // 160 less the room at the end, the time, the code and two gaps.
+        // 160 less the room at the end, the time, the code and two gaps: 68.
         assert_eq!(
             at(long, ended(1, 3_000), 0, narrow),
             words([
-                ("\u{2026}/it/is/flux", 0.0),
-                ("\u{2718} 1", 100.0),
-                ("3s", 126.0)
+                ("\u{2026}/is/flux", 0.0),
+                ("\u{2718} 1", 62.0),
+                ("(3s)", 88.0)
             ])
         );
     }
@@ -535,9 +554,15 @@ mod tests {
             let said = at(FOLDER, ended(1, 3_000), 0, bounds);
             said.into_iter().map(|(text, _)| text).collect::<Vec<_>>()
         };
-        assert_eq!(at(63.0), ["\u{2718} 1", "3s"]);
-        assert_eq!(at(50.0), ["\u{2718} 1"]);
-        assert_eq!(at(30.0), [""; 0]);
+        assert_eq!(at(84.0), ["\u{2718} 1", "(3s)"]);
+        assert_eq!(at(60.0), ["\u{2718} 1"]);
+        assert_eq!(at(52.0), ["\u{2718} 1"]);
+        assert_eq!(at(40.0), [""; 0]);
+    }
+
+    // The code of one that failed, or its time.
+    fn is_how_it_went(text: &str) -> bool {
+        text.ends_with('1') || text.starts_with('(')
     }
 
     // What a strip so wide says of a branch, after a command that failed.
@@ -575,14 +600,14 @@ mod tests {
         );
     }
 
-    // The right end takes 68 of each: its room, the time, the code and
-    // their gaps.
+    // How it went and the button's room take 92 of each: the room, the
+    // time, the code and their gaps.
     #[test]
     fn as_it_narrows_the_folder_goes_down_to_its_last_name_then_the_branch_and_then_the_folder() {
         let words = |wide: f32| -> Vec<String> {
             let said = on_a_branch(FOLDER, b"a-branch", wide);
             let words = said.into_iter().map(|(text, _)| text);
-            words.filter(|text| !text.ends_with(['1', 's'])).collect()
+            words.filter(|text| !is_how_it_went(text)).collect()
         };
         for (left, folder, branch) in [
             (152.0, "~/src/flux", Some("git:(a-branch)")),
@@ -595,7 +620,7 @@ mod tests {
             (35.0, "\u{2026}flux", None),
         ] {
             let expected: Vec<&str> = [Some(folder), branch].into_iter().flatten().collect();
-            assert_eq!(words(68.0 + left), expected, "{left} left");
+            assert_eq!(words(92.0 + left), expected, "{left} left");
         }
     }
 
@@ -685,14 +710,14 @@ mod tests {
         assert_eq!(texts(more)[2..], ["12+ \u{b7} ", "+0 ", "\u{2212}4"]);
     }
 
-    // The right end takes 68, and the count 60 and its gap. Half a number
-    // is another number: the count is whole, or left off.
+    // How it went and the button's room take 92, and the count 60 and its
+    // gap. Half a number is another number: the count is whole, or left off.
     #[test]
     fn as_it_narrows_the_count_outlasts_the_branch_and_goes_whole_before_the_folders_last_name() {
         let words = |left: f32| -> String {
-            let list = with_a_count(changed(3, 58, 9), ended(1, 3_000), 68.0 + left);
+            let list = with_a_count(changed(3, 58, 9), ended(1, 3_000), 92.0 + left);
             let words = said(&list).into_iter().map(|(text, ..)| text.to_owned());
-            let words: Vec<String> = words.filter(|text| !text.ends_with(['1', 's'])).collect();
+            let words: Vec<String> = words.filter(|text| !is_how_it_went(text)).collect();
             words.join("|")
         };
         let count = "3 \u{b7} |+58 |\u{2212}9";

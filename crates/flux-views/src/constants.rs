@@ -116,8 +116,8 @@ pub(crate) const CURSOR_LINE_LEAST: f32 = 2.0;
 // the lines between panes are.
 pub(crate) const CURSOR_BORDER: f32 = 1.0;
 // A command's header, the strip above its prompt: its height, its text,
-// the room between two parts of it (the old Flux's), the dot of one
-// that runs, and the room kept at its right end for a menu button.
+// the room between two parts of it (the old Flux's), and the dot of one
+// that runs.
 pub(crate) const HEADER_HEIGHT: f32 = 22.0;
 // Its text is so much smaller than the terminal's, and no smaller or
 // larger than these: the strip is one height at every size.
@@ -126,7 +126,14 @@ pub(crate) const HEADER_TEXT_LEAST: f32 = 8.0;
 pub(crate) const HEADER_TEXT_MOST: f32 = 18.0;
 pub(crate) const HEADER_GAP: f32 = 8.0;
 pub(crate) const HEADER_DOT: f32 = 6.0;
-pub(crate) const HEADER_MENU_ROOM: f32 = 22.0;
+// The button for the rest of what a block has, alone at the header's right
+// end as Warp's are (Matt, 2026-12-28): as tall as the header, its icon as
+// large as the window's others, and so far in from the pane's edge. The
+// words stop a gap short of it.
+pub(crate) const HEADER_BUTTON: f32 = HEADER_HEIGHT;
+pub(crate) const HEADER_BUTTON_ICON: f32 = ICON_SIZE;
+pub(crate) const HEADER_BUTTON_INSET: f32 = 4.0;
+pub(crate) const HEADER_MENU_ROOM: f32 = HEADER_BUTTON_INSET + HEADER_BUTTON + HEADER_GAP;
 // What a terminal sends a shell for each.
 pub(crate) const CTRL_C: u8 = 0x03;
 pub(crate) const CTRL_D: u8 = 0x04;
@@ -181,6 +188,8 @@ pub(crate) const TAB_STOP: usize = 8;
 pub(crate) const CELLS_ASKED_AT_ONCE: usize = 1_000;
 // What the old Flux put round a branch, as zsh's best known theme does.
 pub(crate) const HEADER_BRANCH: [&str; 2] = ["git:(", ")"];
+// And round how long a command took, as Warp does (Matt, 2026-12-28).
+pub(crate) const HEADER_TIME: [&str; 2] = ["(", ")"];
 // The old Flux's, of its line over a command that did not fail.
 pub(crate) const HEADER_LINE_ALPHA: f32 = 0.5;
 // How a command's time is said.

@@ -4,7 +4,9 @@ use flux_math::{Point, Rect, RowsDown};
 use flux_paneframe::BlockId;
 
 use super::{PaneView, stuck};
-use crate::constants::{HEADER_MENU_ROOM, ROW_BUTTON, ROW_BUTTON_ICON, WASH_ALPHA, WASH_RADIUS};
+use crate::constants::{
+    HEADER_BUTTON, HEADER_BUTTON_ICON, HEADER_BUTTON_INSET, WASH_ALPHA, WASH_RADIUS,
+};
 use crate::view::Context;
 
 // The block a point of a pane is on, by its prompt's name, and the button
@@ -87,33 +89,27 @@ impl PaneView<'_> {
         else {
             return;
         };
-        let color = context.theme.ui.tab_text;
+        // As bright as what the commands print, so it is seen among them.
+        let color = context.theme.foreground;
         if is_on_the_button {
             list.rounded(button, WASH_RADIUS, color.with_alpha(WASH_ALPHA));
         }
-        let inset = (ROW_BUTTON - ROW_BUTTON_ICON) / 2.0;
         let icon = Rect::new(
-            button.origin.x + inset,
-            button.origin.y + inset,
-            ROW_BUTTON_ICON,
-            ROW_BUTTON_ICON,
+            button.origin.x + (button.size.width - HEADER_BUTTON_ICON) / 2.0,
+            button.origin.y + (button.size.height - HEADER_BUTTON_ICON) / 2.0,
+            HEADER_BUTTON_ICON,
+            HEADER_BUTTON_ICON,
         );
         list.icon(Icon::EllipsisVertical, icon, color);
     }
 }
 
-// As large as a tab's row has its buttons, in the middle of the room.
+// A little in from the header's right end, in the middle of its height.
 fn button_in(header: Rect) -> Rect {
-    let room = Rect::new(
-        header.right() - HEADER_MENU_ROOM,
-        header.origin.y,
-        HEADER_MENU_ROOM,
-        header.size.height,
-    );
     Rect::new(
-        room.origin.x + (room.size.width - ROW_BUTTON) / 2.0,
-        room.origin.y + (room.size.height - ROW_BUTTON) / 2.0,
-        ROW_BUTTON,
-        ROW_BUTTON,
+        header.right() - HEADER_BUTTON_INSET - HEADER_BUTTON,
+        header.origin.y + (header.size.height - HEADER_BUTTON) / 2.0,
+        HEADER_BUTTON,
+        HEADER_BUTTON,
     )
 }

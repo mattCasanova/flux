@@ -73,12 +73,13 @@ impl OnePane {
         }
     }
 
-    // The times in the headers drawn at a moment.
+    // The times in the headers drawn at a moment, each out of its brackets.
     fn times(&self, at: Instant) -> Vec<String> {
         let list = self.router.draw_list(handed(at));
         list.texts()
-            .map(|text| text.content.clone())
-            .filter(|text| text.ends_with('s') && text.starts_with(|c: char| c.is_ascii_digit()))
+            .filter_map(|text| text.content.strip_prefix('(')?.strip_suffix(')'))
+            .filter(|time| time.ends_with('s') && time.starts_with(|c: char| c.is_ascii_digit()))
+            .map(str::to_owned)
             .collect()
     }
 }

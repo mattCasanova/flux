@@ -579,9 +579,9 @@ mod tests {
         let red = |pixel| pixel == RED;
         assert_eq!(count(&frame, 0..400, line..line + 1, red), 400);
         assert_eq!(
-            count(&frame, 0..300, 34..line, red),
+            count(&frame, 100..400, 34..line, red),
             0,
-            "the first's is off, whose code is further right"
+            "the first's is off, whose code is further left"
         );
         assert_eq!(
             frame.pixel(200, 33),
@@ -589,8 +589,11 @@ mod tests {
             "and not over the title bar"
         );
         assert!(inked(&frame, 0..30, line + 1..line + 22), "its folder");
-        assert!(inked(&frame, 330..378, line + 1..line + 22), "its code");
-        assert!(!inked(&frame, 379..400, line + 1..line + 22), "room left");
+        assert!(inked(&frame, 32..80, line + 1..line + 22), "its code");
+        assert!(
+            !inked(&frame, 100..400, line + 1..line + 22),
+            "nothing after it: the right end is its button's"
+        );
     }
 
     #[test]
