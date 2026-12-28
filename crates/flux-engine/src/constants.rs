@@ -189,6 +189,7 @@ pub(crate) const TAB_CLOSE_BELOW: &str = "Close tabs below";
 pub(crate) const BLOCK_COPY_COMMAND: &str = "Copy command";
 pub(crate) const BLOCK_COPY_OUTPUT: &str = "Copy output";
 pub(crate) const BLOCK_COPY_BOTH: &str = "Copy command and output";
+pub(crate) const BLOCK_RUN_AGAIN: &str = "Run again";
 pub(crate) const BLOCK_COPY_FOLDER: &str = TAB_COPY_FOLDER;
 pub(crate) const BLOCK_COPY_BRANCH: &str = TAB_COPY_BRANCH;
 // What a pick there says where it could not copy all it was asked for: the
@@ -196,6 +197,13 @@ pub(crate) const BLOCK_COPY_BRANCH: &str = TAB_COPY_BRANCH;
 pub(crate) const BLOCK_GONE: &str = "that block is gone";
 pub(crate) const BLOCK_EMPTY: &str = "nothing to copy";
 pub(crate) const BLOCK_LOST_ITS_START: &str = "the start of this block is no longer kept";
+// And why a block's line was not put back in the box.
+pub(crate) const BLOCK_NONE_TO_COPY: &str = "no block to copy from";
+pub(crate) const BLOCK_NONE_TO_RUN: &str = "no block to run again";
+pub(crate) const BLOCK_COMMAND_RUNS: &str = "a command is running";
+pub(crate) const BLOCK_NO_BOX: &str = "this pane has no input box";
+pub(crate) const BLOCK_LINE_NOT_KEPT: &str = "Flux kept no line for that command";
+pub(crate) const BLOCK_LINE_TOO_LONG: &str = "that command is too long for the input box";
 
 // Beside each thing a list on the settings page offers.
 pub(crate) const CHOICE_ICON: Icon = Icon::Palette;

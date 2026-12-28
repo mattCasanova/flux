@@ -164,10 +164,7 @@ pub(super) fn let_go(state: &mut State, handed: Handed<'_>) -> bool {
         Some(Held::Program) => mouse::let_go(state, handed),
         Some(Held::SidebarEdge) => state.sidebar.let_go(),
         Some(Held::Gap(_)) => state.main_area.let_go(),
-        Some(Held::Selection) => {
-            state.selects.let_go();
-            false
-        }
+        Some(Held::Selection) => selecting::let_go(state, handed),
         None => false,
     }
 }

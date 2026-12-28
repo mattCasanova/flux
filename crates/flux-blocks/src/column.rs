@@ -71,6 +71,11 @@ impl<'a> Column<'a> {
         &self.chunks
     }
 
+    // Whether that prompt has a strip here.
+    pub(crate) fn heads(&self, prompt: BlockId) -> bool {
+        !self.strip.is_none() && Some(prompt) != self.but_for
+    }
+
     // With no height, as until this is asked, there are none.
     #[must_use]
     pub fn with_strips(self, tall: RowsTall) -> Self {

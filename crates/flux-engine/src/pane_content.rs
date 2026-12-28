@@ -6,7 +6,7 @@ use flux_complete::Look;
 use flux_history::History;
 use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::{PaneFrame, Selecting, Spot};
+use flux_paneframe::{BlockId, PaneFrame, Picking, Selecting, Spot};
 use flux_views::{BoxMenu, BoxShown, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
@@ -16,6 +16,7 @@ use crate::fills::Fills;
 use crate::history::ForHistory;
 use crate::pane_box::PaneBox;
 use crate::pane_shell::PaneShell;
+use crate::pane_shell::picks::{self, NoRerun};
 use crate::picking::{Offered, Pick};
 use crate::program_copies::ProgramCopies;
 use crate::reason::Reason;
@@ -175,6 +176,31 @@ impl PaneContent {
             Fills::Reason(_) => None,
         };
         self.keep(frame)
+    }
+
+    // A reason has no blocks: none is picked, and none is run again.
+    pub(crate) fn pick(&mut self, what: Picking) -> bool {
+        let frame = match &mut self.fills {
+            Fills::Shell(shell) => picks::pick(shell, what),
+            Fills::Reason(_) => None,
+        };
+        self.keep(frame)
+    }
+
+    pub(crate) fn block_to_act_on(&self) -> Option<BlockId> {
+        match &self.fills {
+            Fills::Shell(shell) => picks::to_act_on(shell),
+            Fills::Reason(_) => None,
+        }
+    }
+
+    pub(crate) fn run_again(&mut self, block: Option<BlockId>) -> Result<(), NoRerun> {
+        let Fills::Shell(shell) = &mut self.fills else {
+            return Err(NoRerun::NoBlock);
+        };
+        let new = picks::run_again(shell, block)?;
+        let _drawn = self.keep_new(new);
+        Ok(())
     }
 
     pub(crate) fn scroll_the_selection(&mut self, by: RowsUp, to: Spot) -> bool {

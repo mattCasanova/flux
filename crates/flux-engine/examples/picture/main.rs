@@ -40,7 +40,8 @@ use flux_math::num::{usize_from_u32, whole_pixels};
 use flux_math::{GridSize, PixelSize, Point, RowsUp, Scale, Size, TerminalSize};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::{
-    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, Changed, ChangesTold, Latest, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, Changed, ChangesTold, Latest, Picking,
+    Selecting,
 };
 use flux_renderer::Renderer;
 use flux_terminal::Terminal;
@@ -328,6 +329,14 @@ impl EngineShell for Threadless {
 
     fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
         self.terminal.block_text(prompt, part)
+    }
+
+    fn pick(&mut self, what: Picking) {
+        self.terminal.pick(what);
+    }
+
+    fn last_ended_block(&self) -> Option<BlockId> {
+        self.terminal.last_ended_block()
     }
 
     // Nothing is written after a scene's steps, so every look is a quiet

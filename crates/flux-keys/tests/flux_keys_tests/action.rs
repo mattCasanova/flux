@@ -68,6 +68,10 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::ScrollLineDown, "scroll_line_down"),
         (Action::ScrollPageUp, "scroll_page_up"),
         (Action::ScrollPageDown, "scroll_page_down"),
+        (Action::PrevBlock, "prev_block"),
+        (Action::NextBlock, "next_block"),
+        (Action::CopyBlockOutput, "copy_block_output"),
+        (Action::RerunBlock, "rerun_block"),
     ];
     for (action, name) in names {
         assert_eq!(action.name(), name);

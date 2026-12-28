@@ -75,4 +75,5 @@ pub enum Category {
     Edit,
     View,
     Scroll,
+    Blocks,
 }

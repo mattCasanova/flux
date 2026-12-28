@@ -72,12 +72,15 @@ const A_DAY: u64 = 86_400;
 const POINTED_AT: &str = "header-pointed-at";
 const MENU: &str = "header-menu";
 const RIGHT_PRESSED: &str = "header-right-press";
+// The second block from the foot picked out, by the key pressed twice.
+const PICKED: &str = "header-picked";
 // In the rows of the second command, on the button of its header, and in
 // the rows of the third.
 const ON_A_BLOCK: Point = Point::new(700.0, 530.0);
 const ON_ITS_BUTTON: Point = Point::new(1178.0, 504.0);
 const ON_THE_NEXT_BLOCK: Point = Point::new(600.0, 620.0);
-pub(crate) const SCENES: [&str; 20] = [
+pub(crate) const SCENES: [&str; 21] = [
+    PICKED,
     POINTED_AT,
     MENU,
     RIGHT_PRESSED,
@@ -376,6 +379,10 @@ fn to_a_block(scene: &str) -> Option<Vec<Step>> {
         POINTED_AT => Some(vec![moved(ON_A_BLOCK)]),
         MENU => Some(vec![moved(ON_ITS_BUTTON), pressed(Button::Left)]),
         RIGHT_PRESSED => Some(vec![moved(ON_THE_NEXT_BLOCK), pressed(Button::Right)]),
+        PICKED => Some(vec![
+            Step::Run(Action::PrevBlock),
+            Step::Run(Action::PrevBlock),
+        ]),
         _ => None,
     }
 }

@@ -7,6 +7,7 @@ mod blocks;
 mod column;
 mod helpers;
 mod join;
+mod picking;
 mod scrollback;
 mod seam;
 mod strips;

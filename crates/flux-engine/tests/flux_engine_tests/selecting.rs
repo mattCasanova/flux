@@ -113,14 +113,26 @@ fn a_drag_over_the_output_marks_what_cmd_c_copies_and_a_press_clears_it() {
     pane.passes(A_MOMENT);
     clicks(&mut pane, from);
     assert!(!is_marked(&pane));
-    assert_eq!(copied(&mut pane), None, "nothing is selected");
+    assert_eq!(
+        copied(&mut pane).as_deref(),
+        Some("one two\nthree four"),
+        "nothing is selected, and the block that was clicked is copied whole"
+    );
 }
 
 #[test]
 fn two_presses_take_a_word_three_a_line_and_one_with_shift_goes_on_to_there() {
     let mut pane = showing("cat a-b/c.rs now\r\nnext\r\n");
     let on_the_path = on_row(&pane, 1.0, 6.2);
-    for taken in [None, Some("a-b/c.rs"), Some("cat a-b/c.rs now\n"), None] {
+    // One press selects nothing and picks its block, which is then copied.
+    let block = "cat a-b/c.rs now\nnext";
+    let all = [
+        Some(block),
+        Some("a-b/c.rs"),
+        Some("cat a-b/c.rs now\n"),
+        Some(block),
+    ];
+    for taken in all {
         clicks(&mut pane, on_the_path);
         assert_eq!(copied(&mut pane).as_deref(), taken);
     }

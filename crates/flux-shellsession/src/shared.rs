@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
-    Selecting,
+    Picking, Selecting,
 };
 use flux_terminal::Terminal;
 
@@ -168,6 +168,16 @@ impl Shared {
 
     pub(crate) fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
         self.terminal.lock().ok()?.block_text(prompt, part)
+    }
+
+    pub(crate) fn pick(&self, what: Picking) {
+        if let Ok(mut terminal) = self.terminal.lock() {
+            terminal.pick(what);
+        }
+    }
+
+    pub(crate) fn last_ended_block(&self) -> Option<BlockId> {
+        self.terminal.lock().ok()?.last_ended_block()
     }
 
     pub(crate) fn branch_is(&self, told: BranchTold) {

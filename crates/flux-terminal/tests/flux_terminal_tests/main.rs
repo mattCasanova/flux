@@ -15,6 +15,7 @@ mod input_box;
 mod library;
 mod marks;
 mod marks_view;
+mod picked;
 mod replies;
 mod room;
 mod scrollback;

@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_blocks::{Blank, HiddenBytes, Run, Strip, Stuck, Through};
+use flux_blocks::{Blank, BlockId, HiddenBytes, Run, Strip, Stuck, Through};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
@@ -37,6 +37,9 @@ use crate::reply::Reply;
 // A view scrolled says how far through all there is it stands, and one at
 // rest says nothing of it.
 //
+// The block a person has picked out is said by its prompt's name, where it
+// is there still: whoever draws marks it from its strip down.
+//
 // The cursor is where it is drawn, its row counted from the
 // frame's top, where there is one: what shows words of Flux's own
 // in a pane (why no shell could be started) has none, and nor has a
@@ -54,6 +57,7 @@ pub struct PaneFrame {
     stuck: Option<Stuck>,
     blank: Option<Blank>,
     through: Option<Through>,
+    picked: Option<BlockId>,
     typed: Vec<Range<usize>>,
     selected: Vec<(usize, Range<u16>)>,
     input_box: Option<BoxRoom>,
@@ -84,6 +88,7 @@ impl PaneFrame {
             stuck: None,
             blank: None,
             through: None,
+            picked: None,
             typed: Vec::new(),
             selected: Vec::new(),
             input_box: None,
@@ -152,6 +157,16 @@ impl PaneFrame {
     #[must_use]
     pub const fn through(&self) -> Option<Through> {
         self.through
+    }
+
+    #[must_use]
+    pub fn with_picked(self, picked: Option<BlockId>) -> Self {
+        Self { picked, ..self }
+    }
+
+    #[must_use]
+    pub const fn picked(&self) -> Option<BlockId> {
+        self.picked
     }
 
     // Which of its rows are lines typed at a prompt, top first.

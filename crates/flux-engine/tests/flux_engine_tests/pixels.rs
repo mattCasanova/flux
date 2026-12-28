@@ -11,7 +11,7 @@ use flux_input::Input;
 use flux_keys::{Action, Keymap};
 use flux_math::{GridSize, PaneHeights, PixelSize, RowsTall, RowsUp, Scale, Size, TerminalSize};
 use flux_paneframe::{
-    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Picking, Selecting,
 };
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
@@ -291,6 +291,14 @@ impl EngineShell for Bare {
 
     fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
         self.terminal.block_text(prompt, part)
+    }
+
+    fn pick(&mut self, what: Picking) {
+        self.terminal.pick(what);
+    }
+
+    fn last_ended_block(&self) -> Option<BlockId> {
+        self.terminal.last_ended_block()
     }
 
     fn signs(&self) -> Signs {

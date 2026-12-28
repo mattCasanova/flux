@@ -2,10 +2,10 @@ use std::mem;
 
 use flux_input::{Key, Modifiers, NamedKey, Press};
 use flux_keys::{key_bytes, paste_bytes, paths_as_typed};
-use flux_paneframe::Selecting;
+use flux_paneframe::{Picking, Selecting};
 use flux_views::{BoxKey, BoxPaste};
 
-use super::PaneShell;
+use super::{PaneShell, picks};
 use crate::asks::read;
 use crate::completion::CompletionFound;
 use crate::pane_box::completes::{self, Completed};
@@ -22,7 +22,11 @@ pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPa
     match typing {
         Typing::Paste(pasted) => paste(pane, pasted),
         _ if pane.pane_box.has_keys() => {
-            let before = pane.selects.then(|| pane.pane_box.text().to_owned());
+            if let Some(stepped) = picks::arrow(pane, typing) {
+                return stepped;
+            }
+            let marks = pane.selects || pane.picked.is_some();
+            let before = marks.then(|| pane.pane_box.text().to_owned());
             let escapes = is_an_escape(typing);
             let typed = type_in_the_box(pane, typing);
             let typed = with_the_box_fitted(pane, typed);
@@ -55,10 +59,12 @@ pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPa
     }
 }
 
-// What was selected of the output is let go by an edit of the line, or by an
-// Escape the box has no use for: the old Flux's rules.
+// What was selected of the output, and the block picked out of it, are let go
+// by an edit of the line, or by an Escape the box has no use for: the old
+// Flux's rules.
 fn deselected(pane: &mut PaneShell, typed: Typed<NewInPane>) -> Typed<NewInPane> {
-    let without = pane.select(Selecting::Ends);
+    let unpicked = picks::pick(pane, Picking::Nothing);
+    let without = pane.select(Selecting::Ends).or(unpicked);
     typed.map(|new| NewInPane {
         frame: without.or(new.frame),
         ..new

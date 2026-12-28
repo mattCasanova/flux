@@ -23,6 +23,8 @@ pub(crate) enum Thing {
 pub(crate) enum Deed {
     Copy(String),
     CopyBlock(PaneId, BlockId, BlockPart),
+    // Its line goes back in the box of its pane.
+    RunAgain(PaneId, BlockId),
     CloseTab(TabId),
     CloseOthers(TabId, Others),
 }
@@ -35,6 +37,7 @@ impl Debug for Deed {
             Self::CopyBlock(pane, block, part) => {
                 write!(f, "CopyBlock({pane:?}, {block:?}, {part:?})")
             }
+            Self::RunAgain(pane, block) => write!(f, "RunAgain({pane:?}, {block:?})"),
             Self::CloseTab(tab) => write!(f, "CloseTab({tab:?})"),
             Self::CloseOthers(tab, which) => write!(f, "CloseOthers({tab:?}, {which:?})"),
         }

@@ -353,6 +353,34 @@ fn the_keys_that_scroll_are_the_old_flux_s_and_can_be_set_in_the_settings_file()
 }
 
 #[test]
+fn the_keys_that_work_on_a_block_are_the_old_flux_s() {
+    let on_a_mac = [
+        (Action::PrevBlock, "cmd+shift+up"),
+        (Action::NextBlock, "cmd+shift+down"),
+        (Action::CopyBlockOutput, "cmd+shift+c"),
+        (Action::RerunBlock, "cmd+r"),
+    ];
+    let on_linux = [
+        (Action::PrevBlock, "ctrl+alt+up"),
+        (Action::NextBlock, "ctrl+alt+down"),
+        (Action::CopyBlockOutput, "ctrl+alt+c"),
+        (Action::RerunBlock, "ctrl+shift+r"),
+    ];
+    for (is_mac, chords) in [(true, on_a_mac), (false, on_linux)] {
+        let keymap = Keymap::defaults_for(is_mac);
+        for (action, spelled) in chords {
+            assert_eq!(keymap.chord_for(action), Some(chord(spelled)), "{spelled}");
+        }
+    }
+    let (keymap, problems) = overridden(&[("rerun_block", "cmd+shift+r")]);
+    assert_eq!(said(&problems), [""; 0]);
+    assert_eq!(
+        keymap.chord_for(Action::RerunBlock),
+        Some(chord("cmd+shift+r"))
+    );
+}
+
+#[test]
 fn an_action_the_old_flux_had_waits_and_is_no_mistake() {
     let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("open_config", "cmd+k")]);
     assert_eq!(

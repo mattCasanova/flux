@@ -3,7 +3,9 @@ use std::fmt;
 
 use flux_cells::Row;
 
-use crate::block::{AtPrompt, Block, BlockId, Blocks, Ended, Prompted, Runs, prompt_before};
+use crate::block::{
+    AtPrompt, Block, BlockId, Blocks, Ended, Prompted, Runs, Walked, prompt_before,
+};
 use crate::column::Column;
 use crate::command::{CommandLine, End, HiddenBytes};
 use crate::join::join;
@@ -174,6 +176,10 @@ impl Scrollback {
 
     pub(crate) fn at_prompt(&self, prompt: BlockId) -> Option<AtPrompt<'_>> {
         crate::block::at_prompt(&self.blocks, prompt)
+    }
+
+    pub(crate) fn walked(&self) -> impl DoubleEndedIterator<Item = Walked> + '_ {
+        crate::block::walked(&self.blocks, self.gone, self.floor)
     }
 
     pub(crate) fn prompt_before(&self, line: usize) -> Option<Prompted<'_>> {

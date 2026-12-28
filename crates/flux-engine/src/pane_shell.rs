@@ -7,7 +7,7 @@ use flux_history::History;
 use flux_keys::{KeyboardReport, MouseDid, keyboard_report_bytes};
 use flux_math::{RowsUp, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{By, ChangesTold, Latest, Modes, PaneFrame, Screen, Selecting, Spot};
+use flux_paneframe::{BlockId, By, ChangesTold, Latest, Modes, PaneFrame, Screen, Selecting, Spot};
 
 use crate::asks::{Asks, WheelGoes, read};
 use crate::branches::BranchRead;
@@ -25,6 +25,7 @@ use crate::wheel_arrows::WheelArrows;
 
 pub(crate) mod blocks;
 mod mouse;
+pub(crate) mod picks;
 mod typed;
 
 // What only a pane with a shell has, as one value: the shell,
@@ -56,6 +57,8 @@ pub(crate) struct PaneShell {
     // Whether anything was selected of its output and not ended since: only
     // the shell knows whether its text is there still.
     selects: bool,
+    // The block picked out, as the last frame said (`picks.rs`).
+    picked: Option<BlockId>,
     // The cell the program was last told the mouse is over, where it is
     // told of that.
     mouse_at: Option<(u16, u16)>,
@@ -86,6 +89,7 @@ impl PaneShell {
             arrows: WheelArrows::default(),
             wheel_turned: false,
             selects: false,
+            picked: None,
             mouse_at: None,
             pane_box: PaneBox::new(pane),
             for_history: ForHistory::default(),
@@ -179,6 +183,9 @@ impl PaneShell {
         self.told.learn(facts);
         self.for_history.started.extend(started);
         self.copies.asked(copies);
+        if let Some(frame) = &frame {
+            self.picked = frame.picked();
+        }
         frame
     }
 

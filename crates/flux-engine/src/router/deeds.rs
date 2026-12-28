@@ -4,7 +4,7 @@ use flux_mux::PaneId;
 use flux_notices::Notice;
 use flux_paneframe::{BlockId, BlockPart};
 
-use super::{State, editing, way_out};
+use super::{State, block_keys, editing, way_out};
 use crate::constants::{BLOCK_EMPTY, BLOCK_GONE, BLOCK_LOST_ITS_START};
 use crate::contents::blocks;
 use crate::over::Deed;
@@ -20,6 +20,7 @@ pub(super) fn run(state: &mut State, deed: Deed, now: Instant) {
             let _written = editing::write(state, Some(text), now);
         }
         Deed::CopyBlock(pane, block, part) => copy_block(state, pane, (block, part), now),
+        Deed::RunAgain(pane, block) => block_keys::run_again_in(state, pane, Some(block), now),
         // The last tab: none is left.
         Deed::CloseTab(tab) => {
             if state.mux.close_tab_by_id(tab) {
@@ -35,7 +36,7 @@ pub(super) fn run(state: &mut State, deed: Deed, now: Instant) {
 // A block's text is read now. What the pick could not copy is said: the
 // block went while its menu was open, it has nothing of that part after
 // all, or its first lines were dropped and what is copied starts after them.
-fn copy_block(state: &mut State, pane: PaneId, of: (BlockId, BlockPart), now: Instant) {
+pub(super) fn copy_block(state: &mut State, pane: PaneId, of: (BlockId, BlockPart), now: Instant) {
     let Some(read) = blocks::text(&state.contents, pane, of) else {
         return say(state, BLOCK_GONE, now);
     };
@@ -48,6 +49,6 @@ fn copy_block(state: &mut State, pane: PaneId, of: (BlockId, BlockPart), now: In
     }
 }
 
-fn say(state: &mut State, what: &str, now: Instant) {
+pub(super) fn say(state: &mut State, what: &str, now: Instant) {
     state.notices.say(Notice::info(what.to_owned()), now);
 }

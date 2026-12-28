@@ -7,7 +7,9 @@ use crate::block_text::{self, BlockOffers, BlockPart, BlockText};
 use crate::column::Column;
 use crate::join::join;
 use crate::line::Line;
+use crate::picking::{self, Beside};
 use crate::place::Place;
+use crate::view_top::ViewTop;
 
 // How much a selection takes at each of its ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +59,24 @@ impl Column<'_> {
     #[must_use]
     pub fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
         block_text::text(self, prompt, part)
+    }
+
+    // The block to pick beside the one picked, a view with its top on a
+    // block's strip, and the newest block whose command has ended
+    // (`picking.rs`).
+    #[must_use]
+    pub fn block_beside(&self, picked: Option<BlockId>, way: Beside) -> Option<BlockId> {
+        picking::beside(self, picked, way)
+    }
+
+    #[must_use]
+    pub fn top_of(&self, prompt: BlockId) -> Option<ViewTop> {
+        picking::top_of(self, prompt)
+    }
+
+    #[must_use]
+    pub fn last_ended(&self) -> Option<BlockId> {
+        picking::last_ended(self)
     }
 
     // The text it takes, as places it keeps: what is written on after it is

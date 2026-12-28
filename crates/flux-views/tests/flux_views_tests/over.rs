@@ -352,20 +352,28 @@ fn the_pointer_over_a_row_marks_none_of_its_own() {
 fn the_sheet_is_in_the_window_s_middle_with_every_action_under_its_group() {
     let given = given_tabs(1, 0);
     let list = sheet_drawn(&given, WIDER);
-    // Two columns and the room between, 24 lines under the title and two for
+    // Two columns and the room between, 31 lines under the title and two for
     // the foot, and 18 points round them, in the 766 under the title bar.
     let all = Rect::new(
         267.0,
-        124.0,
+        54.0,
         2.0 * COLUMN + 36.0 + 36.0,
-        30.0 + 26.0 * 20.0 + 36.0,
+        30.0 + 33.0 * 20.0 + 36.0,
     );
     assert_eq!(card(&list, &given), Some(all));
     let title = said(&list, "Keyboard shortcuts").expect("a title");
     assert_eq!(title.font, Font::ui(15.0, Weight::Semibold));
     // In the middle of its line of 30, which starts 18 inside the card.
-    assert_eq!(title.origin, Point::new(SHEET_LEFT, 124.0 + 18.0 + 5.0));
-    for heading in ["Tabs", "Panes", "Edit", "View", "Scroll", "Input box"] {
+    assert_eq!(title.origin, Point::new(SHEET_LEFT, 54.0 + 18.0 + 5.0));
+    for heading in [
+        "Tabs",
+        "Panes",
+        "Edit",
+        "View",
+        "Scroll",
+        "Blocks",
+        "Input box",
+    ] {
         let heading = said(&list, heading).expect("a heading");
         assert_eq!(heading.color, given.theme.ui.accent);
     }
@@ -382,12 +390,14 @@ fn a_row_s_keys_end_at_its_column_s_right_and_an_action_with_none_has_a_dash() {
     let label = SIDEBAR_CHORD.to_label();
     let keys = said(&list, &label).expect("the sidebar's keys");
     let name = said(&list, "Toggle sidebar").expect("its name");
-    // The second column starts a column and 36 points after the first.
+    // It is in the first column.
     let wide = 6.5 * f32::from(u8::try_from(label.chars().count()).expect("a short label"));
-    let second = SHEET_LEFT + COLUMN + 36.0;
     assert_eq!(
         (name.origin.x, keys.origin),
-        (second, Point::new(second + COLUMN - wide, name.origin.y))
+        (
+            SHEET_LEFT,
+            Point::new(SHEET_LEFT + COLUMN - wide, name.origin.y)
+        )
     );
     assert_eq!(keys.color, given.theme.ui.input_dim);
     let unbound = list

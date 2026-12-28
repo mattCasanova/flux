@@ -1,7 +1,9 @@
-use flux_blocks::{Block, BranchTold, ChangesTold, Column, HiddenBytes, Scrollback, ViewTop};
+use flux_blocks::{
+    Beside, Block, BlockId, BranchTold, ChangesTold, Column, HiddenBytes, Scrollback, ViewTop,
+};
 use flux_math::{GridSize, PaneHeights, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{ClipboardAsk, Facts, Modes, PaneFrame, Reply, Selecting};
+use flux_paneframe::{ClipboardAsk, Facts, Modes, PaneFrame, Picking, Reply, Selecting};
 use flux_screenbuffer::{Mouse, Screen, ScreenBuffer};
 
 use crate::clipboard::Copies;
@@ -11,6 +13,7 @@ use crate::frame::{Under, alternate_frame};
 use crate::input_box::Laid;
 use crate::lost::Lost;
 use crate::marks::Marks;
+use crate::picked;
 use crate::selected::Selected;
 use crate::shown::Shown;
 use crate::status::Records;
@@ -44,6 +47,8 @@ pub(crate) struct Output {
     // scroll through.
     scrolled: Option<ViewTop>,
     selected: Option<Selected>,
+    // The block a person picked out, while it is there (`picked.rs`).
+    picked: Option<BlockId>,
     // None where the pane's shell sends no marks.
     marks: Option<Marks>,
     // What programs asked of the clipboard since the last take.
@@ -68,6 +73,7 @@ impl Output {
             lost: Lost::default(),
             scrolled: None,
             selected: None,
+            picked: None,
             marks,
             copies: Copies::default(),
             status: Records::default(),
@@ -297,7 +303,34 @@ impl Output {
     // strips. On the main one it is the view, at rest or scrolled
     // (`frame.rs`).
     pub(crate) fn frame(&self) -> PaneFrame {
-        self.shown().frame
+        let picked = self
+            .picked
+            .filter(|_| self.screen.in_front() == Screen::Main);
+        self.shown().frame.with_picked(picked)
+    }
+
+    // True where the pane shows another block picked, or its view moved to
+    // show the one picked. Behind the alternate screen there is none to pick.
+    pub(crate) fn pick(&mut self, what: Picking) -> bool {
+        if self.screen.in_front() == Screen::Alternate {
+            return false;
+        }
+        let was = (self.picked, self.scrolled);
+        let under = Under::of(&self.screen, self.laid());
+        let column = under.column(&self.scrollback);
+        let now = picked::after(&column, self.picked, what);
+        let top = now
+            .shows
+            .and_then(|block| picked::top_to_show(self, &column, block));
+        if let Some(top) = top {
+            self.scrolled = under.scrolled_to(&column, top);
+        }
+        // A step down past the newest is the way back to the prompt.
+        if what == Picking::Beside(Beside::Below) && now.picked.is_none() {
+            self.scrolled = None;
+        }
+        self.picked = now.picked;
+        (self.picked, self.scrolled) != was
     }
 
     fn shown(&self) -> Shown {
@@ -397,6 +430,20 @@ impl Output {
         }
         self.hold_the_view();
         self.hold_the_selection();
+        self.hold_the_pick();
+    }
+
+    // One whose block has gone, past the budget or wiped, is none. Behind
+    // the alternate screen it is as it was.
+    fn hold_the_pick(&mut self) {
+        let Some(picked) = self.picked else {
+            return;
+        };
+        if self.of_a_block(|column| column.top_of(picked)).is_none()
+            && self.screen.in_front() == Screen::Main
+        {
+            self.picked = None;
+        }
     }
 
     // A view scrolled stays where it is while its place is above

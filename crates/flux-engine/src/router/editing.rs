@@ -3,7 +3,7 @@ use std::time::Instant;
 use flux_keys::Action;
 
 use super::keys::Typist;
-use super::{State, keys, page, refusal};
+use super::{State, block_keys, keys, page, refusal};
 use crate::contents::{pages, selected};
 use crate::typing::Undoing;
 
@@ -14,7 +14,10 @@ use crate::typing::Undoing;
 // there by a paste, with the same reason and the same cost.
 pub(super) fn copy(state: &mut State, now: Instant) {
     let text = match keys::typist(state) {
-        Some(Typist::Pane(pane)) => selected::text(&state.contents, pane),
+        // With nothing selected, a block picked out is copied whole.
+        Some(Typist::Pane(pane)) => {
+            selected::text(&state.contents, pane).or_else(|| block_keys::picked_text(state, pane))
+        }
         Some(Typist::Page(pane)) => page::selected_text(state, pane),
         Some(Typist::Sidebar) | None => state.sidebar.selected_text().map(str::to_owned),
         Some(Typist::Over) => None,
@@ -91,8 +94,9 @@ pub(super) fn undo(state: &mut State, undoing: Undoing) {
 
 // Whether an action has nothing to act on, and its key is then typed: the move
 // to another pane where there is one alone, an undo while a program has
-// the keys, and a key that scrolls wherever a pane's box has not got them.
-// The old Flux's rule.
+// the keys, a key that scrolls or works on a block wherever a pane's box has
+// not got them, and a copy of a block's output with no block to copy from.
+// The old Flux's rules.
 pub(super) fn declines(state: &State, action: Action) -> bool {
     match action {
         Action::FocusPaneLeft
@@ -107,8 +111,18 @@ pub(super) fn declines(state: &State, action: Action) -> bool {
         Action::ScrollLineUp
         | Action::ScrollLineDown
         | Action::ScrollPageUp
-        | Action::ScrollPageDown => !keys::pane_with_the_keys(state)
+        | Action::ScrollPageDown
+        | Action::PrevBlock
+        | Action::NextBlock
+        | Action::RerunBlock => !keys::pane_with_the_keys(state)
             .is_some_and(|pane| selected::box_has_the_keys(&state.contents, pane)),
+        // From anywhere, as in the old Flux: a program that has the keys has
+        // this one too only where there is no block to copy from.
+        Action::CopyBlockOutput => {
+            block_keys::has_none_to_copy(state)
+                && !keys::pane_with_the_keys(state)
+                    .is_some_and(|pane| selected::box_has_the_keys(&state.contents, pane))
+        }
         _ => false,
     }
 }

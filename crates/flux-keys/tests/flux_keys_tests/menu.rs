@@ -51,6 +51,8 @@ fn what_edits_a_line_is_in_the_edit_menu_which_is_third() {
         Action::Cut,
         Action::Copy,
         Action::Paste,
+        Action::CopyBlockOutput,
+        Action::RerunBlock,
     ];
     let its = MENUS[2].entries.iter().filter_map(|entry| match entry {
         Entry::Action(action) => Some(*action),

@@ -172,6 +172,14 @@ const SCROLLS: [Action; 4] = [
     Action::ScrollPageDown,
 ];
 const SCROLLS_EVERY: usize = 29;
+// Those that work on a block of the pane in focus, all of them now and then.
+const BLOCKS: [Action; 4] = [
+    Action::PrevBlock,
+    Action::NextBlock,
+    Action::CopyBlockOutput,
+    Action::RerunBlock,
+];
+const BLOCKS_EVERY: usize = 41;
 // The settings page is opened and closed again now and then, and not by the
 // dice: its pane has no shell, which every check after a step would take
 // for a pane left without one.
@@ -659,6 +667,10 @@ impl Walk {
         if SCROLLS.contains(&action) {
             self.check_the_scroll_key(focus);
         }
+        // A step to another block may move the view, as the wheel does.
+        if [Action::PrevBlock, Action::NextBlock].contains(&action) {
+            self.wheel_turned.extend(focus);
+        }
     }
 
     // A key that scrolls is a turn of the wheel over the pane in focus, and
@@ -1114,11 +1126,15 @@ impl Walk {
     // Opened, and some of the times left open for whatever comes next.
     fn a_menu(&mut self, asked: &CompletionAsked, start: &str) {
         let names = ["one", "two", "six"].map(|end| format!("{start}{end}"));
+        // The card a rail shows beside a row is as round as a menu's, and
+        // may be there all the while.
+        let others = round_cards(&self.drawn());
         self.hear(answer(asked, &names.each_ref().map(String::as_str)));
+        let cards = round_cards(&self.drawn());
         // A window may have no room for a row of it.
-        if menu_card(&self.drawn()).is_none() {
+        let Some(menu) = cards.into_iter().find(|card| !others.contains(card)) else {
             return;
-        }
+        };
         self.menus_opened += 1;
         // The disk answers for the row the menu opened on, and once late.
         // The disk is asked of the row it opened on, last of all that a menu
@@ -1138,7 +1154,10 @@ impl Walk {
             1 => self.input(Input::Key(named(NamedKey::Escape))),
             _ => return,
         }
-        assert_eq!(menu_card(&self.drawn()), None);
+        assert!(
+            !round_cards(&self.drawn()).contains(&menu),
+            "the menu has closed"
+        );
         // What the disk says of a row comes after its menu has closed.
         for late in looked_at {
             let entry = flux_lookup::Entry::Unread;
@@ -1177,6 +1196,13 @@ impl Walk {
         }
     }
 
+    fn runs_each(&mut self, when: &str, actions: &[Action]) {
+        for action in actions {
+            self.run(*action);
+            self.check(&format!("{when}, {action:?}"));
+        }
+    }
+
     fn does_what_the_dice_do_not(&mut self, when: &str, step: usize) {
         if step.is_multiple_of(A_COMMAND_EVERY) {
             self.a_command_starts_or_ends();
@@ -1205,10 +1231,10 @@ impl Walk {
             }
         }
         if step.is_multiple_of(SCROLLS_EVERY) {
-            for action in SCROLLS {
-                self.run(action);
-                self.check(&format!("{when}, {action:?}"));
-            }
+            self.runs_each(when, &SCROLLS);
+        }
+        if step.is_multiple_of(BLOCKS_EVERY) {
+            self.runs_each(when, &BLOCKS);
         }
         if step.is_multiple_of(SETTINGS_EVERY) {
             self.the_settings_page_comes_and_goes(when);
@@ -1799,6 +1825,14 @@ impl Walk {
     }
 }
 
+// Every card with a menu's corners.
+fn round_cards(list: &DrawList) -> Vec<Rect> {
+    let outlined = list
+        .shaped()
+        .filter(|(_, radius, outline)| outline.is_some() && *radius > 9.0);
+    outlined.map(|(rect, ..)| rect).collect()
+}
+
 // Whatever is done, by whichever of `Router`'s public methods
 // and in whatever order: every pane has its one shell, no shell
 // outlives its pane, and each shell on screen has been told what its
@@ -1830,7 +1864,8 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                 || OVER.contains(action)
                 || FOOT.contains(action)
                 || EDITS.contains(action)
-                || SCROLLS.contains(action),
+                || SCROLLS.contains(action)
+                || BLOCKS.contains(action),
             "{action:?} is not in the walk"
         );
     }

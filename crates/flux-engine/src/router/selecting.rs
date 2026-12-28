@@ -5,7 +5,7 @@ use flux_mux::PaneId;
 use flux_paneframe::{By, Selecting, Spot};
 use flux_views::{OutputSpot, PaneSpot};
 
-use super::{State, scene};
+use super::{State, block_keys, block_menu, scene};
 use crate::constants::{
     A_RUN_OF_PRESSES, FASTEST_DRAG_SCROLL, SCROLL_WHILE_DRAGGED, SPREAD_OF_A_RUN,
 };
@@ -131,6 +131,24 @@ pub(super) fn press(state: &mut State, pane: PaneId, handed: Handed<'_>) -> bool
     };
     state.selects.drag = Some(Drag { pane, by, began });
     changed
+}
+
+// The button is let go. A press on the output that selected nothing was a
+// click: it picks the block it was on, and lets the pick go where it was on
+// none, as in the old Flux. True when what is drawn changed.
+pub(super) fn let_go(state: &mut State, handed: Handed<'_>) -> bool {
+    let Some(drag) = state.selects.drag.take() else {
+        return false;
+    };
+    let is_a_click = matches!(drag.began, Began::InTheOutput(_))
+        && drag.by == By::Character
+        && selected::text(&state.contents, drag.pane).is_none();
+    if !is_a_click {
+        return false;
+    }
+    let under = block_menu::under_the_pointer(state, handed);
+    let on = under.filter(|(pane, _)| *pane == drag.pane);
+    block_keys::press(state, drag.pane, on.map(|(_, spot)| spot.block))
 }
 
 const fn spot_by(spot: OutputSpot, by: By) -> Spot {

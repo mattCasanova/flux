@@ -23,7 +23,7 @@ const ON_A_TAB_S_ROW: Point = Point::new(100.0, 90.0);
 const ITS_FIELD: &str = "type to search";
 const THE_SHEET: &str = "Keyboard shortcuts";
 // Every action but the palette itself, nine of them in view.
-const ALL_OF_THEM: &str = "COMMANDS \u{b7} 1 of 27";
+const ALL_OF_THEM: &str = "COMMANDS \u{b7} 1 of 31";
 
 fn noting(board: &Rc<Board>) -> (Router, Rc<ShellsRecord>) {
     noting_with(WINDOW, Config::default().sidebar, &HalfItsSize, board)
@@ -68,17 +68,18 @@ fn the_palette_s_keys_open_it_with_every_action_and_close_it_again() {
 fn what_is_typed_there_finds_actions_and_reaches_no_shell() {
     let (mut router, shells) = noting(&Board::empty());
     open_the_palette(&mut router);
-    type_in(&mut router, "sr");
+    type_in(&mut router, "splr");
     let now = said(&router);
-    assert!(now.iter().any(|line| line == "sr"), "the field says it");
+    assert!(now.iter().any(|line| line == "splr"), "the field says it");
     assert!(now.iter().any(|line| line == "Split right"));
     assert!(!now.iter().any(|line| line == "New tab"));
     assert!(
         now.iter().any(|line| line == "COMMANDS"),
         "all found are in view"
     );
-    assert!(key(&mut router, NamedKey::Backspace));
-    assert!(key(&mut router, NamedKey::Backspace));
+    for _ in "splr".chars() {
+        assert!(key(&mut router, NamedKey::Backspace));
+    }
     assert!(says(&router, ALL_OF_THEM));
     assert!(
         !key(&mut router, NamedKey::Backspace),
@@ -105,7 +106,7 @@ fn the_arrows_choose_another_of_what_is_found() {
     // The third is "Next tab".
     assert!(key(&mut router, NamedKey::ArrowDown));
     assert!(key(&mut router, NamedKey::ArrowDown));
-    assert!(says(&router, "COMMANDS \u{b7} 3 of 27"));
+    assert!(says(&router, "COMMANDS \u{b7} 3 of 31"));
     assert!(key(&mut router, NamedKey::Enter));
     assert_ne!(in_front(&router), before);
     assert_eq!(ids(&router).len(), 3);
@@ -307,9 +308,9 @@ fn the_pointer_on_a_row_of_the_palette_chooses_it_and_enter_runs_it() {
     open_the_palette(&mut router);
     assert!(says(&router, ALL_OF_THEM));
     assert!(router.given(Input::PointerMoved(ON_THE_FIFTH_ROW)));
-    assert!(says(&router, "COMMANDS \u{b7} 5 of 27"));
+    assert!(says(&router, "COMMANDS \u{b7} 5 of 31"));
     assert!(key(&mut router, NamedKey::ArrowUp));
-    assert!(says(&router, "COMMANDS \u{b7} 4 of 27"));
+    assert!(says(&router, "COMMANDS \u{b7} 4 of 31"));
     assert!(router.given(Input::PointerMoved(Point::new(510.0, 195.0))));
     assert!(key(&mut router, NamedKey::Enter), "Split right");
     assert_eq!(every_pane(&router).len(), 2);

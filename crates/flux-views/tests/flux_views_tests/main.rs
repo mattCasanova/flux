@@ -17,6 +17,7 @@ mod menu_keys;
 mod over;
 mod padding;
 mod pane;
+mod picked;
 mod root;
 mod rows;
 mod scroll_bar;

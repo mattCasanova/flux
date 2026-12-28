@@ -2,9 +2,12 @@ use std::time::Instant;
 
 use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
+use flux_paneframe::Beside;
 use flux_views::MainArea;
 
-use super::{State, editing, foot, over, page, paste, refusal, scene, scroll_keys, way_out};
+use super::{
+    State, block_keys, editing, foot, over, page, paste, refusal, scene, scroll_keys, way_out,
+};
 use crate::handed::Handed;
 use crate::typing::Undoing;
 
@@ -43,6 +46,10 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::ScrollLineDown => scroll_keys::by_lines(state, -1.0),
         Action::ScrollPageUp => scroll_keys::by_pages(state, 1.0),
         Action::ScrollPageDown => scroll_keys::by_pages(state, -1.0),
+        Action::PrevBlock => block_keys::step(state, Beside::Above),
+        Action::NextBlock => block_keys::step(state, Beside::Below),
+        Action::CopyBlockOutput => block_keys::copy_output(state, handed.now),
+        Action::RerunBlock => block_keys::run_again(state, handed.now),
     }
 }
 

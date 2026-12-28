@@ -48,6 +48,12 @@ actions! {
         ScrollPageUp => "scroll_page_up", "Scroll up one page";
         ScrollPageDown => "scroll_page_down", "Scroll down one page";
     }
+    Blocks: "Blocks" {
+        PrevBlock => "prev_block", "Select previous block";
+        NextBlock => "next_block", "Select next block";
+        CopyBlockOutput => "copy_block_output", "Copy block output";
+        RerunBlock => "rerun_block", "Re-run block";
+    }
 }
 
 // Those a key held down runs again each time the system sends it again, as
@@ -63,7 +69,7 @@ pub(crate) const HELD_RUNS_AGAIN: [Action; 4] = [
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 28] = [
+pub(crate) const LATER_ACTIONS: [&str; 24] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -81,11 +87,7 @@ pub(crate) const LATER_ACTIONS: [&str; 28] = [
     "group_8",
     "group_9",
     "zoom_pane",
-    "prev_block",
-    "next_block",
-    "copy_block_output",
     "clear_pane",
-    "rerun_block",
     "find",
     "show_changes",
     "font_bigger",
@@ -168,7 +170,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 28] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 32] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -218,6 +220,11 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 28] {
             Action::ScrollPageDown,
             named(NO_MODIFIER, NamedKey::PageDown),
         ),
+        // The old Flux's.
+        (Action::PrevBlock, named(sibling, NamedKey::ArrowUp)),
+        (Action::NextBlock, named(sibling, NamedKey::ArrowDown)),
+        (Action::CopyBlockOutput, letter(sibling, 'c')),
+        (Action::RerunBlock, letter(leader, 'r')),
     ]
 }
 

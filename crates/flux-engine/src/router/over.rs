@@ -71,6 +71,10 @@ pub(super) fn gives_way_to(state: &mut State, action: Action) {
         | Action::ScrollLineDown
         | Action::ScrollPageUp
         | Action::ScrollPageDown
+        | Action::PrevBlock
+        | Action::NextBlock
+        | Action::CopyBlockOutput
+        | Action::RerunBlock
         | Action::Quit => {
             let _was_open = state.over.close();
         }

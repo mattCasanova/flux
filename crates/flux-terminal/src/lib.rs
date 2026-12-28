@@ -9,6 +9,7 @@ mod input_box;
 mod lost;
 mod marks;
 mod output;
+mod picked;
 mod selected;
 mod setup;
 mod shown;

@@ -18,6 +18,7 @@ use crate::theme_files::ThemeJob;
 
 mod actions;
 mod blink;
+mod block_keys;
 mod block_menu;
 mod clock;
 mod colors;

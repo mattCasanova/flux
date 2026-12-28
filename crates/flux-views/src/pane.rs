@@ -1,4 +1,5 @@
 mod blocks;
+mod picked;
 mod scroll_bar;
 mod stuck;
 
@@ -319,6 +320,7 @@ impl View for PaneView<'_> {
         let grids = self.grids(bounds, context);
         let (rows, input_box) = self.parted(bounds, context);
         list.clip(rows, |list| {
+            picked::draw(self.frame, rows, context, list);
             for grid in grids {
                 list.cell_grid(grid);
             }

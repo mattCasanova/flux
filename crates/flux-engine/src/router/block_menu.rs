@@ -6,13 +6,13 @@ use flux_views::{BlockSpot, Hit};
 use super::{State, over, pointer, scene};
 use crate::constants::{
     BLOCK_COPY_BOTH, BLOCK_COPY_BRANCH, BLOCK_COPY_COMMAND, BLOCK_COPY_FOLDER, BLOCK_COPY_OUTPUT,
+    BLOCK_RUN_AGAIN,
 };
 use crate::contents::blocks;
 use crate::handed::Handed;
 use crate::over::{Deed, Offer, Thing};
 
-// The menu of a block: the old Flux's, on the menu a tab has. "Run again"
-// waits for the keys that work on a block.
+// The menu of a block: the old Flux's, on the menu a tab has.
 //
 // The block the pointer is over, and the button its header shows for that.
 // None while a part holds the pointer, and under anything that lies over
@@ -57,7 +57,15 @@ fn open(state: &mut State, pane: PaneId, block: BlockId, from: Rect) -> bool {
         return false;
     };
     let heads = blocks::heads(&state.contents, pane, block);
-    let parts = vec![texts(pane, block, offers), places(heads)];
+    // Run again where its shell said the line it ran.
+    let again = offers
+        .command
+        .then(|| offer(BLOCK_RUN_AGAIN, Deed::RunAgain(pane, block)));
+    let parts = vec![
+        texts(pane, block, offers),
+        places(heads),
+        again.into_iter().collect(),
+    ];
     state.over.hang(Thing::Block(pane, block), parts, from)
 }
 

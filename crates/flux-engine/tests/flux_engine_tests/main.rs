@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod blink;
+mod block_keys;
 mod block_menu;
 mod box_beside;
 mod box_handover;

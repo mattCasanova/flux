@@ -1,11 +1,13 @@
 mod before;
 mod ran;
+mod walk;
 
 use std::collections::VecDeque;
 use std::iter;
 
 pub(crate) use before::prompt_before;
 pub(crate) use ran::{AtPrompt, Ran, at_prompt};
+pub(crate) use walk::{Walked, walked};
 
 use crate::command::{Command, CommandLine, End, HiddenBytes, Run};
 use crate::line::Line;

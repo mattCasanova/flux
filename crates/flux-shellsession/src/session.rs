@@ -5,7 +5,7 @@ use std::thread;
 
 use flux_math::{RowsUp, TerminalSize};
 use flux_paneframe::{
-    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Selecting,
+    BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, Picking, Selecting,
 };
 use flux_pty::{Pty, Start, Started};
 use flux_shell::Launch;
@@ -220,6 +220,22 @@ impl ShellSession {
     #[must_use]
     pub fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
         self.shared.block_text(prompt, part)
+    }
+
+    // The block a person picks out of its pane's, or steps to, and the
+    // newest whose command has ended. The take after a pick gives the
+    // frame, where that changed.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "one holder is meant: which block is picked is one caller's to say"
+    )]
+    pub fn pick(&mut self, what: Picking) {
+        self.shared.pick(what);
+    }
+
+    #[must_use]
+    pub fn last_ended_block(&self) -> Option<BlockId> {
+        self.shared.last_ended_block()
     }
 
     // How many reads of what its program wrote there have been: a number

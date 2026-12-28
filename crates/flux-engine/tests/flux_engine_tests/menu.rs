@@ -6,6 +6,11 @@ use flux_engine::SAME_PRESS;
 use flux_input::Input;
 use flux_keys::{Action, Keymap};
 
+// While a program has the keys, the key of each of these is the program's,
+// and the line says why it did nothing (`block_keys.rs` holds what each
+// does).
+const SAY_WHY_NOT: [Action; 2] = [Action::CopyBlockOutput, Action::RerunBlock];
+
 #[test]
 fn a_line_picked_in_the_menu_bar_does_what_its_key_does() {
     for action in Action::ALL {
@@ -16,6 +21,10 @@ fn a_line_picked_in_the_menu_bar_does_what_its_key_does() {
             by_menu.pick(*action, handed(Instant::now())),
             "{action:?} draws"
         );
+        if SAY_WHY_NOT.contains(action) {
+            assert_ne!(by_menu.drawn(), by_key.drawn(), "{action:?} says why");
+            continue;
+        }
         assert_eq!(by_menu.drawn(), by_key.drawn(), "{action:?}");
         assert_eq!(by_menu.quitting(), by_key.quitting(), "{action:?}");
         assert_eq!(by_menu.tabs(), by_key.tabs(), "{action:?}");

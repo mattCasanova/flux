@@ -3,11 +3,12 @@ use std::mem;
 use flux_blocks::{Block, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold};
 use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Latest, Selecting};
+use flux_paneframe::{Facts, Latest, Picking, Selecting};
 
 use crate::cuts::Prompt;
 use crate::marks::Marks;
 use crate::output::Output;
+use crate::picked;
 use crate::setup::TerminalSetup;
 
 // What makes one pane's shell, joined, with no thread and no lock:
@@ -161,6 +162,19 @@ impl Terminal {
     pub fn block_text(&self, prompt: BlockId, part: BlockPart) -> Option<BlockText> {
         self.output
             .of_a_block(|column| column.block_text(prompt, part))
+    }
+
+    // The block a person picks out of those it shows, or steps to. The take
+    // after gives a frame where that is another, or the view moved to it.
+    pub fn pick(&mut self, what: Picking) {
+        self.changed |= self.output.pick(what);
+    }
+
+    // The newest block whose command has ended, by its prompt's name. None
+    // where there is none, and behind the alternate screen.
+    #[must_use]
+    pub fn last_ended_block(&self) -> Option<BlockId> {
+        self.output.of_a_block(picked::last_ended)
     }
 
     // What has left the screen, a block for each prompt and each command

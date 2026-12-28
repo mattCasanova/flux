@@ -47,6 +47,9 @@ pub const MENUS: [Menu; 7] = [
             Entry::Action(Action::Cut),
             Entry::Action(Action::Copy),
             Entry::Action(Action::Paste),
+            Entry::Separator,
+            Entry::Action(Action::CopyBlockOutput),
+            Entry::Action(Action::RerunBlock),
         ],
     },
     Menu {
@@ -78,6 +81,9 @@ pub const MENUS: [Menu; 7] = [
             Entry::Action(Action::FocusPaneRight),
             Entry::Action(Action::FocusPaneUp),
             Entry::Action(Action::FocusPaneDown),
+            Entry::Separator,
+            Entry::Action(Action::PrevBlock),
+            Entry::Action(Action::NextBlock),
         ],
     },
     Menu {
