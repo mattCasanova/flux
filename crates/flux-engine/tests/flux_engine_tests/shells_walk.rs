@@ -163,6 +163,15 @@ const FOOT_EVERY: usize = 47;
 // Those of a line being typed, all of them now and then.
 const EDITS: [Action; 4] = [Action::Copy, Action::Cut, Action::Undo, Action::Redo];
 const EDITS_EVERY: usize = 23;
+// Those that scroll the pane in focus, all four now and then: up first, so
+// there is somewhere to come down from.
+const SCROLLS: [Action; 4] = [
+    Action::ScrollPageUp,
+    Action::ScrollLineUp,
+    Action::ScrollLineDown,
+    Action::ScrollPageDown,
+];
+const SCROLLS_EVERY: usize = 29;
 // The settings page is opened and closed again now and then, and not by the
 // dice: its pane has no shell, which every check after a step would take
 // for a pane left without one.
@@ -245,6 +254,7 @@ const LEAST_ENDS_FOUND_EACH_WAY: usize = 20;
 // a pane often enough: the three walks scroll a pane 11, 17 and 11
 // times.
 const LEAST_WHEELS_OVER_A_PANE: usize = 10;
+const LEAST_KEYS_THAT_SCROLLED: usize = 10;
 // And of the panes a wheel turned, some are typed to after, or
 // pasted to: the three walks put 4, 9 and 6 views at rest so.
 const LEAST_VIEWS_RESTED: usize = 3;
@@ -364,6 +374,7 @@ struct Walk {
     pointer: Option<Point>,
     // How many turns of the wheel scrolled a pane.
     wheels_over_a_pane: usize,
+    keys_scrolled_a_pane: usize,
     // The panes a wheel has scrolled since they were last typed to:
     // the next thing typed to one puts its view at rest.
     wheel_turned: HashSet<PaneId>,
@@ -431,6 +442,7 @@ impl Walk {
             ends_found_at_news: 0,
             pointer: None,
             wheels_over_a_pane: 0,
+            keys_scrolled_a_pane: 0,
             wheel_turned: HashSet::new(),
             rests: 0,
             pasting: false,
@@ -639,10 +651,27 @@ impl Walk {
             zoom: 1.0,
         };
         let before = (action == Action::Paste).then(|| self.before_a_paste());
+        let focus = self.router.tabs().current_tab().map(Tab::focus);
         self.router.run(action, handed);
         if let Some(before) = before {
             self.check_the_paste(&before);
         }
+        if SCROLLS.contains(&action) {
+            self.check_the_scroll_key(focus);
+        }
+    }
+
+    // A key that scrolls is a turn of the wheel over the pane in focus, and
+    // over no other.
+    fn check_the_scroll_key(&mut self, focus: Option<PaneId>) {
+        let scrolled = self.shells.scrolled().into_iter();
+        let scrolled: Vec<PaneId> = scrolled.map(|(pane, _)| pane).collect();
+        assert!(scrolled.len() <= 1, "one key scrolled {scrolled:?}");
+        for pane in &scrolled {
+            assert_eq!(Some(*pane), focus, "a key scrolled a pane not in focus");
+        }
+        self.keys_scrolled_a_pane += scrolled.len();
+        self.wheel_turned.extend(scrolled);
     }
 
     fn pick(&mut self, action: Action) {
@@ -1175,6 +1204,12 @@ impl Walk {
                 self.check(&format!("{when}, {action:?}"));
             }
         }
+        if step.is_multiple_of(SCROLLS_EVERY) {
+            for action in SCROLLS {
+                self.run(action);
+                self.check(&format!("{when}, {action:?}"));
+            }
+        }
         if step.is_multiple_of(SETTINGS_EVERY) {
             self.the_settings_page_comes_and_goes(when);
             self.check(&format!("{when}, the settings page come and gone"));
@@ -1658,6 +1693,11 @@ impl Walk {
             self.wheels_over_a_pane
         );
         assert!(
+            self.keys_scrolled_a_pane > LEAST_KEYS_THAT_SCROLLED,
+            "a key scrolled a pane: {}",
+            self.keys_scrolled_a_pane
+        );
+        assert!(
             self.rests >= LEAST_VIEWS_RESTED,
             "what was typed put a view the wheel had turned at rest: {}",
             self.rests
@@ -1789,7 +1829,8 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                 || ACTIONS.contains(action)
                 || OVER.contains(action)
                 || FOOT.contains(action)
-                || EDITS.contains(action),
+                || EDITS.contains(action)
+                || SCROLLS.contains(action),
             "{action:?} is not in the walk"
         );
     }

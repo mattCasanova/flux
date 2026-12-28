@@ -37,6 +37,7 @@ mod pointer;
 mod rail;
 mod refusal;
 mod scene;
+mod scroll_keys;
 mod selecting;
 mod state;
 mod tab_buttons;

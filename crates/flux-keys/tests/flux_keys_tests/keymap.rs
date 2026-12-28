@@ -301,6 +301,28 @@ fn a_line_that_cannot_be_used_is_named_and_the_rest_still_applies() {
     );
 }
 
+// With no leader, so on a Mac and on Linux alike.
+#[test]
+fn the_keys_that_scroll_are_the_old_flux_s_and_can_be_set_in_the_settings_file() {
+    for is_mac in [true, false] {
+        let keymap = Keymap::defaults_for(is_mac);
+        for (action, spelled) in [
+            (Action::ScrollLineUp, "alt+up"),
+            (Action::ScrollLineDown, "alt+down"),
+            (Action::ScrollPageUp, "pageup"),
+            (Action::ScrollPageDown, "pagedown"),
+        ] {
+            assert_eq!(keymap.chord_for(action), Some(chord(spelled)), "{spelled}");
+        }
+    }
+    let (keymap, problems) = overridden(&[("scroll_page_up", "shift+pageup")]);
+    assert_eq!(said(&problems), [""; 0]);
+    assert_eq!(
+        keymap.chord_for(Action::ScrollPageUp),
+        Some(chord("shift+pageup"))
+    );
+}
+
 #[test]
 fn an_action_the_old_flux_had_waits_and_is_no_mistake() {
     let (keymap, problems) = overridden(&[("new_group", "cmd+g"), ("open_config", "cmd+k")]);

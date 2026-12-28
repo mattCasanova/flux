@@ -4,7 +4,7 @@ use flux_keys::Action;
 use flux_mux::{Axis, Step, Toward};
 use flux_views::MainArea;
 
-use super::{State, editing, foot, over, page, paste, refusal, scene, way_out};
+use super::{State, editing, foot, over, page, paste, refusal, scene, scroll_keys, way_out};
 use crate::handed::Handed;
 use crate::typing::Undoing;
 
@@ -39,6 +39,10 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::Copy => editing::copy(state, handed.now),
         Action::Paste => paste::paste(state, handed.now),
         Action::OpenSettings => page::open(state, handed.now),
+        Action::ScrollLineUp => scroll_keys::by_lines(state, 1.0),
+        Action::ScrollLineDown => scroll_keys::by_lines(state, -1.0),
+        Action::ScrollPageUp => scroll_keys::by_pages(state, 1.0),
+        Action::ScrollPageDown => scroll_keys::by_pages(state, -1.0),
     }
 }
 

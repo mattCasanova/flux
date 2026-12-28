@@ -42,12 +42,18 @@ actions! {
         OpenSettings => "open_settings", "Settings";
         Quit => "quit", "Quit Flux";
     }
+    Scroll: "Scroll" {
+        ScrollLineUp => "scroll_line_up", "Scroll up one line";
+        ScrollLineDown => "scroll_line_down", "Scroll down one line";
+        ScrollPageUp => "scroll_page_up", "Scroll up one page";
+        ScrollPageDown => "scroll_page_down", "Scroll down one page";
+    }
 }
 
 // The old Flux's actions this one does not have yet. A `[keys]` line
 // naming one is no mistake: it waits for the action. Each leaves this
 // list for the table above when it comes.
-pub(crate) const LATER_ACTIONS: [&str; 32] = [
+pub(crate) const LATER_ACTIONS: [&str; 28] = [
     "rename_tab",
     "new_group",
     "next_group",
@@ -71,10 +77,6 @@ pub(crate) const LATER_ACTIONS: [&str; 32] = [
     "clear_pane",
     "rerun_block",
     "find",
-    "scroll_line_up",
-    "scroll_line_down",
-    "scroll_page_up",
-    "scroll_page_down",
     "show_changes",
     "font_bigger",
     "font_smaller",
@@ -116,6 +118,19 @@ const CONTROL: Modifiers = Modifiers {
     super_key: false,
 };
 
+const ALT: Modifiers = Modifiers {
+    shift: false,
+    control: false,
+    alt: true,
+    super_key: false,
+};
+const NO_MODIFIER: Modifiers = Modifiers {
+    shift: false,
+    control: false,
+    alt: false,
+    super_key: false,
+};
+
 const fn letter(held: Modifiers, key: char) -> Chord {
     Chord::new(held, KeySpec::Char(key))
 }
@@ -143,7 +158,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 24] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 28] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -185,6 +200,14 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 24] {
         (Action::PickTheme, letter(sibling, 'k')),
         (Action::OpenSettings, letter(settings, ',')),
         (Action::Quit, letter(leader, 'q')),
+        // The old Flux's, on a Mac and on Linux alike.
+        (Action::ScrollLineUp, named(ALT, NamedKey::ArrowUp)),
+        (Action::ScrollLineDown, named(ALT, NamedKey::ArrowDown)),
+        (Action::ScrollPageUp, named(NO_MODIFIER, NamedKey::PageUp)),
+        (
+            Action::ScrollPageDown,
+            named(NO_MODIFIER, NamedKey::PageDown),
+        ),
     ]
 }
 

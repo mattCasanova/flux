@@ -64,6 +64,10 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::PickTheme, "pick_theme"),
         (Action::OpenSettings, "open_settings"),
         (Action::Quit, "quit"),
+        (Action::ScrollLineUp, "scroll_line_up"),
+        (Action::ScrollLineDown, "scroll_line_down"),
+        (Action::ScrollPageUp, "scroll_page_up"),
+        (Action::ScrollPageDown, "scroll_page_down"),
     ];
     for (action, name) in names {
         assert_eq!(action.name(), name);

@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_blocks::{Blank, HiddenBytes, Run, Strip, Stuck};
+use flux_blocks::{Blank, HiddenBytes, Run, Strip, Stuck, Through};
 use flux_cells::{Cursor, Row};
 use flux_math::{GridSize, RowPart, RowsDown, RowsTall};
 
@@ -34,6 +34,9 @@ use crate::reply::Reply;
 // The box a line is typed in has room at the pane's foot, where there is
 // one, and the rows end above it: one is cut there as at a pane's foot.
 //
+// A view scrolled says how far through all there is it stands, and one at
+// rest says nothing of it.
+//
 // The cursor is where it is drawn, its row counted from the
 // frame's top, where there is one: what shows words of Flux's own
 // in a pane (why no shell could be started) has none, and nor has a
@@ -50,6 +53,7 @@ pub struct PaneFrame {
     strip_height: RowsTall,
     stuck: Option<Stuck>,
     blank: Option<Blank>,
+    through: Option<Through>,
     typed: Vec<Range<usize>>,
     selected: Vec<(usize, Range<u16>)>,
     input_box: Option<BoxRoom>,
@@ -79,6 +83,7 @@ impl PaneFrame {
             strip_height: RowsTall::NONE,
             stuck: None,
             blank: None,
+            through: None,
             typed: Vec::new(),
             selected: Vec::new(),
             input_box: None,
@@ -137,6 +142,16 @@ impl PaneFrame {
     #[must_use]
     pub const fn blank(&self) -> Option<Blank> {
         self.blank
+    }
+
+    #[must_use]
+    pub fn with_through(self, through: Option<Through>) -> Self {
+        Self { through, ..self }
+    }
+
+    #[must_use]
+    pub const fn through(&self) -> Option<Through> {
+        self.through
     }
 
     // Which of its rows are lines typed at a prompt, top first.

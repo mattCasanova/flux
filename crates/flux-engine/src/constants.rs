@@ -104,6 +104,9 @@ pub(crate) const SETTINGS_NOT_SPLIT: &str = "the settings page is not split";
 // row. (A wheel that says how far it moved, a trackpad, goes that
 // far.)
 pub(crate) const ROWS_A_NOTCH: f32 = 1.0;
+// As many notches of the wheel a key that scrolls a page turns the settings
+// page, which says no height of its own.
+pub(crate) const PAGE_KEY_NOTCHES: f32 = 10.0;
 // The most arrows one turn of the wheel is sent as, to a program
 // on the alternate screen: no wheel turns as far at once, and a
 // number past it is not sent a program as megabytes of keys.

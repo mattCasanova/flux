@@ -19,6 +19,7 @@ mod padding;
 mod pane;
 mod root;
 mod rows;
+mod scroll_bar;
 mod seam;
 mod settings_page;
 mod sidebar;

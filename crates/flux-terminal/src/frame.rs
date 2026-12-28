@@ -127,6 +127,21 @@ impl Under {
         column.is_above(top, self.rest(column)).then_some(top)
     }
 
+    // As `frame`, of a view scrolled there, which says how far through.
+    pub(crate) fn scrolled_frame(
+        &self,
+        column: &Column<'_>,
+        top: ViewTop,
+        taken: Option<&Range<Place>>,
+    ) -> Shown {
+        let Shown { frame, starts } = self.frame(column, top, taken);
+        let through = column.through(top, self.room);
+        Shown {
+            frame: frame.with_through(Some(through)),
+            starts,
+        }
+    }
+
     // What a pane shows with its top there. It is never fewer rows than
     // cover the pane, but with a blank in it: where the column ends sooner,
     // those under it are empty. The cursor is in the frame only where its row is in view,

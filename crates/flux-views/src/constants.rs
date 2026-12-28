@@ -190,6 +190,13 @@ pub(crate) const CELLS_ASKED_AT_ONCE: usize = 1_000;
 pub(crate) const HEADER_BRANCH: [&str; 2] = ["git:(", ")"];
 // And round how long a command took, as Warp does (Matt, 2026-12-28).
 pub(crate) const HEADER_TIME: [&str; 2] = ["(", ")"];
+
+// A pane's scroll bar: in the room a header's button leaves at the pane's
+// edge, so neither is over the other. A thumb is never too short to see.
+pub(crate) const SCROLL_BAR_WIDTH: f32 = 3.0;
+pub(crate) const SCROLL_BAR_INSET: f32 = 1.0;
+pub(crate) const SCROLL_BAR_LEAST: f32 = 16.0;
+
 // The old Flux's, of its line over a command that did not fail.
 pub(crate) const HEADER_LINE_ALPHA: f32 = 0.5;
 // How a command's time is said.

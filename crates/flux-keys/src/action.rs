@@ -74,4 +74,5 @@ pub enum Category {
     Panes,
     Edit,
     View,
+    Scroll,
 }

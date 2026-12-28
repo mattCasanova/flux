@@ -153,7 +153,14 @@ mod tests {
         let keymap = Keymap::defaults_for(true);
         for action in Action::ALL {
             let chord = keymap.chord_for(*action).expect("each has a default");
-            assert!(chord.modifiers.super_key, "{action:?} leads with Cmd");
+            if !chord.modifiers.super_key {
+                assert!(
+                    action.name().starts_with("scroll_"),
+                    "{action:?} leads with Cmd"
+                );
+                assert!(key_equivalent(&keymap, *action).is_none(), "{action:?}");
+                continue;
+            }
             assert!(
                 accelerator(chord).is_ok(),
                 "{action:?}: {}",

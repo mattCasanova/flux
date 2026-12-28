@@ -308,7 +308,7 @@ impl Output {
         match (in_front, self.scrolled) {
             (Screen::Main, Some(top)) => {
                 let under = Under::of(&self.screen, self.laid());
-                under.frame(&under.column(&self.scrollback), top, taken)
+                under.scrolled_frame(&under.column(&self.scrollback), top, taken)
             }
             (Screen::Main, None) => {
                 Under::frame_at_rest(&self.screen, self.laid(), &self.scrollback, taken)

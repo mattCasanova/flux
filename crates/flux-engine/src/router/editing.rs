@@ -90,8 +90,9 @@ pub(super) fn undo(state: &mut State, undoing: Undoing) {
 }
 
 // Whether an action has nothing to act on, and its key is then typed: the move
-// to another pane where there is one alone, and an undo while a program has
-// the keys. The old Flux's rule.
+// to another pane where there is one alone, an undo while a program has
+// the keys, and a key that scrolls wherever a pane's box has not got them.
+// The old Flux's rule.
 pub(super) fn declines(state: &State, action: Action) -> bool {
     match action {
         Action::FocusPaneLeft
@@ -103,6 +104,11 @@ pub(super) fn declines(state: &State, action: Action) -> bool {
             .is_some_and(|tab| tab.pane_ids().len() == 1),
         Action::Undo | Action::Redo => keys::pane_with_the_keys(state)
             .is_some_and(|pane| !selected::box_has_the_keys(&state.contents, pane)),
+        Action::ScrollLineUp
+        | Action::ScrollLineDown
+        | Action::ScrollPageUp
+        | Action::ScrollPageDown => !keys::pane_with_the_keys(state)
+            .is_some_and(|pane| selected::box_has_the_keys(&state.contents, pane)),
         _ => false,
     }
 }

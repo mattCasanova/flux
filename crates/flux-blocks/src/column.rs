@@ -9,6 +9,7 @@ use crate::line::Line;
 use crate::scrollback::Scrollback;
 use crate::strip::Strip;
 use crate::stuck::{Sticking, Stuck};
+use crate::through::Through;
 use crate::view_top::ViewTop;
 use crate::wrap::wrap;
 
@@ -264,6 +265,21 @@ impl<'a> Column<'a> {
     #[must_use]
     pub fn is_above(&self, top: ViewTop, other: ViewTop) -> bool {
         self.at(top).is_above(self.at(other))
+    }
+
+    // Of a view this tall with its top there. By the lines' numbers, so it
+    // is the same whichever of them have left the screen.
+    #[must_use]
+    pub fn through(&self, top: ViewTop, room: RowsTall) -> Through {
+        let first = self.chunks.place(0, 0).line;
+        let end = self.chunks.place(self.chunks.end(), 0);
+        let above = |of: ViewTop| of.place.line.saturating_sub(first);
+        let at_rest = above(self.rest(room));
+        Through {
+            above: above(top).min(at_rest),
+            at_rest,
+            lines: (end.line + usize::from(end.cells > 0)).saturating_sub(first),
+        }
     }
 
     fn prompts_above(&self, chunk: usize) -> impl Iterator<Item = Prompted<'a>> {

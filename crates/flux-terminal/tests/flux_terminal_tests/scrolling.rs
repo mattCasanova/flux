@@ -1,5 +1,5 @@
 use flux_math::{RowPart, RowsUp};
-use flux_paneframe::{Mouse, PaneFrame, Screen};
+use flux_paneframe::{Mouse, PaneFrame, Screen, Through};
 use flux_terminal::{Terminal, TerminalSetup};
 
 use crate::helpers::{palette, size, terminal};
@@ -403,4 +403,27 @@ fn every_take_says_which_screen_is_in_front_and_what_was_asked_of_the_mouse_and_
     assert_eq!(asked.in_front, Screen::Alternate);
     assert_eq!((asked.mouse, asked.mouse_sgr), (Mouse::Presses, false));
     assert!(!asked.alternate_scroll);
+}
+
+// For a bar at its pane's edge. Five lines, of which a view at rest has two
+// above it.
+#[test]
+fn a_view_scrolled_says_how_far_through_the_lines_it_is_and_one_at_rest_says_nothing() {
+    let mut terminal = five_lines();
+    let through = |above| {
+        Some(Through {
+            above,
+            at_rest: 2,
+            lines: 5,
+        })
+    };
+    let one_up = up(&mut terminal, 1.0).expect("the view moved");
+    assert_eq!(one_up.through(), through(1));
+    let at_the_top = up(&mut terminal, 5.0).expect("the view moved");
+    assert_eq!(at_the_top.through(), through(0));
+    let at_rest = up(&mut terminal, -50.0).expect("the view moved");
+    assert_eq!(at_rest.through(), None);
+    assert_eq!(terminal.feed(b"\x1b[?1049h"), b"");
+    let alternate = terminal.latest().frame.expect("another screen");
+    assert_eq!(alternate.through(), None, "nothing is kept behind it");
 }

@@ -46,6 +46,7 @@ mod program_copies;
 mod quitting;
 mod recalling;
 mod saved;
+mod scroll_keys;
 mod seam;
 mod search;
 mod selecting;

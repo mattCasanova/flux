@@ -1,4 +1,4 @@
-use flux_blocks::{Column, CommandLine, End, Scrollback, ViewTop, wrap};
+use flux_blocks::{Column, CommandLine, End, Scrollback, Through, ViewTop, wrap};
 use flux_cells::Row;
 use flux_math::{RowPart, RowsTall, RowsUp};
 
@@ -554,4 +554,61 @@ fn moving_through_any_lines_at_any_width_lands_on_the_row_that_many_away() {
             );
         }
     }
+}
+
+// Ten lines kept and two rows under them, in a view of three rows: at rest
+// its top is in the tenth line.
+#[test]
+fn a_view_says_how_far_through_the_lines_it_is() {
+    let mut kept = Scrollback::new(100);
+    kept.keep(&numbered(0, 10));
+    let under = numbered(10, 12);
+    let column = kept.column(&under, 20);
+    let room = RowsTall::of_rows(3);
+    let rest = column.rest(room);
+    let through = |above| Through {
+        above,
+        at_rest: 9,
+        lines: 12,
+    };
+    assert_eq!(column.through(rest, room), through(9));
+    assert_eq!(column.through(up(&column, rest, 4.0), room), through(5));
+    assert_eq!(column.through(by(&column, rest, 100.0), room), through(0));
+}
+
+// A line is one however many rows it wraps to, and whether or not it has
+// left the screen: so two terminals that show the same say the same.
+#[test]
+fn how_far_through_is_counted_in_lines_whichever_of_them_are_kept() {
+    let room = RowsTall::of_rows(2);
+    let (kept, under) = seven_rows();
+    let column = kept.column(&under, 3);
+    let in_the_long_line = up(&column, column.rest(room), 3.0);
+    assert_eq!(first(&column, in_the_long_line), wrapping("def"));
+    let said = column.through(in_the_long_line, room);
+    assert_eq!(
+        said,
+        Through {
+            above: 1,
+            at_rest: 3,
+            lines: 5
+        }
+    );
+    let none_kept = Scrollback::new(100);
+    let mut all = vec![Row::from("one")];
+    all.extend([wrapping("abc"), wrapping("def"), Row::from("gh")]);
+    all.extend(rows(["two", "x", "y"]));
+    let on_screen = none_kept.column(&all, 3);
+    let in_it_too = up(&on_screen, on_screen.rest(room), 3.0);
+    assert_eq!(on_screen.through(in_it_too, room), said);
+}
+
+// With nothing above where it rests a view has nowhere to be scrolled to.
+#[test]
+fn a_column_that_fits_its_view_has_nothing_above_its_rest() {
+    let (kept, under) = seven_rows();
+    let column = kept.column(&under, 3);
+    let room = RowsTall::of_rows(10);
+    let said = column.through(column.rest(room), room);
+    assert_eq!((said.above, said.at_rest, said.lines), (0, 0, 5));
 }

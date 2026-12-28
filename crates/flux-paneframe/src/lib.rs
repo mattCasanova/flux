@@ -13,6 +13,7 @@ pub use facts::{Facts, ProgramSays};
 pub use flux_blocks::{
     Blank, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, By, Changed, ChangesTold,
     Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes, Run, Runs, Strip, Stuck,
+    Through,
 };
 pub use frame::{Latest, PaneFrame, RowRun};
 pub use input_box::{BoxRoom, BoxStands};
