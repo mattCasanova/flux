@@ -153,7 +153,7 @@ fn draw(folder: &Path) -> Result<(), Box<dyn Error>> {
         sidebar: &sidebar,
         main_area: &main_area,
         window_buttons_width: BUTTONS_WIDTH,
-        foot_is: flux_views::FootIs::Shown,
+        foot_is: flux_views::FootIs::Shown(flux_views::FootLook::Colorful),
         zoom: 1.0,
     };
     let given = given();

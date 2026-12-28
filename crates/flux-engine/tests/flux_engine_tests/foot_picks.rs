@@ -20,7 +20,10 @@ const STRIP: f32 = 46.0;
 
 // At a prompt in `/work` on `main`, which the strip says.
 fn at_work() -> Pane {
-    let mut pane = Pane::started(Footer { show: true });
+    let mut pane = Pane::started(Footer {
+        show: true,
+        muted: false,
+    });
     pane.writes(&[in_folder("/work"), opens()].concat());
     pane.passes(ASKS_AFTER);
     assert_eq!(pane.sent(), [hand_back_bytes(1, None)]);

@@ -46,6 +46,7 @@ pub(crate) const SCROLLBACK: &str = "scrollback";
 pub(crate) const LINES: &str = "lines";
 pub(crate) const FOOTER: &str = "footer";
 pub(crate) const SHOW: &str = "show";
+pub(crate) const MUTED: &str = "muted";
 pub(crate) const KEYS: &str = "keys";
 pub(crate) const UI: &str = "ui";
 pub(crate) const UI_SIZE: &str = "font_size";
@@ -137,6 +138,7 @@ settings! {
         least: 0, most: SCROLLBACK_LINES_MOST, default: SCROLLBACK_LINES_DEFAULT
     };
     FOOTER_SHOW = [FOOTER] SHOW: OnOrOff { default: true };
+    FOOTER_MUTED = [FOOTER] MUTED: OnOrOff { default: false };
     UI_FONT_SIZE = [UI] UI_SIZE: Number { least: 9.0, most: 24.0, default: 13.0 };
     UI_FONT_FAMILY = [UI] UI_FAMILY: Text { default: "" };
     UI_FONT_WEIGHT = [UI] UI_WEIGHT: Choice<UiWeight> {

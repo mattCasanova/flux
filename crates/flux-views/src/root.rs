@@ -200,12 +200,19 @@ impl Root<'_> {
         )
     }
 
+    const fn strip(self) -> Option<FootStrip> {
+        match self.foot_is {
+            FootIs::Shown(look) => Some(FootStrip { look }),
+            FootIs::Off | FootIs::Away => None,
+        }
+    }
+
     // At the foot of that, where it leaves the panes room enough: a
     // window dragged shorter has none.
     fn foot(self, bounds: Rect) -> Option<Rect> {
         let beside = self.beside_the_sidebar(bounds);
         let above = beside.size.height - FOOT_HEIGHT;
-        (self.foot_is == FootIs::Shown && above >= FOOT_LEAST_ABOVE).then(|| {
+        (self.strip().is_some() && above >= FOOT_LEAST_ABOVE).then(|| {
             Rect::new(
                 beside.origin.x,
                 beside.origin.y + above,
@@ -276,8 +283,8 @@ impl View for Root<'_> {
         let below = with_pointer(hit.is_none() && context.over.is_none());
         self.draw_title_bar(layout.title_bar, below, list);
         self.main_area.draw(layout.main, below, list);
-        if let Some(foot) = layout.foot {
-            FootStrip.draw(foot, below, list);
+        if let (Some(foot), Some(strip)) = (layout.foot, self.strip()) {
+            strip.draw(foot, below, list);
         }
         // After the main area, which a rail that is open lies over.
         if let Some(sidebar) = layout.sidebar {
@@ -341,9 +348,8 @@ impl View for Root<'_> {
                     .and_then(|sidebar| self.sidebar.hit(sidebar, context, at))
             })
             .or_else(|| {
-                layout
-                    .foot
-                    .and_then(|foot| FootStrip.hit(foot, context, at))
+                let strip = self.strip()?;
+                layout.foot.and_then(|foot| strip.hit(foot, context, at))
             })
             .or_else(|| self.main_area.hit(layout.main, context, at))
     }

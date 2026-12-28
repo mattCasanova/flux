@@ -4,6 +4,7 @@
 
 mod cursor;
 mod folder;
+mod footer;
 mod option_as_alt;
 mod read;
 mod scrollback;

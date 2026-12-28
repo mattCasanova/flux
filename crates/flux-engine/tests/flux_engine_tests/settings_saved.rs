@@ -73,7 +73,10 @@ fn read(size: f32, strip: bool) -> News {
                 size,
                 ..TERMINAL_FONT
             }),
-            footer: Footer { show: strip },
+            footer: Footer {
+                show: strip,
+                muted: false,
+            },
             ..at_the_start()
         },
         theme: Box::new(default_theme()),

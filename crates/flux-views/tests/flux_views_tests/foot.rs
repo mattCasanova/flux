@@ -19,7 +19,7 @@ const ROOT: Root<'static> = Root {
     sidebar: &Sidebar::new(SidebarForm::Full, 230.0),
     main_area: &MainArea::new(Padding::NONE),
     window_buttons_width: 78.0,
-    foot_is: flux_views::FootIs::Shown,
+    foot_is: flux_views::FootIs::Shown(flux_views::FootLook::Colorful),
     zoom: 1.0,
 };
 // 46 points at the window's foot, beside the sidebar.
@@ -310,6 +310,47 @@ fn it_says_what_is_changed_after_the_branch_with_what_was_added_and_removed_in_t
         .skip(2)
         .collect();
     assert_eq!(texts, [(454.0, own), (480.0, green), (506.0, red)]);
+}
+
+// A setting (Matt, 2026-12-28): the sidebar's gray for the words and the
+// icons, the thin rule's for the edge, and the lines changed still in color.
+#[test]
+fn a_muted_strip_is_gray_but_for_what_was_added_and_removed() {
+    let muted = Root {
+        foot_is: flux_views::FootIs::Shown(flux_views::FootLook::Muted),
+        ..ROOT
+    };
+    let says = with(in_a_repository(), changed(3, 58, 9));
+    let theme = given().theme;
+    let [red, green, gray] = [theme.ansi[1], theme.ansi[2], theme.ui.tab_text];
+    assert_ne!(gray, theme.ui.footer_button);
+    let edged = |color: Color| Some(Outline { width: 1.0, color });
+    let buttons = |pointer: Option<Point>| -> Vec<_> {
+        let list = drawn_in(muted, WINDOW, &says, pointer);
+        let in_it = list.shaped().filter(|(at, ..)| STRIP.contains(at.origin));
+        in_it.map(|(_, _, edge)| edge).collect()
+    };
+    assert_eq!(buttons(None), [edged(theme.ui.divider); 3]);
+    assert_eq!(
+        buttons(Some(ON_THE_FOLDER)),
+        [
+            edged(gray),
+            edged(theme.ui.divider),
+            edged(theme.ui.divider)
+        ]
+    );
+    let list = drawn_in(muted, WINDOW, &says, None);
+    let icons = list.icons().filter(|(_, at, _)| STRIP.contains(at.origin));
+    assert_eq!(
+        icons.map(|(.., color)| color).collect::<Vec<_>>(),
+        [gray; 3]
+    );
+    let texts = list.texts().filter(|text| STRIP.contains(text.origin));
+    assert_eq!(
+        texts.map(|text| text.color).collect::<Vec<_>>(),
+        [gray, gray, gray, green, red]
+    );
+    assert_eq!(muted.panes_room(WINDOW), ROOT.panes_room(WINDOW));
 }
 
 #[test]

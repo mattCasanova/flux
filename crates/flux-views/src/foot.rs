@@ -50,14 +50,27 @@ pub enum FootIs {
     // Asked for, and away while the program in focus has the whole screen:
     // the panes have its room.
     Away,
-    Shown,
+    Shown(FootLook),
+}
+
+// How the strip's buttons are drawn, which is a setting (Matt, 2026-12-28).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FootLook {
+    // In the theme's own color for them.
+    #[default]
+    Colorful,
+    // In the sidebar's gray, with the thin rule's for their edge. What was
+    // added and removed keep their colors in both.
+    Muted,
 }
 
 // The old Flux's strip of buttons at the window's foot, which is its
 // bounds: the folder of the pane in focus and its branch, so a box need
 // say neither. A shell that has not said its folder has no button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct FootStrip;
+pub(crate) struct FootStrip {
+    pub(crate) look: FootLook,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Chip {
@@ -182,14 +195,20 @@ impl View for FootStrip {
         let theme = context.theme;
         // The main area's ground ends above it.
         list.rect(bounds, theme.background);
-        let color = theme.ui.footer_button;
+        let (color, at_rest) = match self.look {
+            FootLook::Colorful => {
+                let own = theme.ui.footer_button;
+                (own, own.with_alpha(FOOT_EDGE))
+            }
+            FootLook::Muted => (theme.ui.tab_text, theme.ui.divider),
+        };
         for Chip { part, words, at } in chips(bounds, context) {
             let is_under =
                 is_a_button(part) && context.pointer.is_some_and(|pointer| at.contains(pointer));
             let (strength, edge) = if is_under {
                 (FOOT_HOVER_LIFT, color)
             } else {
-                (FOOT_LIFT, color.with_alpha(FOOT_EDGE))
+                (FOOT_LIFT, at_rest)
             };
             let outline = Outline {
                 width: LINE,

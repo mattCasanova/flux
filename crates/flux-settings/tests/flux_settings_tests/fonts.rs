@@ -18,7 +18,7 @@ fn on(terminal: &str, interface: &str) -> Config {
 }
 
 fn shown(setting: Setting, config: &Config) -> Control {
-    let section = if setting == Setting::Font { 0 } else { 4 };
+    let section = if setting == Setting::Font { 0 } else { 5 };
     let all = rows(section, config);
     let row = all.iter().find(|row| row.setting == setting);
     row.map_or_else(

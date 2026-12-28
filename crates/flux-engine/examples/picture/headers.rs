@@ -27,6 +27,8 @@ pub(crate) const TALL: &str = "-tall";
 // keyboard.
 pub(crate) const BOX: &str = "box";
 const BOX_EMPTY: &str = "box-empty";
+// The same, with the strip's buttons in gray.
+pub(crate) const BOX_MUTED: &str = "box-muted";
 pub(crate) const BOX_RUNNING: &str = "box-running";
 const BOX_LINES: &str = "box-lines";
 const BOX_WRAPPED: &str = "box-wrapped";
@@ -65,7 +67,7 @@ const BEFORE: [(&str, u64); 8] = [
     ("git pull --rebase", 1),
 ];
 const A_DAY: u64 = 86_400;
-pub(crate) const SCENES: [&str; 16] = [
+pub(crate) const SCENES: [&str; 17] = [
     BOX_HISTORY,
     BOX_SEARCH,
     BOX_COLORS,
@@ -76,6 +78,7 @@ pub(crate) const SCENES: [&str; 16] = [
     PANES,
     BOX,
     BOX_EMPTY,
+    BOX_MUTED,
     BOX_RUNNING,
     BOX_LINES,
     BOX_WRAPPED,
@@ -301,7 +304,7 @@ pub(crate) fn sessions(scene: &str) -> Vec<Session> {
             ]
             .concat(),
         )],
-        BOX_EMPTY => {
+        BOX_EMPTY | BOX_MUTED => {
             let opened = Piece {
                 written: [&mark("F", &format!("folder={PROJECT};")), &*prompt()].concat(),
                 branch: Some(MAIN),
@@ -360,7 +363,7 @@ pub(crate) fn steps(scene: &str, cell_height: f32) -> Vec<Step> {
         ],
         PANES | BOX_PANES => vec![Step::Run(Action::SplitRight)],
         BOX => keys_of(HALF_TYPED),
-        BOX_EMPTY => vec![Step::Count(CHANGED)],
+        BOX_EMPTY | BOX_MUTED => vec![Step::Count(CHANGED)],
         SELECTED => vec![
             Step::Give(Input::PointerMoved(Point::new(400.0, 560.0))),
             Step::Give(Input::Button {

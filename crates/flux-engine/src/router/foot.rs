@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use flux_mux::Tab;
 use flux_notices::Notice;
-use flux_views::{FootHit, FootIs};
+use flux_views::{FootHit, FootIs, FootLook};
 
 use super::State;
 use crate::contents::{completions, frames};
@@ -18,7 +18,8 @@ pub(super) fn is(state: &State) -> FootIs {
     match (state.footer.show, is_taken) {
         (false, _) => FootIs::Off,
         (true, true) => FootIs::Away,
-        (true, false) => FootIs::Shown,
+        (true, false) if state.footer.muted => FootIs::Shown(FootLook::Muted),
+        (true, false) => FootIs::Shown(FootLook::Colorful),
     }
 }
 

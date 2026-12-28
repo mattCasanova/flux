@@ -12,7 +12,7 @@ fn on(weight: UiWeight) -> Config {
 }
 
 fn shown(config: &Config) -> Control {
-    let section = rows(4, config);
+    let section = rows(5, config);
     let row = section
         .iter()
         .find(|row| row.setting == Setting::InterfaceWeight);

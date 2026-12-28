@@ -23,7 +23,10 @@ pub(crate) fn at_the_start() -> Live {
         terminal: TerminalStyle::new(TERMINAL_FONT),
         scrollback_lines: LINES_KEPT,
         rules: PaneRules::of(&Config::default()),
-        footer: Footer { show: false },
+        footer: Footer {
+            show: false,
+            muted: false,
+        },
     }
 }
 
@@ -69,7 +72,10 @@ fn a_change_to_the_room_of_the_panes_is_told_to_the_shell_that_runs() {
     let pane = every_pane(&router)[0];
     assert_eq!(record.made()[0].size.grid, grid(96, 35));
     let with_the_strip = Live {
-        footer: Footer { show: true },
+        footer: Footer {
+            show: true,
+            muted: false,
+        },
         ..at_the_start()
     };
     assert!(hears(&mut router, read(with_the_strip, default_theme())));
@@ -127,7 +133,10 @@ fn the_sidebar_is_as_the_file_says_once_the_file_says_another_thing_of_it() {
     router.act(Action::ToggleSidebar);
     assert!(!router.sidebar().shown());
     let with_the_strip = Live {
-        footer: Footer { show: true },
+        footer: Footer {
+            show: true,
+            muted: false,
+        },
         ..at_the_start()
     };
     assert!(hears(&mut router, read(with_the_strip, default_theme())));
@@ -167,7 +176,10 @@ fn a_value_the_file_has_wrong_is_said_and_the_rest_is_taken() {
     let problem = "[font] size is 100000, and can be 200 at most";
     let news = News::Settings(SettingsRead::Taken {
         live: Live {
-            footer: Footer { show: true },
+            footer: Footer {
+                show: true,
+                muted: false,
+            },
             ..at_the_start()
         },
         theme: Box::new(default_theme()),

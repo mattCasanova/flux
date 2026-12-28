@@ -186,6 +186,7 @@ impl Live {
             ),
             footer: Footer {
                 show: taken(self.footer.show, &said.footer.show, says.footer.show),
+                muted: taken(self.footer.muted, &said.footer.muted, says.footer.muted),
             },
             rules: self.rules.with_what_changed(said.rules, says.rules),
         }
@@ -389,6 +390,7 @@ mod tests {
             scrollback_lines: 7,
             footer: flux_config::Footer {
                 show: !said().footer.show,
+                muted: !said().footer.muted,
             },
             rules: PaneRules {
                 colors_the_line: !said().rules.colors_the_line,

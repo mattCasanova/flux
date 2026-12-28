@@ -232,6 +232,9 @@ enabled = true
 # click on the count shows the changes. false gives the room back to
 # the panes.
 show = true
+# true draws its buttons in gray, with only the lines added and removed
+# in color. false draws them in the theme's color for them.
+muted = false
 
 [accessibility]
 # Let accessibility clients (macOS) read the text you type into: the

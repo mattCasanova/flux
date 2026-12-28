@@ -52,7 +52,10 @@ fn read(width: f32, strip: bool) -> News {
                 width,
                 ..Config::default().sidebar
             },
-            footer: Footer { show: strip },
+            footer: Footer {
+                show: strip,
+                muted: false,
+            },
             ..at_the_start()
         },
         theme: Box::new(default_theme()),

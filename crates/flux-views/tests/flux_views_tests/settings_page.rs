@@ -471,7 +471,8 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
     assert_eq!(on_the_page(&kept, 300.0, 126.0), PageHit::Section(2));
     assert_eq!(on_the_page(&kept, 300.0, 156.0), PageHit::Section(3));
     assert_eq!(on_the_page(&kept, 300.0, 186.0), PageHit::Section(4));
-    assert_eq!(on_the_page(&kept, 300.0, 216.0), PageHit::Ground);
+    assert_eq!(on_the_page(&kept, 300.0, 216.0), PageHit::Section(5));
+    assert_eq!(on_the_page(&kept, 300.0, 246.0), PageHit::Ground);
 }
 
 #[test]

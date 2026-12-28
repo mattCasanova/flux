@@ -1,5 +1,5 @@
 use flux_config::{Config, Footer};
-use flux_engine::{ChangesAsked, Router, StateStart};
+use flux_engine::{ChangesAsked, FaceNamed, Live, News, Router, SettingsRead, StateStart};
 use flux_input::{Input, PointerShape};
 use flux_keys::{Action, Keymap};
 use flux_math::Point;
@@ -10,9 +10,11 @@ use flux_testscene::HalfItsSize;
 use crate::branches::{Panes, hidden, in_folder, prompt, ran};
 use crate::drive::{Drive as _, WINDOW, at_any_moment, cells, click, every_pane, start_with};
 use crate::fakes::NotingShells;
+use crate::live::at_the_start;
 
 // The strip is the last 46 points of the window, beside the sidebar's 230. Its
 // first button starts 10 in and 5 down.
+const STRIP_TOP: f32 = 554.0;
 const ON_THE_FOLDER: Point = Point::new(245.0, 577.0);
 const ON_ITS_GROUND: Point = Point::new(990.0, 577.0);
 const OVER_THE_STRIP: Point = Point::new(600.0, 300.0);
@@ -31,7 +33,7 @@ fn the_shells_are_told_the_room_the_strip_leaves_them() {
         let (shells, record) = NotingShells::new();
         let sidebar = Config::default().sidebar;
         let start = StateStart {
-            footer: Footer { show },
+            footer: Footer { show, muted: false },
             ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
         };
         let _router = Router::new(start, at_any_moment(&HalfItsSize));
@@ -69,6 +71,37 @@ fn the_strip_says_the_pane_in_focus_of_the_tab_in_front() {
     assert_eq!(panes.headers(), ["/two"]);
     panes.router.act(Action::PrevTab);
     assert_eq!(panes.headers(), ["/one"]);
+}
+
+// Muted is a setting, taken while Flux runs as any is.
+#[test]
+fn the_strips_words_go_gray_once_the_settings_file_says_muted() {
+    let mut panes = Panes::with_the_strip();
+    let pane = every_pane(&panes.router)[0];
+    panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
+    let theme = panes.router.theme().clone();
+    let folders_color = |these: &Panes| {
+        let list = these.router.drawn();
+        let mut on_the_strip = list.texts().filter(|text| text.origin.y >= STRIP_TOP);
+        on_the_strip.find_map(|text| (text.content == "/repo").then_some(text.color))
+    };
+    assert_eq!(folders_color(&panes), Some(theme.ui.footer_button));
+    let says = Live {
+        footer: Footer {
+            show: true,
+            muted: true,
+        },
+        ..at_the_start()
+    };
+    let read = News::Settings(SettingsRead::Taken {
+        live: says,
+        theme: Box::new(theme.clone()),
+        theme_named: None,
+        problems: Vec::new(),
+        face: FaceNamed::of(&Config::default()),
+    });
+    assert!(panes.router.hear(read, at_any_moment(&HalfItsSize)));
+    assert_eq!(folders_color(&panes), Some(theme.ui.tab_text));
 }
 
 // A button shows the pointer on it, and the rest of the strip does not.

@@ -45,6 +45,7 @@ impl Panes {
             changes: counts.stand_in(),
             footer: Footer {
                 show: with_the_strip,
+                muted: false,
             },
             ..start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells))
         };

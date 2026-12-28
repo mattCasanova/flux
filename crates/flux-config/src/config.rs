@@ -4,10 +4,10 @@ use toml::{Table, Value};
 
 use crate::constants::{
     COMPLETION_SHOW_HIDDEN, CURSOR_BLINK, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE,
-    FONT_STYLE, FONT_WEIGHT, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES, SHELL_LOGIN,
-    SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH, TERMINAL_OPTION_AS_ALT,
-    TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_ALL_FONTS, UI_FONT_FAMILY,
-    UI_FONT_SIZE, UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
+    FONT_STYLE, FONT_WEIGHT, FOOTER_MUTED, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES,
+    SHELL_LOGIN, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
+    TERMINAL_OPTION_AS_ALT, TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_ALL_FONTS,
+    UI_FONT_FAMILY, UI_FONT_SIZE, UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
     WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
 };
 use crate::error::Problem;
@@ -139,6 +139,8 @@ pub struct Scrollback {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Footer {
     pub show: bool,
+    // Its buttons in gray, with only what was added and removed in color.
+    pub muted: bool,
 }
 
 // `[ui]`: the text of Flux's own screens, apart from the terminal's.
@@ -227,6 +229,13 @@ impl Ui {
     }
 }
 
+fn footer(table: &Table, problems: &mut Vec<Problem>) -> Footer {
+    Footer {
+        show: value::read(table, &FOOTER_SHOW, problems),
+        muted: value::read(table, &FOOTER_MUTED, problems),
+    }
+}
+
 impl Config {
     // The one place a `Config` is made, and the one list of what is
     // in it: each setting from its row, which says what it is when
@@ -272,9 +281,7 @@ impl Config {
             scrollback: Scrollback {
                 lines: value::read(table, &SCROLLBACK_LINES, problems),
             },
-            footer: Footer {
-                show: value::read(table, &FOOTER_SHOW, problems),
-            },
+            footer: footer(table, problems),
             ui: Ui {
                 font_size: value::read(table, &UI_FONT_SIZE, problems),
                 font_family: value::read(table, &UI_FONT_FAMILY, problems),

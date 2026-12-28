@@ -110,6 +110,8 @@ fn kind(setting: Setting) -> Kind {
         Setting::SidebarShown => toggle(|config| config.sidebar.shown, Change::SidebarShown),
         Setting::SidebarRail => toggle(|config| config.sidebar.rail, Change::SidebarRail),
         Setting::SidebarAnimate => toggle(|config| config.sidebar.animate, Change::SidebarAnimate),
+        Setting::FooterShown => toggle(|config| config.footer.show, Change::FooterShown),
+        Setting::FooterMuted => toggle(|config| config.footer.muted, Change::FooterMuted),
     }
 }
 

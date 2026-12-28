@@ -177,7 +177,10 @@ fn start(
         scrollback_lines: LINES_KEPT,
         rules: PaneRules::of(&Config::default()),
         // None: the tests that read it (`with_the_strip`) turn it on.
-        footer: Footer { show: false },
+        footer: Footer {
+            show: false,
+            muted: false,
+        },
         settings_file: None,
         shells,
         clipboard,
@@ -940,7 +943,10 @@ fn has_an_open_box(router: &Router) -> bool {
 // prompt that waits.
 fn with_the_strip(start: StateStart) -> StateStart {
     StateStart {
-        footer: Footer { show: true },
+        footer: Footer {
+            show: true,
+            muted: false,
+        },
         ..start
     }
 }

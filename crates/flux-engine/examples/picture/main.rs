@@ -680,6 +680,7 @@ fn config_of(scene: &str) -> Config {
     if scene.ends_with(headers::TALL) {
         config.font.line_height = TALL_LINE_HEIGHT;
     }
+    config.footer.muted = scene == headers::BOX_MUTED;
     config
 }
 

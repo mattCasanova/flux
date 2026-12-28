@@ -24,7 +24,7 @@ mod weight;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 23] = [
+const ALL: [Setting; 25] = [
     Setting::TextSize,
     Setting::Font,
     Setting::AllFonts,
@@ -43,6 +43,8 @@ const ALL: [Setting; 23] = [
     Setting::SidebarRail,
     Setting::SidebarWidth,
     Setting::SidebarAnimate,
+    Setting::FooterShown,
+    Setting::FooterMuted,
     Setting::Scrollback,
     Setting::ProgramsCopy,
     Setting::InterfaceSize,
@@ -226,7 +228,7 @@ fn numbers() -> Vec<Case> {
 
 // Those of a pane's box and of what its programs may do, which are on where
 // the file does not say, and the cursor's blink.
-fn more_toggles() -> [Case; 4] {
+fn more_toggles() -> [Case; 6] {
     let showing = [Control::Toggle(true), Control::Toggle(false)];
     [
         case(
@@ -256,6 +258,20 @@ fn more_toggles() -> [Case; 4] {
             Part::Control,
             Change::ProgramsCopy(false),
             "[terminal] osc52_write = false",
+        ),
+        case(
+            Setting::FooterShown,
+            [Control::Toggle(true), Control::Toggle(false)],
+            Part::Control,
+            Change::FooterShown(false),
+            "[footer] show = false",
+        ),
+        case(
+            Setting::FooterMuted,
+            [Control::Toggle(false), Control::Toggle(true)],
+            Part::Control,
+            Change::FooterMuted(true),
+            "[footer] muted = true",
         ),
     ]
 }
@@ -511,6 +527,7 @@ fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_
             "Appearance",
             "Theme and colors",
             "Sidebar",
+            "Footer",
             "Session",
             "Interface"
         ]
@@ -518,7 +535,7 @@ fn every_setting_is_a_row_of_one_section_and_has_a_name_of_its_own_and_a_second_
     // The page changes size under the pointer as the first changes, so no
     // other row is over it for the next press to land on.
     assert_eq!(
-        SECTIONS[4].rows,
+        SECTIONS[5].rows,
         [
             Setting::InterfaceSize,
             Setting::InterfaceFont,
@@ -553,7 +570,7 @@ fn a_sections_rows_are_its_settings_in_order_and_a_section_that_is_not_there_has
     assert_eq!(none, []);
     assert_eq!(
         at(&said, Level::Error),
-        ["the settings page has no section 5: no rows are shown"]
+        ["the settings page has no section 6: no rows are shown"]
     );
 }
 
@@ -643,13 +660,14 @@ fn a_section_is_shown_from_its_top_and_the_sections_go_round() {
     place.next_section();
     place.next_section();
     place.next_section();
-    assert_eq!(place.section(), 4);
+    place.next_section();
+    assert_eq!(place.section(), 5);
     place.next_section();
     assert_eq!(place.section(), 0, "round to the first");
     place.previous_section();
-    assert_eq!(place.section(), 4, "and back to the last");
+    assert_eq!(place.section(), 5, "and back to the last");
     place.show_section(99);
-    assert_eq!(place.section(), 4, "no further than the last");
+    assert_eq!(place.section(), 5, "no further than the last");
 }
 
 #[test]

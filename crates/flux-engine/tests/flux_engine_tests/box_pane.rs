@@ -138,7 +138,10 @@ pub(crate) fn text_of(drawn: &CellGrid) -> String {
 
 impl Pane {
     pub(crate) fn new() -> Self {
-        Self::started(Footer { show: false })
+        Self::started(Footer {
+            show: false,
+            muted: false,
+        })
     }
 
     // With the strip at the window's foot, or without.

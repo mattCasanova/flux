@@ -38,6 +38,10 @@ pub const SECTIONS: &[Section] = &[
         ],
     },
     Section {
+        name: "Footer",
+        rows: &[Setting::FooterShown, Setting::FooterMuted],
+    },
+    Section {
         name: "Session",
         rows: &[Setting::Scrollback, Setting::ProgramsCopy],
     },
@@ -98,6 +102,10 @@ pub(crate) const SIDEBAR_RAIL_DETAIL: &str =
     "A rail of icons that opens over the panes under the pointer";
 pub(crate) const SIDEBAR_WIDTH: &str = "Sidebar width";
 pub(crate) const SIDEBAR_WIDTH_DETAIL: &str = "Of the full panel, in points";
+pub(crate) const FOOTER_SHOWN: &str = "Show footer";
+pub(crate) const FOOTER_SHOWN_DETAIL: &str = "The folder, branch and changes under the panes";
+pub(crate) const FOOTER_MUTED: &str = "Muted footer";
+pub(crate) const FOOTER_MUTED_DETAIL: &str = "Gray buttons, with only the lines changed in color";
 pub(crate) const SIDEBAR_ANIMATE: &str = "Slide open";
 pub(crate) const SIDEBAR_ANIMATE_DETAIL: &str = "Off makes the rail jump open and closed";
 pub(crate) const SCROLLBACK: &str = "Scrollback";

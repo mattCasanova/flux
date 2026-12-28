@@ -30,7 +30,7 @@ mod tooltip;
 mod view;
 mod wide;
 
-pub use foot::{FootIs, FootSays};
+pub use foot::{FootIs, FootLook, FootSays};
 pub use frames::{BoxMenu, BoxShown, Frames, MenuStands};
 pub use hit::{FootHit, Hit, MenuHit, PageHit, SidebarHit};
 pub use input_box::{BoxKey, BoxPaste, CellsOf, Ink, InputBox, Painted, input_box_height};

@@ -151,7 +151,10 @@ pub(crate) fn start_with(
         rules: PaneRules::of(&Config::default()),
         // None, so the panes' room is all of the main area: the tests
         // of the strip (`foot.rs`) turn it on.
-        footer: Footer { show: false },
+        footer: Footer {
+            show: false,
+            muted: false,
+        },
         // Where the settings page says they are saved: nothing is.
         settings_file: Some(Path::new(HOME).join(SETTINGS_FILE)),
         shells,
