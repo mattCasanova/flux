@@ -42,6 +42,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.21.0,cargo-machete@0.9.1
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
       - name: Install gitleaks
         if: runner.os == 'Linux'
         run: |
