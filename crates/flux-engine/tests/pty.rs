@@ -1532,9 +1532,13 @@ fn several_lines_typed_or_pasted_in_a_box_run_once_in_a_real_zsh_and_come_back_w
     road.until("another prompt", |now| {
         now.is_open() && now.in_the_box().as_deref() == Some("")
     });
+    let last = held.last().expect("a command");
     road.up();
-    // The first Enter puts it in the box, and the next runs it.
-    road.enters("");
+    road.until("the command in the box", |now| {
+        now.in_the_box().as_deref() == Some(last.as_str())
+    });
+    // One Enter runs the command walked to. A second, while that line is
+    // still on its way, goes to the shell and can cut the submit.
     road.runs("", "a>b");
     let is_signalled = |now: &Road| now.above().iter().any(|row| row.contains("signalled"));
     assert!(!is_signalled(&road));
