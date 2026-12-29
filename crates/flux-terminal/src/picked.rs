@@ -1,7 +1,5 @@
 use flux_blocks::{Beside, BlockId, Column, ViewTop};
-use flux_paneframe::Picking;
-
-use crate::output::Output;
+use flux_paneframe::{PaneFrame, Picking};
 
 // The block a person has picked out of a pane's: by a press on it, or by a
 // step from the one picked, which brings its strip into view. The old
@@ -42,8 +40,11 @@ pub(crate) fn after(column: &Column<'_>, was: Option<BlockId>, what: Picking) ->
 
 // Where the view's top goes for that block's strip to be in view: its
 // top, where the strip is not whole in view now. None where it is.
-pub(crate) fn top_to_show(output: &Output, column: &Column<'_>, block: BlockId) -> Option<ViewTop> {
-    let frame = output.frame();
+pub(crate) fn top_to_show(
+    frame: &PaneFrame,
+    column: &Column<'_>,
+    block: BlockId,
+) -> Option<ViewTop> {
     let room = frame.room_for_rows().get();
     let tall = frame.strip_height().get();
     let in_view = frame.strips().iter().any(|strip| {
