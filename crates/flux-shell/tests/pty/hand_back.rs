@@ -148,8 +148,9 @@ fn what_was_handed_back_is_given_again_at_any_prompt_until_a_later_ask_is_named(
     };
     zsh.send("ab");
     zsh.ask(1);
-    zsh.send("\x03");
-    zsh.until_prompts(2);
+    // Sent as its reply comes, which is as zsh goes back to waiting
+    // for a key: where it loses one (`interrupt`).
+    zsh.interrupt();
     for (typed, number, awaited, said) in [
         ("", 2, Some(1), "R 2 line ab"),
         ("cd", 3, Some(1), "R 3 line abcd"),

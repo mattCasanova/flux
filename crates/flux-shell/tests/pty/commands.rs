@@ -319,7 +319,12 @@ fn a_command_stopped_ends_and_fg_is_a_command_of_its_own() {
     };
     let count = zsh.moments.len();
     // It says when it is the one in front, at its start and again.
-    zsh.run("print \"trap 'echo again' CONT; echo ready; while :; do sleep 0.1; done\" > job");
+    // And it starts no program of its own: a stop that comes as a
+    // shell starts one may stop that program before it is one, and
+    // the shell, which waits for it to be, is then never stopped
+    // itself (Linux, `vfork`). The stop is sent as "ready" is read,
+    // which is just when a `sleep` after it would be starting.
+    zsh.run("print \"trap 'echo again' CONT; echo ready; while :; do :; done\" > job");
     let count = count + 4;
     zsh.send("sh job\r");
     zsh.until("its start", |zsh| zsh.rows().contains(&"ready".to_owned()));
