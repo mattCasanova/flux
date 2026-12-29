@@ -1,9 +1,34 @@
-use flux_cells::Cell;
+use flux_cells::{Cell, Lifted, Row};
 use flux_math::GridSize;
 use flux_screenbuffer::{Happened, OscEnd, Screen, ScreenBuffer, Title};
 
 pub(crate) fn screen(columns: u16, rows: u16) -> ScreenBuffer {
     ScreenBuffer::new(GridSize { columns, rows })
+}
+
+// What a lift gave, each as the row of cells it is. One given as
+// its text is that row whole, a cell for each character in the look
+// its run has, and its line goes on.
+pub(crate) fn as_rows(lifted: Vec<Lifted>) -> Vec<Row> {
+    lifted
+        .into_iter()
+        .map(|one| match one {
+            Lifted::Row(row) => row,
+            Lifted::Text(row) => {
+                let looks = row
+                    .runs()
+                    .iter()
+                    .flat_map(|run| std::iter::repeat_n(run.style(), run.characters()));
+                let cells = row.text().chars().zip(looks);
+                Row::new(
+                    cells
+                        .map(|(character, look)| Cell::new(character).styled(look))
+                        .collect(),
+                )
+                .wrapping()
+            }
+        })
+        .collect()
 }
 
 // What each row of the screen holds, as text, top first.

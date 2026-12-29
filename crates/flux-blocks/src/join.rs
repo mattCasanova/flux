@@ -1,6 +1,6 @@
 use flux_cells::Row;
 
-use crate::line::Line;
+use crate::line::{Joined, Line};
 
 // Rows that have left a screen's top, oldest first, joined into the
 // lines they are rows of. A row that says its line goes on is
@@ -14,13 +14,18 @@ use crate::line::Line;
 // the last row said its line goes on.
 #[must_use]
 pub fn join(open: Option<Line>, rows: &[Row]) -> Vec<Line> {
+    joined(open, rows)
+}
+
+// `join`, of rows in whatever form a line takes them.
+pub(crate) fn joined<R: Joined>(open: Option<Line>, rows: &[R]) -> Vec<Line> {
     let mut lines: Vec<Line> = open.into_iter().collect();
     for row in rows {
         match lines.last_mut() {
-            Some(last) if last.is_open() => last.take(row),
+            Some(last) if last.is_open() => row.onto(last),
             _ => {
                 let mut line = Line::begun();
-                line.take(row);
+                row.onto(&mut line);
                 lines.push(line);
             }
         }

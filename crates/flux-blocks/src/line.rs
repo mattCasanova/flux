@@ -1,6 +1,6 @@
 use std::{fmt, iter, mem};
 
-use flux_cells::{Cell, CellKind, Row, Style, is_whole};
+use flux_cells::{Cell, CellKind, Lifted, Row, RowText, Style, is_whole};
 
 use crate::constants::{ORDINARY_CELLS, WIDE_CELLS};
 
@@ -158,10 +158,24 @@ impl Line {
             self.spans.reserve_exact(1);
         }
         for (cells, takes) in own(row) {
-            self.push(cells, takes);
+            let Some(first) = cells.first() else {
+                continue;
+            };
+            self.text.extend(cells.iter().map(|cell| cell.character()));
+            self.spanned(cells.len(), takes, first.style());
         }
         if !row.wraps() {
             self.end();
+        }
+    }
+
+    // The next row of it given as its text: each character has a cell
+    // of its own, and the line goes on after it. The line is as its
+    // cells would have made it (`take`).
+    pub(crate) fn take_text(&mut self, row: &RowText) {
+        self.text.push_str(row.text());
+        for run in row.runs() {
+            self.spanned(run.characters(), Takes::OneCell, run.style());
         }
     }
 
@@ -173,24 +187,40 @@ impl Line {
         }
     }
 
-    // Cells side by side that look alike and each take as much.
-    fn push(&mut self, cells: &[Cell], takes: Takes) {
-        let Some(first) = cells.first() else {
-            return;
-        };
-        self.text.extend(cells.iter().map(|cell| cell.character()));
-        let style = first.style();
+    // Its text has so many characters more, side by side, that look
+    // alike and each take as much.
+    fn spanned(&mut self, characters: usize, takes: Takes, style: Style) {
         match self.spans.last_mut() {
             Some(span) if span.takes == takes && span.style == style => {
-                span.characters += cells.len();
+                span.characters += characters;
             }
             _ => self.spans.push(Span {
-                characters: cells.len(),
+                characters,
                 takes,
                 style,
             }),
         }
-        self.cells += takes.cells() * cells.len();
+        self.cells += takes.cells() * characters;
+    }
+}
+
+// What a line is joined from, a row at a time.
+pub(crate) trait Joined {
+    fn onto(&self, line: &mut Line);
+}
+
+impl Joined for Row {
+    fn onto(&self, line: &mut Line) {
+        line.take(self);
+    }
+}
+
+impl Joined for Lifted {
+    fn onto(&self, line: &mut Line) {
+        match self {
+            Self::Row(row) => line.take(row),
+            Self::Text(row) => line.take_text(row),
+        }
     }
 }
 

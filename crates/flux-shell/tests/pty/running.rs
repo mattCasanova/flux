@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use flux_cells::Row;
+use flux_cells::{Lifted, Row};
 use flux_color::Color;
 use flux_marks::{CommandLine, Nonce, Replied, Reply, ShellBytes, ShellMark, read};
 use flux_math::{GridSize, PaneHeights, RowsTall};
@@ -125,6 +125,16 @@ pub(crate) struct Zsh {
 fn texts(rows: &[Row]) -> Vec<String> {
     rows.iter()
         .map(|row| row.cells().iter().map(|cell| cell.character()).collect())
+        .collect()
+}
+
+// What a lift gave, as text: a row given as its text says it itself.
+fn lifted_texts(rows: &[Lifted]) -> Vec<String> {
+    rows.iter()
+        .flat_map(|row| match row {
+            Lifted::Row(row) => texts(std::slice::from_ref(row)),
+            Lifted::Text(row) => vec![row.text().to_owned()],
+        })
         .collect()
 }
 
@@ -480,7 +490,7 @@ impl Zsh {
         while let Some(happened) = feed.step() {
             // Lifted at each thing told, so what has left the screen
             // by a mark is known at the mark.
-            self.lifted.extend(texts(&feed.lift()));
+            self.lifted.extend(lifted_texts(&feed.lift()));
             match happened {
                 Happened::Osc { payload, .. } => {
                     let mark = read(&payload, &nonce)

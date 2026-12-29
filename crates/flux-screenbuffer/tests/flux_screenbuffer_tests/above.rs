@@ -2,7 +2,7 @@ use flux_cells::Row;
 use flux_math::GridSize;
 use flux_screenbuffer::ScreenBuffer;
 
-use crate::helpers::{happened, screen};
+use crate::helpers::{as_rows, happened, screen};
 use crate::lifting::{fed_and_not_lifted, lifted_when_told};
 
 // The rows the screen keeps above it at most, the library's bound.
@@ -32,7 +32,7 @@ fn the_rows_that_wait_above_the_screen_are_read_oldest_first_and_none_is_taken()
     );
     assert_eq!(screen.above(0), []);
     assert_eq!(
-        screen.lift(),
+        as_rows(screen.lift()),
         [Row::from("1"), Row::from("2")],
         "a read took nothing"
     );
@@ -49,7 +49,7 @@ fn a_screen_with_nothing_above_it_gives_none() {
 #[test]
 fn after_a_lift_the_rows_that_wait_are_the_start_of_the_line_the_screen_goes_on_from() {
     let mut screen = fed(5, 2, b"one\r\nabcdefghijkl");
-    assert_eq!(screen.lift(), [Row::from("one")]);
+    assert_eq!(as_rows(screen.lift()), [Row::from("one")]);
     assert_eq!(
         screen.above(10),
         [Row::from("abcde").wrapping()],

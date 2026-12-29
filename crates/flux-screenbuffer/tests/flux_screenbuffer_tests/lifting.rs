@@ -4,7 +4,7 @@ use flux_cells::{CellKind, Row};
 use flux_math::GridSize;
 use flux_screenbuffer::{Feed, Happened, ScreenBuffer};
 
-use crate::helpers::{happened, rows_go};
+use crate::helpers::{as_rows, happened, rows_go};
 
 // Made-up chances that are the same at every run.
 pub(crate) struct Dice(u64);
@@ -116,12 +116,12 @@ pub(crate) fn lifted_when_told(screen: &mut ScreenBuffer, parts: &[&[u8]]) -> (V
         while let Some(happened) = feed.step() {
             if rows_go(&happened) {
                 one_more_wait(&mut said, part);
-                rows.extend(feed.lift());
+                rows.extend(as_rows(feed.lift()));
             }
         }
         waits += said;
     }
-    rows.extend(screen.lift());
+    rows.extend(as_rows(screen.lift()));
     (rows, waits)
 }
 
@@ -135,7 +135,7 @@ pub(crate) fn lifted_at_every_byte(screen: &mut ScreenBuffer, bytes: &[u8]) -> V
         let mut feed = screen.feed(byte);
         while feed.step().is_some() {}
         drop(feed);
-        rows.extend(screen.lift());
+        rows.extend(as_rows(screen.lift()));
     }
     rows
 }

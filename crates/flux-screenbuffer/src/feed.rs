@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use flux_cells::Row;
+use flux_cells::{Lifted, Row};
 
 use crate::finder::Found;
 use crate::happened::{Cleared, Happened};
@@ -105,7 +105,7 @@ impl<'a> Feed<'a> {
     // said there. Every row given is older than the thing told last
     // and newer than every row given before.
     #[must_use = "to lift is to move: a result dropped is rows in no store"]
-    pub fn lift(&mut self) -> Vec<Row> {
+    pub fn lift(&mut self) -> Vec<Lifted> {
         self.asked = false;
         self.screen.lift()
     }

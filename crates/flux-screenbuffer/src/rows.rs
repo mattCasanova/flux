@@ -2,7 +2,7 @@ use alacritty_terminal::grid::{Dimensions as _, Grid, Row as LibraryRow};
 use alacritty_terminal::index::Line;
 use alacritty_terminal::term::cell::{Cell as LibraryCell, Flags};
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
-use flux_cells::{Cell, CellKind, Row};
+use flux_cells::{Cell, CellKind, Lifted, Row, RowText};
 
 use crate::constants::{CELLS_AT_A_TIME, KINDS, TAB};
 use crate::style::{Unasked, styled};
@@ -29,6 +29,47 @@ pub(crate) fn span(
     (0..count)
         .map(|down| row(&grid[first + down], unasked, &mut cells))
         .collect()
+}
+
+// `count` rows from `first` down as a lift gives them, to be kept as
+// lines and read as nothing else.
+pub(crate) fn lifted(
+    grid: &Grid<LibraryCell>,
+    unasked: &Unasked,
+    first: Line,
+    count: usize,
+) -> Vec<Lifted> {
+    let mut cells = Vec::with_capacity(grid.columns());
+    (0..count)
+        .map(|down| {
+            let theirs = &grid[first + down];
+            text(theirs, unasked).map_or_else(
+                || Lifted::Row(row(theirs, unasked, &mut cells)),
+                Lifted::Text,
+            )
+        })
+        .collect()
+}
+
+// A row as its text and no cell of Flux's made, where that says all
+// of it (`RowText`). Cells side by side that the library holds alike
+// look alike, so each such run is given its look once.
+fn text(theirs: &LibraryRow<LibraryCell>, unasked: &Unasked) -> Option<RowText> {
+    let plain = |one: &LibraryCell| kind(one.flags) == CellKind::Ordinary;
+    if !(wraps(theirs) && theirs.into_iter().all(plain)) {
+        return None;
+    }
+    let mut text = RowText::with_room(theirs.len());
+    let alike = |one: &LibraryCell, next: &LibraryCell| {
+        one.flags == next.flags && one.fg == next.fg && one.bg == next.bg
+    };
+    for run in theirs[..].chunk_by(alike) {
+        if let Some(first) = run.first() {
+            let look = styled(Cell::BLANK, first, unasked).style();
+            text.push(run.iter().map(character), look);
+        }
+    }
+    Some(text)
 }
 
 // One row of the library's as Flux's own, whether it is on the
@@ -98,12 +139,15 @@ pub(crate) fn wraps(theirs: &LibraryRow<LibraryCell>) -> bool {
 }
 
 fn cell(theirs: &LibraryCell, unasked: &Unasked) -> Cell {
-    let character = if theirs.c == TAB {
+    styled(Cell::new(character(theirs)), theirs, unasked).of_kind(kind(theirs.flags))
+}
+
+const fn character(theirs: &LibraryCell) -> char {
+    if theirs.c == TAB {
         Cell::BLANK.character()
     } else {
         theirs.c
-    };
-    styled(Cell::new(character), theirs, unasked).of_kind(kind(theirs.flags))
+    }
 }
 
 fn kind(flags: Flags) -> CellKind {

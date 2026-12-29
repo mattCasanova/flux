@@ -1,8 +1,8 @@
-use flux_cells::{Ansi, Cell, CellKind, Mark, Row};
+use flux_cells::{Ansi, Cell, CellKind, Lifted, Mark, Row};
 use flux_math::GridSize;
 use flux_screenbuffer::{Happened, Screen, ScreenBuffer};
 
-use crate::helpers::{happened, osc, screen, text};
+use crate::helpers::{as_rows, happened, osc, screen, text};
 use crate::lifting::{Lines, all_said, fed_and_not_lifted, lifted_when_told};
 
 const WIDE: char = '\u{6f22}';
@@ -17,6 +17,12 @@ fn feed(screen: &mut ScreenBuffer, bytes: &[u8]) {
     drop(happened(screen, bytes));
 }
 
+fn on_blue_bold(character: char) -> Cell {
+    Cell::new(character)
+        .with_background(Ansi::Blue.color())
+        .with(Mark::Bold)
+}
+
 fn row(text: &str, wraps: bool) -> (String, bool) {
     (text.to_owned(), wraps)
 }
@@ -25,9 +31,68 @@ fn row(text: &str, wraps: bool) -> (String, bool) {
 // bytes: the rows as text. A second lift straight after gives none.
 fn lifted_after(bytes: &[u8]) -> Vec<String> {
     let mut screen = fed(10, 3, bytes);
-    let rows = screen.lift();
-    assert_eq!(screen.lift(), [], "a row is lifted once");
+    let rows = as_rows(screen.lift());
+    assert_eq!(as_rows(screen.lift()), [], "a row is lifted once");
     all_said(&rows).into_iter().map(|(text, _)| text).collect()
+}
+
+// A long line whose first row is in five looks, each unlike the one
+// before it in one thing alone (its color, its background, a mark),
+// and whose second has a tab in it. Then a line with a wide character
+// in its first row, then a short one, and enough after them that all
+// three have left a screen ten wide and three tall.
+const IN_EVERY_FORM: &str = "\x1b[31mab\x1b[39mcd\x1b[44mef\x1b[1mgh\x1b[0mijk\tlmnop\r\n\
+                             \u{6f22}abcdefghijklmnopqrstuv\r\nshort\r\n1\r\n2\r\n3";
+
+// The rows of a line that goes on are wanted as nothing but the line,
+// so they are given as text, with no cell made. One with a wide
+// character is not all said by its text, and one that ends its line
+// is trimmed, which is said of its cells.
+#[test]
+fn a_row_whose_line_goes_on_is_lifted_as_its_text_unless_a_wide_character_is_in_it() {
+    let mut screen = fed(10, 3, IN_EVERY_FORM.as_bytes());
+    let as_text: Vec<Option<String>> = screen
+        .lift()
+        .iter()
+        .map(|row| match row {
+            Lifted::Text(row) => Some(row.text().to_owned()),
+            Lifted::Row(_) => None,
+        })
+        .collect();
+    let text = |row: &str| Some(row.to_owned());
+    assert_eq!(
+        as_text,
+        [
+            text("abcdefghij"),
+            text("k       lm"),
+            None,
+            None,
+            text("ijklmnopqr"),
+            None,
+            None,
+        ],
+        "a tab is the blanks it draws as, and each such row is whole"
+    );
+}
+
+// Read where they wait and then lifted: the same cells, in the same
+// looks, whichever form the lift gave them in.
+#[test]
+fn what_is_lifted_is_cell_for_cell_what_waited_above_the_screen() {
+    let mut screen = fed(10, 3, IN_EVERY_FORM.as_bytes());
+    let waited = screen.above(usize::MAX);
+    assert_eq!(waited.len(), 7);
+    let looks = [
+        Cell::new('a').with_foreground(Ansi::Red.color()),
+        Cell::new('c'),
+        Cell::new('e').with_background(Ansi::Blue.color()),
+        on_blue_bold('g'),
+        Cell::new('i'),
+    ];
+    for (cell, look) in waited[0].cells().iter().step_by(2).zip(looks) {
+        assert_eq!(*cell, look);
+    }
+    assert_eq!(as_rows(screen.lift()), waited);
 }
 
 // And a row is lifted from that same screen once one has left.
@@ -35,9 +100,9 @@ fn lifted_after(bytes: &[u8]) -> Vec<String> {
 fn nothing_is_lifted_from_a_screen_until_a_row_has_left_it() {
     assert_eq!(lifted_after(b""), Vec::<String>::new());
     let mut screen = fed(10, 3, b"1\r\n2\r\n3");
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
     feed(&mut screen, b"\r\n4");
-    assert_eq!(all_said(&screen.lift()), [row("1", false)]);
+    assert_eq!(all_said(&as_rows(screen.lift())), [row("1", false)]);
 }
 
 #[test]
@@ -52,7 +117,9 @@ fn a_lifted_row_ends_at_its_last_cell_that_shows_whatever_column_that_is_in() {
     for column in 1..=40 {
         let ends_in = |written: &str| {
             let bytes = format!("\x1b[{column}G{written}\x1b[m\r\n2");
-            fed(40, 1, bytes.as_bytes()).lift()[0].cells().len()
+            as_rows(fed(40, 1, bytes.as_bytes()).lift())[0]
+                .cells()
+                .len()
         };
         assert_eq!(ends_in("a"), column, "a letter");
         assert_eq!(ends_in("\x1b[41m "), column, "a colored space");
@@ -115,7 +182,7 @@ fn the_rows_a_shorter_screen_lets_go_are_lifted() {
         rows: 3,
     }));
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("$ ls", false), row("a", false), row("b", false)]
     );
     assert_eq!(text(&screen), ["c", "d", "$"]);
@@ -129,7 +196,7 @@ fn the_rows_a_narrower_screen_wraps_off_its_top_are_lifted() {
         rows: 3,
     }));
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("abcde", true), row("fghij", false)]
     );
     assert_eq!(text(&screen), ["klmno", "pqrst", "$"]);
@@ -144,7 +211,7 @@ fn a_lift_changes_no_row_of_the_screen_and_takes_the_oldest_rows_above_it() {
     let mut screen = fed(5, 2, b"1\r\n2\r\n3\r\nabcdefghijklm");
     let (rows, cursor) = (screen.rows(), screen.cursor());
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("1", false), row("2", false), row("3", false)]
     );
     assert_eq!(screen.rows(), rows);
@@ -160,7 +227,7 @@ fn a_lift_changes_no_row_of_the_screen_and_takes_the_oldest_rows_above_it() {
 fn a_lifted_row_has_its_cells_colors_and_marks_as_they_were_written() {
     let mut screen = fed(10, 2, b"a\x1b[1;31mb\x1b[m\x1b[44m \x1b[m\r\n2\r\n3");
     assert_eq!(
-        screen.lift(),
+        as_rows(screen.lift()),
         [Row::new(vec![
             Cell::new('a'),
             Cell::new('b')
@@ -182,7 +249,7 @@ fn kinds(row: &Row) -> Vec<CellKind> {
 fn a_lifted_row_says_what_each_cell_is_of_a_wide_character_and_whether_it_wraps() {
     let written = format!("abc{WIDE}d\r\ne{WIDE}\r\n2\r\n3");
     let mut screen = fed(4, 2, written.as_bytes());
-    let rows = screen.lift();
+    let rows = as_rows(screen.lift());
     assert_eq!(
         rows.iter().map(kinds).collect::<Vec<_>>(),
         [
@@ -211,7 +278,7 @@ fn a_lifted_row_says_what_each_cell_is_of_a_wide_character_and_whether_it_wraps(
 fn a_lifted_row_that_wraps_keeps_the_blanks_at_its_end_and_one_that_does_not_is_trimmed() {
     let mut screen = fed(5, 2, b"abc   d   \r\n2\r\n3");
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("abc  ", true), row(" d", false)]
     );
 }
@@ -224,16 +291,16 @@ fn no_row_of_a_wrapped_line_is_lifted_while_its_last_row_is_on_the_screen() {
     let mut screen = fed(5, 2, b"one\r\nabcdefghijklm");
     assert_eq!(text(&screen), ["fghij", "klm"]);
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("one", false)],
         "the line before it is whole"
     );
     feed(&mut screen, b"\r\n");
     assert_eq!(text(&screen), ["klm", ""]);
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
     feed(&mut screen, b"\r\n");
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("abcde", true), row("fghij", true), row("klm", false)],
         "all of it once its last row has left, each row but the last wrapping"
     );
@@ -242,12 +309,12 @@ fn no_row_of_a_wrapped_line_is_lifted_while_its_last_row_is_on_the_screen() {
 #[test]
 fn a_line_left_waiting_is_wrapped_again_with_the_screen_and_lifted_as_it_then_is() {
     let mut screen = fed(6, 2, b"abcdefghijklmnop");
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
     drop(screen.resize(GridSize {
         columns: 4,
         rows: 2,
     }));
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
     assert_eq!(text(&screen), ["ijkl", "mnop"]);
     drop(screen.resize(GridSize {
         columns: 8,
@@ -256,7 +323,7 @@ fn a_line_left_waiting_is_wrapped_again_with_the_screen_and_lifted_as_it_then_is
     assert_eq!(text(&screen), ["abcdefgh", "ijklmnop"]);
     feed(&mut screen, b"\r\n\r\n");
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [row("abcdefgh", true), row("ijklmnop", false)]
     );
 }
@@ -269,7 +336,7 @@ fn rows_that_were_wrapped_narrower_and_wider_before_they_left_say_truly_which_wr
     }
     feed(&mut screen, b"\x1b[2J");
     assert_eq!(
-        all_said(&screen.lift()),
+        all_said(&as_rows(screen.lift())),
         [
             row("abcdef", true),
             row("ghijkl", true),
@@ -284,7 +351,7 @@ fn rows_that_were_wrapped_narrower_and_wider_before_they_left_say_truly_which_wr
 #[test]
 fn a_taller_or_a_wider_screen_shows_nothing_of_what_was_lifted() {
     let mut taller = fed(10, 3, b"1\r\n2\r\n3\r\n4\r\n5\r\n6");
-    assert_eq!(taller.lift().len(), 3);
+    assert_eq!(as_rows(taller.lift()).len(), 3);
     drop(taller.resize(GridSize {
         columns: 10,
         rows: 8,
@@ -292,7 +359,7 @@ fn a_taller_or_a_wider_screen_shows_nothing_of_what_was_lifted() {
     assert_eq!(text(&taller), ["4", "5", "6", "", "", "", "", ""]);
 
     let mut wider = fed(5, 2, b"abcdefghij\r\nk\r\nl");
-    assert_eq!(wider.lift().len(), 2);
+    assert_eq!(as_rows(wider.lift()).len(), 2);
     drop(wider.resize(GridSize {
         columns: 20,
         rows: 4,
@@ -305,13 +372,13 @@ fn a_taller_or_a_wider_screen_shows_nothing_of_what_was_lifted() {
 #[test]
 fn a_taller_screen_takes_back_the_rows_a_lift_left() {
     let mut screen = fed(5, 2, b"one\r\nabcdefghijklm");
-    assert_eq!(screen.lift().len(), 1);
+    assert_eq!(as_rows(screen.lift()).len(), 1);
     drop(screen.resize(GridSize {
         columns: 5,
         rows: 5,
     }));
     assert_eq!(text(&screen), ["abcde", "fghij", "klm", "", ""]);
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
 }
 
 // Rows the library made again after a lift are new ones, and hold
@@ -324,7 +391,7 @@ fn rows_that_leave_after_a_lift_are_lifted_and_none_before_them_comes_again() {
         for line in 0..7_u8 {
             feed(&mut screen, format!("{round}.{line}\r\n").as_bytes());
         }
-        all.extend(Lines::of(&screen.lift()));
+        all.extend(Lines::of(&as_rows(screen.lift())));
     }
     let written: Vec<String> = (0..40_u8)
         .flat_map(|round| (0..7_u8).map(move |line| format!("{round}.{line}")))
@@ -335,25 +402,32 @@ fn rows_that_leave_after_a_lift_are_lifted_and_none_before_them_comes_again() {
 #[test]
 fn nothing_is_lifted_while_the_alternate_screen_is_in_front_and_it_keeps_no_row() {
     let mut screen = fed(10, 2, b"1\r\n2\r\n3\r\n4\x1b[?1049h");
-    assert_eq!(screen.lift(), [], "the main screen's rows wait behind it");
+    assert_eq!(
+        as_rows(screen.lift()),
+        [],
+        "the main screen's rows wait behind it"
+    );
     feed(&mut screen, b"\x1b[Ha\r\nb\r\nc\r\nd\x1b[5S");
-    assert_eq!(screen.lift(), [], "and its own are gone");
+    assert_eq!(as_rows(screen.lift()), [], "and its own are gone");
     drop(screen.resize(GridSize {
         columns: 10,
         rows: 6,
     }));
     assert_eq!(text(&screen), ["", "", "", "", "", ""]);
     feed(&mut screen, b"e\r\nf\r\ng\r\nh\r\ni\r\nj\r\nk\r\nl");
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
 }
 
 #[test]
 fn rows_that_left_before_the_alternate_screen_came_are_lifted_once_the_main_one_is_back() {
     let mut screen = fed(10, 2, b"1\r\n2\r\n3\r\n4\x1b[?1049h");
     feed(&mut screen, b"\x1b[Hvim\r\n~\r\n~\r\n~");
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
     feed(&mut screen, b"\x1b[?1049l");
-    assert_eq!(all_said(&screen.lift()), [row("1", false), row("2", false)]);
+    assert_eq!(
+        all_said(&as_rows(screen.lift())),
+        [row("1", false), row("2", false)]
+    );
     assert_eq!(text(&screen), ["3", "4"]);
 }
 
@@ -385,16 +459,20 @@ fn a_line_of_more_rows_than_are_held_is_lifted_before_it_is_whole_and_the_rest_f
     let mut feed = screen.feed(line.as_bytes());
     while let Some(happened) = feed.step() {
         assert_eq!(happened, Happened::RowsWait);
-        let lift = feed.lift();
+        let lift = as_rows(feed.lift());
         assert!(!lift.is_empty(), "rows waited, and a lift took some");
         assert!(lift.iter().all(Row::wraps), "none of them ends the line");
         lifts.push(lift);
     }
     drop(feed);
     assert!(lifts.len() > 2, "{}", lifts.len());
-    assert_eq!(screen.lift(), [], "what is left waits for the line's end");
+    assert_eq!(
+        as_rows(screen.lift()),
+        [],
+        "what is left waits for the line's end"
+    );
     feed_all(&mut screen, b"\r\n\r\n\r\n");
-    lifts.push(screen.lift());
+    lifts.push(as_rows(screen.lift()));
     let rows: Vec<Row> = lifts.concat();
     assert_eq!(rows.len(), 6_000);
     assert_eq!(Lines::of(&rows), [line]);
@@ -431,7 +509,7 @@ fn a_new_size_gives_the_rows_it_moved_past_the_bound_and_the_library_holds_none_
         rows: 60,
     });
     assert!(given.len() > 300, "{}", given.len());
-    given.extend(screen.lift());
+    given.extend(as_rows(screen.lift()));
     let mut lines = Lines::of(&given);
     assert!(lines.len() >= 58, "{}", lines.len());
     assert_eq!(lines, written[..lines.len()]);
@@ -462,7 +540,7 @@ fn a_shorter_and_narrower_screen_gives_the_rows_it_moved_past_the_bound() {
     assert_eq!(Lines::of(&past), written[2_950..2_990]);
     let mut lines = Lines::of(&before);
     lines.extend(Lines::of(&past));
-    lines.extend(Lines::of(&screen.lift()));
+    lines.extend(Lines::of(&as_rows(screen.lift())));
     assert_eq!(lines.len(), 4_990);
     let left = shown_once_taller(&mut screen);
     assert_eq!(left, written[4_990..]);
@@ -523,7 +601,7 @@ fn a_line_cut_by_a_new_size_is_whole_in_what_the_new_size_and_the_lifts_after_it
         (30, 2_020, 2_050),
         "thirty rows as they were, and the rest wrapped again"
     );
-    let open = screen.lift();
+    let open = as_rows(screen.lift());
     assert_eq!(open.len(), 2_000, "the open line, by the thousand");
     rows.extend(open);
     let more = format!("yz{}", "\r\n".repeat(25));
@@ -544,14 +622,14 @@ fn the_rows_a_new_size_moves_off_the_main_screen_behind_the_alternate_one_wait_u
         let mut screen = fed(80, 60, written.join("\r\n").as_bytes());
         feed(&mut screen, b"\x1b[?1049h\x1b[Hvim");
         assert_eq!(screen.resize(GridSize { columns: 2, rows }), []);
-        assert_eq!(screen.lift(), []);
+        assert_eq!(as_rows(screen.lift()), []);
         feed(&mut screen, b"\x1b[2;1H~");
         assert_eq!(screen.resize(GridSize { columns: 3, rows }), []);
         assert_eq!(screen.resize(GridSize { columns: 2, rows }), []);
         let mut back = screen.feed(b"\x1b[?1049l");
         assert_eq!(back.step(), Some(Happened::Switched(Screen::Main)));
         assert_eq!(back.step(), Some(Happened::RowsWait));
-        let mut lines = Lines::of(&back.lift());
+        let mut lines = Lines::of(&as_rows(back.lift()));
         assert_eq!(back.step(), None);
         drop(back);
         assert!(lines.len() >= 58, "{}", lines.len());
@@ -591,7 +669,7 @@ fn rows_left_past_the_bound_are_said_to_wait_by_the_next_feed_first() {
     let mut lifts_when_told = narrower_behind_the_alternate_screen_and_back(&written);
     let mut feed = lifts_when_told.feed(b"\x1b]0\x07");
     assert_eq!(feed.step(), Some(Happened::RowsWait));
-    let lines = Lines::of(&feed.lift());
+    let lines = Lines::of(&as_rows(feed.lift()));
     assert_eq!(lines, written[..lines.len()]);
     assert!(lines.len() >= 58, "{}", lines.len());
     assert_eq!(feed.step(), Some(osc(b"0")));
@@ -602,7 +680,7 @@ fn rows_left_past_the_bound_are_said_to_wait_by_the_next_feed_first() {
         happened(&mut never_lifts, b"\x1b]0\x07"),
         [Happened::RowsWait, osc(b"0")]
     );
-    let left = Lines::of(&never_lifts.lift());
+    let left = Lines::of(&as_rows(never_lifts.lift()));
     assert!(left.len() < 58, "{}", left.len());
 }
 
@@ -616,7 +694,7 @@ fn rows_left_past_the_bound_are_given_by_the_next_new_size() {
         rows: 61,
     });
     assert!(given.len() > 300, "{}", given.len());
-    given.extend(screen.lift());
+    given.extend(as_rows(screen.lift()));
     let lines = Lines::of(&given);
     assert_eq!(lines, written[..lines.len()]);
     assert!(lines.len() >= 58, "{}", lines.len());

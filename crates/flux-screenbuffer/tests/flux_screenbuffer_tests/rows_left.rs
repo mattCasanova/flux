@@ -2,7 +2,7 @@ use flux_cells::Row;
 use flux_math::GridSize;
 use flux_screenbuffer::{Happened, ScreenBuffer, Waiting};
 
-use crate::helpers::{happened, text};
+use crate::helpers::{as_rows, happened, text};
 use crate::lifting::{Dice, all_said, feed, lifted_when_told};
 
 // A screen that rows are left above from one feed to the next
@@ -84,7 +84,7 @@ fn the_lines_that_wait_are_counted_as_the_rows_above_the_screen_end_them() {
         let mut size = SIZE;
         for step in 0..120_usize {
             match dice.roll(12) {
-                0 => drop(screen.lift()),
+                0 => drop(as_rows(screen.lift())),
                 1 => drop(let_go(&mut screen, dice.roll(9))),
                 2 => {
                     size.columns = u16::try_from(2 + dice.roll(30)).expect("a small width");
@@ -197,7 +197,7 @@ fn a_line_still_being_written_is_left_while_under_a_thousand_of_its_rows_wait() 
     assert!(waiting(&mut screen).are_worth_leaving(1));
     feed(&mut screen, &"w".repeat(10));
     assert!(!waiting(&mut screen).are_worth_leaving(1));
-    assert_eq!(screen.lift().len(), 1 + 1_000);
+    assert_eq!(as_rows(screen.lift()).len(), 1 + 1_000);
 }
 
 #[test]
@@ -309,7 +309,7 @@ fn rows_are_said_to_wait_a_thousand_past_what_may_be_left() {
         // when there is no room again for what comes.
         assert_eq!(feed.let_go(said_at - most), said_at - most);
         assert_eq!(feed.step(), Some(Happened::RowsWait), "{size:?}");
-        assert_eq!(feed.lift().len(), most + KEPT_PAST, "{size:?}");
+        assert_eq!(as_rows(feed.lift()).len(), most + KEPT_PAST, "{size:?}");
         assert_eq!(feed.step(), None);
         drop(feed);
         assert_eq!(screen.lost(), 0);
@@ -344,7 +344,7 @@ fn a_flood_lifted_when_told_is_given_whole() {
         let mut screen = left_above(SIZE);
         let (mut rows, waits) = lifted_when_told(&mut screen, &parts);
         assert!(waits > 0);
-        rows.extend(screen.lift());
+        rows.extend(as_rows(screen.lift()));
         assert_eq!(all_said(&rows), all_said(&held_to));
         assert_eq!(screen.lost(), 0);
     }

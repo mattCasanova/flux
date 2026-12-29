@@ -1,7 +1,7 @@
 use flux_cells::{Ansi, Cell, CellKind, CursorShape, Mark, Row};
 use flux_screenbuffer::{Batch, Happened, Screen, ScreenBuffer};
 
-use crate::helpers::{replied, screen, text};
+use crate::helpers::{as_rows, replied, screen, text};
 use crate::lifting::{
     Cut, Lines, all_said, at, cut_at_mark, cuts_at_mark, ended, feed, given, resize,
 };
@@ -174,7 +174,7 @@ fn ended_text(rows: &[&str]) -> Vec<String> {
 fn what_an_earlier_lift_left_waiting_is_given_once() {
     let mut screen = screen(5, 2);
     feed(&mut screen, "one\r\nabcdefghijklm");
-    assert_eq!(all_said(&screen.lift()), ended(&["one"]));
+    assert_eq!(all_said(&as_rows(screen.lift())), ended(&["one"]));
     assert_eq!(all_said(&screen.above(9)), [("abcde".to_owned(), true)]);
     let taken = given(cut_at_mark(&mut screen, "", Cut::All, ""));
     assert_eq!(
@@ -185,7 +185,7 @@ fn what_an_earlier_lift_left_waiting_is_given_once() {
             ("klm".to_owned(), false)
         ]
     );
-    assert_eq!(screen.lift(), []);
+    assert_eq!(as_rows(screen.lift()), []);
 }
 
 // The mark is a line's end. What was given of the line ends there,

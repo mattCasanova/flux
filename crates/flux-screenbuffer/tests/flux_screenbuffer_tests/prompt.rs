@@ -5,7 +5,7 @@
 use flux_math::GridSize;
 use flux_screenbuffer::ScreenBuffer;
 
-use crate::helpers::{screen, text};
+use crate::helpers::{as_rows, screen, text};
 
 const PROMPT: &str = "a prompt of two rows\r\n> ";
 const LOOK: &str = "\x1b[0m\x1b[27m\x1b[24m";
@@ -195,7 +195,7 @@ fn a_clear_a_lift_and_an_erase_of_the_rows_above_move_the_prompt_with_its_rows()
         &mut cleared,
         &["\x1b[H\x1b[2J", LOOK, "\x1b[J", PROMPT, "ls"].concat(),
     );
-    assert_eq!(cleared.lift().len(), 4);
+    assert_eq!(as_rows(cleared.lift()).len(), 4);
     resize(&mut cleared, 40, 6);
     feed(&mut cleared, &drawn(1, "ls"));
     assert_eq!(written(&cleared), RIGHT[2..]);
@@ -205,7 +205,7 @@ fn a_clear_a_lift_and_an_erase_of_the_rows_above_move_the_prompt_with_its_rows()
         if erase {
             feed(&mut screen, "\x1b[3J");
         } else {
-            assert_eq!(screen.lift().len(), 1);
+            assert_eq!(as_rows(screen.lift()).len(), 1);
         }
         resize(&mut screen, 8, 5);
         feed(&mut screen, &drawn(1, "ls"));
@@ -249,7 +249,7 @@ fn a_prompt_is_so_many_lines_down_at_any_width_and_until_its_own_row_is_lifted()
     assert_eq!(above(&screen), (Some(0), Some(0)), "erased from the top");
     feed(&mut screen, &"x\r\n".repeat(1_500));
     assert_eq!(screen.lines_above_prompt(), Some(0));
-    assert_ne!(screen.lift(), []);
+    assert_ne!(as_rows(screen.lift()), []);
     assert_eq!(screen.lines_above_prompt(), None);
     prompt_starts(&mut screen);
     assert_eq!(screen.lines_above_prompt(), screen.lines_above_cursor());

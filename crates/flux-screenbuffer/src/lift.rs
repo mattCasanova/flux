@@ -2,12 +2,12 @@ use alacritty_terminal::Term;
 use alacritty_terminal::grid::{Dimensions as _, Grid};
 use alacritty_terminal::index::Line;
 use alacritty_terminal::term::cell::Cell as LibraryCell;
-use flux_cells::Row;
+use flux_cells::{Lifted, Row};
 
 use crate::bound::Bound;
 use crate::constants::LINE_ROWS_HELD;
 use crate::listener::Listener;
-use crate::rows::{span, wraps};
+use crate::rows::{lifted, span, wraps};
 use crate::style::Unasked;
 
 // Takes out of the library every row above the main screen that a
@@ -20,9 +20,17 @@ pub(crate) fn lift(
     bound: &Bound,
     unasked: &Unasked,
     most: usize,
-) -> Vec<Row> {
+) -> Vec<Lifted> {
     let taken = liftable(term.grid()).min(most);
-    oldest(term, bound, unasked, taken)
+    // Most lifts find nothing to take, as one follows every feed:
+    // the library is then told nothing.
+    if taken == 0 {
+        return Vec::new();
+    }
+    let grid = term.grid();
+    let rows = lifted(grid, unasked, grid.topmost_line(), taken);
+    bound.let_go_of_the_oldest(term, taken);
+    rows
 }
 
 // The rows above the main screen past the library's bound, oldest
@@ -35,18 +43,12 @@ pub(crate) fn past_the_bound(
     unasked: &Unasked,
 ) -> Vec<Row> {
     let past = bound.rows_past(term);
-    oldest(term, bound, unasked, past)
-}
-
-fn oldest(term: &mut Term<Listener>, bound: &Bound, unasked: &Unasked, count: usize) -> Vec<Row> {
-    // Most lifts find nothing to take, as one follows every feed:
-    // the library is then told nothing.
-    if count == 0 {
+    if past == 0 {
         return Vec::new();
     }
     let grid = term.grid();
-    let rows = span(grid, unasked, grid.topmost_line(), count);
-    bound.let_go_of_the_oldest(term, count);
+    let rows = span(grid, unasked, grid.topmost_line(), past);
+    bound.let_go_of_the_oldest(term, past);
     rows
 }
 

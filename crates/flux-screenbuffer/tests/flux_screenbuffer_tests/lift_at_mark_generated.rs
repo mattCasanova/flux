@@ -4,7 +4,7 @@ use flux_cells::{CellKind, Row};
 use flux_math::GridSize;
 use flux_screenbuffer::{Happened, Screen, ScreenBuffer};
 
-use crate::helpers::{happened, text};
+use crate::helpers::{as_rows, happened, text};
 use crate::lifting::{Cut, Dice, MARK, column, cut_at_mark, one_more_wait};
 
 // Two proofs with dice of fixed seeds.
@@ -363,7 +363,7 @@ impl Ledger {
             let rows = match (one, cut) {
                 (Happened::RowsWait | Happened::RowsGoNext, _) => {
                     one_more_wait(&mut waits, bytes.as_bytes());
-                    feed.lift()
+                    as_rows(feed.lift())
                 }
                 (_, Some(cut)) => cut.lift(&mut feed).expect("the main screen is in front"),
                 (_, None) => Vec::new(),
@@ -372,13 +372,13 @@ impl Ledger {
         }
         drop(feed);
         self.waits += waits;
-        lifted.extend(self.screen.lift());
+        lifted.extend(as_rows(self.screen.lift()));
         self.lifted(&lifted, said);
     }
 
     fn resize(&mut self, size: GridSize, said: &str) {
         let mut lifted = self.screen.resize(size);
-        lifted.extend(self.screen.lift());
+        lifted.extend(as_rows(self.screen.lift()));
         self.lifted(&lifted, said);
     }
 

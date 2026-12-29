@@ -21,7 +21,7 @@ use flux_screenbuffer::Feed;
 // in the end.
 pub(crate) fn tend(feed: &mut Feed<'_>, scrollback: &mut Scrollback, may_wait: bool) {
     if !(may_wait && are_left(feed, scrollback)) {
-        scrollback.keep(&feed.lift());
+        scrollback.keep_lifted(&feed.lift());
     }
 }
 

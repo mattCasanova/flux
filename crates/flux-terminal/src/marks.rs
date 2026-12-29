@@ -36,7 +36,7 @@ impl Marks {
             // A mark is a place among the lines, and those that wait
             // above the screen come before it: they are made first,
             // so that it is the same place however long they waited.
-            scrollback.keep(&feed.lift());
+            scrollback.keep_lifted(&feed.lift());
         }
         match read {
             Some(MarkRead::Whole(mark)) => {

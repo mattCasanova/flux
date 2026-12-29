@@ -1,7 +1,7 @@
 use flux_cells::Row;
 use flux_screenbuffer::Happened;
 
-use crate::helpers::{happened, rows_go, screen, text};
+use crate::helpers::{as_rows, happened, rows_go, screen, text};
 use crate::lifting::{
     Cut, Lines, MARK, all_said, column, cut_at_mark, feed, one_more_wait, resize,
 };
@@ -35,7 +35,7 @@ fn a_line_given_open_ends_at_the_mark() {
     let mut long = screen(2, 1);
     let line = a_line_of(1_201);
     feed(&mut long, &line.concat());
-    let mut given = long.lift();
+    let mut given = as_rows(long.lift());
     assert_eq!(given.len(), 1_000);
     given.extend(cut_at_mark(&mut long, "", Cut::All, "").unwrap());
     is_that_line(&given, &line, "its end");
@@ -43,7 +43,7 @@ fn a_line_given_open_ends_at_the_mark() {
     let mut none_left = screen(2, 1);
     let short = a_line_of(1_001);
     feed(&mut none_left, &short.concat());
-    assert_eq!(none_left.lift().len(), 1_000);
+    assert_eq!(as_rows(none_left.lift()).len(), 1_000);
     let taken = cut_at_mark(&mut none_left, "", Cut::AboveCursor, "");
     assert_eq!(taken, Some(Vec::new()));
     assert_eq!(text(&none_left), short[1_000..]);
@@ -69,7 +69,7 @@ fn no_row_is_lost_or_given_twice_with_thousands_waiting() {
     while let Some(one) = feed.step() {
         if rows_go(&one) {
             one_more_wait(&mut waits, &bytes);
-            lines.add(&feed.lift());
+            lines.add(&as_rows(feed.lift()));
         } else {
             marks += 1;
             lines.add(&feed.lift_all().unwrap());
@@ -131,7 +131,7 @@ fn rows_past_the_bound_are_all_given_and_the_bound_is_back() {
         while let Some(one) = feed.step() {
             match one {
                 Happened::RowsWait if cut_at_once => taken.extend(feed.lift_all().unwrap()),
-                Happened::RowsWait => taken.extend(feed.lift()),
+                Happened::RowsWait => taken.extend(as_rows(feed.lift())),
                 Happened::Osc { .. } => taken.extend(feed.lift_all().unwrap()),
                 _ => continue,
             }

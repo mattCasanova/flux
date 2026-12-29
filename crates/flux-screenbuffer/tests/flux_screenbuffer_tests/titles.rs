@@ -4,7 +4,7 @@ use flux_math::GridSize;
 use flux_screenbuffer::{Happened, NotWhole, Screen, ScreenBuffer, Title};
 use flux_testlog::logged_by;
 
-use crate::helpers::{happened, replied, screen, set, told};
+use crate::helpers::{as_rows, happened, replied, screen, set, told};
 
 const NONE: Happened = Happened::Titled(Title::Set(None));
 
@@ -112,7 +112,7 @@ fn nothing_but_a_program_tells_one() {
     assert_eq!(titles(&mut screen, b"\x1b]2;a\x07"), [set("a")]);
     let lines = "x\r\n".repeat(5_000);
     assert_eq!(titles(&mut screen, lines.as_bytes()), []);
-    let _rows = screen.lift();
+    let _rows = as_rows(screen.lift());
     let _past = screen.resize(GridSize {
         columns: 9,
         rows: 3,

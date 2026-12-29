@@ -4,7 +4,7 @@ use alacritty_terminal::Term;
 use alacritty_terminal::grid::Dimensions as _;
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::vte::ansi::Processor;
-use flux_cells::{Cursor, Row};
+use flux_cells::{Cursor, Lifted, Row};
 use flux_math::GridSize;
 
 use crate::bound::Bound;
@@ -165,7 +165,7 @@ impl ScreenBuffer {
     // keeps no row, and the main screen's wait until it is back.
     // Inside a feed this is `Feed::lift`.
     #[must_use = "to lift is to move: a result dropped is rows in no store"]
-    pub fn lift(&mut self) -> Vec<Row> {
+    pub fn lift(&mut self) -> Vec<Lifted> {
         if self.in_front() == Screen::Alternate {
             return Vec::new();
         }

@@ -1,7 +1,7 @@
 use flux_math::GridSize;
 use flux_screenbuffer::{Batch, Cleared, Happened, Screen};
 
-use crate::helpers::{Told, happened, osc, screen, text, told};
+use crate::helpers::{Told, as_rows, happened, osc, screen, text, told};
 
 const BLANK: [&str; 3] = ["", "", ""];
 
@@ -140,7 +140,7 @@ fn the_main_screen_put_back_by_whoever_feeds_is_as_a_program_leaves_it() {
     assert_eq!(asked.rows(), left.rows());
     assert_eq!(asked.cursor(), left.cursor());
     assert_eq!(asked.modes(), left.modes());
-    assert_eq!(asked.lift(), left.lift());
+    assert_eq!(as_rows(asked.lift()), as_rows(left.lift()));
 }
 
 #[test]

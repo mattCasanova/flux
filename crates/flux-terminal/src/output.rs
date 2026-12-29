@@ -290,7 +290,7 @@ impl Output {
     // at once it finds nothing to make.
     fn make_lines(&mut self) {
         let rows = self.screen.lift();
-        self.scrollback.keep(&rows);
+        self.scrollback.keep_lifted(&rows);
     }
 
     // What is looked at after each change to the screen, whether or

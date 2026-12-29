@@ -2,8 +2,11 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+use std::iter;
+
 use flux_cells::{
-    Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, Style, columns_of, is_whole,
+    Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, RowText, Style, columns_of,
+    is_whole,
 };
 
 #[test]
@@ -446,6 +449,44 @@ fn a_cells_style_is_its_colors_and_its_marks_and_nothing_else_of_it() {
         cell.styled(Style::default()),
         Cell::new('a').of_kind(CellKind::Wide)
     );
+}
+
+fn red() -> Style {
+    Cell::BLANK.with_foreground(Ansi::Red.color()).style()
+}
+
+#[test]
+fn a_row_given_as_text_holds_its_characters_and_a_run_for_each_look() {
+    let mut row = RowText::with_room(6);
+    row.push(['b', 'a'].into_iter(), Style::default());
+    row.push(['é', 'x', 'y'].into_iter(), red());
+    row.push(iter::once('z'), Style::default());
+    assert_eq!(row.text(), "baéxyz");
+    let runs: Vec<(usize, Style)> = row
+        .runs()
+        .iter()
+        .map(|run| (run.characters(), run.style()))
+        .collect();
+    assert_eq!(
+        runs,
+        [(2, Style::default()), (3, red()), (1, Style::default())],
+        "a run counts characters, not bytes"
+    );
+}
+
+// So a row is said one way, whatever pieces it was given in.
+#[test]
+fn characters_that_look_like_the_run_before_them_go_on_with_it() {
+    let mut in_pieces = RowText::with_room(4);
+    in_pieces.push(iter::once('a'), red());
+    in_pieces.push(['b', 'c'].into_iter(), red());
+    in_pieces.push(iter::empty(), Style::default());
+    in_pieces.push(iter::once('d'), red());
+    let mut at_once = RowText::with_room(4);
+    at_once.push(['a', 'b', 'c', 'd'].into_iter(), red());
+    assert_eq!(in_pieces.runs().len(), 1, "and no characters are no run");
+    assert_eq!(in_pieces, at_once);
+    assert_eq!(RowText::with_room(9).runs(), []);
 }
 
 // The screen, the blocks and the views all name this crate so that

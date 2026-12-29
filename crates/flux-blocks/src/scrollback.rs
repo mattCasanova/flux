@@ -1,15 +1,15 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use flux_cells::Row;
+use flux_cells::{Lifted, Row};
 
 use crate::block::{
     AtPrompt, Block, BlockId, Blocks, Ended, Prompted, Runs, Walked, prompt_before,
 };
 use crate::column::Column;
 use crate::command::{CommandLine, End, HiddenBytes};
-use crate::join::join;
-use crate::line::Line;
+use crate::join::joined;
+use crate::line::{Joined, Line};
 use crate::place::Place;
 use crate::strip::{BranchTold, ChangesTold, DrawnPrompt};
 
@@ -60,12 +60,21 @@ impl Scrollback {
     }
 
     // Rows a screen gave up, oldest first, each newer than every
-    // row kept before. The screen's `lift` takes rows out of it,
-    // and this takes them in. They are joined into lines (`join`): the
+    // row kept before. They are joined into lines (`join`): the
     // first goes on with the last line kept where that one is open.
     // Past the budget the oldest lines go, which is said once for
     // as long as it goes on and not once a line.
     pub fn keep(&mut self, rows: &[Row]) {
+        self.take_in(rows);
+    }
+
+    // `keep`, of what a screen's `lift` gives: that takes rows out of
+    // the screen, and this takes them in.
+    pub fn keep_lifted(&mut self, rows: &[Lifted]) {
+        self.take_in(rows);
+    }
+
+    fn take_in<R: Joined>(&mut self, rows: &[R]) {
         if rows.is_empty() {
             return;
         }
@@ -78,7 +87,7 @@ impl Scrollback {
         if open.is_none() {
             self.blocks.take_lines_from(self.next_number());
         }
-        self.lines.extend(join(open, rows));
+        self.lines.extend(joined(open, rows));
         self.hold_to_the_budget();
     }
 

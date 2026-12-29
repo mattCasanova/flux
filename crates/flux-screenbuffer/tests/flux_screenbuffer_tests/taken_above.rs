@@ -1,6 +1,6 @@
 use flux_screenbuffer::{Cleared, Happened, Screen, ScreenBuffer};
 
-use crate::helpers::{happened, screen};
+use crate::helpers::{as_rows, happened, screen};
 use crate::lifting::all_said;
 
 // What takes the rows above the main screen out of reach at its last
@@ -26,7 +26,11 @@ fn told_and_lifted(screen: &mut ScreenBuffer, parts: &[&[u8]]) -> (Vec<Happened>
         let mut feed = screen.feed(part);
         while let Some(happened) = feed.step() {
             if happened == Happened::RowsGoNext {
-                lifted.extend(all_said(&feed.lift()).into_iter().map(|(text, _)| text));
+                lifted.extend(
+                    all_said(&as_rows(feed.lift()))
+                        .into_iter()
+                        .map(|(text, _)| text),
+                );
             }
             told.push(happened);
         }

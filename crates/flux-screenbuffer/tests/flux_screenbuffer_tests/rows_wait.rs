@@ -2,7 +2,7 @@ use flux_cells::Row;
 use flux_math::GridSize;
 use flux_screenbuffer::{Happened, ScreenBuffer};
 
-use crate::helpers::{osc, rows_go, text};
+use crate::helpers::{as_rows, osc, rows_go, text};
 use crate::lifting::{
     Dice, Lines, assert_same_rows, fed_and_not_lifted, lifted_at_every_byte, lifted_when_told,
     one_more_wait, said, split,
@@ -503,7 +503,7 @@ fn in_order(size: GridSize, parts: &[&[u8]]) -> Vec<Came> {
         let mut waits = 0;
         let mut feed = screen.feed(part);
         while let Some(happened) = feed.step() {
-            came.extend(feed.lift().iter().map(row));
+            came.extend(as_rows(feed.lift()).iter().map(row));
             if rows_go(&happened) {
                 one_more_wait(&mut waits, part);
             } else {
@@ -511,7 +511,7 @@ fn in_order(size: GridSize, parts: &[&[u8]]) -> Vec<Came> {
             }
         }
     }
-    came.extend(screen.lift().iter().map(row));
+    came.extend(as_rows(screen.lift()).iter().map(row));
     came
 }
 

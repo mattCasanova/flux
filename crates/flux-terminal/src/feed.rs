@@ -143,7 +143,7 @@ fn osc_not_whole(why: NotWhole) {
 // next takes them (`RowsGoNext`), and before its clear, which puts a
 // floor under them.
 fn keep_waiting(feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
-    scrollback.keep(&feed.lift());
+    scrollback.keep_lifted(&feed.lift());
 }
 
 // What a program's clear does to the lines kept, on the main
