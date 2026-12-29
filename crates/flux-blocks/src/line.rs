@@ -151,6 +151,12 @@ impl Line {
     // an overwritten half of a wide character leaves. It is kept as
     // the blank it is, so every cell after it stays in its column.
     pub(crate) fn take(&mut self, row: &Row) {
+        // Most lines are one row of plain text in one look: given that
+        // much room at once, such a line has none to give back (`end`).
+        if self.text.is_empty() {
+            self.text.reserve_exact(row.cells().len());
+            self.spans.reserve_exact(1);
+        }
         for (cell, takes) in own(row) {
             self.push(cell, takes);
         }

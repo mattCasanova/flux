@@ -45,6 +45,23 @@ fn rows_that_output_pushed_off_the_top_are_lifted_oldest_first() {
     assert_eq!(lifted_after(b"1\r\n2\r\n3\r\n4\r\n5\r\n6"), ["1", "2", "3"]);
 }
 
+// The room after a row's text is passed over many cells at a time, so
+// what ends a row is tried in every column.
+#[test]
+fn a_lifted_row_ends_at_its_last_cell_that_shows_whatever_column_that_is_in() {
+    for column in 1..=40 {
+        let ends_in = |written: &str| {
+            let bytes = format!("\x1b[{column}G{written}\x1b[m\r\n2");
+            fed(40, 1, bytes.as_bytes()).lift()[0].cells().len()
+        };
+        assert_eq!(ends_in("a"), column, "a letter");
+        assert_eq!(ends_in("\x1b[41m "), column, "a colored space");
+        assert_eq!(ends_in("\x1b[7m "), column, "an inverse space");
+        assert_eq!(ends_in("\x1b[31m "), 0, "a space only its text colored");
+        assert_eq!(ends_in(" "), 0, "a space");
+    }
+}
+
 // Only a region that starts at the screen's first row gives its
 // rows up: a row that leaves the top of one that starts lower is
 // gone, and no lift gives it.

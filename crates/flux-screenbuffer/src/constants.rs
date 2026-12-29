@@ -146,3 +146,7 @@ pub(crate) const TAB: char = '\t';
 // starts a shell hands these two on and writes neither again.
 pub const TERM: &str = "xterm-256color";
 pub const COLORTERM: &str = "truecolor";
+
+// How many cells at a row's end are looked at together for whether
+// anything was written there.
+pub(crate) const CELLS_AT_A_TIME: usize = 8;

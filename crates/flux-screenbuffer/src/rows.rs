@@ -1,9 +1,10 @@
 use alacritty_terminal::grid::{Dimensions as _, Grid, Row as LibraryRow};
 use alacritty_terminal::index::Line;
 use alacritty_terminal::term::cell::{Cell as LibraryCell, Flags};
+use alacritty_terminal::vte::ansi::{Color, NamedColor};
 use flux_cells::{Cell, CellKind, Row};
 
-use crate::constants::{KINDS, TAB};
+use crate::constants::{CELLS_AT_A_TIME, KINDS, TAB};
 use crate::style::{Unasked, styled};
 
 // The screen's rows from its row `first` down, top first. A cell holds its character, its
@@ -43,12 +44,45 @@ pub(crate) fn row(
     cells: &mut Vec<Cell>,
 ) -> Row {
     cells.clear();
-    cells.extend(theirs.into_iter().map(|one| cell(one, unasked)));
     if wraps(theirs) {
+        cells.extend(theirs.into_iter().map(|one| cell(one, unasked)));
         Row::new(cells.clone()).wrapping()
     } else {
+        cells.extend(touched(theirs).iter().map(|one| cell(one, unasked)));
         Row::trimmed(cells)
     }
+}
+
+// The row without the empty room at its end, which `trimmed` would
+// only take off again once every cell of it was made. Most lines are
+// far shorter than the screen is wide.
+fn touched(theirs: &LibraryRow<LibraryCell>) -> &[LibraryCell] {
+    let mut left = &theirs[..];
+    // Some at a time and each one looked at, with no branch between
+    // them, which the compiler makes into a few wide steps.
+    while let Some((before, some)) = left.split_last_chunk::<CELLS_AT_A_TIME>() {
+        if !some.iter().fold(true, |all, one| all & is_untouched(one)) {
+            break;
+        }
+        left = before;
+    }
+    while let Some((last, before)) = left.split_last() {
+        if !is_untouched(last) {
+            break;
+        }
+        left = before;
+    }
+    left
+}
+
+// Whether a cell is as the screen makes one before anything is
+// written there. Each such cell is blank (`Cell::is_blank`); one that
+// is not such may be too, and is left for `trimmed` to say.
+const fn is_untouched(theirs: &LibraryCell) -> bool {
+    (theirs.c == Cell::BLANK.character())
+        & theirs.flags.is_empty()
+        & matches!(theirs.fg, Color::Named(NamedColor::Foreground))
+        & matches!(theirs.bg, Color::Named(NamedColor::Background))
 }
 
 // Whether a row's line goes on in the row under it. The library
