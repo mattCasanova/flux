@@ -8,6 +8,8 @@ pub(crate) const POWER_PREFERENCE: wgpu::PowerPreference = wgpu::PowerPreference
 pub(crate) const PRESENT_MODE: wgpu::PresentMode = wgpu::PresentMode::Fifo;
 pub(crate) const MAX_FRAME_LATENCY: u32 = 2;
 pub(crate) const DEVICE_LABEL: &str = "flux device";
+// wgpu's leave to write a buffer where the GPU reads it (`gpu.rs`).
+pub(crate) const WRITTEN_IN_PLACE: wgpu::Features = wgpu::Features::MAPPABLE_PRIMARY_BUFFERS;
 pub(crate) const FRAME_LABEL: &str = "flux frame";
 pub(crate) const CAPTURE_LABEL: &str = "flux capture";
 // No window to match: RGBA in the order a PNG wants, and not sRGB, for

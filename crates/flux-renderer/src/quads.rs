@@ -2,7 +2,9 @@ use flux_color::Color;
 use flux_math::num::f32_from_f64;
 
 use crate::atlas::Uv;
-use crate::constants::{MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL};
+use crate::constants::{
+    MIN_QUADS, QUAD_FRAGMENT_ENTRY, QUAD_VERTEX_ENTRY, QUADS_LABEL, WRITTEN_IN_PLACE,
+};
 use crate::quad::{PixelRect, Quad, Shape};
 
 const QUAD_BYTES: usize = size_of::<[f32; 28]>();
@@ -24,6 +26,33 @@ pub(crate) struct Quads {
     atlas: wgpu::BindGroup,
     buffer: wgpu::Buffer,
     count: u32,
+    writes: Writes,
+}
+
+// How a frame's rects reach the GPU.
+//
+// Handed to wgpu's queue, they go into a buffer of its own and are
+// copied from there on the GPU. A Mac's GPU driver keeps a pool for
+// such copies and counts it against the app for a second after each:
+// 40 MB on an M4, 165 MB on an M4 Max, measured with nothing but one
+// copy (`metal-probe.swift`, in the workspace). Written into a buffer
+// that is made for the frame, they are where the GPU reads them and
+// nothing is copied. Flux drawing held 149 MB one way and 109 MB the
+// other on the M4, and ran a flood in the same time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Writes {
+    InPlace,
+    ThroughACopy,
+}
+
+impl Writes {
+    fn of(device: &wgpu::Device) -> Self {
+        if device.features().contains(WRITTEN_IN_PLACE) {
+            Self::InPlace
+        } else {
+            Self::ThroughACopy
+        }
+    }
 }
 
 impl Quads {
@@ -38,6 +67,7 @@ impl Quads {
             atlas: atlas_group(device, &layout, atlas),
             buffer: buffer(device, MIN_QUADS * QUAD_STRIDE),
             count: 0,
+            writes: Writes::of(device),
         }
     }
 
@@ -55,13 +85,19 @@ impl Quads {
             self.count = 0;
             return;
         };
-        if needed > self.buffer.size() {
-            self.buffer = buffer(device, needed.next_power_of_two());
-        }
-        if count > 0 {
-            queue.write_buffer(&self.buffer, 0, &bytes);
-        }
         self.count = count;
+        if count == 0 {
+            return;
+        }
+        match self.writes {
+            Writes::InPlace => self.buffer = holding(device, &bytes, needed),
+            Writes::ThroughACopy => {
+                if needed > self.buffer.size() {
+                    self.buffer = buffer(device, needed.next_power_of_two());
+                }
+                queue.write_buffer(&self.buffer, 0, &bytes);
+            }
+        }
     }
 
     pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
@@ -181,6 +217,22 @@ fn buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
     })
 }
 
+// A buffer made holding `bytes`, which are `size` long. wgpu hands
+// its memory over to be written before the GPU is told of it, so
+// nothing waits for a frame the GPU still draws: the buffer of the
+// frame before is let go, and wgpu keeps it until that frame is done.
+fn holding(device: &wgpu::Device, bytes: &[u8], size: u64) -> wgpu::Buffer {
+    let made = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(QUADS_LABEL),
+        size,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::MAP_WRITE,
+        mapped_at_creation: true,
+    });
+    made.get_mapped_range_mut(..).copy_from_slice(bytes);
+    made.unmap();
+    made
+}
+
 // WebGPU reads a buffer as little-endian, whatever the machine is.
 fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(quads.len() * QUAD_BYTES);
@@ -251,8 +303,9 @@ fn clip_corners(area: PixelRect, width: u32, height: u32) -> [f32; 4] {
 mod tests {
     use flux_color::Color;
 
-    use super::{Quads, clip_corners, instance_bytes};
+    use super::{Quads, Writes, clip_corners, instance_bytes};
     use crate::atlas::{Atlas, Uv};
+    use crate::constants::WRITTEN_IN_PLACE;
     use crate::quad::{PixelRect, Quad, Shape};
     use crate::{gpu, surface};
 
@@ -328,7 +381,6 @@ mod tests {
         };
         let atlas = Atlas::new(&device, &queue);
         let config = surface::offscreen_config(800, 600);
-        let mut quads = Quads::new(&device, config.format, atlas.view());
         let plain = Quad {
             area: WHOLE,
             uv: atlas.white(),
@@ -352,8 +404,32 @@ mod tests {
             ..plain
         };
         let all = [plain, clipped, clipped_elsewhere, plain];
-        quads.prepare(&device, &queue, &all, &config);
-        assert_eq!(quads.count, 4);
+        // Each way of writing them that this GPU has. A `Quads` keeps
+        // to one way, so each has its own.
+        for writes in [Writes::of(&device), Writes::ThroughACopy] {
+            let mut quads = Quads::new(&device, config.format, atlas.view());
+            quads.writes = writes;
+            quads.prepare(&device, &queue, &all, &config);
+            assert_eq!(quads.count, 4);
+            // More than the buffer first holds, and then none.
+            quads.prepare(&device, &queue, &[plain; 100], &config);
+            assert_eq!(quads.count, 100);
+            quads.prepare(&device, &queue, &[], &config);
+            assert_eq!(quads.count, 0);
+        }
+    }
+
+    // The device must be asked for leave to write in place, or the
+    // rects go through a copy and nothing says so.
+    #[test]
+    fn rects_are_written_in_place_where_the_gpu_shares_the_machines_memory() {
+        let Some((adapter, device, _)) = flux_testgpu::or_skip(gpu::open(&gpu::instance(), None))
+        else {
+            return;
+        };
+        let shares = adapter.get_info().device_type == wgpu::DeviceType::IntegratedGpu
+            && adapter.features().contains(WRITTEN_IN_PLACE);
+        assert_eq!(Writes::of(&device) == Writes::InPlace, shares);
     }
 
     #[test]
