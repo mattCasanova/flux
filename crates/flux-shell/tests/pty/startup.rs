@@ -204,6 +204,26 @@ fn a_folder_that_is_not_there_is_read_as_one_with_no_files() {
     assert!(seen.probe[0].contains("/nowhere"), "{}", seen.probe[0]);
 }
 
+fn asks_a_new_user(zsh: &Zsh) -> bool {
+    zsh.rows()
+        .iter()
+        .any(|row| row.contains("Type one of the keys in parentheses"))
+}
+
+fn seen_of(zsh: &Zsh) -> Seen {
+    Seen {
+        log: zsh.read_home("log"),
+        probe: zsh
+            .read_home("probe")
+            .lines()
+            .filter(|line| {
+                !line.is_empty() && !line.contains("__flux_") && !FLUXS_OWN.contains(line)
+            })
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
 #[test]
 fn a_home_with_no_files_starts_as_it_would() {
     for login in [true, false] {
@@ -213,45 +233,39 @@ fn a_home_with_no_files_starts_as_it_would() {
             ..HOW
         };
         let named = format!("login {login}");
-        // zsh asks a new user where they have no file at all. Flux's own
-        // `.zshenv` is one, so it starts to a prompt instead, and there
-        // is then nothing without Flux to hold it to.
-        let Some(with) = seen(&How {
+        let Some(mut with) = Zsh::start(&How {
             marked: true,
             ..how
         }) else {
             return;
         };
+        // zsh asks a new user where they have no file at all. Flux's
+        // `.zshenv` makes it look again, so the questions come with Flux
+        // too, and nothing is typed into them.
+        with.until("a prompt or a new user's questions", |zsh| {
+            zsh.prompts() >= 1 || asks_a_new_user(zsh)
+        });
         let Some(mut without) = Zsh::start(&How {
             marked: false,
             ..how
         }) else {
             return;
         };
-        without.send(PROBE);
-        without.until("the shell's end or a new user's questions", |zsh| {
-            zsh.ended
-                || zsh
-                    .rows()
-                    .iter()
-                    .any(|row| row.contains("Type one of the keys in parentheses"))
+        without.until("a start or a new user's questions", |zsh| {
+            asks_a_new_user(zsh) || zsh.rows().iter().any(|row| !row.trim().is_empty())
         });
-        if !without.ended {
-            assert!(with.probe.len() > 100, "{named}: {:?}", with.probe);
+        assert_eq!(asks_a_new_user(&with), asks_a_new_user(&without), "{named}");
+        if asks_a_new_user(&with) {
             continue;
         }
+        with.send(PROBE);
+        with.until_ended();
+        without.send(PROBE);
+        without.until_ended();
+        assert!(!with.moments.is_empty(), "{with}");
         assert!(without.moments.is_empty(), "{without}");
-        let without = Seen {
-            log: without.read_home("log"),
-            probe: without
-                .read_home("probe")
-                .lines()
-                .filter(|line| {
-                    !line.is_empty() && !line.contains("__flux_") && !FLUXS_OWN.contains(line)
-                })
-                .map(str::to_owned)
-                .collect(),
-        };
+        let with = seen_of(&with);
+        let without = seen_of(&without);
         assert_eq!(with.log, without.log, "{named}");
         assert!(without.probe.len() > 100, "{named}: {:?}", without.probe);
         assert_eq!(with.probe, without.probe, "{named}");
