@@ -45,7 +45,9 @@ pub trait App {
 
     // Another thread woke the loop through the `Waker`. It says only
     // that there is something to look at, never what or how much:
-    // the wakes sent since the last call are this one call.
+    // the wakes sent since the last call are this one call. It comes
+    // once in a turn of the loop at most: what a later wake of the
+    // same turn was for is the app's to look at in `before_sleep`.
     fn woken(&mut self);
 
     fn draw(&mut self);
@@ -53,7 +55,9 @@ pub trait App {
     // Asked each time the loop is about to sleep, the old Flux's way:
     // the app does what the clock has made due, and says when it
     // next wants waking, if at any time. The loop sleeps until then,
-    // or until the system sends an event.
+    // or until the system sends an event. An app looks here too at
+    // what other threads have told it: a wake that came after `woken`
+    // in this turn was not handed on.
     fn before_sleep(&mut self) -> Option<Instant>;
 
     // Asked after every event: the loop ends after the one that makes

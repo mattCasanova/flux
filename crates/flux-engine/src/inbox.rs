@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use crate::news::News;
@@ -25,8 +26,20 @@ impl Inbox {
         (Self { news: receiver }, Messenger { news: sender, wake })
     }
 
+    // A shell that has something new says so once however often it
+    // was said: one take gives all there is, and each take lets the
+    // shell's reader in to say it again. A take for each saying is as
+    // many as the last look made, and never fewer: seen at 450 a look,
+    // each one a whole frame made under the shell's lock.
     pub(crate) fn take(&self) -> Vec<News> {
-        self.news.try_iter().collect()
+        let mut shells = HashSet::new();
+        self.news
+            .try_iter()
+            .filter(|news| match news {
+                News::Shell(pane) => shells.insert(*pane),
+                _ => true,
+            })
+            .collect()
     }
 }
 
@@ -49,6 +62,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use flux_config::{Change, NewValue, WriteError};
+    use flux_math::{Rect, Size};
+    use flux_mux::{Axis, Mux, Tab};
     use flux_testlog::logged;
     use log::Level;
 
@@ -104,6 +119,52 @@ mod tests {
         of_another_thread.tell(news());
         assert_eq!(inbox.take().len(), 2);
         assert!(inbox.take().is_empty());
+    }
+
+    #[test]
+    fn a_shell_told_of_many_times_before_a_look_is_told_of_once_and_each_shell_is() {
+        let mux = Mux::new(None);
+        let one = mux.current_tab().map(Tab::focus).expect("a tab in front");
+        let mut split = Mux::new(None);
+        split
+            .split(
+                Axis::Across,
+                Rect::new(0.0, 0.0, 1000.0, 600.0),
+                Size::new(0.0, 0.0),
+            )
+            .unwrap_or_else(|error| panic!("{error}"));
+        let another = split.tabs()[0].pane_ids()[1];
+        assert_ne!(one, another);
+
+        let (inbox, messenger) = Inbox::new(Wake::new(|| {}));
+        for _ in 0..3_u8 {
+            messenger.tell(News::Shell(one));
+        }
+        messenger.tell(news());
+        messenger.tell(News::Shell(another));
+        messenger.tell(News::Shell(one));
+        messenger.tell(news());
+        let kinds: Vec<String> = inbox
+            .take()
+            .iter()
+            .map(|news| match news {
+                News::Shell(pane) => format!("{pane:?}"),
+                other => other.kind().to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                format!("{one:?}"),
+                "a setting not saved".to_owned(),
+                format!("{another:?}"),
+                "a setting not saved".to_owned(),
+            ]
+        );
+
+        // Told of again after a look, it is news again.
+        messenger.tell(News::Shell(one));
+        assert_eq!(inbox.take().len(), 1);
     }
 
     // The line names the kind of news and nothing it holds.

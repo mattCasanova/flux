@@ -200,7 +200,9 @@ mod tests {
                 | News::Colored(_) => None,
             })
             .collect();
-        assert_eq!(panes, [Some(second), Some(first), Some(second)]);
+        // The second said so twice and is told of once: one take gives
+        // all a shell has.
+        assert_eq!(panes, [Some(second), Some(first)]);
         assert_eq!(
             wakes.load(Ordering::SeqCst),
             3,

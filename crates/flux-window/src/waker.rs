@@ -16,6 +16,9 @@ pub struct Waker {
 
 struct Shared {
     waiting: AtomicBool,
+    // The app was handed a wake in this turn of the loop. The loop's
+    // own: no other thread reads it.
+    handed: AtomicBool,
     send: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -27,6 +30,7 @@ impl Waker {
         Self {
             shared: Arc::new(Shared {
                 waiting: AtomicBool::new(false),
+                handed: AtomicBool::new(false),
                 send: Box::new(send),
             }),
         }
@@ -44,9 +48,27 @@ impl Waker {
     // None is waiting from before the app is called, not from after:
     // a wake sent while the app is at work may be for something the
     // app has already looked past, so it must wake the loop again.
+    //
+    // The app is handed one wake in a turn of the loop and no more.
+    // The loop takes its wakes one after another until none is left,
+    // and before it draws. An app whose answer to a wake brings on
+    // the next (it takes a shell's frame, and the shell's reader,
+    // let in, feeds and wakes again) would be handed wakes without
+    // end, and no frame would be drawn while it was: seen with a
+    // program that redraws its screen in many small writes, which ran
+    // four times slower for it. What a later wake of the turn was for
+    // is looked at before the loop sleeps (`App::before_sleep`).
     pub(crate) fn hand_to<A: App>(&self, app: &mut A) {
         self.taken();
-        app.woken();
+        if !self.shared.handed.swap(true, Ordering::SeqCst) {
+            app.woken();
+        }
+    }
+
+    // The loop has taken every wake there was and is about to ask the
+    // app what is due before it sleeps: the next wake is handed on.
+    pub(crate) fn turn_ends(&self) {
+        self.shared.handed.store(false, Ordering::SeqCst);
     }
 
     // The loop's, for each wake that reaches it, with an app to hand
@@ -146,10 +168,10 @@ mod tests {
     }
 
     // On a build that waits until the app is done, this wake finds
-    // one still waiting, sends nothing, and what it was for is never
-    // looked at.
+    // one still waiting, sends nothing, and the loop sleeps on what it
+    // was for.
     #[test]
-    fn a_wake_sent_while_the_app_handles_the_last_is_not_lost() {
+    fn a_wake_sent_while_the_app_handles_the_last_wakes_the_loop_again() {
         let (waker, sent) = counted();
         let from_another_thread = waker.clone();
         let mut app = Woken {
@@ -159,9 +181,34 @@ mod tests {
         waker.wake();
         waker.hand_to(&mut app);
         assert_eq!(sent.load(Ordering::SeqCst), 2);
+    }
+
+    // An app whose every answer brings another wake, as one that
+    // takes a shell's frame does while the shell prints. The loop
+    // hands over wakes until none is left. On a build that hands each
+    // to the app there is always one more: that build is stopped here
+    // at a thousand, and fails.
+    #[test]
+    fn an_app_that_is_woken_again_by_its_own_answer_is_handed_one_wake_a_turn() {
+        let (waker, sent) = counted();
+        let from_another_thread = waker.clone();
+        let mut app = Woken {
+            times: 0,
+            meanwhile: move || from_another_thread.wake(),
+        };
+        waker.wake();
+        let mut taken = 0;
+        while taken < sent.load(Ordering::SeqCst) && taken < 1_000 {
+            waker.hand_to(&mut app);
+            taken += 1;
+        }
+        assert_eq!(app.times, 1);
+        assert_eq!(taken, 2, "the wake its answer sent, and no other");
+
+        waker.turn_ends();
+        waker.wake();
         waker.hand_to(&mut app);
-        assert_eq!(app.times, 2);
-        assert_eq!(sent.load(Ordering::SeqCst), 3, "and so on, one for one");
+        assert_eq!(app.times, 2, "the turn after, it is handed one again");
     }
 
     #[test]

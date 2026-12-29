@@ -211,6 +211,7 @@ where
         let Some(running) = &mut self.running else {
             return;
         };
+        self.waker.turn_ends();
         event_loop.set_control_flow(sleep_until(running.app.before_sleep()));
     }
 }
