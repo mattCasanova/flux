@@ -1610,10 +1610,13 @@ fn a_line_a_real_zsh_never_read_is_in_the_box_again_and_runs_once() {
     let mut road = Road { router, news };
     road.until("an open box", Road::is_open);
 
-    // The prompt after this is said to be open before their file holds it.
+    // The shell makes the file that holds it, as it runs the line: a box
+    // is open before the first prompt, so a file made from here could hold
+    // that one. The prompt after this is said to be open before their file
+    // holds it.
     let hold = home.join("hold");
-    fs::write(&hold, "").expect("the shell is held");
-    road.runs("echo first", "first");
+    road.runs("touch $HOME/hold; echo first", "first");
+    assert!(hold.exists(), "the shell is held");
     let prompts = headers(&road.router).len();
     road.enters("echo kept");
     assert_eq!(road.in_the_box().as_deref(), Some("echo kept"));
