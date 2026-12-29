@@ -751,6 +751,12 @@ fn a_real_shells_program_reads_the_cell_s_pixels_the_router_was_handed() {
         "35 96 1248 875\n",
         "96 by 13, 35 by 25"
     );
+    // bash reads its terminal's size and writes it back as it begins each
+    // prompt (readline, and `/bin/sh` is bash on a Mac): a size told in
+    // between is undone by the old one. Its prompt comes after that.
+    let _at_the_next = until_drawn(&mut router, &news, on(&plain), "the next prompt", |drawn| {
+        drawn.len() > 1 && drawn.last().is_some_and(|row| row == PROMPT)
+    });
     assert!(router.input(Input::Scale(Scale(2.0)), on(&retina)));
     assert_eq!(
         window_size_read_by_the_shell(&mut router, home.path(), on(&retina)),
@@ -1540,22 +1546,88 @@ fn several_lines_typed_or_pasted_in_a_box_run_once_in_a_real_zsh_and_come_back_w
             assert_eq!(&road.up(), in_the_box);
         }
     }
+    // The box is empty at the key, before the shell has heard of it: what
+    // is sent before its next prompt is lost with what the interrupt drops.
+    let prompts = headers(&road.router).len();
     road.holds_ctrl_and_types("c");
     road.until("another prompt", |now| {
-        now.is_open() && now.in_the_box().as_deref() == Some("")
+        now.is_open()
+            && now.in_the_box().as_deref() == Some("")
+            && headers(&now.router).len() > prompts
     });
     let last = held.last().expect("a command");
     road.up();
     road.until("the command in the box", |now| {
         now.in_the_box().as_deref() == Some(last.as_str())
     });
-    // One Enter runs the command walked to. A second, while that line is
-    // still on its way, goes to the shell and can cut the submit.
-    road.runs("", "a>b");
+    // One Enter runs the command walked to: a second, while that line is
+    // still on its way, goes to the shell and can cut the submit. Its
+    // first run left the same row last, and the box is empty at the key,
+    // so more must be above: a new size told while it still runs signals
+    // it, and not the shell.
+    let above = road.above().len();
+    road.enters("");
+    road.until("a>b, run again", |now| {
+        now.is_open() && now.above().len() > above && now.last_above() == "a>b"
+    });
+    assert_eq!(road.in_the_box().as_deref(), Some(""));
     let is_signalled = |now: &Road| now.above().iter().any(|row| row.contains("signalled"));
     assert!(!is_signalled(&road));
     road.router.resize(Size::new(900.0, 600.0), handed());
     road.until("a signal, for a new width", is_signalled);
+    drop(road.router);
+    until_the_shell_is_gone(&road.news);
+}
+
+// As its line editor begins it waits for as long as `hold` is there, reads
+// all that was sent it meanwhile, and begins again at a new prompt: what an
+// interrupt does to a line that came just before it, at a moment the test
+// picks.
+const ZSHRC_THAT_DROPS_WHAT_IT_IS_SENT: &str = "\
+    unset HISTFILE\n\
+    PS1='flux-engine-pty> '\n\
+    zle-line-init() {\n\
+      [[ -e $HOME/hold ]] || return 0\n\
+      while [[ -e $HOME/hold ]]; do sleep 0.01; done\n\
+      while read -t 0.3 -k 1 -s; do :; done\n\
+      zle .send-break\n\
+    }\n\
+    zle -N zle-line-init\n";
+
+// The shell says nothing of a line it never read: the line is in the box
+// again once the next prompt has been asked, and runs once at the next
+// Enter. Nothing here leans on which of two things is sooner, as the shell
+// waits for the test before it drops the line.
+#[test]
+fn a_line_a_real_zsh_never_read_is_in_the_box_again_and_runs_once() {
+    let test = Scratch::for_this_test(&[]);
+    let home = test.path().join("home");
+    let Some((router, news, _said)) = with_a_real_zsh(test.path(), |_| {
+        fs::write(home.join(".zshrc"), ZSHRC_THAT_DROPS_WHAT_IT_IS_SENT).expect("their file");
+    }) else {
+        return;
+    };
+    let mut road = Road { router, news };
+    road.until("an open box", Road::is_open);
+
+    // The prompt after this is said to be open before their file holds it.
+    let hold = home.join("hold");
+    fs::write(&hold, "").expect("the shell is held");
+    road.runs("echo first", "first");
+    let prompts = headers(&road.router).len();
+    road.enters("echo kept");
+    assert_eq!(road.in_the_box().as_deref(), Some("echo kept"));
+    fs::remove_file(&hold).expect("the shell is let go");
+    road.until("the line, in the box again", |now| {
+        now.is_open()
+            && headers(&now.router).len() > prompts
+            && now.in_the_box().as_deref() == Some("echo kept")
+    });
+    assert_eq!(road.last_above(), "first", "it has not run");
+
+    road.runs("", "kept");
+    let ran = road.above().iter().filter(|row| *row == "kept").count();
+    assert_eq!(ran, 1, "once: {:#?}", road.above());
     drop(road.router);
     until_the_shell_is_gone(&road.news);
 }
