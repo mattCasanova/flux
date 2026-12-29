@@ -61,7 +61,7 @@ fn seen(input_box: &InputBox, columns: u16, count: usize) -> Seen {
     let frame = PaneFrame::new(size, Vec::new()).with_input_box(BoxRoom {
         stands: BoxStands::Open,
         tall,
-        heads: heads(),
+        heads: Some(heads()),
     });
     given.frames.clear();
     let kept = Kept {

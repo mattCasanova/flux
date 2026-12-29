@@ -100,6 +100,7 @@ impl<'a> PaneView<'a> {
         let looks = Looks::new(context);
         let font = context.terminal.font().size;
         let one_cell = context.text.cell(font);
+        let box_has_the_keys = self.input_box.is_some_and(|shown| shown.has_keys);
         let cursor = DrawnCursor::of(
             self.frame,
             DrawnIn {
@@ -107,7 +108,8 @@ impl<'a> PaneView<'a> {
                 settings: context.terminal.cursor(),
                 typed_at: self.typed_at,
             },
-        );
+        )
+        .filter(|_| !box_has_the_keys);
         // In the off half of its turn the cell is drawn as if no cursor
         // were on it.
         let cursor = cursor.filter(|_| context.cursor_is_on || !self.typed_at);

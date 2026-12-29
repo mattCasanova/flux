@@ -13,13 +13,15 @@ use flux_shell::hand_back_bytes;
 use flux_testlog::logged;
 use flux_testscene::{named, typed};
 
-use crate::box_pane::{ASKS_AFTER, DIMS_AFTER, Pane, ctrl, ends, opens, replies, runs, takes};
+use crate::box_pane::{
+    ASKS_AFTER, DIMS_AFTER, Pane, ctrl, ends, mark, opens, replies, runs, takes,
+};
 use crate::drive::{WINDOW, any_moment, click, every_pane, handed, places};
 
 #[test]
 fn a_prompt_open_for_a_moment_is_asked_once_what_lies_on_its_line() {
     let mut pane = Pane::new();
-    assert!(pane.line().is_none(), "no prompt yet, and no box");
+    assert!(pane.line().is_some(), "a marked pane has its box at once");
     pane.writes("motd\r\n");
     pane.writes(&opens());
     assert_eq!(pane.router.next_wake(pane.now), Some(pane.now + ASKS_AFTER));
@@ -336,4 +338,83 @@ fn a_pane_with_no_shell_marks_has_no_box_and_its_shell_has_every_key() {
     let _heard = router.hear(News::Shell(pane), any_moment());
     let _typed = router.input(Input::Key(typed("a")), any_moment());
     assert_eq!(desk.sent(), [(pane, b"a".to_vec())]);
+}
+
+#[test]
+fn typing_before_the_first_prompt_stays_in_the_box() {
+    let mut pane = Pane::new();
+    pane.types("ls");
+    assert_eq!(pane.text(), "ls");
+    assert_eq!(pane.sent(), [b""; 0]);
+    pane.enters();
+    assert_eq!(pane.sent(), [b""; 0], "the line waits for the prompt");
+    pane.writes(&opens());
+    assert_eq!(pane.sent().len(), 1, "then it goes to the shell");
+}
+
+#[test]
+fn a_shell_that_reads_keys_before_its_first_prompt_is_typed_to() {
+    let mut pane = Pane::new();
+    pane.writes("Password: ");
+    pane.desk.reads_keys(pane.id, true);
+    let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
+    pane.types("x");
+    assert_eq!(pane.sent(), [b"x"]);
+    pane.desk.reads_keys(pane.id, false);
+    pane.writes(&opens());
+    pane.types("y");
+    assert_eq!((pane.text().as_str(), pane.sent().len()), ("y", 0));
+}
+
+#[test]
+fn a_line_that_waited_goes_when_the_line_editor_takes_the_terminal() {
+    let mut pane = Pane::new();
+    pane.types("ls");
+    pane.enters();
+    assert_eq!(pane.sent(), [b""; 0], "the line waits for the prompt");
+    pane.writes(&mark("A"));
+    pane.desk.reads_keys(pane.id, true);
+    let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
+    assert_eq!(pane.sent(), [b""; 0], "the prompt is not open yet");
+    pane.writes(&mark("B"));
+    assert_eq!(pane.sent().len(), 1, "then it goes to the shell");
+}
+
+// News of the start of the prompt, and of the line editor taking the
+// terminal, may still be on its way when the next key is typed.
+#[test]
+fn keys_stay_in_the_box_when_the_line_editor_takes_the_terminal_before_news() {
+    let mut pane = Pane::new();
+    pane.desk.feed(pane.id, mark("A").as_bytes());
+    pane.desk.reads_keys(pane.id, true);
+    pane.types("ls");
+    assert_eq!((pane.text().as_str(), pane.sent().len()), ("ls", 0));
+    pane.enters();
+    assert_eq!(pane.sent(), [b""; 0], "the line waits for the prompt");
+    pane.writes(&mark("B"));
+    assert_eq!(pane.sent().len(), 1, "then it goes to the shell");
+}
+
+#[test]
+fn a_question_asked_before_news_of_it_is_typed_to() {
+    let mut pane = Pane::new();
+    pane.desk.feed(pane.id, b"Password: ");
+    pane.desk.reads_keys(pane.id, true);
+    pane.types("x");
+    assert_eq!(pane.sent(), [b"x"]);
+}
+
+// The line editor may take the terminal before its prompt's start has
+// been taken: with nothing shown yet, that is no question.
+#[test]
+fn keys_stay_in_the_box_when_the_terminal_is_taken_before_anything_is_shown() {
+    let mut pane = Pane::new();
+    pane.desk.reads_keys(pane.id, true);
+    pane.types("ls");
+    assert_eq!((pane.text().as_str(), pane.sent().len()), ("ls", 0));
+    pane.enters();
+    assert_eq!(pane.sent(), [b""; 0], "the line waits for the prompt");
+    pane.desk.reads_keys(pane.id, false);
+    pane.writes(&opens());
+    assert_eq!(pane.sent().len(), 1, "then it goes to the shell");
 }

@@ -93,7 +93,11 @@ impl Under {
             waiting,
             size,
             room: laid.room(screen),
-            cursor: (!laid.is_open()).then_some(cursor),
+            // Before the first prompt the box is open and the caret is
+            // its own, but a shell that asks a question then still needs
+            // its cursor: whoever draws hides this one while the box has
+            // the keys.
+            cursor: (!laid.is_open() || !laid.at_a_prompt).then_some(cursor),
             laid,
         }
     }
@@ -113,7 +117,8 @@ impl Under {
     fn headed_by_the_box(&self) -> Option<BlockId> {
         let room = self.laid.input_box.as_ref();
         room.filter(|_| self.laid.at_a_prompt)
-            .map(|room| room.heads.prompt.block)
+            .and_then(|room| room.heads.as_ref())
+            .map(|heads| heads.prompt.block)
     }
 
     pub(crate) fn rest(&self, column: &Column<'_>) -> ViewTop {

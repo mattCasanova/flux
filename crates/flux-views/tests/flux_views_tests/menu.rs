@@ -163,7 +163,7 @@ impl Scene {
         let frame = PaneFrame::new(size, Vec::new()).with_input_box(BoxRoom {
             stands: BoxStands::Open,
             tall: RowsTall::new(input_box_height(CELL).get() + self.box_rows - 1.0),
-            heads: heads(),
+            heads: Some(heads()),
         });
         let chosen = self.names.names.get(self.chosen);
         let detail = self.detail.as_ref().zip(chosen);

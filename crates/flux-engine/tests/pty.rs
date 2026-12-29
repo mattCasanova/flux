@@ -923,9 +923,8 @@ fn headers(router: &Router) -> Vec<String> {
         .collect()
 }
 
-// Whether the box of the last pane drawn has a caret: its prompt is open, and
-// no line is on its way. The box's mark is drawn before its line: a pane with
-// no box yet has a cursor too, and what is typed there the shell echoes.
+// Whether the box of the last pane drawn has a caret: the box has the keys,
+// and no line is on its way. The box's mark is drawn before its line.
 fn has_an_open_box(router: &Router) -> bool {
     let list = router.draw_list(handed());
     let mut grids = list.items().iter().rev().filter_map(|item| match item {
@@ -1259,7 +1258,20 @@ impl Road {
         let _not_yet = self
             .router
             .input(Input::Key(named(NamedKey::Tab)), handed());
-        let answer = answers.recv_timeout(DEADLINE).expect("it is told");
+        let began = Instant::now();
+        let answer = loop {
+            match answers.recv_timeout(Duration::from_millis(5)) {
+                Ok(answer) => break answer,
+                Err(RecvTimeoutError::Timeout) => {
+                    assert!(began.elapsed() < DEADLINE, "it is told");
+                    if let Ok(pane) = self.news.try_recv() {
+                        let _drawn = self.router.hear(News::Shell(pane), handed());
+                    }
+                    let _drawn = self.router.tick(Instant::now());
+                }
+                Err(RecvTimeoutError::Disconnected) => panic!("it is told"),
+            }
+        };
         assert!(self.router.hear(News::Completion(answer), handed()));
     }
 

@@ -8,10 +8,10 @@ pub struct BoxRoom {
     pub stands: BoxStands,
     // All of it, with what it is headed by.
     pub tall: RowsTall,
-    // The newest prompt, and no command. While the box is open the prompt's
-    // own rows are not among the frame's unless something is written there,
-    // and no strip is.
-    pub heads: Headed,
+    // The newest prompt, and no command. None until the shell has drawn
+    // one. While the box is open the prompt's own rows are not among the
+    // frame's unless something is written there, and no strip is.
+    pub heads: Option<Headed>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

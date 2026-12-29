@@ -1,8 +1,9 @@
 use std::mem;
 
+use flux_complete::{Unoffered, asked};
 use flux_input::{Key, Modifiers, NamedKey, Press};
 use flux_keys::{key_bytes, paste_bytes, paths_as_typed};
-use flux_paneframe::{Picking, Selecting};
+use flux_paneframe::{PaneFrame, Picking, Selecting};
 use flux_views::{BoxKey, BoxPaste};
 
 use super::{PaneShell, picks};
@@ -21,7 +22,30 @@ use crate::typing::{NewInPane, Outcome, Pasted, ReadBy, Typed, Typing, in_the_bo
 pub(super) fn type_in(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane> {
     match typing {
         Typing::Paste(pasted) => paste(pane, pasted),
-        _ if pane.pane_box.has_keys() => {
+        typing => {
+            let written = takes_until_the_first_prompt(pane);
+            typed_now(pane, typing).map(|new| NewInPane {
+                frame: new.frame.or(written),
+                ..new
+            })
+        }
+    }
+}
+
+// Before the first prompt a key asks the shell now: the line editor may
+// have taken the terminal, or a question may have, with news of that
+// still on its way. After that a key goes by the last take, as it
+// always did. A pane with no box has no first prompt to wait for.
+fn takes_until_the_first_prompt(pane: &mut PaneShell) -> Option<PaneFrame> {
+    let waiting = !pane.pane_box.may_submit()
+        && (pane.pane_box.has_keys() || pane.pane_box.awaits_a_prompt());
+    if waiting { pane.take() } else { None }
+}
+
+fn typed_now(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane> {
+    match typing {
+        Typing::Paste(pasted) => paste(pane, pasted),
+        _ if box_has_the_keys(pane) => {
             if let Some(stepped) = picks::arrow(pane, typing) {
                 return stepped;
             }
@@ -98,23 +122,34 @@ fn type_in_the_box(pane: &mut PaneShell, typing: Typing<'_>) -> Typed<NewInPane>
             .pane_box
             .key(key, held, Lent { history, date }, pane.size.grid.columns)
         {
-            BoxKey::Edited => true,
+            BoxKey::Edited => {
+                pane.waits_to_tab = false;
+                true
+            }
             BoxKey::Nothing => false,
             BoxKey::WalkBegins { is_edited } => {
+                pane.waits_to_tab = false;
                 pane.for_history.walk_began = true;
                 is_edited
             }
-            BoxKey::Submit => return submit(pane),
-            BoxKey::Completes => {
-                let around = pane.around(by);
-                completes::tab(&mut pane.pane_box, &around)
+            BoxKey::Submit => {
+                pane.waits_to_tab = false;
+                return submit(pane);
             }
+            BoxKey::Completes => tab_or_wait(pane, by),
             BoxKey::ToTheShell(byte) => {
+                pane.waits_to_tab = false;
                 return with_the_box(typed_by(pane, |pane| pane.send(vec![byte])));
             }
         },
-        Typing::Composing(composing) => pane.pane_box.compose(composing),
-        Typing::Composed(composed) => pane.pane_box.composed(&composed.text),
+        Typing::Composing(composing) => {
+            pane.waits_to_tab = false;
+            pane.pane_box.compose(composing)
+        }
+        Typing::Composed(composed) => {
+            pane.waits_to_tab = false;
+            pane.pane_box.composed(&composed.text)
+        }
         Typing::Paste(pasted) => return paste(pane, pasted),
     };
     in_the_box(edited)
@@ -125,6 +160,43 @@ pub(super) fn completed(pane: &mut PaneShell, edited: bool) -> NewInPane {
     with_the_box_fitted(pane, in_the_box(edited)).new
 }
 
+// A relative name is of the pane's folder. Before the first prompt that
+// folder may not have been said yet: the Tab waits for it.
+fn tab_or_wait(pane: &mut PaneShell, by: ReadBy<'_>) -> bool {
+    let around = pane.around(by);
+    if pane.pane_box.awaits_a_prompt()
+        && pane.told.folder().is_none()
+        && matches!(
+            asked(pane.pane_box.text(), pane.pane_box.caret(), &around),
+            Err(Unoffered::PanesFolderUnknown)
+        )
+    {
+        pane.waits_to_tab = true;
+        return false;
+    }
+    pane.waits_to_tab = false;
+    completes::tab(&mut pane.pane_box, &around)
+}
+
+pub(super) fn tab_that_waited(pane: &mut PaneShell, by: ReadBy<'_>) -> NewInPane {
+    if !pane.waits_to_tab {
+        return NewInPane::default();
+    }
+    if pane.told.folder().is_none() {
+        if !pane.pane_box.awaits_a_prompt() || !pane.pane_box.has_keys() {
+            pane.waits_to_tab = false;
+        }
+        return NewInPane::default();
+    }
+    pane.waits_to_tab = false;
+    if !pane.pane_box.has_keys() {
+        return NewInPane::default();
+    }
+    let around = pane.around(by);
+    let edited = completes::tab(&mut pane.pane_box, &around);
+    completed(pane, edited)
+}
+
 // A press on a button of the strip at the window's foot, the old Flux's
 // rules: nothing is offered while a program has the keys, nor over a line
 // that has words of its own, which are not the strip's to replace.
@@ -133,15 +205,21 @@ pub(super) fn offer(pane: &mut PaneShell, pick: Pick, by: ReadBy<'_>) -> Offered
         new: NewInPane::default(),
         refused: Some(why),
     };
-    if !pane.pane_box.has_keys() {
-        return refuse(NoPick::ProgramRuns(pick));
-    }
-    if !Pick::may_type_over(pane.pane_box.text()) {
-        return refuse(NoPick::LineHasWords(pick));
-    }
-    let around = pane.around(by);
-    let came = completes::summon(&mut pane.pane_box, pick, &around);
-    offered(pane, came)
+    let written = takes_until_the_first_prompt(pane);
+    let offered = if !box_has_the_keys(pane) {
+        refuse(NoPick::ProgramRuns(pick))
+    } else if !Pick::may_type_over(pane.pane_box.text()) {
+        refuse(NoPick::LineHasWords(pick))
+    } else {
+        pane.waits_to_tab = false;
+        let around = pane.around(by);
+        let came = completes::summon(&mut pane.pane_box, pick, &around);
+        offered(pane, came)
+    };
+    offered.map(|new| NewInPane {
+        frame: new.frame.or(written),
+        ..new
+    })
 }
 
 // The shell is asked first what it has, with a take, as a paste asks it: a
@@ -197,10 +275,18 @@ fn with_the_box_fitted(pane: &mut PaneShell, typed: Typed<NewInPane>) -> Typed<N
 }
 
 fn submit(pane: &mut PaneShell) -> Typed<NewInPane> {
+    if !pane.pane_box.may_submit() {
+        pane.pane_box.wait_to_submit();
+        return with_the_box(in_the_box(false));
+    }
     let line = pane.pane_box.submit();
     // Its caret goes.
     let typed = with_the_box(typed_by(pane, |pane| pane.hand_over(line)));
     deselected(pane, typed)
+}
+
+const fn box_has_the_keys(pane: &PaneShell) -> bool {
+    pane.pane_box.has_keys()
 }
 
 // What a paste sends is the encoder's to say, as a key's is:
@@ -225,7 +311,8 @@ fn paste(pane: &mut PaneShell, pasted: Pasted<'_>) -> Typed<NewInPane> {
             (paths.text, paths.left_out)
         }
     };
-    let typed = if pane.pane_box.has_keys() {
+    let typed = if box_has_the_keys(pane) {
+        pane.waits_to_tab = false;
         let typed = match pane.pane_box.paste(&text) {
             BoxPaste::Edited => deselected(pane, in_the_box(true)),
             BoxPaste::Nothing => in_the_box(false),

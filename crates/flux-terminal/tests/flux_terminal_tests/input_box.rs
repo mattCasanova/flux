@@ -58,14 +58,17 @@ const OPEN: Option<BoxStands> = Some(BoxStands::Open);
 const DIM: Option<BoxStands> = Some(BoxStands::Dim);
 
 #[test]
-fn a_box_is_there_from_the_first_prompt_open_until_a_line_is_taken_and_dim_until_the_next() {
+fn a_box_is_there_from_the_first_frame_open_until_a_line_is_taken_and_dim_until_the_next() {
     let mut terminal = pane();
+    let first = take(&mut terminal);
+    assert_eq!(stands(&first), OPEN);
+    assert!(first.input_box().is_some_and(|room| room.heads.is_none()));
+    assert!(first.cursor().is_some(), "the shell's, until a prompt");
     let folder = ours("F", "folder=/a;");
     for (written, stood, rows) in [
-        ("hello\r\n", None, at([("hello", 0.0)])),
-        (&*folder, None, at([("hello", 0.0)])),
-        // It comes down to the box with that.
-        (&*ours("A", ""), DIM, at([("hello", 1.5)])),
+        ("hello\r\n", OPEN, at([("hello", 0.5)])),
+        (&*folder, OPEN, at([("hello", 0.5)])),
+        (&*ours("A", ""), OPEN, at([("hello", 1.5)])),
         (&*ours("B", ""), OPEN, at([("hello", 1.5)])),
         (&*ours("R", "to=1;last=1;taken;"), DIM, at([("-", 0.0)])),
         // The box takes no row of the shell's own.
@@ -99,9 +102,9 @@ fn the_box_has_the_keys_from_a_prompts_end_until_a_line_is_taken_there_on_the_ma
     let (goes_on, taken) = (ours("S", ""), ours("R", "to=1;last=1;taken;"));
     let refused = ours("R", "to=1;last=;cut;");
     for (written, open) in [
-        ("", false),
-        (&*drawing, false),
-        ("> ", false),
+        ("", true),
+        (&*drawing, true),
+        ("> ", true),
         (&drawn, true),
         ("typed", true),
         // A job's in the background.
@@ -152,9 +155,10 @@ fn an_open_box_heads_the_prompt_in_the_place_of_its_strip_and_has_the_caret() {
     assert_eq!((open.strips(), open.cursor()), (&[][..], None));
     let room = open.input_box().expect("it is open");
     assert_eq!(room.tall, RowsTall::new(TALL));
-    assert_eq!(room.heads.command, None);
+    let heads = room.heads.as_ref().expect("a prompt");
+    assert_eq!(heads.command, None);
     let prompt = terminal.latest().facts.prompt;
-    assert_eq!(prompt.as_ref(), Some(&room.heads.prompt));
+    assert_eq!(prompt.as_ref(), Some(&heads.prompt));
     assert!(prompt.is_some_and(|prompt| prompt.folder.is_some()));
     assert_eq!(open.runs(), [], "all above it is blank");
 

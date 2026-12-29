@@ -228,10 +228,10 @@ fn a_frames_rows_end_above_the_box_and_the_last_may_be_cut_there() {
         let room = BoxRoom {
             stands: BoxStands::Open,
             tall: RowsTall::new(tall),
-            heads: Headed {
+            heads: Some(Headed {
                 prompt: kept.newest_prompt().expect("a prompt"),
                 command: None,
-            },
+            }),
         };
         let above = whole.clone().with_input_box(room.clone());
         assert_eq!(above.input_box(), Some(&room));

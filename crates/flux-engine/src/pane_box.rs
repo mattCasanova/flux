@@ -21,15 +21,24 @@ use crate::typing::Undoing;
 
 pub(crate) mod completes;
 
-// A pane's box as its shell has it: what is typed in it (`InputBox`), what
-// passed between the two (`Handover`), and who has the keys.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate fact of the box, the last take, or the first prompt"
+)]
 #[derive(Debug)]
 pub(crate) struct PaneBox {
     pane: PaneId,
     input_box: InputBox,
     handover: Handover,
-    // As the last take said.
+    // As the last take said: whether the box is open, how many prompts
+    // have opened, and whether one has been drawn.
     is_open: bool,
+    prompts_opened: usize,
+    prompt_drawn: bool,
+    // A question has shown its words and reads keys, with no prompt drawn.
+    shell_asks: bool,
+    // Enter was pressed before the first prompt: the line waits for it.
+    waits_to_submit: bool,
     keys: Keys,
     ask: Ask,
     completing: Completing,
@@ -39,9 +48,8 @@ pub(crate) struct PaneBox {
     folder: Option<HiddenBytes>,
 }
 
-// Whether the box has the keys, and since when it has not. Only the engine
-// reads the clock, so that is stamped at the end of the change it was
-// learned in, as a command's start is.
+// Only the engine reads the clock, so that is stamped at the end of the
+// change it was learned in, as a command's start is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Keys {
     Here,
@@ -51,7 +59,6 @@ enum Keys {
     Dim,
 }
 
-// When an ask is to go out, where one is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
     None,
@@ -59,7 +66,6 @@ enum Ask {
     DueAt(Instant),
 }
 
-// What the clock alone did.
 #[derive(Debug)]
 pub(crate) struct Ticked {
     pub(crate) ask: Option<Sending>,
@@ -73,6 +79,10 @@ impl PaneBox {
             input_box: InputBox::new(cells_of),
             handover: Handover::default(),
             is_open: false,
+            prompts_opened: 0,
+            prompt_drawn: false,
+            shell_asks: false,
+            waits_to_submit: false,
             keys: Keys::JustGone,
             ask: Ask::None,
             completing: Completing::default(),
@@ -86,15 +96,28 @@ impl PaneBox {
     // where it is: all ask this. It is the shell's program at once from an
     // Enter on, whatever was said of the box last.
     pub(crate) const fn has_keys(&self) -> bool {
-        self.is_open && !self.handover.waits()
+        self.is_open && !self.handover.waits() && !self.shell_asks
     }
 
-    // As a take said.
-    pub(crate) fn learn(&mut self, facts: &Facts, replies: Vec<Reply>) {
+    // As a take said. `reads_keys` is live, so a question is one that has
+    // shown its words; the line editor may read keys with nothing shown.
+    pub(crate) fn learn(
+        &mut self,
+        facts: &Facts,
+        replies: Vec<Reply>,
+        reads_keys: bool,
+        wrote: bool,
+    ) {
         for reply in replies {
             self.hears(&reply);
         }
         self.is_open = facts.box_is_open;
+        self.prompts_opened = facts.prompts_opened;
+        self.prompt_drawn = facts.prompt.is_some();
+        self.shell_asks = !self.prompt_drawn && reads_keys && wrote;
+        if self.shell_asks {
+            self.waits_to_submit = false;
+        }
         if self.folder != facts.folder {
             self.folder.clone_from(&facts.folder);
             self.completing.stop();
@@ -107,7 +130,7 @@ impl PaneBox {
             self.completing.stop();
         }
         self.note_who_has_the_keys();
-        if !self.is_open || !self.handover.is_to_ask() {
+        if !self.is_open || self.prompts_opened == 0 || !self.handover.is_to_ask() {
             self.ask = Ask::None;
         } else if self.ask == Ask::None {
             self.ask = Ask::Wanted;
@@ -216,6 +239,10 @@ impl PaneBox {
         self.input_box.text()
     }
 
+    pub(crate) fn caret(&self) -> usize {
+        self.input_box.caret()
+    }
+
     pub(crate) fn selected_text(&self) -> Option<&str> {
         self.input_box.selected_text()
     }
@@ -224,7 +251,6 @@ impl PaneBox {
         self.input_box.began()
     }
 
-    // Each closes the menu, as a caret put elsewhere does.
     pub(crate) fn select(&mut self, from: usize, to: usize, by: By) -> bool {
         self.completing.stop();
         self.input_box.select(from, to, by)
@@ -375,7 +401,27 @@ impl PaneBox {
         let _dropped = self.input_box.stop_composing();
     }
 
-    // All of it, for the shell. The text stays until the shell has it.
+    pub(crate) const fn may_submit(&self) -> bool {
+        self.prompts_opened > 0
+    }
+
+    pub(crate) const fn awaits_a_prompt(&self) -> bool {
+        self.is_open && !self.prompt_drawn
+    }
+
+    pub(crate) const fn wait_to_submit(&mut self) {
+        self.waits_to_submit = true;
+    }
+
+    // The line that waited for the first prompt, once that prompt is open.
+    pub(crate) fn submit_that_waited(&mut self) -> Option<Sending> {
+        if !self.waits_to_submit || !self.is_open || !self.may_submit() || self.shell_asks {
+            return None;
+        }
+        self.waits_to_submit = false;
+        Some(self.submit())
+    }
+
     pub(crate) fn submit(&self) -> Sending {
         self.handover.submit(self.input_box.text())
     }

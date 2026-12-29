@@ -242,6 +242,14 @@ impl PaneContent {
         }
     }
 
+    pub(crate) fn tab_that_waited(&mut self, by: ReadBy<'_>) -> bool {
+        let new = match &mut self.fills {
+            Fills::Shell(shell) => shell.tab_that_waited(by),
+            Fills::Reason(_) => NewInPane::default(),
+        };
+        self.keep_new(new)
+    }
+
     pub(crate) fn completion_is(
         &mut self,
         found: &CompletionFound,

@@ -160,6 +160,36 @@ fn branches_are_asked_for_of_the_repository_the_pane_is_in() {
 }
 
 #[test]
+fn a_tab_before_the_folder_is_said_asks_when_it_is() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    assert_eq!(pane.wanted.asked(), []);
+    pane.writes(&in_folder("/work"));
+    let wanted = asked_once(&pane);
+    assert_eq!(wanted.look, folder("/work"));
+}
+
+#[test]
+fn a_tab_from_home_before_the_folder_is_said_is_looked_for_at_once() {
+    let mut pane = Pane::new();
+    pane.types("ls ~/x");
+    assert!(!tabs(&mut pane));
+    assert_eq!(asked_once(&pane).look, folder(flux_testscene::HOME));
+}
+
+#[test]
+fn a_line_edited_after_a_tab_that_waited_is_not_completed_when_the_folder_is_said() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.types("y");
+    pane.writes(&in_folder("/work"));
+    assert_eq!(pane.wanted.asked(), []);
+    assert_eq!(pane.text(), "ls xy");
+}
+
+#[test]
 fn with_no_folder_said_only_a_whole_path_and_one_from_home_are_looked_for() {
     let mut pane = Pane::at_a_prompt();
     for (line, at) in [

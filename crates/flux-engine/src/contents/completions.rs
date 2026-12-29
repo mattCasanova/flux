@@ -5,6 +5,15 @@ use crate::completion::{CompletionAsked, CompletionFound};
 use crate::picking::{Offered, Pick};
 use crate::typing::ReadBy;
 
+// A Tab pressed before the shell said its folder is done now that it may
+// have. True when what is drawn changed.
+pub(crate) fn tabs_that_waited(contents: &mut Contents, by: ReadBy<'_>) -> bool {
+    let panes = contents.panes.values_mut();
+    panes.fold(false, |changed, content| {
+        changed | content.tab_that_waited(by)
+    })
+}
+
 // What the Tabs pressed in the panes' boxes are waiting for, and the presses
 // on the strip at the window's foot.
 pub(crate) fn to_ask(contents: &mut Contents) -> Vec<CompletionAsked> {

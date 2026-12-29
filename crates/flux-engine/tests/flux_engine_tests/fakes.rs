@@ -384,10 +384,10 @@ impl SaidBox {
         (above >= RowsTall::ROW).then(|| BoxRoom {
             stands: BoxStands::Open,
             tall: one_row.and(size.heights.box_grows),
-            heads: Headed {
+            heads: Some(Headed {
                 prompt: self.prompts.newest_prompt().expect("it has one"),
                 command: None,
-            },
+            }),
         })
     }
 

@@ -11,8 +11,8 @@ use crate::marks::Marks;
 // to the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum BoxHasRoom {
-    // The shell has drawn no prompt: what it says as it starts is a plain
-    // terminal's.
+    // The shell has drawn no prompt. The box is there all the same, for
+    // what is typed ahead of that prompt.
     #[default]
     NotYet,
     Yes,
@@ -72,12 +72,24 @@ fn room(
     screen: &ScreenBuffer,
     scrollback: &Scrollback,
 ) -> Option<BoxRoom> {
-    let has_room = marks.box_has_room() == BoxHasRoom::Yes
+    let has_room = marks.box_has_room() != BoxHasRoom::Lost
         && !heights.input_box.is_none()
         && screen.in_front() == Screen::Main
         && above(heights, screen) >= RowsTall::ROW;
-    let prompt = has_room.then(|| scrollback.newest_prompt()).flatten()?;
-    let (stands, grows) = if marks.prompt() == Prompt::Open {
+    if !has_room {
+        return None;
+    }
+    let prompt = scrollback.newest_prompt();
+    // A prompt that has gone, past the budget, leaves the box nothing to
+    // head. Before the first, there is none yet.
+    if prompt.is_none() && marks.box_has_room() != BoxHasRoom::NotYet {
+        return None;
+    }
+    // From the first frame until the first prompt is open: a line typed
+    // then is the box's, and Enter waits. After that, only an open prompt.
+    let first =
+        marks.prompts_opened() == 0 && matches!(marks.prompt(), Prompt::Closed | Prompt::Drawing);
+    let (stands, grows) = if marks.prompt() == Prompt::Open || first {
         (BoxStands::Open, heights.box_grows)
     } else {
         (BoxStands::Dim, left_of(marks.box_stays(), screen))
@@ -85,10 +97,10 @@ fn room(
     Some(BoxRoom {
         stands,
         tall: heights.input_box.and(grows),
-        heads: Headed {
+        heads: prompt.map(|prompt| Headed {
             prompt,
             command: None,
-        },
+        }),
     })
 }
 

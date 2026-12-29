@@ -381,6 +381,11 @@ impl Walk {
         if !said.is_empty() {
             self.pane.writes(&said);
             self.sends();
+            // A Tab that waited for the folder is asked now, with none of
+            // this walk's Tabs waiting for it.
+            if self.tab.is_none() {
+                let _dropped = self.pane.wanted.asked();
+            }
         }
     }
 
@@ -454,6 +459,10 @@ impl Walk {
         }
         let mut asked = self.pane.wanted.asked();
         asked.dedup();
+        // Before the shell has said a folder, a Tab asks nothing.
+        if asked.is_empty() {
+            return;
+        }
         assert_eq!(asked.len(), 1, "one question");
         self.tab = asked.pop().map(|asked| Tab {
             asked,

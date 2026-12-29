@@ -118,12 +118,10 @@ fn the_caret_of_a_pane_s_box_blinks_as_a_shell_s_cursor_does() {
 fn a_window_without_the_keyboard_keeps_its_cursor_and_is_not_woken_for_it() {
     let mut pane = blinking(Pane::new());
     assert!(pane.gives(Input::FocusLost));
-    let [FillKind::Border { .. }] = cursors(&pane)[..] else {
-        panic!("a border: {:?}", cursors(&pane));
-    };
+    assert_eq!(cursors(&pane), OFF, "the box has the keys, and no caret");
     assert_eq!(pane.router.next_wake(pane.now), None);
     assert!(!pane.passes(TURN));
-    assert_eq!(cursors(&pane).len(), 1);
+    assert_eq!(cursors(&pane), OFF);
     // Back, it is drawn at once and for a whole turn, whatever was left of
     // the one it was in.
     assert!(pane.gives(Input::FocusGained));

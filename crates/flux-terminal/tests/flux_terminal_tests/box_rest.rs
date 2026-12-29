@@ -57,10 +57,10 @@ fn foot_of(frame: &PaneFrame) -> f32 {
 }
 
 #[test]
-fn what_a_shell_says_first_is_at_the_top_until_its_prompt_brings_it_down_to_the_box() {
+fn what_a_shell_says_first_stands_on_the_box_from_the_first_frame() {
     let mut terminal = pane();
     let first = after(&mut terminal, "motd\r\nmore\r\n");
-    assert_eq!(shown(&first), at([("motd", 0.0), ("more", 1.0)]));
+    assert_eq!(shown(&first), at([("motd", 4.5), ("more", 5.5)]));
     let open = after(&mut terminal, &opens());
     assert_eq!(shown(&open), at([("motd", 5.5), ("more", 6.5)]));
     terminal.scroll(RowsUp::new(MANY));

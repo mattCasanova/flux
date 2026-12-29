@@ -14,8 +14,9 @@ pub struct Facts {
     // Whether keys go to the box at the pane's foot, and a line in it to the
     // shell. The frame's box stands open just then, in the same take, and is
     // for whoever draws; this is there with no frame too. Never where no box
-    // is in view. A line typed ahead does not close it until its command
-    // starts, or it goes on at a second prompt.
+    // is in view. From a marked shell's first frame until its first prompt,
+    // as at a prompt that waits. A line typed ahead does not close it until
+    // its command starts, or it goes on at a second prompt.
     pub box_is_open: bool,
     // How many prompts have been open, the last of them still or no more. No
     // block says that: two have one where nothing was written between them.

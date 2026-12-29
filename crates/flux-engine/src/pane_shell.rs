@@ -33,6 +33,10 @@ mod typed;
 // marks last told of it, a program's title among that. What such a pane
 // comes to have besides is a field here, and a thing with a state of its
 // own a type of its own, as the box is.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate fact of the shell, the view, or the first prompt"
+)]
 #[derive(Debug)]
 pub(crate) struct PaneShell {
     pane: PaneId,
@@ -63,6 +67,11 @@ pub(crate) struct PaneShell {
     // told of that.
     mouse_at: Option<(u16, u16)>,
     pane_box: PaneBox,
+    // As the last frame said: a take with none keeps this, so a live
+    // `reads_keys` with nothing shown is no question.
+    shell_wrote: bool,
+    // Tab was pressed before the shell said its folder.
+    waits_to_tab: bool,
     // Until it is asked for.
     for_history: ForHistory,
     copies: ProgramCopies,
@@ -92,6 +101,8 @@ impl PaneShell {
             picked: None,
             mouse_at: None,
             pane_box: PaneBox::new(pane),
+            shell_wrote: false,
+            waits_to_tab: false,
             for_history: ForHistory::default(),
             copies: ProgramCopies::new(pane),
         };
@@ -179,12 +190,26 @@ impl PaneShell {
         if let Some(names) = names {
             self.pane_box.names_are(names.as_bytes());
         }
-        self.pane_box.learn(&facts, replies);
+        if let Some(frame) = &frame {
+            self.shell_wrote = frame
+                .rows()
+                .iter()
+                .any(|row| row.cells().iter().any(|cell| !cell.is_blank()));
+        }
+        self.pane_box.learn(
+            &facts,
+            replies,
+            self.shell.signs().reads_keys,
+            self.shell_wrote,
+        );
         self.told.learn(facts);
         self.for_history.started.extend(started);
         self.copies.asked(copies);
         if let Some(frame) = &frame {
             self.picked = frame.picked();
+        }
+        if let Some(sending) = self.pane_box.submit_that_waited() {
+            let _said_in_the_log = self.hand_over(sending);
         }
         frame
     }
@@ -347,6 +372,10 @@ impl PaneShell {
 
     pub(crate) fn completion_to_ask(&mut self) -> Option<(u64, Look)> {
         self.pane_box.completion_to_ask()
+    }
+
+    pub(crate) fn tab_that_waited(&mut self, by: ReadBy<'_>) -> NewInPane {
+        typed::tab_that_waited(self, by)
     }
 
     pub(crate) fn completion_is(

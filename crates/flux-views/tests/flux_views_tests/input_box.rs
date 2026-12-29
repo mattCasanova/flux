@@ -53,7 +53,7 @@ fn with_a_box(stands: BoxStands) -> (Given, PaneId) {
     let room = BoxRoom {
         stands,
         tall: input_box_height(CELL),
-        heads: heads(),
+        heads: Some(heads()),
     };
     let rows = (1..=10_u8).map(|row| Row::from(format!("row {row}").as_str()));
     let frame = PaneFrame::new(SIZE, rows.collect()).with_input_box(room);

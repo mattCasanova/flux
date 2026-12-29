@@ -40,7 +40,7 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let shows_another = in_rounds(state, handed);
     let moved = folders_follow(state);
     ask_for_branches(state);
-    ask_for_completions(state, handed.now);
+    let tabbed = ask_for_completions(state, handed);
     let rows_changed = state.contents.rows_changed();
     let menu_changed = fit_the_menu(state, handed);
     let over_closed = over::fit(state, handed);
@@ -48,7 +48,7 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let beside_changed = look_beside(state, handed.now);
     let page_changed = page::show(state, handed) || page_asked;
     let over_all = menu_changed || over_closed;
-    moved || rows_changed || shows_another || over_all || beside_changed || page_changed
+    moved || rows_changed || shows_another || over_all || beside_changed || page_changed || tabbed
 }
 
 // Last, as any change may have opened the menu, closed it, given it other rows
@@ -131,11 +131,18 @@ fn ask_for_branches(state: &mut State) {
     }
 }
 
-// Of each Tab pressed in a box, once. The same.
-fn ask_for_completions(state: &mut State, now: Instant) {
+// Of each Tab pressed in a box, once. The same. A Tab that waited for the
+// folder is done first, so this keep asks for it.
+fn ask_for_completions(state: &mut State, handed: Handed<'_>) -> bool {
+    let by = ReadBy {
+        home: state.home.as_deref(),
+        rules: state.contents.rules(),
+    };
+    let tabbed = completions::tabs_that_waited(&mut state.contents, by);
     for asked in completions::to_ask(&mut state.contents) {
-        state.completions.look_up(asked, now);
+        state.completions.look_up(asked, handed.now);
     }
+    tabbed
 }
 
 // The panes whose shells ended go first. A pane with no shell stays
