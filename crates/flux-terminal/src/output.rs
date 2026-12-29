@@ -26,11 +26,15 @@ use crate::status::Records;
 //
 // That is held here and nowhere else. The fields are this file's
 // own, and the screen is changed in three ways only, `feed`,
-// `resize` and `clear`, each of which ends with the whole lines above
-// the screen kept and the rows the screen lost counted. So whoever
-// holds one cannot feed its screen and leave rows waiting, nor
-// forget to look for a loss: there is no way to write it. The
-// rest is reading, and the view.
+// `resize` and `clear`. A row that has left the screen's top waits
+// above it until it is made into a line kept, which one function
+// does (`make_lines`), and nothing outside this file can reach a
+// line kept. Everything here that hands one out, or takes a place
+// among them, makes the lines first, though each feed and each new
+// size has made them already: so whoever holds an `Output` cannot
+// read lines that are behind its screen, whenever the lines come to
+// be made. A frame at rest hands none out. It draws the rows that
+// wait from where they are (`Under::frame_at_rest`).
 //
 // The view is which of all that a pane shows. It is at rest, where
 // it follows what the program writes, or scrolled to a place above
@@ -183,7 +187,8 @@ impl Output {
         }
     }
 
-    pub(crate) fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+    pub(crate) fn blocks(&mut self) -> impl Iterator<Item = Block<'_>> {
+        self.make_lines();
         self.scrollback.blocks()
     }
 
@@ -211,6 +216,7 @@ impl Output {
         for ask in copies {
             self.copies.asked(ask);
         }
+        self.make_lines();
         self.settle();
         answers
     }
@@ -232,9 +238,15 @@ impl Output {
             marks.box_falls();
         }
         self.told = heights;
+        // Before the new size too: the library wraps the rows that
+        // wait again with the screen, and brings them back down onto
+        // a taller one. Those a lift may take are no longer its to
+        // move.
+        self.make_lines();
         let past = self.screen.resize(size);
         self.keep_what_the_pane_shows();
         self.scrollback.keep(&past);
+        self.make_lines();
         self.settle();
     }
 
@@ -247,6 +259,7 @@ impl Output {
         if self.screen.in_front() == Screen::Alternate {
             return false;
         }
+        self.make_lines();
         let was = self.scrolled;
         let under = Under::of(&self.screen, self.laid());
         let column = under.column(&self.scrollback);
@@ -285,7 +298,8 @@ impl Output {
         let above = self.screen.lift_above_prompt();
         let above = above.ok_or(NoClear::NoPrompt)?;
         // They are kept before all goes, so that the prompt's block
-        // begins where the lines that went end.
+        // begins where the lines that went end. Every row that waited
+        // is among them, so none is left to make into a line.
         self.scrollback.keep(&above);
         self.scrollback.wipe();
         self.scrolled = None;
@@ -311,6 +325,7 @@ impl Output {
         if self.screen.in_front() == Screen::Alternate {
             return false;
         }
+        self.make_lines();
         let was = (self.picked, self.scrolled);
         let under = Under::of(&self.screen, self.laid());
         let column = under.column(&self.scrollback);
@@ -348,6 +363,7 @@ impl Output {
 
     // True where the pane shows another selection.
     pub(crate) fn select(&mut self, what: Selecting) -> bool {
+        self.make_lines();
         let shown = self.shown();
         let place = |spot| shown.place_at(spot);
         let was = self.selected.take();
@@ -359,7 +375,9 @@ impl Output {
         range(self.selected.as_ref()) != before
     }
 
-    // None where nothing is.
+    // None where nothing is. It makes no lines, and needs none made:
+    // there is a selection only once `select` has made them, and each
+    // change to the screen since has ended with them made.
     pub(crate) fn selected_text(&self) -> Option<String> {
         let selected = self.selected.as_ref()?;
         if selected.screen() != self.screen.in_front() {
@@ -410,13 +428,22 @@ impl Output {
         }
     }
 
-    // The whole lines above the screen become lines kept. The
-    // screen should by now have lost no row past its bound, as it
-    // said each time rows waited and they were kept then: one lost
-    // all the same is said (`lost.rs`).
-    fn settle(&mut self) {
+    // The whole lines above the screen become lines kept: the one
+    // place that makes them, but for a mark's cut and the screen's
+    // word that its rows must go, which are a feed's (`feed.rs`).
+    // Nothing is lifted behind the alternate screen, and made again
+    // at once it finds nothing to make.
+    fn make_lines(&mut self) {
         let rows = self.screen.lift();
         self.scrollback.keep(&rows);
+    }
+
+    // What is looked at after each change to the screen, whether or
+    // not its rows were made into lines. The screen should by now
+    // have lost no row past its bound, as it said each time rows
+    // waited and they were kept then: one lost all the same is said
+    // (`lost.rs`).
+    fn settle(&mut self) {
         self.lost.look(self.screen.lost());
         follow_the_prompt(&self.screen, &mut self.scrollback);
         let heights = self.heights();

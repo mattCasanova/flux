@@ -40,14 +40,14 @@ fn said(block: &Block<'_>) -> String {
     format!("[{line}{folder}: {run}] {lines}")
 }
 
-fn blocks(terminal: &Terminal) -> Vec<String> {
+fn blocks(terminal: &mut Terminal) -> Vec<String> {
     terminal.blocks().map(|block| said(&block)).collect()
 }
 
 fn after(bytes: &str) -> Vec<String> {
     let mut terminal = marked();
     assert_eq!(terminal.feed(bytes.as_bytes()), b"");
-    blocks(&terminal)
+    blocks(&mut terminal)
 }
 
 fn start(line: &str) -> String {
@@ -99,7 +99,7 @@ fn each_command_is_a_block_and_so_is_what_lies_between_two_wherever_the_bytes_ar
     ];
     let mut whole = marked();
     let _none = whole.feed(bytes.as_bytes());
-    assert_eq!(blocks(&whole), expected);
+    assert_eq!(blocks(&mut whole), expected);
     let ids: Vec<_> = whole.blocks().map(|block| block.id()).collect();
     assert!(ids.is_sorted_by(|one, next| one < next), "{ids:?}");
     for at in 1..bytes.len() {
@@ -107,7 +107,7 @@ fn each_command_is_a_block_and_so_is_what_lies_between_two_wherever_the_bytes_ar
         for part in [&bytes.as_bytes()[..at], &bytes.as_bytes()[at..]] {
             assert_eq!(split.feed(part), b"");
         }
-        assert_eq!(blocks(&split), expected, "split at {at}");
+        assert_eq!(blocks(&mut split), expected, "split at {at}");
         assert!(split.blocks().map(|block| block.id()).eq(ids.clone()));
     }
 }
@@ -187,11 +187,11 @@ fn marks_on_the_alternate_screen_cut_once_the_main_one_is_back() {
     ] {
         let mut terminal = marked();
         let _none = terminal.feed([&left_there, marks.as_str()].concat().as_bytes());
-        assert_eq!(blocks(&terminal), ["[one: running] "], "{named}");
+        assert_eq!(blocks(&mut terminal), ["[one: running] "], "{named}");
         let _back = terminal.feed(MAIN.as_bytes());
-        assert_eq!(blocks(&terminal), back, "{named}, and back");
+        assert_eq!(blocks(&mut terminal), back, "{named}, and back");
         let _more = terminal.feed([&end(0), "after\r\n", &start("three")].concat().as_bytes());
-        let all = blocks(&terminal);
+        let all = blocks(&mut terminal);
         assert_eq!(
             all[all.len() - 2..],
             ["after", "[three: running] "],
@@ -234,12 +234,16 @@ fn a_prompt_on_the_alternate_screen_puts_the_main_one_back_and_does_what_waited(
     ] {
         let mut terminal = marked();
         let _none = terminal.feed([&left_there, marks.as_str()].concat().as_bytes());
-        assert_eq!(blocks(&terminal), expected, "{named}");
+        assert_eq!(blocks(&mut terminal), expected, "{named}");
         assert_eq!(terminal.latest().modes.in_front, Screen::Main, "{named}");
         let _again = terminal.feed(MAIN.as_bytes());
-        assert_eq!(blocks(&terminal), expected, "{named}: it is back already");
+        assert_eq!(
+            blocks(&mut terminal),
+            expected,
+            "{named}: it is back already"
+        );
         let _more = terminal.feed(["\r\n", &start("three")].concat().as_bytes());
-        let all = blocks(&terminal);
+        let all = blocks(&mut terminal);
         assert_eq!(
             all.len(),
             expected.len() + 1,
@@ -270,7 +274,7 @@ fn a_pane_without_marks_has_all_its_lines_in_one_block_of_no_command() {
     ]
     .concat();
     let _none = plain.feed(bytes.as_bytes());
-    assert_eq!(blocks(&plain), ["1|2"], "what has left its screen");
+    assert_eq!(blocks(&mut plain), ["1|2"], "what has left its screen");
     assert_eq!(plain.prompt(), Prompt::Closed);
 }
 

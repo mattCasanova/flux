@@ -10,7 +10,7 @@ use crate::running::{HOW, How, PLAIN, SIZE, Zsh, is_start};
 
 // What is on the prompt's rows as each command starts: the last blocks of
 // no command that hold anything.
-fn drawn_at_the_last_prompts(zsh: &Zsh) -> Vec<Vec<String>> {
+fn drawn_at_the_last_prompts(zsh: &mut Zsh) -> Vec<Vec<String>> {
     zsh.pane
         .blocks()
         .filter(|block| block.command().is_none())
@@ -45,7 +45,7 @@ fn the_line_submitted_is_the_one_that_runs_that_is_said_drawn_once_and_kept_in_h
             (told.len(), &told[2..]),
             (4, &["A".to_owned(), "B".to_owned()][..])
         );
-        let drawn = drawn_at_the_last_prompts(&zsh);
+        let drawn = drawn_at_the_last_prompts(&mut zsh);
         assert_eq!(drawn[drawn.len() - 2], [line]);
         let kept = history_before(&mut zsh);
         assert_eq!(kept, line);
@@ -144,7 +144,7 @@ region_highlight=('0 4 fg=red') }\nzle -N self-insert\n";
     zsh.send("ab");
     zsh.until_shown("ab suggested");
     zsh.submit("true");
-    assert_eq!(drawn_at_the_last_prompts(&zsh)[0], ["true"]);
+    assert_eq!(drawn_at_the_last_prompts(&mut zsh)[0], ["true"]);
     zsh.send("ab");
     zsh.until_shown("ab suggested");
     zsh.ask(1);
@@ -636,7 +636,7 @@ fn several_lines_are_drawn_a_row_or_more_each_and_kept_as_lines() {
         let count = zsh.moments.len();
         zsh.submit(&submitted);
         assert_eq!(zsh.told_since(count)[0], format!("C {submitted}"));
-        let blocks = drawn_at_the_last_prompts(&zsh);
+        let blocks = drawn_at_the_last_prompts(&mut zsh);
         assert_eq!(blocks[blocks.len() - 2], drawn, "{submitted:?}");
     }
 }
@@ -656,7 +656,7 @@ fn a_line_taller_than_the_pane_runs_whole_and_only_its_last_rows_are_kept() {
         zsh.told_since(count),
         [&format!("C {whole}"), "D 0", "A", "B"]
     );
-    let blocks = drawn_at_the_last_prompts(&zsh);
+    let blocks = drawn_at_the_last_prompts(&mut zsh);
     let kept = &blocks[blocks.len() - 2];
     let rows = usize::from(SIZE.rows);
     assert_eq!(kept.len(), rows);

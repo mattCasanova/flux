@@ -32,6 +32,7 @@ fn three_commands_are_three_blocks_each_with_what_it_printed_and_how_it_ended() 
     }
     assert_eq!(zsh.pane.prompt(), Prompt::Open);
 
+    let home = zsh.home().canonicalize().expect("the home is there");
     let blocks: Vec<Block<'_>> = zsh.pane.blocks().collect();
     let (between, ran): (Vec<&Block<'_>>, Vec<&Block<'_>>) =
         blocks.iter().partition(|block| block.command().is_none());
@@ -41,7 +42,6 @@ fn three_commands_are_three_blocks_each_with_what_it_printed_and_how_it_ended() 
     expected.push(Vec::new());
     assert_eq!(prompts, expected);
 
-    let home = zsh.home().canonicalize().expect("the home is there");
     let mut codes: Vec<i32> = Vec::new();
     for (block, line) in ran.iter().zip(typed) {
         let command = block.command().expect("a command's");

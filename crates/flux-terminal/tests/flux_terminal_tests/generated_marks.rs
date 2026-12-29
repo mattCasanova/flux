@@ -244,7 +244,7 @@ impl Two {
         self.are_alike();
     }
 
-    fn newest(&self, is_a_command: bool) -> Option<BlockId> {
+    fn newest(&mut self, is_a_command: bool) -> Option<BlockId> {
         self.marked
             .blocks()
             .filter(|block| block.command().is_some() == is_a_command)
@@ -252,7 +252,7 @@ impl Two {
             .map(|block| block.id())
     }
 
-    fn are_the_facts_sent(&self, facts: &Facts, steps: &str) {
+    fn are_the_facts_sent(&mut self, facts: &Facts, steps: &str) {
         let command = self.newest(true);
         let runs = command.filter(|_| self.sent.runs);
         assert_eq!(runs.is_some(), self.sent.runs, "{steps}");
@@ -264,7 +264,7 @@ impl Two {
             .title
             .map(|number| number.to_string().into_bytes());
         assert_eq!(title, sent.map(Into::into), "{steps}");
-        let command_of = |count: usize| {
+        let mut command_of = |count: usize| {
             let mut commands = self
                 .marked
                 .blocks()
@@ -402,14 +402,14 @@ fn run(seed: u64) -> usize {
         block.command().map(|_| line.text().to_owned())
     });
     assert_eq!(last.as_deref(), Some("last words"), "lifted at its end");
-    let commands = |terminal: &Terminal| {
+    let commands = |terminal: &mut Terminal| {
         terminal
             .blocks()
             .filter(|block| block.command().is_some())
             .count()
     };
-    assert_eq!(commands(&two.plain), 0);
-    commands(&two.marked)
+    assert_eq!(commands(&mut two.plain), 0);
+    commands(&mut two.marked)
 }
 
 #[test]

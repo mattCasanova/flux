@@ -33,7 +33,7 @@ fn after(terminal: &mut Terminal, bytes: &str) -> Facts {
 }
 
 // No job's notice is written here, so what is no command's is a prompt's.
-fn newest(terminal: &Terminal, is_a_command: bool) -> Option<BlockId> {
+fn newest(terminal: &mut Terminal, is_a_command: bool) -> Option<BlockId> {
     terminal
         .blocks()
         .filter(|block| block.command().is_some() == is_a_command)
@@ -73,7 +73,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
     assert_eq!(in_a, only_a_folder);
 
     let at_a_prompt = after(&mut terminal, &prompt());
-    let first = newest(&terminal, false).expect("a prompt");
+    let first = newest(&mut terminal, false).expect("a prompt");
     let drawn_in = |block, folder: &[u8]| {
         Some(DrawnPrompt {
             block,
@@ -92,7 +92,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
     );
 
     let while_it_runs = after(&mut terminal, &["cmd\r\n", &start(), "1\r\n"].concat());
-    let running = newest(&terminal, true);
+    let running = newest(&mut terminal, true);
     assert!(running.is_some());
     assert_eq!(
         while_it_runs,
@@ -113,7 +113,7 @@ fn the_facts_go_with_the_marks_from_a_prompt_through_a_command_to_the_next() {
     );
 
     let in_b = after(&mut terminal, &[moved("/b"), prompt()].concat());
-    let second = newest(&terminal, false).expect("a prompt");
+    let second = newest(&mut terminal, false).expect("a prompt");
     assert!(second > first, "another prompt");
     assert_eq!(
         in_b,
@@ -174,7 +174,7 @@ fn a_mark_that_was_missed_or_broken_leaves_the_fact_not_known() {
     assert_eq!(how(&known), Some(FAILED));
     let by_a_start = after(&mut terminal, &[start(), start()].concat());
     assert_eq!(how(&by_a_start), Some(End::NotKnown));
-    assert_eq!(by_a_start.running, runs(newest(&terminal, true)));
+    assert_eq!(by_a_start.running, runs(newest(&mut terminal, true)));
     let broken = after(&mut terminal, &ours("D;x", ""));
     assert_eq!(
         (&broken.running, how(&broken)),
@@ -269,8 +269,8 @@ fn a_command_that_ends_as_the_one_before_did_is_another_fact_though_no_take_saw_
     assert!(terminal.has_new_facts());
     let second = terminal.latest().facts;
     let expected = Facts {
-        last_ended: has_failed(newest(&terminal, true)),
-        last_failed: newest(&terminal, true),
+        last_ended: has_failed(newest(&mut terminal, true)),
+        last_failed: newest(&mut terminal, true),
         ..first.clone()
     };
     assert_eq!(second, expected);

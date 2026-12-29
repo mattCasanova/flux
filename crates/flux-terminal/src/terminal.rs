@@ -191,7 +191,7 @@ impl Terminal {
     // its shell's marks have told of and one for what else lies between
     // two, oldest first: all in one with no marks. One may have begun on
     // the screen, and none has a line the screen still holds.
-    pub fn blocks(&self) -> impl Iterator<Item = Block<'_>> {
+    pub fn blocks(&mut self) -> impl Iterator<Item = Block<'_>> {
         self.output.blocks()
     }
 
