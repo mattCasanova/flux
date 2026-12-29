@@ -282,6 +282,14 @@ fn run_again_says_why_it_put_nothing_in_the_box() {
     let _sent = busy.sent();
     assert!(!busy.presses_action(Action::RerunBlock));
     assert!(!says(&busy, "a command is running"));
+    // A Mac's Cmd is Flux's own, so a declined chord sends a program
+    // nothing. On Linux the chord is Ctrl+Shift, and a declined one
+    // is the program's.
+    if cfg!(target_os = "macos") {
+        assert_eq!(busy.sent(), [b""; 0]);
+    } else {
+        let _program_had_the_key = busy.sent();
+    }
     runs_from_the_menu_bar(&mut busy, Action::RerunBlock);
     assert!(says(&busy, "a command is running"));
     assert_eq!(busy.sent(), [b""; 0]);
@@ -387,6 +395,11 @@ fn while_a_command_runs_the_clear_s_key_is_the_program_s_and_the_menu_bar_says_w
     let _sent = pane.sent();
     assert!(!pane.presses_action(Action::ClearPane));
     assert!(in_view(&pane).contains(&"two".to_owned()), "nothing went");
+    if cfg!(target_os = "macos") {
+        assert_eq!(pane.sent(), [b""; 0]);
+    } else {
+        let _program_had_the_key = pane.sent();
+    }
     runs_from_the_menu_bar(&mut pane, Action::ClearPane);
     assert!(says(&pane, "a command is running"));
     assert!(in_view(&pane).contains(&"two".to_owned()));
