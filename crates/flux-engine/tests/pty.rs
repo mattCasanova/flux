@@ -402,7 +402,12 @@ fn a_pane_draws_the_prompt_of_the_real_shell_the_engine_started_for_it() {
     let (ran, lines) = logged_by(|| {
         let (mut router, news) = with_a_real_shell(home.path())?;
         let pane = router.tabs().current_tab().map(Tab::focus);
-        let told = until_the_prompt_is_drawn(&mut router, &news, handed());
+        let mut told = until_the_prompt_is_drawn(&mut router, &news, handed());
+        if told.is_empty() {
+            // The start already took the first frame: the prompt can
+            // be drawn before this wait hears a wake.
+            told.push(news.recv_timeout(DEADLINE).expect("news of its pane"));
+        }
         drop(router);
         until_the_shell_is_gone(&news);
         Some((pane, told))
