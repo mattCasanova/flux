@@ -18,6 +18,8 @@ pub enum AppendError {
     Unopened(#[source] Error),
     #[error("it could not be kept from others")]
     NotPrivate(#[source] Error),
+    #[error("it could not be kept for this write")]
+    Unlocked(#[source] Error),
     #[error("it could not be written")]
     Unwritten(#[source] Error),
 }
@@ -52,6 +54,9 @@ pub fn append_private(
         .open(file)
         .map_err(AppendError::Unopened)?;
     keep_private(&opened).map_err(AppendError::NotPrivate)?;
+    // The last byte can change between the check and the write, and a
+    // second writer would then end a line that was never cut.
+    opened.lock().map_err(AppendError::Unlocked)?;
     let is_cut = is_cut(&mut opened).map_err(AppendError::Unopened)?;
     let before = if is_cut { ends_a_cut_line } else { "" };
     opened
