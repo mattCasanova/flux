@@ -157,8 +157,8 @@ impl Line {
             self.text.reserve_exact(row.cells().len());
             self.spans.reserve_exact(1);
         }
-        for (cell, takes) in own(row) {
-            self.push(cell, takes);
+        for (cells, takes) in own(row) {
+            self.push(cells, takes);
         }
         if !row.wraps() {
             self.end();
@@ -173,25 +173,35 @@ impl Line {
         }
     }
 
-    fn push(&mut self, cell: Cell, takes: Takes) {
-        self.text.push(cell.character());
-        let style = cell.style();
+    // Cells side by side that look alike and each take as much.
+    fn push(&mut self, cells: &[Cell], takes: Takes) {
+        let Some(first) = cells.first() else {
+            return;
+        };
+        self.text.extend(cells.iter().map(|cell| cell.character()));
+        let style = first.style();
         match self.spans.last_mut() {
-            Some(span) if span.takes == takes && span.style == style => span.characters += 1,
+            Some(span) if span.takes == takes && span.style == style => {
+                span.characters += cells.len();
+            }
             _ => self.spans.push(Span {
-                characters: 1,
+                characters: cells.len(),
                 takes,
                 style,
             }),
         }
-        self.cells += takes.cells();
+        self.cells += takes.cells() * cells.len();
     }
 }
 
-// The cells of a row that are its line's own, each with what its
+// The cells of a row that are its line's own, with what each one's
 // character takes of the row: the rule `take` joins a row by, and
 // the one a row's place in its line is counted by, so the two agree.
-fn own(row: &Row) -> impl Iterator<Item = (Cell, Takes)> {
+// They are given as many at a time as stand side by side, look alike
+// and each take one cell, which is most of any row at once: to join a
+// row a cell at a time was a fifth of what a flood of long lines
+// cost. A wide character is given alone.
+fn own(row: &Row) -> impl Iterator<Item = (&[Cell], Takes)> {
     let (mut left, to_the_edge) = match row.cells().split_last() {
         Some((last, before)) if row.wraps() && last.kind() == CellKind::EdgeSpacer => {
             (before, false)
@@ -203,22 +213,33 @@ fn own(row: &Row) -> impl Iterator<Item = (Cell, Takes)> {
         let cell = left.first()?;
         // One in the row's first column has another beside it.
         let is_first = mem::replace(&mut first, false);
-        let is_last = left.len() == 1 && to_the_edge;
-        let takes = match cell.kind() {
-            CellKind::Wide if is_whole(left) => Takes::TwoCells,
-            CellKind::Wide if is_last && !is_first => Takes::TheLastOfItsRow,
-            CellKind::Wide => Takes::OneOfItsTwo,
-            CellKind::Ordinary | CellKind::WideSpacer | CellKind::EdgeSpacer => Takes::OneCell,
+        let (alike, takes) = match cell.kind() {
+            CellKind::Wide if is_whole(left) => (1, Takes::TwoCells),
+            CellKind::Wide if left.len() == 1 && to_the_edge && !is_first => {
+                (1, Takes::TheLastOfItsRow)
+            }
+            CellKind::Wide => (1, Takes::OneOfItsTwo),
+            CellKind::Ordinary | CellKind::WideSpacer | CellKind::EdgeSpacer => {
+                let style = cell.style();
+                let alike = left
+                    .iter()
+                    .take_while(|one| one.kind() != CellKind::Wide && one.style() == style)
+                    .count();
+                (alike, Takes::OneCell)
+            }
         };
-        left = left.get(takes.cells()..)?;
-        Some((*cell, takes))
+        let (cells, _) = left.split_at_checked(alike)?;
+        left = left.get(alike * takes.cells()..)?;
+        Some((cells, takes))
     })
 }
 
 // How many of its line's cells a row holds, as `Line::cells` counts
 // them: how far into the line the row after it starts.
 pub(crate) fn cells_in(row: &Row) -> usize {
-    own(row).map(|(_, takes)| takes.cells()).sum()
+    own(row)
+        .map(|(cells, takes)| takes.cells() * cells.len())
+        .sum()
 }
 
 // How long it is, and none of its text: a line is what a program
