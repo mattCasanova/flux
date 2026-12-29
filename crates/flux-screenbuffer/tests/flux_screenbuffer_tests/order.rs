@@ -81,12 +81,17 @@ fn the_bytes_that_are_split_tell_things_of_every_kind() {
             osc(b"133;A"),
             osc_st(b"7;file://h/p"),
             Happened::Cleared(Cleared::Screen),
+            // The rows the clear moved off the screen are about to be
+            // behind the other one.
+            Happened::RowsWait,
             Happened::Switched(Screen::Alternate),
             replied(b"\x1b[1;5R"),
             replied(b"\x1b[?25;1$y"),
             Happened::Batch(Batch::Began),
             Happened::Batch(Batch::Ended),
             Happened::Switched(Screen::Main),
+            // Nobody lifted them, and they are about to be erased.
+            Happened::RowsWait,
             Happened::Cleared(Cleared::Scrollback),
             Happened::Cleared(Cleared::Screen),
             Happened::Switched(Screen::Alternate),

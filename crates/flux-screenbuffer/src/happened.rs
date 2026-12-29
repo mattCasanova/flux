@@ -35,13 +35,15 @@ pub enum Happened {
     // that set it, as the library read that one.
     Titled(Title),
     // Rows that have left the main screen's top wait to be lifted
-    // (`Feed::lift`), and what is fed next may move more off it
-    // than the library has room to keep: lifted now, none is lost.
+    // (`Feed::lift`), and what is fed next takes them: it may move
+    // more off the screen than the library has room to keep, or it
+    // erases them, or it may put the alternate screen in front of
+    // theirs. Lifted now, none is lost.
     // It is told for no byte of the program's: the screen is as it
     // was at the last byte fed, and every row that waits is older
     // than whatever is told next. Whoever does not lift loses the
     // oldest rows past the library's bound, as a screen nobody
-    // lifts from always has.
+    // lifts from always has, and those a program erases.
     RowsWait,
 }
 

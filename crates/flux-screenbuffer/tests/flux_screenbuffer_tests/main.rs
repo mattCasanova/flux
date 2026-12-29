@@ -26,6 +26,7 @@ mod replies;
 mod rows;
 mod rows_wait;
 mod seam;
+mod taken_above;
 mod titles;
 mod vim;
 mod wraps;

@@ -24,7 +24,12 @@ use crate::tell::{Said, tell};
 // One thing a step gives is no byte's doing: `Happened::RowsWait`,
 // that rows above the screen go unless they are lifted now. It is
 // told between two bytes, with the screen fed as far as the byte
-// before.
+// before. They go past the library's bound (`room.rs`), or at the
+// byte that comes next: the last of an erase of what is above the
+// screen, of a reset, or of what may bring the alternate screen in
+// front, behind which nothing is lifted. So what a lift takes there
+// does not turn on how long before that byte the rows were lifted
+// last.
 //
 // Whoever is told can read the screen at a thing, and can lift the
 // rows that have left its top (`lift`) or, at a mark, those still on
@@ -55,6 +60,8 @@ pub struct Feed<'a> {
     title: Option<TitleNow>,
     // Rows were said to wait, and none has been lifted since.
     asked: bool,
+    // It was said before the byte that comes next, which takes them.
+    forewarned: bool,
 }
 
 impl<'a> Feed<'a> {
@@ -67,6 +74,7 @@ impl<'a> Feed<'a> {
             told: VecDeque::new(),
             title: None,
             asked: false,
+            forewarned: false,
         }
     }
 
@@ -178,6 +186,11 @@ impl<'a> Feed<'a> {
             let read = self.screen.find(self.rest, &mut self.found);
             (self.unshown, self.rest) = cut(self.rest, read);
         }
+        if self.takes_what_waits() && !self.forewarned {
+            self.forewarned = true;
+            self.ask();
+            return;
+        }
         let piece = self.piece();
         // Nothing fed to the alternate screen moves a row off the
         // main one.
@@ -201,24 +214,32 @@ impl<'a> Feed<'a> {
         }
     }
 
+    // Whether the byte shown next is the last of a sequence that
+    // takes the rows above the main screen, where any wait: it
+    // erases them, or may put the screen they are above behind the
+    // other.
+    fn takes_what_waits(&self) -> bool {
+        self.unshown.len() == 1
+            && self.found.iter().any(takes_the_rows_above)
+            && self.screen.waiting().is_some_and(|rows| rows > 0)
+    }
+
     // What is shown next of the bytes read. A sequence that may
     // push more rows than it has bytes does so at its last byte,
     // which is the last read: that byte is a piece by itself, and
     // all before it one. So is one the screen must be as it is just
-    // before: an erase that may be done elsewhere, and one of the
-    // rows above the screen, which are counted.
+    // before: an erase that may be done elsewhere, and one that
+    // takes the rows above the screen, which are lifted first.
     fn piece(&self) -> Piece {
         let pusher = self.found.iter().find_map(|one| match one {
             Found::MayPush(pushes) => Some(most(*pushes, self.screen.size())),
             _ => None,
         });
         let alone = pusher.is_some()
-            || self.found.iter().any(|one| {
-                matches!(
-                    one,
-                    Found::ErasedBelow(_) | Found::Cleared(Cleared::Scrollback)
-                )
-            });
+            || self
+                .found
+                .iter()
+                .any(|one| matches!(one, Found::ErasedBelow(_)) || takes_the_rows_above(one));
         match (pusher, self.unshown.len()) {
             (Some(rows), 1) => Piece::Pusher(rows),
             (_, bytes @ 2..) if alone => Piece::Bytes(bytes - 1),
@@ -238,6 +259,7 @@ impl<'a> Feed<'a> {
         }
         self.unshown = unshown;
         if unshown.is_empty() {
+            self.forewarned = false;
             self.screen.has_done(&self.found);
             let answers = self.screen.answers();
             let after = self.screen.in_front();
@@ -265,6 +287,13 @@ impl<'a> Feed<'a> {
         self.told.push_back(Happened::RowsWait);
         self.asked = true;
     }
+}
+
+const fn takes_the_rows_above(found: &Found) -> bool {
+    matches!(
+        found,
+        Found::Cleared(Cleared::Scrollback) | Found::Reset | Found::ScreenAsked
+    )
 }
 
 // The bytes read, and those left. The parser reads at least one byte

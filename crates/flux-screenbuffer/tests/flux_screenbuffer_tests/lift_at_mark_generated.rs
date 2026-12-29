@@ -138,9 +138,11 @@ fn words(dice: &mut Dice, most: usize) -> String {
         .collect()
 }
 
+// Rows are said to wait before an erase of them too, so it is what
+// the screen lost to its bound that says a run was too long.
 fn feed(screen: &mut ScreenBuffer, bytes: &str) {
-    let told = happened(screen, bytes.as_bytes());
-    assert!(!told.contains(&Happened::RowsWait), "the run is too long");
+    let _told = happened(screen, bytes.as_bytes());
+    assert_eq!(screen.lost(), 0, "the run is too long");
 }
 
 // What a cut is to give, read from the screen nobody lifts from.
