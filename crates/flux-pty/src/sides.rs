@@ -40,7 +40,10 @@ impl Read for PtyReader {
             match master.read(buf) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    wait(master, PollFlags::IN)?;
+                    let revents = wait(master, PollFlags::IN)?;
+                    if hung_up(revents) && !revents.contains(PollFlags::IN) {
+                        return Ok(0);
+                    }
                 }
                 Err(error) if is_the_end(&error) => return Ok(0),
                 read => return read,
@@ -55,11 +58,21 @@ fn is_the_end(error: &io::Error) -> bool {
     error.raw_os_error() == Some(Errno::IO.raw_os_error())
 }
 
-fn wait(master: &Master, ready: PollFlags) -> io::Result<()> {
+fn hung_up(revents: PollFlags) -> bool {
+    revents.intersects(PollFlags::HUP | PollFlags::ERR | PollFlags::NVAL)
+}
+
+// Linux answers a write after hang-up with "would block", so the
+// hang-up itself is what ends the write.
+fn ended() -> io::Error {
+    io::Error::from_raw_os_error(Errno::IO.raw_os_error())
+}
+
+fn wait(master: &Master, ready: PollFlags) -> io::Result<PollFlags> {
     let mut fds = [PollFd::new(master, ready)];
     loop {
         match poll(&mut fds, None) {
-            Ok(_) => return Ok(()),
+            Ok(_) => return Ok(fds[0].revents()),
             Err(Errno::INTR) => {}
             Err(errno) => return Err(errno.into()),
         }
@@ -73,7 +86,9 @@ impl Write for PtyWriter {
             match master.write(buf) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    wait(master, PollFlags::OUT)?;
+                    if hung_up(wait(master, PollFlags::OUT)?) {
+                        return Err(ended());
+                    }
                 }
                 written => return written,
             }

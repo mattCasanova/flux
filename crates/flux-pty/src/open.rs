@@ -16,7 +16,8 @@ pub(crate) fn open() -> Result<(Master, Pts), StartError> {
 }
 
 // Linux leaves a write blocked in the kernel when the program ends
-// with the PTY's buffer full. Poll is woken then.
+// with the PTY's buffer full, and after that end a write answers that
+// it would block. The sides wait in poll, and a hang-up ends them.
 fn waits_in_poll(master: &Master) -> io::Result<()> {
     let mut flags = fcntl_getfl(master).map_err(io::Error::from)?;
     flags |= OFlags::NONBLOCK;
