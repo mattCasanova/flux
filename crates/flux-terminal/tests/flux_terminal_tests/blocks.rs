@@ -11,7 +11,7 @@ fn text(bytes: &HiddenBytes) -> String {
 
 // One block in a line: what it ran, how that went, and its lines. One
 // of no command is its lines alone.
-fn said(block: &Block<'_>) -> String {
+pub(crate) fn said(block: &Block<'_>) -> String {
     let lines: Vec<&str> = block.lines().map(Line::text).collect();
     let lines = lines.join("|");
     let Some(command) = block.command() else {

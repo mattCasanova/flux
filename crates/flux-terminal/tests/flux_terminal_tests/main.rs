@@ -17,6 +17,7 @@ mod library;
 mod marks;
 mod marks_view;
 mod picked;
+mod read_or_not;
 mod replies;
 mod room;
 mod scrollback;
