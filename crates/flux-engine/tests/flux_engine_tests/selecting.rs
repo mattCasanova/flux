@@ -11,7 +11,7 @@ use flux_testlog::logged;
 use flux_testscene::{CELL, named, typed};
 
 use crate::box_pane::{ASKS_AFTER, Pane, ends, opens, replies, runs};
-use crate::drive::{WINDOW, handed, places};
+use crate::drive::{WINDOW, chord_of, handed, places};
 
 const NONE: Modifiers = Modifiers {
     shift: false,
@@ -21,10 +21,6 @@ const NONE: Modifiers = Modifiers {
 };
 const SHIFT: Modifiers = Modifiers {
     shift: true,
-    ..NONE
-};
-const CMD: Modifiers = Modifiers {
-    super_key: true,
     ..NONE
 };
 const A_MOMENT: Duration = Duration::from_millis(600);
@@ -91,7 +87,7 @@ fn drags(pane: &mut Pane, from: Point, to: Point) {
 
 fn copied(pane: &mut Pane) -> Option<String> {
     pane.board.hold(Held::Nothing);
-    pane.presses(typed("c"), CMD);
+    pane.presses_action(Action::Copy);
     pane.board.text()
 }
 
@@ -206,12 +202,12 @@ fn a_press_in_the_box_puts_the_caret_there_and_a_drag_selects_what_a_key_replace
         clicks_the_box(&mut pane, 10.5);
         assert_eq!(copied(&mut pane).as_deref(), taken);
     }
-    pane.presses(typed("x"), CMD);
+    pane.presses_action(Action::Cut);
     assert_eq!(
         (pane.text().as_str(), pane.board.text()),
         ("", Some("git diff main".to_owned()))
     );
-    pane.presses(typed("z"), CMD);
+    pane.presses_action(Action::Undo);
     assert_eq!(pane.text(), "git diff main");
     pane.router.run(Action::Redo, handed(pane.now));
     assert_eq!(pane.text(), "");
@@ -225,26 +221,41 @@ fn an_interrupts_line_can_be_had_again_and_one_that_ran_cannot() {
     pane.presses(typed("c"), crate::box_pane::ctrl());
     assert_eq!(pane.sent(), [b"\x03"]);
     pane.writes(&["\r\n", &*opens()].concat());
-    pane.presses(typed("z"), CMD);
+    pane.presses_action(Action::Undo);
     assert_eq!(pane.text(), "rm -r x");
     pane.enters();
     pane.writes(&[crate::box_pane::takes(3), runs(), ends()].concat());
-    pane.presses(typed("z"), CMD);
+    pane.presses_action(Action::Undo);
     assert_eq!(pane.text(), "", "the shell has it");
 }
 
 #[test]
-fn cmd_and_an_arrow_are_the_boxs_with_one_pane_and_the_focuss_with_two() {
+fn the_line_s_ends_are_the_boxs_with_one_pane_and_the_focus_chord_is_the_focuss_with_two() {
     let mut pane = Pane::at_a_prompt();
     pane.types("one two");
-    pane.presses(named(NamedKey::ArrowLeft), CMD);
-    assert_eq!(pane.caret(), Some(0));
-    pane.presses(named(NamedKey::ArrowRight), CMD);
+    // On a Mac the focus chord is Cmd+arrow, and with one pane that
+    // chord is the box's: it goes to the line's end. On Linux the
+    // box uses Home and End, and the focus chord is Ctrl+Shift+arrow.
+    if cfg!(target_os = "macos") {
+        pane.presses(
+            named(NamedKey::ArrowLeft),
+            chord_of(Action::FocusPaneLeft).modifiers,
+        );
+        assert_eq!(pane.caret(), Some(0));
+        pane.presses(
+            named(NamedKey::ArrowRight),
+            chord_of(Action::FocusPaneRight).modifiers,
+        );
+    } else {
+        pane.presses(named(NamedKey::Home), NONE);
+        assert_eq!(pane.caret(), Some(0));
+        pane.presses(named(NamedKey::End), NONE);
+    }
     assert_eq!(pane.caret(), Some(7));
     pane.router.run(Action::SplitRight, handed(pane.now));
     let focus = |of: &Pane| of.router.tabs().current_tab().map(flux_mux::Tab::focus);
     let right = focus(&pane);
-    pane.presses(named(NamedKey::ArrowLeft), CMD);
+    pane.presses_action(Action::FocusPaneLeft);
     assert_ne!(focus(&pane), right);
 }
 
@@ -257,7 +268,7 @@ fn nothing_copied_is_in_the_log_and_a_clipboard_that_takes_nothing_is_said_on_sc
         clicks_the_box(&mut pane, 2.0);
         assert_eq!(copied(&mut pane).as_deref(), Some("secret"));
         pane.board.fail("in use");
-        pane.presses(typed("x"), CMD);
+        pane.presses_action(Action::Cut);
         assert!(!format!("{:?}", pane.router).contains("secret"));
     });
     assert!(

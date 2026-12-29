@@ -6,7 +6,7 @@ use flux_drawlist::Item;
 use flux_input::{Button, Input, Modifiers, NamedKey, Press};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
-use flux_testscene::{CELL, named, typed};
+use flux_testscene::{CELL, named};
 
 use crate::box_pane::{ASKS_AFTER, Pane, ends, replies, runs, runs_line, text_of};
 use crate::drive::{RIGHT_PRESS, WINDOW, handed, places};
@@ -17,11 +17,6 @@ const NONE: Modifiers = Modifiers {
     alt: false,
     super_key: false,
 };
-const CMD: Modifiers = Modifiers {
-    super_key: true,
-    ..NONE
-};
-const CMD_SHIFT: Modifiers = Modifiers { shift: true, ..CMD };
 const ONE: &str = "echo one\none";
 const TWO: &str = "echo two\ntwo";
 
@@ -62,15 +57,20 @@ fn wash(pane: &Pane) -> Option<Rect> {
     washes.next().map(|(rect, _)| rect)
 }
 
-// With nothing selected, Cmd+C copies the block picked out: so which it is.
+// With nothing selected, the copy key copies the block picked out: so which it is.
 fn copied(pane: &mut Pane) -> Option<String> {
     pane.board.hold(Held::Nothing);
-    pane.presses(typed("c"), CMD);
+    pane.presses_action(Action::Copy);
     pane.board.text()
 }
 
 fn steps(pane: &mut Pane, key: NamedKey) -> bool {
-    pane.presses(named(key), CMD_SHIFT)
+    let action = if key == NamedKey::ArrowUp {
+        Action::PrevBlock
+    } else {
+        Action::NextBlock
+    };
+    pane.presses_action(action)
 }
 
 // The lines of output in view.
@@ -212,12 +212,12 @@ fn a_press_that_selects_nothing_picks_the_block_it_is_on_and_a_drag_picks_none()
 fn the_key_copies_the_output_of_the_block_picked_or_of_the_newest_that_ended() {
     let mut pane = after_two();
     pane.board.hold(Held::Nothing);
-    pane.presses(typed("c"), CMD_SHIFT);
+    pane.presses_action(Action::CopyBlockOutput);
     assert_eq!(pane.board.text().as_deref(), Some("two"));
     assert_eq!(wash(&pane), None, "and none is picked by it");
     assert!(steps(&mut pane, NamedKey::ArrowUp));
     assert!(steps(&mut pane, NamedKey::ArrowUp));
-    pane.presses(typed("c"), CMD_SHIFT);
+    pane.presses_action(Action::CopyBlockOutput);
     assert_eq!(pane.board.text().as_deref(), Some("one"));
 }
 
@@ -228,7 +228,7 @@ fn the_output_is_copied_while_a_command_runs_too_and_with_no_block_the_pane_says
     assert!(pane.enters());
     pane.writes(&[&*runs_line("make"), "cc\r\n"].concat());
     pane.board.hold(Held::Nothing);
-    pane.presses(typed("c"), CMD_SHIFT);
+    pane.presses_action(Action::CopyBlockOutput);
     assert_eq!(
         pane.board.text().as_deref(),
         Some("two"),
@@ -237,7 +237,7 @@ fn the_output_is_copied_while_a_command_runs_too_and_with_no_block_the_pane_says
 
     let mut fresh = Pane::at_a_prompt();
     fresh.board.hold(Held::Nothing);
-    assert!(fresh.presses(typed("c"), CMD_SHIFT));
+    assert!(fresh.presses_action(Action::CopyBlockOutput));
     assert_eq!(fresh.board.text(), None);
     assert!(says(&fresh, "no block to copy from"));
 }
@@ -246,15 +246,15 @@ fn the_output_is_copied_while_a_command_runs_too_and_with_no_block_the_pane_says
 fn run_again_puts_the_line_of_the_block_picked_or_of_the_newest_in_the_box_and_runs_nothing() {
     let mut pane = after_two();
     pane.types("draft");
-    assert!(pane.presses(typed("r"), CMD));
+    assert!(pane.presses_action(Action::RerunBlock));
     assert_eq!(pane.text().trim(), "echo two", "in place of what was typed");
     assert_eq!(pane.sent(), [b""; 0], "it is not run");
-    assert!(pane.presses(typed("z"), CMD));
+    assert!(pane.presses_action(Action::Undo));
     assert_eq!(pane.text().trim(), "draft", "one undo takes it back");
     // The keys step with a line in the box too.
     assert!(steps(&mut pane, NamedKey::ArrowUp));
     assert!(steps(&mut pane, NamedKey::ArrowUp));
-    assert!(pane.presses(typed("r"), CMD));
+    assert!(pane.presses_action(Action::RerunBlock));
     assert_eq!(pane.text().trim(), "echo one");
     assert!(wash(&pane).is_some(), "the block stays picked");
 }
@@ -262,14 +262,14 @@ fn run_again_puts_the_line_of_the_block_picked_or_of_the_newest_in_the_box_and_r
 #[test]
 fn run_again_says_why_it_put_nothing_in_the_box() {
     let mut fresh = Pane::at_a_prompt();
-    assert!(fresh.presses(typed("r"), CMD));
+    assert!(fresh.presses_action(Action::RerunBlock));
     assert!(says(&fresh, "no block to run again"));
 
     // A command whose shell said no line for it.
     let mut unsaid = Pane::at_a_prompt();
     unsaid.writes(&[&*runs(), "out\r\n", &ends()].concat());
     at_the_next_prompt(&mut unsaid, 2);
-    assert!(unsaid.presses(typed("r"), CMD));
+    assert!(unsaid.presses_action(Action::RerunBlock));
     assert!(says(&unsaid, "Flux kept no line for that command"));
     assert_eq!(unsaid.text().trim(), "");
 
@@ -280,7 +280,7 @@ fn run_again_says_why_it_put_nothing_in_the_box() {
     assert!(busy.enters());
     busy.writes(&[&*runs_line("make"), "cc\r\n"].concat());
     let _sent = busy.sent();
-    assert!(!busy.presses(typed("r"), CMD));
+    assert!(!busy.presses_action(Action::RerunBlock));
     assert!(!says(&busy, "a command is running"));
     runs_from_the_menu_bar(&mut busy, Action::RerunBlock);
     assert!(says(&busy, "a command is running"));
@@ -344,23 +344,26 @@ fn the_key_clears_the_pane_down_to_its_prompt_and_keeps_what_is_typed() {
     assert!(wash(&pane).is_some());
     let _asked = pane.sent();
     assert_ne!(output_in_view(&pane), [""; 0]);
-    assert!(pane.presses(typed("k"), CMD));
+    assert!(pane.presses_action(Action::ClearPane));
     assert_eq!(output_in_view(&pane), [""; 0], "no row of output is left");
     assert_eq!(wash(&pane), None, "nor a block picked");
     assert_eq!(pane.text().trim(), "git st");
     assert_eq!(pane.sent(), [b""; 0], "the shell is sent nothing");
     assert_eq!(copied(&mut pane), None, "no block is there to copy");
     pane.board.hold(Held::Nothing);
-    assert!(pane.presses(typed("c"), CMD_SHIFT));
+    assert!(pane.presses_action(Action::CopyBlockOutput));
     assert!(says(&pane, "no block to copy from"));
-    assert!(pane.presses(typed("z"), CMD), "the box's undo is as it was");
+    assert!(
+        pane.presses_action(Action::Undo),
+        "the box's undo is as it was"
+    );
     assert_ne!(pane.text().trim(), "git st");
 }
 
 #[test]
 fn a_command_run_after_a_clear_has_its_block_as_ever() {
     let mut pane = after_two();
-    assert!(pane.presses(typed("k"), CMD));
+    assert!(pane.presses_action(Action::ClearPane));
     pane.writes(&[&*runs_line("echo three"), "three\r\n", &ends()].concat());
     at_the_next_prompt(&mut pane, 4);
     assert!(in_view(&pane).contains(&"three".to_owned()));
@@ -382,7 +385,7 @@ fn while_a_command_runs_the_clear_s_key_is_the_program_s_and_the_menu_bar_says_w
     assert!(pane.enters());
     pane.writes(&[&*runs_line("make"), "cc\r\n"].concat());
     let _sent = pane.sent();
-    assert!(!pane.presses(typed("k"), CMD));
+    assert!(!pane.presses_action(Action::ClearPane));
     assert!(in_view(&pane).contains(&"two".to_owned()), "nothing went");
     runs_from_the_menu_bar(&mut pane, Action::ClearPane);
     assert!(says(&pane, "a command is running"));

@@ -55,7 +55,7 @@ fn the_palette_s_keys_open_it_with_every_action_and_close_it_again() {
     assert!(!says(&router, ALL_OF_THEM));
     open_the_palette(&mut router);
     assert!(says(&router, ALL_OF_THEM));
-    assert!(says(&router, "New tab") && says(&router, "Cmd+T"));
+    assert!(says(&router, "New tab") && says(&router, &chord_of(Action::NewTab).to_label()));
     assert!(
         !says(&router, "Command palette"),
         "it is not in its own list"
@@ -196,11 +196,14 @@ fn the_sheet_s_keys_open_it_in_the_palette_s_place_and_escape_closes_it() {
     let _let_go = router.given(Input::Modifiers(flux_input::Modifiers::default()));
     assert!(says(&router, THE_SHEET));
     assert!(!says(&router, ITS_FIELD), "one thing lies over the window");
-    assert!(says(&router, "Split right") && says(&router, "Cmd+Enter"));
-    assert!(says(
-        &router,
-        "Esc closes \u{b7} Cmd+Shift+P runs any of these by name"
-    ));
+    assert!(
+        says(&router, "Split right") && says(&router, &chord_of(Action::SplitRight).to_label())
+    );
+    let foot = format!(
+        "Esc closes \u{b7} {} runs any of these by name",
+        chord_of(Action::CommandPalette).to_label()
+    );
+    assert!(says(&router, &foot));
     assert!(
         !router.given(Input::Key(typed("q"))),
         "a letter does nothing there"

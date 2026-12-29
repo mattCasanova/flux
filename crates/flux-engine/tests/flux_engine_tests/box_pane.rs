@@ -8,7 +8,7 @@ use flux_drawlist::{CellGrid, CellRow, CellText, DrawList, Fill, Icon, Item};
 use flux_engine::{News, Router, StateStart};
 use flux_font::Face;
 use flux_input::{Input, KeyInput, Modifiers, NamedKey};
-use flux_keys::Keymap;
+use flux_keys::{Action, KeySpec, Keymap};
 use flux_math::{Rect, Size};
 use flux_mux::PaneId;
 use flux_shell::hand_back_bytes;
@@ -210,6 +210,15 @@ impl Pane {
         let drawn = self.gives(Input::Key(as_the_system_says_it(key, held)));
         self.gives(Input::Modifiers(Modifiers::default()));
         drawn
+    }
+
+    pub(crate) fn presses_action(&mut self, action: Action) -> bool {
+        let chord = crate::drive::chord_of(action);
+        let key = match chord.key {
+            KeySpec::Char(letter) => typed(&letter.to_string()),
+            KeySpec::Named(named_key) => named(named_key),
+        };
+        self.presses(key, chord.modifiers)
     }
 
     pub(crate) fn types(&mut self, text: &str) {
