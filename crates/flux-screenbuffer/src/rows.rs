@@ -43,14 +43,15 @@ pub(crate) fn row(
     unasked: &Unasked,
     cells: &mut Vec<Cell>,
 ) -> Row {
-    cells.clear();
     if wraps(theirs) {
-        cells.extend(theirs.into_iter().map(|one| cell(one, unasked)));
-        Row::new(cells.clone()).wrapping()
-    } else {
-        cells.extend(touched(theirs).iter().map(|one| cell(one, unasked)));
-        Row::trimmed(cells)
+        // Every cell of it is kept, so each is made where it stays
+        // and none is copied there after.
+        let whole = theirs.into_iter().map(|one| cell(one, unasked)).collect();
+        return Row::new(whole).wrapping();
     }
+    cells.clear();
+    cells.extend(touched(theirs).iter().map(|one| cell(one, unasked)));
+    Row::trimmed(cells)
 }
 
 // The row without the empty room at its end, which `trimmed` would
