@@ -115,6 +115,14 @@ impl Counted {
         drawn: bool,
     ) -> Waiting {
         let rows = grid.history_size();
+        if rows < self.rows && !drawn {
+            // Whatever takes a row from above the screen says so
+            // (`forget`): this is one that did not.
+            log::error!(
+                "{rows} rows wait above the screen where {} were counted: they are counted again",
+                self.rows
+            );
+        }
         if drawn || rows < self.rows {
             self.forget();
         }

@@ -26,11 +26,11 @@ use crate::marks::{nonce, ours};
 // for line, and the one read seldom is read twice: reading changes
 // nothing that is read.
 //
-// Among what is written are a shell's marks, and all that takes the
-// rows above a screen out of its reach: an erase of them, a reset,
-// the alternate screen, a new size. Some runs keep few lines, so the
-// oldest go, and some write more rows at once than a screen holds
-// above it: in pieces of a kibibyte, and in pieces as long as a
+// Among what is written are a shell's marks, in their order and out
+// of it, and all that takes the rows above a screen out of its
+// reach: an erase of them, a reset, the alternate screen, a new size.
+// Some runs keep few lines, so the oldest go, and some write more
+// rows at once than a screen holds above it: in pieces of a kibibyte, and in pieces as long as a
 // shell's output is read in. Some of those screens are wide, and a
 // wide screen has fewer rows left above it (`ScreenBuffer::
 // with_rows_waiting`): there a flood is more than may be left.
@@ -270,6 +270,15 @@ impl Two {
         self.write(["\r\n", &ours("C", "line=typed;")].concat().as_bytes());
     }
 
+    // One mark alone and out of its turn, after rows that have just
+    // left the screen: a shell is not held to the order of its marks.
+    fn stray_mark(&mut self, dice: &mut Dice) {
+        let (kind, more) =
+            [("A", ""), ("B", ""), ("C", "line=typed;"), ("D;1", "ms=5;")][dice.roll(4)];
+        let before = rows_of(dice, usize::from(self.size.rows) * 3);
+        self.write([&before, &ours(kind, more), "after"].concat().as_bytes());
+    }
+
     // What takes the rows above the screen, after rows that have just
     // left it, in one write: those are still above it at that byte.
     fn takes_the_rows_above(&mut self, taker: &str, dice: &mut Dice) {
@@ -301,6 +310,7 @@ impl Two {
             11 => self.takes_the_rows_above(RESET, dice),
             12 => self.on_the_alternate_screen(dice),
             13 => self.write(CLEAR.as_bytes()),
+            16 => self.stray_mark(dice),
             14..=15 if flood => {
                 let rows = flooded(dice, self.size);
                 self.write(rows.as_bytes());

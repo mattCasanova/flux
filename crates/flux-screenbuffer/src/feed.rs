@@ -212,7 +212,6 @@ impl<'a> Feed<'a> {
         if self.takes_what_waits() && !self.forewarned {
             self.forewarned = true;
             self.told.push_back(Happened::RowsGoNext);
-            self.asked = true;
             return;
         }
         let piece = self.piece();

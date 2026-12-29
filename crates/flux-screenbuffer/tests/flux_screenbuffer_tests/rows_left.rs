@@ -238,6 +238,58 @@ fn the_rows_of_a_prompt_that_have_left_the_screen_are_not_let_go() {
     assert_eq!(all_said(&screen.above(usize::MAX)), all_said(&above[3..]));
 }
 
+// And the prompt is where it was on the screen, with fewer lines
+// above it.
+#[test]
+fn a_prompt_keeps_its_place_as_the_oldest_lines_above_it_go() {
+    let mut screen = left_above(SIZE);
+    feed(&mut screen, "1\r\n2\r\n3\r\n4\r\n5\r\n");
+    screen.feed(&[]).prompt_starts();
+    feed(&mut screen, "> ");
+    assert_eq!(screen.above(usize::MAX).len(), 2);
+    let (row, lines_above) = (screen.prompt_row(), screen.lines_above_prompt());
+    assert_eq!((row, lines_above), (Some(3), Some(5)));
+    assert_eq!(let_go(&mut screen, 9), 2);
+    assert_eq!(screen.prompt_row(), row);
+    assert_eq!(screen.lines_above_prompt(), Some(3));
+}
+
+// A shell at its prompt may clear the screen and draw the prompt at
+// its top. The row over a prompt ends its line, whatever it said
+// (`ScreenBuffer::lines_above_prompt` counts by that), and there that
+// row is one that waits: what was counted is no count of it.
+#[test]
+fn the_row_over_a_prompt_drawn_again_at_the_top_is_counted_again() {
+    let mut screen = left_above(SIZE);
+    feed(&mut screen, "1\r\n2\r\n");
+    feed(&mut screen, &"w".repeat(41));
+    screen.feed(&[]).prompt_starts();
+    feed(&mut screen, "> ");
+    let above = screen.above(usize::MAX);
+    assert_eq!((above.len(), ends(&above)), (3, 2), "and a row with no end");
+    assert_eq!(waiting(&mut screen).lines(), 2);
+    feed(&mut screen, "\x1b[H\x1b[J");
+    let after = screen.above(usize::MAX);
+    assert_eq!((after.len(), ends(&after)), (3, 3), "the same rows");
+    assert_eq!(waiting(&mut screen).lines(), 3);
+}
+
+// A reset behind the alternate screen takes the main one's rows with
+// nobody told of each: those there after are others.
+#[test]
+fn rows_written_after_a_reset_behind_the_alternate_screen_are_counted_anew() {
+    let mut screen = left_above(SIZE);
+    rows_above(&mut screen, 7);
+    assert_eq!(waiting(&mut screen).lines(), 7);
+    feed(&mut screen, "\x1b[?1049h");
+    feed(&mut screen, "\x1bc");
+    // One line, of as many rows above the screen.
+    feed(&mut screen, &"w".repeat(10 * (7 + 3) + 1));
+    let above = screen.above(usize::MAX);
+    assert_eq!((above.len(), ends(&above)), (7, 0));
+    assert_eq!(waiting(&mut screen).lines(), 0);
+}
+
 // A flood is told of only where more wait than may be left and a
 // thousand more: whoever is told then lets some go, or lifts.
 #[test]
