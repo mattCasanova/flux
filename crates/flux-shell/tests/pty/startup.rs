@@ -3,6 +3,7 @@
 // saw is held to be the same.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use crate::running::{HOW, How, Zsh};
 
@@ -224,6 +225,23 @@ fn seen_of(zsh: &Zsh) -> Seen {
     }
 }
 
+// A login shell may print before zsh asks a new user, so the questions
+// are waited for a moment after the first output.
+fn wait_for_a_start(zsh: &mut Zsh, marked: bool) {
+    zsh.until("a start or a new user's questions", |zsh| {
+        asks_a_new_user(zsh)
+            || (marked && zsh.prompts() >= 1)
+            || (!marked && zsh.rows().iter().any(|row| !row.trim().is_empty()))
+    });
+    if asks_a_new_user(zsh) {
+        return;
+    }
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until && !asks_a_new_user(zsh) {
+        zsh.more_comes();
+    }
+}
+
 #[test]
 fn a_home_with_no_files_starts_as_it_would() {
     for login in [true, false] {
@@ -242,19 +260,21 @@ fn a_home_with_no_files_starts_as_it_would() {
         // zsh asks a new user where they have no file at all. Flux's
         // `.zshenv` makes it look again, so the questions come with Flux
         // too, and nothing is typed into them.
-        with.until("a prompt or a new user's questions", |zsh| {
-            zsh.prompts() >= 1 || asks_a_new_user(zsh)
-        });
+        wait_for_a_start(&mut with, true);
         let Some(mut without) = Zsh::start(&How {
             marked: false,
             ..how
         }) else {
             return;
         };
-        without.until("a start or a new user's questions", |zsh| {
-            asks_a_new_user(zsh) || zsh.rows().iter().any(|row| !row.trim().is_empty())
-        });
-        assert_eq!(asks_a_new_user(&with), asks_a_new_user(&without), "{named}");
+        wait_for_a_start(&mut without, false);
+        assert_eq!(
+            asks_a_new_user(&with),
+            asks_a_new_user(&without),
+            "{named}: {:?} and {:?}",
+            with.rows(),
+            without.rows()
+        );
         if asks_a_new_user(&with) {
             continue;
         }
