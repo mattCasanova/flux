@@ -415,8 +415,13 @@ fn its_foot_says_how_to_close_it_and_names_the_palette_s_keys_where_it_has_any()
         keymap: flux_keys::Keymap::defaults_for(true),
         ..given_tabs(1, 0)
     };
-    let foot = "Esc closes \u{b7} Cmd+Shift+P runs any of these by name";
-    assert!(says(&sheet_drawn(&with_keys, WIDER), foot));
+    let keys = with_keys
+        .keymap
+        .chord_for(flux_keys::Action::CommandPalette)
+        .expect("the palette's keys")
+        .to_label();
+    let foot = format!("Esc closes \u{b7} {keys} runs any of these by name");
+    assert!(says(&sheet_drawn(&with_keys, WIDER), &foot));
 }
 
 #[test]
