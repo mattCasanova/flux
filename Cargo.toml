@@ -40,9 +40,10 @@ alacritty_terminal = { version = "0.26.0", default-features = false }
 # own session, with no `unsafe` in Flux. Named by `flux-pty` and no
 # other crate. Its default features leave tokio out.
 pty-process = "0.5.4"
-# What the PTY needs besides: the signal that hangs a program up.
+# What the PTY needs besides: the signal that hangs a program up,
+# and the wait that ends a read or a write once that program is gone.
 # Named by `flux-pty` and no other crate.
-rustix = { version = "1.1", features = ["process", "termios"] }
+rustix = { version = "1.1", features = ["event", "fs", "process", "termios"] }
 # The system's clipboard, as the old Flux had it, with its default
 # feature: a picture on the clipboard is read, to say that one is
 # there. Named by `flux-clipboard` and no other crate.

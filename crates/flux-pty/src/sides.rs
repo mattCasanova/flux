@@ -2,6 +2,7 @@ use std::fmt;
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 
+use rustix::event::{PollFd, PollFlags, poll};
 use rustix::io::Errno;
 
 use crate::pty::Master;
@@ -38,6 +39,9 @@ impl Read for PtyReader {
         loop {
             match master.read(buf) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    wait(master, PollFlags::IN)?;
+                }
                 Err(error) if is_the_end(&error) => return Ok(0),
                 read => return read,
             }
@@ -51,10 +55,29 @@ fn is_the_end(error: &io::Error) -> bool {
     error.raw_os_error() == Some(Errno::IO.raw_os_error())
 }
 
+fn wait(master: &Master, ready: PollFlags) -> io::Result<()> {
+    let mut fds = [PollFd::new(master, ready)];
+    loop {
+        match poll(&mut fds, None) {
+            Ok(_) => return Ok(()),
+            Err(Errno::INTR) => {}
+            Err(errno) => return Err(errno.into()),
+        }
+    }
+}
+
 impl Write for PtyWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let mut master: &Master = &self.master;
-        master.write(buf)
+        loop {
+            match master.write(buf) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    wait(master, PollFlags::OUT)?;
+                }
+                written => return written,
+            }
+        }
     }
 
     fn flush(&mut self) -> io::Result<()> {

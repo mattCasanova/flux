@@ -1,13 +1,26 @@
 use std::io;
 
 use pty_process::blocking::Pts;
+use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 
 use crate::constants::{OPEN_AGAIN, OPEN_TRIES};
 use crate::error::{StartError, io_error};
 use crate::pty::Master;
 
 pub(crate) fn open() -> Result<(Master, Pts), StartError> {
-    again(|| pty_process::blocking::open().map_err(io_error)).map_err(StartError::NoPty)
+    let opened =
+        again(|| pty_process::blocking::open().map_err(io_error)).map_err(StartError::NoPty)?;
+    let (master, pts) = opened;
+    waits_in_poll(&master).map_err(StartError::NoPty)?;
+    Ok((master, pts))
+}
+
+// Linux leaves a write blocked in the kernel when the program ends
+// with the PTY's buffer full. Poll is woken then.
+fn waits_in_poll(master: &Master) -> io::Result<()> {
+    let mut flags = fcntl_getfl(master).map_err(io::Error::from)?;
+    flags |= OFlags::NONBLOCK;
+    fcntl_setfl(master, flags).map_err(io::Error::from)
 }
 
 // An open that lost a race is opened again, as the kernel asked: a
