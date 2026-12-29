@@ -5,8 +5,7 @@ One pane's shell with no thread and no lock.
 - `Output` (`output.rs`) owns the screen and the lines kept. It changes
   the screen in three ways only, `feed`, `resize` and `clear`, and each
   ends with the rows above the screen lifted (`settle`). A `Terminal`
-  cannot reach the screen past it. (`clear`, the pane's own Cmd+K, was
-  added by Claude on 2026-12-28; Matt has not read this line.)
+  cannot reach the screen past it.
 - The switch in `feed.rs` names every kind of `Happened`, with no
   catch-all.
 - A frame is given once for each change. A size told again gives none

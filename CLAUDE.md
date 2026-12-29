@@ -27,66 +27,32 @@ crate early, even with one user. Where the old Flux already cut a piece
 into a crate, port that cut first, never a stand-in to move later. Many
 small crates, each named for one thing. Matt decides.
 
-The crates. A few have a `CLAUDE.md` of their own, for what must hold
-there and cannot be seen in the code: read it before changing that crate.
+Each crate is a folder under `crates/`, named for one thing. A few
+have a `CLAUDE.md` of their own, for what must hold there and cannot
+be seen in the code: read it before changing that crate.
 
-- `flux-math`: points, rects, sizes, grids, and every number conversion.
-- `flux-input`: Flux's own events: keys, mouse, input methods.
-- `flux-keys`: actions, chords, the keymap, the menus, and what a key or
-  a paste sends a program.
-- `flux-mux`: tabs, panes and splits, the model only. What fills a pane
-  is kept outside it, by the pane's id (Matt, 2026-12-20). A split that
-  would leave a pane too small to use is refused (Matt, 2026-12-21).
-- `flux-notices`: the one notice showing, and for how long. A toast and
-  a notice are one thing, and "notice" is the word (Matt, 2026-12-21).
-- `flux-color`: a color.
-- `flux-palette`: the colors a program can ask for; a crate of its own
-  so a shell's side names no theme (Matt, 2026-12-23).
-- `flux-font`: fonts, and measuring text and the terminal's cell.
-- `flux-drawlist`: what a view asks the renderer to draw.
-- `flux-cells`: a terminal's cell, row and cursor.
-- `flux-paneframe`: what one pane's shell shows at a moment.
-- `flux-screenbuffer`: the screen a program writes on; the only one that
-  names `alacritty_terminal`.
-- `flux-blocks`: the lines kept of what left the screen, in a block for
-  each command, wrapped at any width.
-- `flux-marks`: reads a shell's signed marks.
-- `flux-terminal`: one pane's shell with no thread.
-- `flux-shell`: which shell to start and how, and the script it is given.
-- `flux-pty`: a PTY with a program on it; the only one that names
-  `pty-process` or `rustix`.
-- `flux-shellsession`: a terminal, a PTY and its two threads.
-- `flux-clipboard`: the system's clipboard; the only one that names
-  `arboard` (Matt's yes, 2026-12-22).
-- `flux-file`: reads and writes Flux's own files; the only one that
-  names `toml_edit`.
-- `flux-git`: a folder's branch and branches, read from git's own files,
-  and what is changed there, asked of `git`: the only one that starts
-  it, and it hands `git` no setting of the repository's that runs a
-  program (Matt's yes to the place, 2026-12-26; the wording is Claude's).
-- `flux-changes`: reads what `git` prints of what is changed, and starts
-  nothing (Matt's yes, 2026-12-26).
-- `flux-history`: the commands run before.
-- `flux-lookup`: what is asked of the disk on threads of its own.
-- `flux-words`: a command line read as a shell reads it.
-- `flux-complete`: what the word at the caret can be completed to.
-- `flux-theme`: themes.
-- `flux-paths`: where Flux keeps its files; the only one that reads the
-  environment for them.
-- `flux-config`: the settings file, the old Flux's own. Which of a
-  Mac's Option keys are Alt is a setting (Matt, 2026-12-22).
-- `flux-settings`: the settings page's model: its sections and rows,
-  and what a press or a typed value does to a setting (Matt's yes,
-  2026-12-26).
-- `flux-testgpu`, `flux-testpty`, `flux-testdir`, `flux-testscene`,
-  `flux-testlog`: for tests only.
-- `flux-window`: the window and its event loop; the only one that names
-  winit or muda.
-- `flux-renderer`: drawing with the GPU; the only one that names wgpu.
-- `flux-views`: what Flux shows.
-- `flux-engine`: the app: routes input, holds the state, starts shells.
-- `flux-log`: logging and crash reports; the only one that names
-  flexi_logger.
+These seams hold:
+
+- What fills a pane is kept outside `flux-mux`, by the pane's id
+  (Matt, 2026-12-20). A split that would leave a pane too small to
+  use is refused (Matt, 2026-12-21).
+- A toast and a notice are one thing, and "notice" is the word
+  (Matt, 2026-12-21).
+- `flux-palette` is its own crate so a shell's side names no theme
+  (Matt, 2026-12-23).
+- Only `flux-screenbuffer` names `alacritty_terminal`. Only
+  `flux-pty` names `pty-process` or `rustix`. Only `flux-clipboard`
+  names `arboard` (Matt's yes, 2026-12-22). Only `flux-file` names
+  `toml_edit`. Only `flux-window` names winit or muda. Only
+  `flux-renderer` names wgpu. Only `flux-log` names flexi_logger.
+  Only `flux-paths` reads the environment for Flux's files.
+- `flux-git` reads a folder's branch from git's own files, and asks
+  `git` what is changed: the only crate that starts it, and it hands
+  `git` no setting of the repository's that runs a program (Matt's
+  yes to the place, 2026-12-26). `flux-changes` reads what `git`
+  prints, and starts nothing (Matt's yes, 2026-12-26).
+- Which of a Mac's Option keys are Alt is a setting (Matt,
+  2026-12-22).
 
 Logging: every crate calls the `log` macros and only `main` chooses
 where they go, through `flux_log::start`: a rolling file,
@@ -154,7 +120,7 @@ rule was meant to change.
   handed over (a `DrawList`, an `Input`) needs none.
 - Work that waits on something outside Flux is not done on the thread
   that draws. The exceptions that stand today are in
-  `crates/flux-engine/CLAUDE.md`, for Matt to rule on.
+  `crates/flux-engine/CLAUDE.md`.
 - Only the engine reads the clock. Whatever else turns on the time is
   handed a moment. (Claude's; Matt lets it stand.)
 - One small step at a time. A step ends with something Matt runs and
@@ -178,12 +144,15 @@ rule was meant to change.
   do not go in a CLAUDE.md: the code, the tests, git and the plan hold
   those. A line goes in only if someone would break something without
   it. (The wording is Claude's.)
+- A line Claude writes is not a rule until Matt has read it. Do not
+  mark a standing rule "Matt has not read it" and leave it in.
 
 ## Checks
 
 ```
-scripts/check.sh            # everything, before a push
-scripts/check.sh --commit   # format, clippy, tests: what every commit runs
+scripts/check.sh            # everything: what CI runs, and a full local run
+scripts/check.sh --commit   # gitleaks, format, clippy, --lib --bins
+scripts/check.sh --push     # the same fast gate as a commit
 cargo run                   # opens the window
 cargo run -p flux-renderer --example snapshot -- /tmp/flux.png [card 1.5]
                             # a fixed scene to a PNG, no window
@@ -196,13 +165,24 @@ Other examples: `rail` and `settings` (`flux-views`), `prompt` (`flux-shellsessi
 outside the sandbox), `tab_time` (`flux-lookup`) and `lift_time`
 (`flux-screenbuffer`), the last two with `--release`.
 
-- The pre-commit hook (`.githooks/pre-commit`, turned on with
-  `git config core.hooksPath .githooks`) runs `check.sh --commit`.
+- The hooks live in `.githooks`, turned on with
+  `git config core.hooksPath .githooks`. Pre-commit runs
+  `check.sh --commit`. Pre-push runs `check.sh --push`, the same
+  fast gate: a long hook can outlast git's connection and drop the
+  push.
+- Commit and push run `cargo test --workspace --lib --bins`: the
+  tests in `src/` and on the binary. The thorough tests in each
+  crate's `tests/` folder run in CI.
+- GitHub runs `scripts/check.sh` on each push to `master` and each
+  pull request, on Linux and on a Mac. The Mac job is where a missing
+  GPU fails the pixel tests. A weekly job runs `cargo deny` again,
+  because an advisory is a calendar event.
 - Pixel tests and tests that start a shell on a PTY are skipped where no
   GPU or PTY opens, as in Claude Code's sandbox. The full check sets
-  `FLUX_REQUIRE_GPU=1` and `FLUX_REQUIRE_PTY=1`, so there they must run.
-  It also adds clippy for Linux, `cargo machete` and `cargo deny`.
-- Every warning is an error in the checks. There is no CI.
+  `FLUX_REQUIRE_GPU=1` on a Mac and `FLUX_REQUIRE_PTY=1`, so there
+  they must run. It also adds clippy for Linux on a Mac, `cargo machete`
+  and `cargo deny`. Each step's time is printed at the end.
+- Every warning is an error in the checks.
 - A source file past 400 lines of code warns, and past 500 fails (Matt,
   2026-12-22). Tests are not counted.
 - The lints are as strict as they go without two asking for opposite
@@ -210,3 +190,4 @@ outside the sandbox), `tab_time` (`flux-lookup`) and `lift_time`
   and why.
 - Inside the sandbox the window server is blocked, no PTY opens, and
   `cargo deny` cannot write its cache: run `scripts/check.sh` outside it.
+- `gitleaks` must be installed (`brew install gitleaks`).

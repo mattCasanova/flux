@@ -1,0 +1,26 @@
+# An advisory is a calendar event, not a change. CI already runs
+# cargo deny on each push; this catches one that lands on a quiet week.
+name: Dependencies (weekly)
+
+on:
+  schedule:
+    - cron: '23 14 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: deny-weekly
+  cancel-in-progress: false
+
+jobs:
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.21.0
+      - name: Advisories, licences and sources
+        run: cargo deny --locked check

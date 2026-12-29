@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Runs the same fast gate as a commit. The tests in each crate's
+# tests/ folder, and the dependency checks, run in CI: a long hook
+# here can outlast git's connection and drop the push.
+#
+# git hands over one line for each ref:
+#     <local ref> <local sha> <remote ref> <remote sha>
+# and a ref being deleted has a local sha of all zeros.
+set -euo pipefail
+
+sends=false
+local_sha=""
+while read -r _ local_sha _ _ || [ -n "$local_sha" ]; do
+    case "$local_sha" in
+    *[!0]*) sends=true ;;
+    *) ;;
+    esac
+    local_sha=""
+done
+
+if ! $sends; then
+    exit 0
+fi
+exec "$(git rev-parse --show-toplevel)/scripts/check.sh" --push
