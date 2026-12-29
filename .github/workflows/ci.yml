@@ -44,7 +44,14 @@ jobs:
           tool: cargo-deny@0.21.0,cargo-machete@0.9.1
       - name: Install zsh
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: |
+          sudo apt-get update && sudo apt-get install -y zsh
+          # Ubuntu's zshrc runs compinit, which waits for an answer when a
+          # completion folder is writable by others. The runner leaves it so.
+          sudo chmod -R go-w /usr/share/zsh
+          if [ -d /usr/local/share/zsh ]; then
+            sudo chmod -R go-w /usr/local/share/zsh
+          fi
       - name: Install gitleaks
         if: runner.os == 'Linux'
         run: |

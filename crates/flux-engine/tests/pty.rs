@@ -1309,10 +1309,13 @@ impl Road {
     // last thing printed.
     fn runs(&mut self, line: &str, printed: &str) {
         self.enters(line);
+        // The same line may already be the last one printed, from an
+        // earlier run of it: the box is empty only once this run ends.
         self.until(printed, |road| {
-            road.is_open() && road.last_above() == printed
+            road.is_open()
+                && road.in_the_box().as_deref() == Some("")
+                && road.last_above() == printed
         });
-        assert_eq!(self.in_the_box().as_deref(), Some(""), "after {line}");
     }
 
     // A command that waits for a key, once it does.
@@ -1486,7 +1489,9 @@ fn run_once(road: &mut Road, board: &RefCell<String>, lines: &Lines) -> String {
     assert_eq!(road.above().len(), before, "nothing runs before the Enter");
     road.enters("");
     let last = lines.printed.last().expect("it prints");
-    road.until(last, |now| now.is_open() && now.last_above() == *last);
+    road.until(last, |now| {
+        now.is_open() && now.in_the_box().as_deref() == Some("") && now.last_above() == *last
+    });
     let rows: Vec<&str> = held.split('\n').collect();
     assert_eq!(road.above()[before..], [&rows, lines.printed].concat());
     held
