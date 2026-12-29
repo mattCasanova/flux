@@ -35,7 +35,7 @@ pub(crate) struct PaneBox {
     is_open: bool,
     prompts_opened: usize,
     prompt_drawn: bool,
-    // A question has shown its words and reads keys, with no prompt drawn.
+    // A question has shown its words and reads a hidden line, no prompt drawn.
     shell_asks: bool,
     // Enter was pressed before the first prompt: the line waits for it.
     waits_to_submit: bool,
@@ -99,13 +99,13 @@ impl PaneBox {
         self.is_open && !self.handover.waits() && !self.shell_asks
     }
 
-    // As a take said. `reads_keys` is live, so a question is one that has
-    // shown its words; the line editor may read keys with nothing shown.
+    // As a take said. A question has shown its words and reads a line
+    // with echo off; the line editor reads keys with canonical mode off.
     pub(crate) fn learn(
         &mut self,
         facts: &Facts,
         replies: Vec<Reply>,
-        reads_keys: bool,
+        asks_for_a_line: bool,
         wrote: bool,
     ) {
         for reply in replies {
@@ -114,7 +114,7 @@ impl PaneBox {
         self.is_open = facts.box_is_open;
         self.prompts_opened = facts.prompts_opened;
         self.prompt_drawn = facts.prompt.is_some();
-        self.shell_asks = !self.prompt_drawn && reads_keys && wrote;
+        self.shell_asks = !self.prompt_drawn && asks_for_a_line && wrote;
         if self.shell_asks {
             self.waits_to_submit = false;
         }

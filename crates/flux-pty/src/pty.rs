@@ -43,10 +43,22 @@ impl Pty {
     // prompt that edits its own line and an agent set it so, and a
     // compiler does not. The old Flux's test.
     pub fn reads_keys(&self) -> Result<bool, ModesError> {
-        let modes = tcgetattr(self.master.as_ref())
-            .map_err(|errno| ModesError(errno.into()))?
-            .local_modes;
+        let modes = self.local_modes()?;
         Ok(!modes.contains(LocalModes::ICANON) || !modes.contains(LocalModes::ECHO))
+    }
+
+    // Whether the program reads a line and echoes nothing, as a password
+    // prompt does. A line editor turns canonical mode off, so it is not
+    // this.
+    pub fn asks_for_a_line(&self) -> Result<bool, ModesError> {
+        let modes = self.local_modes()?;
+        Ok(modes.contains(LocalModes::ICANON) && !modes.contains(LocalModes::ECHO))
+    }
+
+    fn local_modes(&self) -> Result<LocalModes, ModesError> {
+        Ok(tcgetattr(self.master.as_ref())
+            .map_err(|errno| ModesError(errno.into()))?
+            .local_modes)
     }
 }
 

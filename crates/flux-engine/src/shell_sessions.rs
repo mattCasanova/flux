@@ -214,6 +214,7 @@ impl EngineShell for ShellSession {
         Signs {
             reads: self.reads(),
             reads_keys: self.reads_keys(),
+            asks_for_a_line: self.asks_for_a_line(),
         }
     }
 }

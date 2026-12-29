@@ -349,6 +349,7 @@ impl EngineShell for Threadless {
         Signs {
             reads: 0,
             reads_keys: self.reads_keys,
+            asks_for_a_line: false,
         }
     }
 }

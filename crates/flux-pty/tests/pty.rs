@@ -256,17 +256,19 @@ fn the_program_is_told_the_size_at_its_start_and_each_new_size() {
 // does. The file is written after `stty` is done.
 #[test]
 fn the_pty_says_whether_its_program_reads_keys_as_they_are_pressed() {
-    for (modes, reads_keys) in [
-        ("sane", false),
-        ("-icanon", true),
-        ("-echo", true),
-        ("raw -echo", true),
+    for (modes, reads_keys, asks_for_a_line) in [
+        ("sane", false, false),
+        ("-icanon", true, false),
+        ("-echo", true, true),
+        ("raw -echo", true, false),
     ] {
         let Some(mut shell) = shell() else { return };
         shell.typed(&format!("stty sane; stty {modes}; echo s''et; sleep 30"));
         shell.output.until_printed("set");
         let said = shell.pty.reads_keys().expect("the PTY says its modes");
         assert_eq!(said, reads_keys, "{modes}");
+        let asked = shell.pty.asks_for_a_line().expect("the PTY says its modes");
+        assert_eq!(asked, asks_for_a_line, "{modes}");
     }
 }
 

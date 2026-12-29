@@ -116,7 +116,11 @@ mod tests {
     use crate::shell::Signs;
 
     const fn signs(reads: u64, reads_keys: bool) -> Signs {
-        Signs { reads, reads_keys }
+        Signs {
+            reads,
+            reads_keys,
+            asks_for_a_line: false,
+        }
     }
 
     // The command that runs, and the one after it: only a shell's lines

@@ -1102,6 +1102,7 @@ pub(crate) struct Desk {
     refusing: Cell<bool>,
     reads: RefCell<HashMap<PaneId, u64>>,
     reading_keys: RefCell<HashSet<PaneId>>,
+    asking: RefCell<HashSet<PaneId>>,
 }
 
 impl Desk {
@@ -1139,6 +1140,17 @@ impl Desk {
             reading.insert(pane);
         } else {
             reading.remove(&pane);
+        }
+    }
+
+    // The program in a pane reads a line and echoes nothing from now on,
+    // as a password prompt does, or no longer.
+    pub(crate) fn asks_for_a_line(&self, pane: PaneId, asking: bool) {
+        let mut asking_now = self.asking.borrow_mut();
+        if asking {
+            asking_now.insert(pane);
+        } else {
+            asking_now.remove(&pane);
         }
     }
 
@@ -1257,7 +1269,9 @@ impl EngineShell for OnTheDesk {
                 .get(&self.pane)
                 .copied()
                 .unwrap_or(0),
-            reads_keys: self.desk.reading_keys.borrow().contains(&self.pane),
+            reads_keys: self.desk.reading_keys.borrow().contains(&self.pane)
+                || self.desk.asking.borrow().contains(&self.pane),
+            asks_for_a_line: self.desk.asking.borrow().contains(&self.pane),
         }
     }
 }

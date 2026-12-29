@@ -68,7 +68,7 @@ pub(crate) struct PaneShell {
     mouse_at: Option<(u16, u16)>,
     pane_box: PaneBox,
     // As the last frame said: a take with none keeps this, so a live
-    // `reads_keys` with nothing shown is no question.
+    // hidden line with nothing shown is no question.
     shell_wrote: bool,
     // Tab was pressed before the shell said its folder.
     waits_to_tab: bool,
@@ -199,7 +199,7 @@ impl PaneShell {
         self.pane_box.learn(
             &facts,
             replies,
-            self.shell.signs().reads_keys,
+            self.shell.signs().asks_for_a_line,
             self.shell_wrote,
         );
         self.told.learn(facts);

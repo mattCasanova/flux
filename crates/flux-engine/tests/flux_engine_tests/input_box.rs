@@ -356,11 +356,11 @@ fn typing_before_the_first_prompt_stays_in_the_box() {
 fn a_shell_that_reads_keys_before_its_first_prompt_is_typed_to() {
     let mut pane = Pane::new();
     pane.writes("Password: ");
-    pane.desk.reads_keys(pane.id, true);
+    pane.desk.asks_for_a_line(pane.id, true);
     let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
     pane.types("x");
     assert_eq!(pane.sent(), [b"x"]);
-    pane.desk.reads_keys(pane.id, false);
+    pane.desk.asks_for_a_line(pane.id, false);
     pane.writes(&opens());
     pane.types("y");
     assert_eq!((pane.text().as_str(), pane.sent().len()), ("y", 0));
@@ -399,7 +399,7 @@ fn keys_stay_in_the_box_when_the_line_editor_takes_the_terminal_before_news() {
 fn a_question_asked_before_news_of_it_is_typed_to() {
     let mut pane = Pane::new();
     pane.desk.feed(pane.id, b"Password: ");
-    pane.desk.reads_keys(pane.id, true);
+    pane.desk.asks_for_a_line(pane.id, true);
     pane.types("x");
     assert_eq!(pane.sent(), [b"x"]);
 }
@@ -417,4 +417,44 @@ fn keys_stay_in_the_box_when_the_terminal_is_taken_before_anything_is_shown() {
     pane.desk.reads_keys(pane.id, false);
     pane.writes(&opens());
     assert_eq!(pane.sent().len(), 1, "then it goes to the shell");
+}
+
+// Startup text may already be on the screen when the line editor takes
+// the terminal, before the prompt's start has been taken. That is no
+// question: a question reads a line and echoes nothing.
+#[test]
+fn keys_stay_in_the_box_when_the_line_editor_takes_the_terminal_after_startup_text() {
+    let mut pane = Pane::new();
+    pane.writes("motd\r\n");
+    pane.desk.reads_keys(pane.id, true);
+    let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
+    pane.types("ls");
+    assert_eq!((pane.text().as_str(), pane.sent().len()), ("ls", 0));
+    pane.enters();
+    assert_eq!(pane.sent(), [b""; 0], "the line waits for the prompt");
+    pane.desk.reads_keys(pane.id, false);
+    pane.writes(&opens());
+    assert_eq!(pane.sent().len(), 1, "then it goes to the shell");
+}
+
+#[test]
+fn a_question_asked_after_startup_text_is_typed_to() {
+    let mut pane = Pane::new();
+    pane.writes("motd\r\n");
+    pane.writes("Password: ");
+    pane.desk.asks_for_a_line(pane.id, true);
+    let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
+    pane.types("x");
+    assert_eq!(pane.sent(), [b"x"]);
+}
+
+#[test]
+fn keys_stay_in_the_box_when_the_line_editor_takes_the_terminal_after_the_prompt_starts() {
+    let mut pane = Pane::new();
+    pane.writes("motd\r\n");
+    pane.writes(&mark("A"));
+    pane.desk.reads_keys(pane.id, true);
+    let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
+    pane.types("ls");
+    assert_eq!((pane.text().as_str(), pane.sent().len()), ("ls", 0));
 }

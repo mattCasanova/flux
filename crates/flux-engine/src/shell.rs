@@ -94,6 +94,9 @@ pub struct Signs {
     // Whether the program reads keys as they are pressed, as an editor or
     // an agent does and a compiler does not.
     pub reads_keys: bool,
+    // Whether the program reads a line and echoes nothing, as a password
+    // prompt does. A line editor is not this.
+    pub asks_for_a_line: bool,
 }
 
 // What became of bytes sent a shell's program. Taken is queued,

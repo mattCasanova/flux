@@ -263,8 +263,20 @@ impl ShellSession {
     // to, as a program that only runs: a warning in the log, once.
     #[must_use]
     pub fn reads_keys(&self) -> bool {
-        match self.pty.reads_keys() {
-            Ok(reads_keys) => reads_keys,
+        self.keys_said(self.pty.reads_keys())
+    }
+
+    // Whether the program reads a line and echoes nothing
+    // (`Pty::asks_for_a_line`). Where the system will not say, it is
+    // taken not to, as `reads_keys` is.
+    #[must_use]
+    pub fn asks_for_a_line(&self) -> bool {
+        self.keys_said(self.pty.asks_for_a_line())
+    }
+
+    fn keys_said(&self, said: Result<bool, flux_pty::ModesError>) -> bool {
+        match said {
+            Ok(said) => said,
             Err(error) => {
                 if !self.modes_refused.swap(true, Ordering::SeqCst) {
                     // Whole, by hand: this crate has no `flux-log`.
