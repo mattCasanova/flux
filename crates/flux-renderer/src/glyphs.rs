@@ -502,6 +502,14 @@ mod tests {
         }
     }
 
+    fn in_family(glyphs: &Glyphs, key: cosmic_text::CacheKey, family: &str) -> bool {
+        glyphs.fonts.db().face(key.font_id).is_some_and(|font| {
+            font.families
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(family))
+        })
+    }
+
     #[test]
     fn a_line_break_or_tab_is_drawn_as_a_space() {
         assert_eq!(one_line("a\nb\tc"), "a b c");
@@ -731,11 +739,13 @@ mod tests {
         assert!(!glyphs.set_terminal(courier));
     }
 
-    // Menlo has a regular and a bold, and no semibold: left to the shaper
-    // the word would come in another font.
+    // A family with no semibold of its own is drawn in another font if
+    // the shaper is left to it: Menlo has none. The family that stands
+    // in where Menlo is not installed may have one.
     #[test]
-    fn a_semibold_word_in_a_family_with_no_semibold_is_in_that_familys_bold() {
+    fn a_semibold_word_stays_in_its_family_and_is_bold_where_that_family_has_no_semibold() {
         let mut glyphs = Glyphs::new(MENLO);
+        let family = glyphs.mono_family().to_owned();
         let letter = |from: &mut Glyphs, weight| {
             let (key, ..) = *from
                 .shape("M", mono(14.0, weight, Slant::Upright), ONE)
@@ -743,9 +753,19 @@ mod tests {
                 .expect("a letter");
             key
         };
+        let regular = letter(&mut glyphs, Weight::Regular);
         let semibold = letter(&mut glyphs, Weight::Semibold);
-        assert_eq!(semibold, letter(&mut glyphs, Weight::Bold));
-        assert_ne!(semibold, letter(&mut glyphs, Weight::Regular));
+        let bold = letter(&mut glyphs, Weight::Bold);
+        assert!(
+            in_family(&glyphs, semibold, &family),
+            "semibold left {family:?}"
+        );
+        assert_ne!(semibold, regular);
+        if semibold.font_weight == bold.font_weight {
+            assert_eq!(semibold, bold);
+        } else {
+            assert_ne!(semibold.font_weight, regular.font_weight);
+        }
         let plain = glyphs.width("M", mono(14.0, Weight::Regular, Slant::Upright), ONE);
         let heavier = glyphs.width("M", mono(14.0, Weight::Semibold, Slant::Upright), ONE);
         assert!(
@@ -781,12 +801,21 @@ mod tests {
         let mut glyphs = Glyphs::new(MENLO);
         let systems = glyphs.width("Wide words", ui(13.0), ONE);
         assert!(!glyphs.set_interface(""), "what it has already");
-        assert!(glyphs.set_interface("Menlo"));
-        assert!(!glyphs.set_interface("Menlo"));
+        // Menlo where it is installed; else a family that is, and wider
+        // than the system's, so the named font is seen in the width.
+        let named_family = std::iter::once(glyphs.mono_family().to_owned())
+            .chain(glyphs.families().every.iter().cloned())
+            .find(|family| {
+                let mut trial = Glyphs::new(MENLO);
+                trial.set_interface(family) && trial.width("Wide words", ui(13.0), ONE) > systems
+            })
+            .expect("an installed family wider than the system's");
+        assert!(glyphs.set_interface(&named_family));
+        assert!(!glyphs.set_interface(&named_family));
         let named = glyphs.width("Wide words", ui(13.0), ONE);
         assert!(
             named > systems,
-            "{named} and {systems}: a monospace is wider"
+            "{named} and {systems}: {named_family} is wider"
         );
 
         let (changed, lines) = logged(|| glyphs.set_interface("No Such Font Flux"));
