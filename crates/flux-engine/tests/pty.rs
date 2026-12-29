@@ -1269,13 +1269,19 @@ impl Road {
             match answers.recv_timeout(Duration::from_millis(5)) {
                 Ok(answer) => break answer,
                 Err(RecvTimeoutError::Timeout) => {
-                    assert!(began.elapsed() < DEADLINE, "it is told");
+                    assert!(
+                        began.elapsed() < DEADLINE,
+                        "it is told; the box holds {:?}",
+                        self.in_the_box()
+                    );
                     if let Ok(pane) = self.news.try_recv() {
                         let _drawn = self.router.hear(News::Shell(pane), handed());
                     }
                     let _drawn = self.router.tick(Instant::now());
                 }
-                Err(RecvTimeoutError::Disconnected) => panic!("it is told"),
+                Err(RecvTimeoutError::Disconnected) => {
+                    panic!("it is told; the box holds {:?}", self.in_the_box())
+                }
             }
         };
         assert!(self.router.hear(News::Completion(answer), handed()));

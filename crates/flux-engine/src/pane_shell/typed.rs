@@ -160,11 +160,14 @@ pub(super) fn completed(pane: &mut PaneShell, edited: bool) -> NewInPane {
     with_the_box_fitted(pane, in_the_box(edited)).new
 }
 
-// A relative name is of the pane's folder. Before the first prompt that
-// folder may not have been said yet: the Tab waits for it.
+// A relative name is of the pane's folder. Until the first prompt is
+// open that folder may not have been said yet: the Tab waits for it.
+// The prompt's start can be taken with the folder still unread, so the
+// wait is until the prompt is open, not until it is drawn.
 fn tab_or_wait(pane: &mut PaneShell, by: ReadBy<'_>) -> bool {
     let around = pane.around(by);
-    if pane.pane_box.awaits_a_prompt()
+    if !pane.pane_box.may_submit()
+        && pane.pane_box.has_keys()
         && pane.told.folder().is_none()
         && matches!(
             asked(pane.pane_box.text(), pane.pane_box.caret(), &around),
@@ -183,7 +186,7 @@ pub(super) fn tab_that_waited(pane: &mut PaneShell, by: ReadBy<'_>) -> NewInPane
         return NewInPane::default();
     }
     if pane.told.folder().is_none() {
-        if !pane.pane_box.awaits_a_prompt() || !pane.pane_box.has_keys() {
+        if pane.pane_box.may_submit() || !pane.pane_box.has_keys() {
             pane.waits_to_tab = false;
         }
         return NewInPane::default();

@@ -13,7 +13,7 @@ use flux_testlog::logged;
 use flux_testscene::{named, typed};
 use log::Level;
 
-use crate::box_pane::{Pane, ends, replies, runs, takes};
+use crate::box_pane::{Pane, ends, mark, opens, replies, runs, takes};
 use crate::branches::in_folder;
 use crate::drive::{every_pane, handed};
 use crate::history::entries;
@@ -187,6 +187,79 @@ fn a_line_edited_after_a_tab_that_waited_is_not_completed_when_the_folder_is_sai
     pane.writes(&in_folder("/work"));
     assert_eq!(pane.wanted.asked(), []);
     assert_eq!(pane.text(), "ls xy");
+}
+
+// zsh writes each mark on its own: the folder, then the prompt's start.
+#[test]
+fn a_tab_that_waited_asks_when_the_folder_and_the_prompt_come_in_two_writes() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.writes(&in_folder("/work"));
+    let wanted = asked_once(&pane);
+    assert_eq!(wanted.look, folder("/work"));
+    pane.writes(&opens());
+    assert_eq!(pane.wanted.asked(), []);
+}
+
+#[test]
+fn a_tab_that_waited_asks_when_the_folder_and_the_prompt_come_in_one_write() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.writes(&[in_folder("/work"), opens()].concat());
+    let wanted = asked_once(&pane);
+    assert_eq!(wanted.look, folder("/work"));
+}
+
+// The prompt's start with no folder: the wait holds until the prompt is
+// open, then the folder is too late.
+#[test]
+fn a_tab_that_waited_asks_when_the_folder_comes_after_the_prompt_starts() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.writes(&mark("A"));
+    assert_eq!(pane.wanted.asked(), []);
+    pane.writes(&in_folder("/work"));
+    let wanted = asked_once(&pane);
+    assert_eq!(wanted.look, folder("/work"));
+}
+
+#[test]
+fn a_tab_after_the_prompt_starts_waits_for_the_folder_until_the_prompt_is_open() {
+    let mut pane = Pane::new();
+    pane.writes(&mark("A"));
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    assert_eq!(pane.wanted.asked(), []);
+    pane.writes(&in_folder("/work"));
+    let wanted = asked_once(&pane);
+    assert_eq!(wanted.look, folder("/work"));
+}
+
+#[test]
+fn a_tab_that_waited_is_dropped_when_the_prompt_opens_with_no_folder_said() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.writes(&opens());
+    assert_eq!(pane.wanted.asked(), []);
+    pane.writes(&in_folder("/work"));
+    assert_eq!(pane.wanted.asked(), []);
+}
+
+#[test]
+fn a_question_before_the_folder_drops_a_tab_that_waited() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.writes("Password: ");
+    pane.desk.asks_for_a_line(pane.id, true);
+    let _heard = pane.router.hear(News::Shell(pane.id), handed(pane.now));
+    pane.writes(&in_folder("/work"));
+    assert_eq!(pane.wanted.asked(), []);
+    assert_eq!(pane.text(), "ls x");
 }
 
 #[test]
@@ -450,7 +523,7 @@ fn an_answer_goes_to_the_pane_that_asked_and_to_a_closed_one_not_at_all() {
     pane.router.run(Action::SplitRight, handed(pane.now));
     let right = every_pane(&pane.router)[1];
     pane.id = right;
-    pane.writes(&[in_folder("/work"), crate::box_pane::opens()].concat());
+    pane.writes(&[in_folder("/work"), opens()].concat());
     pane.types("ls fo");
     let wanted = asks(&mut pane);
     assert_eq!((left.pane == right, wanted.pane), (false, right));
