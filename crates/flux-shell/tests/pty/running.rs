@@ -516,7 +516,8 @@ impl Zsh {
                 | Happened::Reset
                 | Happened::Switched(_)
                 | Happened::Replied(_)
-                | Happened::RowsWait => {}
+                | Happened::RowsWait
+                | Happened::RowsGoNext => {}
             }
         }
     }

@@ -361,7 +361,7 @@ impl Ledger {
         let mut feed = self.screen.feed(bytes.as_bytes());
         while let Some(one) = feed.step() {
             let rows = match (one, cut) {
-                (Happened::RowsWait, _) => {
+                (Happened::RowsWait | Happened::RowsGoNext, _) => {
                     one_more_wait(&mut waits, bytes.as_bytes());
                     feed.lift()
                 }

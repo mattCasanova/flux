@@ -69,6 +69,12 @@ impl Of<'_> {
 }
 
 impl View {
+    // Whether the pane shows the rest alone, with nothing picked out
+    // of it: no place among the lines kept is held here.
+    pub(crate) const fn holds_no_place(&self) -> bool {
+        self.scrolled.is_none() && self.selected.is_none() && self.picked.is_none()
+    }
+
     // The view goes `by` rows, up through the lines kept where
     // that is more than none. It stops at the oldest row there is,
     // and going down it comes to rest where the rest is reached.

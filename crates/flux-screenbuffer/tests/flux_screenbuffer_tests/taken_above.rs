@@ -25,7 +25,7 @@ fn told_and_lifted(screen: &mut ScreenBuffer, parts: &[&[u8]]) -> (Vec<Happened>
     for part in parts {
         let mut feed = screen.feed(part);
         while let Some(happened) = feed.step() {
-            if happened == Happened::RowsWait {
+            if happened == Happened::RowsGoNext {
                 lifted.extend(all_said(&feed.lift()).into_iter().map(|(text, _)| text));
             }
             told.push(happened);
@@ -44,7 +44,7 @@ fn rows_are_said_to_wait_before_the_byte_that_takes_them_however_the_bytes_are_s
             let (told, lifted) = told_and_lifted(&mut screen, &parts);
             assert_eq!(
                 told,
-                [Happened::RowsWait, takes.clone()],
+                [Happened::RowsGoNext, takes.clone()],
                 "{taker:?} at {at}"
             );
             assert_eq!(lifted, ["1", "2"], "{taker:?} at {at}");
@@ -94,9 +94,9 @@ fn it_is_said_before_each_of_two_in_one_feed() {
     assert_eq!(
         told,
         [
-            Happened::RowsWait,
+            Happened::RowsGoNext,
             Happened::Cleared(Cleared::Scrollback),
-            Happened::RowsWait,
+            Happened::RowsGoNext,
             Happened::Reset,
         ]
     );
@@ -111,12 +111,12 @@ fn it_is_said_once_where_a_lift_takes_none_of_them_and_to_one_who_does_not_lift(
         let bytes = format!("a line of four rows{taker}");
         let mut lifts = screen(5, 2);
         let (told, lifted) = told_and_lifted(&mut lifts, &[bytes.as_bytes()]);
-        assert_eq!(told, [Happened::RowsWait, takes.clone()], "{taker:?}");
+        assert_eq!(told, [Happened::RowsGoNext, takes.clone()], "{taker:?}");
         assert_eq!(lifted, Vec::<String>::new(), "{taker:?}");
 
         let mut never = screen(5, 2);
         let unheeded = happened(&mut never, bytes.as_bytes());
-        assert_eq!(unheeded, [Happened::RowsWait, takes], "{taker:?}");
+        assert_eq!(unheeded, [Happened::RowsGoNext, takes], "{taker:?}");
         // Erased, or behind the other screen: none went past the bound.
         assert_eq!(never.lost(), 0, "{taker:?}");
     }

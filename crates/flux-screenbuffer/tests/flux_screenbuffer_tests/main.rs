@@ -24,6 +24,7 @@ mod osc;
 mod prompt;
 mod replies;
 mod rows;
+mod rows_left;
 mod rows_wait;
 mod seam;
 mod taken_above;

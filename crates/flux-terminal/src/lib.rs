@@ -19,6 +19,7 @@ mod status;
 mod terminal;
 mod titles;
 mod view;
+mod waits;
 
 // What a shell on a terminal is told the terminal is, and what cells a line
 // takes there: the screen's to say, handed up so that nobody else need

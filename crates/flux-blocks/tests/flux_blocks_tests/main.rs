@@ -12,4 +12,5 @@ mod scrollback;
 mod seam;
 mod strips;
 mod stuck;
+mod waiting;
 mod wrap;

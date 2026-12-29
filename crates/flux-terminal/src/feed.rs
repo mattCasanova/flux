@@ -13,6 +13,7 @@ use crate::frame::Under;
 use crate::input_box::Laid;
 use crate::marks::Marks;
 use crate::status::Records;
+use crate::waits::tend;
 
 // Feeds the screen what a program wrote and acts on each thing that
 // happens in it, the screen then as it was at that thing's byte.
@@ -26,11 +27,15 @@ use crate::status::Records;
 // stops the build here and is not dropped unseen.
 pub(crate) fn feed(
     screen: &mut ScreenBuffer,
-    scrollback: &mut Scrollback,
+    kept: Kept<'_>,
     (palette, status): (&Palette, &mut Records),
     mut marked: Option<Marked<'_>>,
     bytes: &[u8],
 ) -> Fed {
+    let Kept {
+        scrollback,
+        may_wait,
+    } = kept;
     let mut answers = Answers::default();
     let mut copies = Vec::new();
     let mut wiped = false;
@@ -61,7 +66,11 @@ pub(crate) fn feed(
             Happened::Batch(batch) => batched(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
             Happened::Titled(title) => titled(title, scrollback, marked.as_mut()),
-            Happened::RowsWait => keep_waiting(&mut feed, scrollback),
+            Happened::RowsWait => {
+                let may_wait = may_wait && lets_rows_wait(marked.as_ref(), scrollback);
+                tend(&mut feed, scrollback, may_wait);
+            }
+            Happened::RowsGoNext => keep_waiting(&mut feed, scrollback),
         }
     }
     Fed {
@@ -69,6 +78,23 @@ pub(crate) fn feed(
         copies,
         wiped,
     }
+}
+
+// The lines kept, and whether the rows that leave the screen may be
+// left above it and not made into more of them yet (`waits.rs`): the
+// word of whoever holds the screen, which knows what its pane shows.
+pub(crate) struct Kept<'a> {
+    pub(crate) scrollback: &'a mut Scrollback,
+    pub(crate) may_wait: bool,
+}
+
+// A shell's marks say where its prompt is, and from a prompt on what
+// a pane shows turns on which line each row is of. So under a prompt
+// rows are made into lines as they leave the screen. They may wait
+// while a command runs: all of them are that command's. And before
+// the shell has sent a mark, as in a pane whose shell sends none.
+pub(crate) fn lets_rows_wait(marked: Option<&Marked<'_>>, scrollback: &Scrollback) -> bool {
+    marked.is_none_or(|marked| marked.marks.lets_rows_wait(scrollback))
 }
 
 // What reads a shell's marks, where it sends any, and the heights its
@@ -113,10 +139,9 @@ fn osc_not_whole(why: NotWhole) {
 }
 
 // The rows that have left the screen's top are taken out of it and
-// kept as lines. The screen says when they must be (`RowsWait`),
-// and what a feed leaves above the screen is kept after it
-// (`Output::feed`), so the screen holds above it only the start
-// of the line that goes on onto it.
+// kept as lines, every one a lift takes: before what a program does
+// next takes them (`RowsGoNext`), and before its clear, which puts a
+// floor under them.
 fn keep_waiting(feed: &mut Feed<'_>, scrollback: &mut Scrollback) {
     scrollback.keep(&feed.lift());
 }

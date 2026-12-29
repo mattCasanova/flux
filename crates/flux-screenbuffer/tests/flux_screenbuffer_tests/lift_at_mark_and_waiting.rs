@@ -1,7 +1,7 @@
 use flux_cells::Row;
 use flux_screenbuffer::Happened;
 
-use crate::helpers::{happened, screen, text};
+use crate::helpers::{happened, rows_go, screen, text};
 use crate::lifting::{
     Cut, Lines, MARK, all_said, column, cut_at_mark, feed, one_more_wait, resize,
 };
@@ -67,7 +67,7 @@ fn no_row_is_lost_or_given_twice_with_thousands_waiting() {
     let (mut waits, mut marks) = (0, 0_usize);
     let mut feed = screen.feed(&bytes);
     while let Some(one) = feed.step() {
-        if one == Happened::RowsWait {
+        if rows_go(&one) {
             one_more_wait(&mut waits, &bytes);
             lines.add(&feed.lift());
         } else {

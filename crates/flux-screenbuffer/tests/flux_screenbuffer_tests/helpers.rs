@@ -48,6 +48,12 @@ pub(crate) fn told(screen: &mut ScreenBuffer, bytes: &[u8]) -> Vec<Told> {
     all
 }
 
+// Either word that rows above the screen go unless they are lifted:
+// more wait than may, or the byte that comes next takes them all.
+pub(crate) fn rows_go(happened: &Happened) -> bool {
+    matches!(happened, Happened::RowsWait | Happened::RowsGoNext)
+}
+
 // Feeds every byte, and gives what happened in them.
 pub(crate) fn happened(screen: &mut ScreenBuffer, bytes: &[u8]) -> Vec<Happened> {
     told(screen, bytes)

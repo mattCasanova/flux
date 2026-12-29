@@ -1,6 +1,6 @@
-use flux_blocks::{BlockId, By, Line};
+use flux_blocks::{BlockId, BlockPart, By, Line};
 use flux_math::{GridSize, RowsDown, RowsUp};
-use flux_paneframe::{Selecting, Spot};
+use flux_paneframe::{Beside, Picking, Selecting, Spot};
 use flux_terminal::Terminal;
 use flux_testlog::logged_by;
 
@@ -20,16 +20,20 @@ use crate::marks::{nonce, ours};
 // finds good.
 //
 // After each thing done the two takes are held equal, frame and facts
-// and all, and so is the text selected: a pane must show the rows
-// that wait as it shows the lines kept. Where both are read their
-// blocks are held equal, line for line, and the one read seldom is
-// read twice: reading changes nothing that is read.
+// and all, and so is the text selected, and what the newest blocks
+// have to copy: a pane must show the rows that wait as it shows the
+// lines kept. Where both are read their blocks are held equal, line
+// for line, and the one read seldom is read twice: reading changes
+// nothing that is read.
 //
 // Among what is written are a shell's marks, and all that takes the
 // rows above a screen out of its reach: an erase of them, a reset,
 // the alternate screen, a new size. Some runs keep few lines, so the
 // oldest go, and some write more rows at once than a screen holds
-// above it.
+// above it: in pieces of a kibibyte, and in pieces as long as a
+// shell's output is read in. Some of those screens are wide, and a
+// wide screen has fewer rows left above it (`ScreenBuffer::
+// with_rows_waiting`): there a flood is more than may be left.
 
 const SEEDS: u64 = 300;
 const FLOODS: u64 = 40;
@@ -37,6 +41,12 @@ const LOOKS: u64 = 0x100c_5eed;
 const SPLITS: u64 = 0x5911_7000;
 // A read of a PTY gives no more.
 const PIECE: usize = 1_024;
+// And so much of a shell's output is fed at once.
+const ONE_FEED: usize = 64 * 1_024;
+// Fewer rows may be left above a screen so wide than a flood here has.
+const WIDE: [u16; 3] = [600, 900, 1_500];
+// On a wide screen a line of three rows would be kilobytes.
+const LONGEST_ROW: usize = 40;
 // More than a screen holds above it.
 const MOST_ROWS: usize = 6_000;
 // One in so many things done is followed by a read of both.
@@ -64,11 +74,16 @@ struct Two {
     looks: Dice,
     splits: Dice,
     steps: Vec<String>,
+    // The blocks there were when both were last read.
+    known: Vec<BlockId>,
 }
 
 impl Two {
-    fn new(seed: u64, dice: &mut Dice) -> Self {
-        let size = any_size(dice);
+    fn new(seed: u64, dice: &mut Dice, flood: bool) -> Self {
+        let mut size = any_size(dice);
+        if flood && dice.roll(3) == 0 {
+            size.columns = WIDE[dice.roll(WIDE.len())];
+        }
         let kept = LINES_KEPT[dice.roll(LINES_KEPT.len())];
         let marked = dice.roll(3) > 0;
         let made = || {
@@ -89,15 +104,18 @@ impl Two {
             steps: vec![format!(
                 "seed {seed}, {size:?}, {kept} kept, marks {marked}"
             )],
+            known: Vec::new(),
         }
     }
 
-    // In two pieces, split anywhere, or in as many as a PTY gives it in.
+    // In two pieces, split anywhere, or in as many as a PTY gives it
+    // in, or as many as a shell's output is fed in.
     fn write(&mut self, bytes: &[u8]) {
         self.steps
             .push(format!("{:?}", String::from_utf8_lossy(bytes)));
         if bytes.len() > PIECE {
-            for piece in bytes.chunks(PIECE) {
+            let most = [PIECE, PIECE, ONE_FEED][self.splits.roll(3)];
+            for piece in bytes.chunks(most) {
                 self.feed(piece);
             }
             return;
@@ -137,8 +155,32 @@ impl Two {
         );
         assert_eq!(self.seldom.prompt(), self.often.prompt(), "{}", self.said());
         assert_eq!(self.seldom.size(), self.often.size(), "{}", self.said());
+        self.have_the_same_to_copy();
         if self.looks.roll(READ_ONE_IN) == 0 {
             self.are_read();
+        }
+    }
+
+    // What is read of a block with no line made: of the last that
+    // ended, and of the newest there were at the last read.
+    fn have_the_same_to_copy(&self) {
+        let ended = self.often.last_ended_block();
+        assert_eq!(self.seldom.last_ended_block(), ended, "{}", self.said());
+        let newest = self.known.iter().rev().take(3);
+        for block in newest.chain(&ended) {
+            assert_eq!(
+                self.seldom.block_offers(*block),
+                self.often.block_offers(*block),
+                "{}",
+                self.said()
+            );
+            for part in [BlockPart::Command, BlockPart::Output, BlockPart::Both] {
+                assert!(
+                    self.seldom.block_text(*block, part) == self.often.block_text(*block, part),
+                    "{part:?} of {block:?}: {}",
+                    self.said()
+                );
+            }
         }
     }
 
@@ -148,6 +190,7 @@ impl Two {
         assert!(once == again, "read twice: {}", self.said());
         let often = read(&mut self.often);
         assert!(once == often, "read: {}", self.said());
+        self.known = often.iter().map(|(block, ..)| *block).collect();
         self.steps.push("(read)".to_owned());
         // No frame, as nothing changed: a read is no change.
         assert_eq!(self.seldom.latest(), self.often.latest(), "{}", self.said());
@@ -196,6 +239,19 @@ impl Two {
         }
     }
 
+    // A block is picked: the one above, the one below, or none.
+    fn pick(&mut self, dice: &mut Dice) {
+        let what = [
+            Picking::Beside(Beside::Above),
+            Picking::Beside(Beside::Below),
+            Picking::Nothing,
+        ][dice.roll(3)];
+        self.often.pick(what);
+        self.seldom.pick(what);
+        self.steps.push(format!("({what:?})"));
+        self.is_done();
+    }
+
     // A command ends, a prompt is drawn and typed at, and the next
     // starts: now and then with no end, or no prompt.
     fn next_command(&mut self, dice: &mut Dice) {
@@ -236,6 +292,7 @@ impl Two {
     fn step(&mut self, dice: &mut Dice, flood: bool) {
         match dice.roll(20) {
             0..=1 => self.resize(any_size(dice), dice),
+            3 if dice.roll(2) == 0 => self.pick(dice),
             2..=3 => self.scroll(dice),
             4 => self.rest(),
             5..=6 => self.select(dice),
@@ -284,7 +341,7 @@ fn rows_of(dice: &mut Dice, most: usize) -> String {
 // rows, those and then these, these and then those, or one line with
 // no end.
 fn flooded(dice: &mut Dice, size: GridSize) -> String {
-    let width = usize::from(size.columns);
+    let width = usize::from(size.columns).min(LONGEST_ROW);
     let short = |count: usize| lines((0..count).map(|line| line.to_string()));
     let long = |rows: usize| lines((0..rows / 3).map(|_| "l".repeat(width * 3)));
     let rows = MOST_ROWS / 2 + dice.roll(MOST_ROWS / 2);
@@ -299,7 +356,7 @@ fn flooded(dice: &mut Dice, size: GridSize) -> String {
 
 fn run(seed: u64, flood: bool) {
     let mut dice = Dice::new(seed);
-    let mut two = Two::new(seed, &mut dice);
+    let mut two = Two::new(seed, &mut dice, flood);
     for _ in 0..=dice.roll(if flood { 8 } else { 24 }) {
         two.step(&mut dice, flood);
     }

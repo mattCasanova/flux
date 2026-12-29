@@ -12,12 +12,14 @@ use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::finder::{Finder, Found};
 use crate::happened::{Cleared, Screen};
+use crate::held::{Counted, Waiting};
 use crate::lift::{above, lift, past_the_bound};
 use crate::listener::{Answers, Listener, TitleNow, Titles, listener};
 use crate::modes::{Modes, Mouse};
 use crate::never_holds::NeverHolds;
 use crate::on_screen::{DownTo, lift_on_screen};
 use crate::prompt::{InLine, Prompt};
+use crate::room::Limits;
 use crate::rows::rows_from;
 use crate::settings::settings;
 use crate::size::{Lines, held};
@@ -40,14 +42,31 @@ pub struct ScreenBuffer {
     lost: usize,
     // While a shell is at a prompt, or draws one.
     prompt: Option<Prompt>,
+    // The lines among the rows that wait above it (`held.rs`).
+    counted: Counted,
 }
 
 impl ScreenBuffer {
     #[must_use]
     pub fn new(size: GridSize) -> Self {
+        Self::made(size, false)
+    }
+
+    // A screen above which rows are left waiting from one feed to the
+    // next, by one who makes nothing of them until it must and lets
+    // the oldest go unread (`Feed::waiting`, `Feed::let_go`). It keeps
+    // more of them than another, as many more as may be left there
+    // (`held.rs`), and says that rows wait only past that many.
+    #[must_use]
+    pub fn with_rows_waiting(size: GridSize) -> Self {
+        Self::made(size, true)
+    }
+
+    fn made(size: GridSize, rows_wait: bool) -> Self {
         let size = held(size);
         let (listener, answers, titles) = listener();
-        let bound = Bound::new(settings());
+        let counted = Counted::new(rows_wait);
+        let bound = Bound::new(settings(), counted.limits(size).bound);
         Self {
             term: Term::new(bound.at_the_start(), &Lines(size), listener),
             processor: Processor::new(),
@@ -60,6 +79,7 @@ impl ScreenBuffer {
             bound,
             lost: 0,
             prompt: None,
+            counted,
         }
     }
 
@@ -99,6 +119,7 @@ impl ScreenBuffer {
         // What a byte fed before left past the bound, and nobody
         // lifted.
         let mut past = self.past_the_bound();
+        self.counted.forget();
         let prompt_up = self.prompt_lines_up();
         let cursor = prompt_up.map(|_| InLine::of_the_cursor(self.term.grid()));
         self.unbind();
@@ -109,6 +130,9 @@ impl ScreenBuffer {
         }
         self.term.resize(Lines(size));
         self.size = size;
+        // A wider screen may leave fewer rows waiting: those past
+        // its bound are given with the rest.
+        self.bound.stands_at(self.limits().bound);
         if let Some(cursor) = cursor {
             cursor.is_kept(&mut self.term, size, &past);
         }
@@ -154,6 +178,30 @@ impl ScreenBuffer {
         self.oldest_went(rows.len());
         self.settle();
         rows
+    }
+
+    pub(crate) fn limits(&self) -> Limits {
+        self.counted.limits(self.size)
+    }
+
+    // `Feed::waiting`.
+    pub(crate) fn count_waiting(&mut self) -> Option<Waiting> {
+        let drawn = self.prompt.is_some();
+        (self.in_front() == Screen::Main)
+            .then(|| self.counted.waiting(self.term.grid(), self.size, drawn))
+    }
+
+    // `Feed::let_go`.
+    pub(crate) fn let_go(&mut self, lines: usize) -> usize {
+        if self.in_front() == Screen::Alternate {
+            return 0;
+        }
+        let prompt = self.prompt.as_mut();
+        let gone = self
+            .counted
+            .let_go(&mut self.term, &self.bound, lines, prompt);
+        self.settle();
+        gone
     }
 
     // For a pane's own clear, at its shell's prompt: every row that
@@ -294,6 +342,10 @@ impl ScreenBuffer {
         self.processor.advance(&mut self.term, bytes);
         if let (Some(before), Some(after)) = (before, self.waiting()) {
             self.oldest_went(before.saturating_sub(after));
+        } else {
+            // Behind the alternate screen the main one's rows are out
+            // of sight, whatever is done to them.
+            self.counted.forget();
         }
         self.titles.read(&mut self.term)
     }
@@ -340,10 +392,12 @@ impl ScreenBuffer {
             prompt.starts_here(self.term.grid_mut());
         }
         self.prompt = Some(prompt);
+        self.counted.forget();
     }
 
     pub(crate) const fn prompt_is_left(&mut self) {
         self.prompt = None;
+        self.counted.forget();
     }
 
     fn prompt_lines_up(&self) -> Option<usize> {
@@ -356,7 +410,12 @@ impl ScreenBuffer {
             .filter(|_| self.in_front() == Screen::Main)
     }
 
+    // The oldest rows that waited are gone, by another way than
+    // `let_go`: those left are not the ones counted.
     fn oldest_went(&mut self, count: usize) {
+        if count > 0 {
+            self.counted.forget();
+        }
         if let Some(prompt) = &mut self.prompt {
             prompt.oldest_went(count);
         }

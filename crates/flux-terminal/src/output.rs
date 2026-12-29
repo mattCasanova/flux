@@ -7,13 +7,14 @@ use flux_screenbuffer::{Screen, ScreenBuffer};
 use crate::cleared;
 use crate::clipboard::Copies;
 use crate::cuts::{Prompt, follow_the_prompt};
-use crate::feed::{Fed, Marked, feed};
+use crate::feed::{Fed, Kept, Marked, feed, lets_rows_wait};
 use crate::input_box::Laid;
 use crate::lost::Lost;
 use crate::marks::Marks;
 use crate::modes;
 use crate::status::Records;
 use crate::view::{Of, View};
+use crate::waits::tend;
 
 // All that is kept of what a program wrote: its screen, and the
 // lines kept of what has left the screen's top. A row is in one of
@@ -60,7 +61,7 @@ impl Output {
         told: PaneHeights,
     ) -> Self {
         let mut output = Self {
-            screen: ScreenBuffer::new(size),
+            screen: ScreenBuffer::with_rows_waiting(size),
             scrollback: Scrollback::new(scrollback_lines),
             lost: Lost::default(),
             view: View::default(),
@@ -189,7 +190,10 @@ impl Output {
             wiped,
         } = feed(
             &mut self.screen,
-            &mut self.scrollback,
+            Kept {
+                scrollback: &mut self.scrollback,
+                may_wait: self.view.holds_no_place(),
+            },
             (palette, &mut self.status),
             marked,
             bytes,
@@ -200,7 +204,7 @@ impl Output {
         for ask in copies {
             self.copies.asked(ask);
         }
-        self.make_lines();
+        self.tend();
         self.settle();
         answers
     }
@@ -264,6 +268,19 @@ impl Output {
         self.view = View::default();
         self.settle();
         Ok(())
+    }
+
+    // What a feed left above the screen waits there, where that shows
+    // nowhere: the view holds no place among the lines, and the
+    // shell's marks say no prompt is drawn under them (`waits.rs`).
+    // Else, and wherever to wait saves nothing, they are made into
+    // lines now.
+    fn tend(&mut self) {
+        let heights = self.heights();
+        let marked = self.marks.as_mut().map(|marks| Marked { marks, heights });
+        let may_wait =
+            self.view.holds_no_place() && lets_rows_wait(marked.as_ref(), &self.scrollback);
+        tend(&mut self.screen.feed(&[]), &mut self.scrollback, may_wait);
     }
 
     // The whole lines above the screen become lines kept: the one

@@ -204,12 +204,68 @@ impl Scrollback {
         self.hold_to_the_budget();
     }
 
+    // How many lines it keeps.
+    #[must_use]
+    pub const fn budget(&self) -> usize {
+        self.budget
+    }
+
+    // Whether lines may be left unmade above a screen, and counted
+    // here as if kept (`count_waiting`). Not after a line kept open:
+    // the first of them would be its end, and no line of its own. Nor
+    // where no line is kept, and every block goes with its last line.
+    #[must_use]
+    pub fn lets_lines_wait(&self) -> bool {
+        self.budget > 0 && !self.lines.back().is_some_and(Line::is_open)
+    }
+
+    // `waiting` lines wait above a screen, each newer than every line
+    // kept: the rows of each are there, and no line is made of them
+    // yet (`lets_lines_wait`). They are counted as if kept, so that
+    // the lines that are go at the same count whenever those are
+    // made. Past the budget the oldest lines kept go, and then, with
+    // none left, the oldest that wait: `let_go` is asked to let so
+    // many of those go, unmade, and says how many went. True where
+    // the budget is held. Where it is not, whoever waits must hand
+    // the rest over (`keep`).
+    pub fn count_waiting<LetGo>(&mut self, waiting: usize, let_go: LetGo) -> bool
+    where
+        LetGo: FnOnce(usize) -> usize,
+    {
+        if waiting == 0 {
+            return true;
+        }
+        self.blocks.take_lines_from(self.next_number());
+        let over = (self.lines.len() + waiting).saturating_sub(self.budget);
+        if over == 0 {
+            return true;
+        }
+        let kept = over.min(self.lines.len());
+        drop(self.lines.drain(..kept));
+        self.gone += kept;
+        let unmade = over - kept;
+        let went = if unmade > 0 {
+            let_go(unmade).min(unmade)
+        } else {
+            0
+        };
+        self.gone += went;
+        let end = self.next_number() + waiting - went;
+        self.blocks.lines_went(self.gone, end);
+        self.say_full();
+        went == unmade
+    }
+
     fn hold_to_the_budget(&mut self) {
         let over = self.lines.len().saturating_sub(self.budget);
         if over == 0 {
             return;
         }
         self.oldest_go(over);
+        self.say_full();
+    }
+
+    fn say_full(&mut self) {
         if !self.said_full {
             self.said_full = true;
             log::debug!(

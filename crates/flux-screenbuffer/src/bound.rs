@@ -3,14 +3,14 @@ use alacritty_terminal::grid::{Dimensions as _, Grid};
 use alacritty_terminal::term::Config;
 use alacritty_terminal::term::cell::Cell as LibraryCell;
 
-use crate::constants::{HISTORY_ROWS, NO_BOUND};
+use crate::constants::NO_BOUND;
 use crate::listener::Listener;
 
 // The library's bound on the rows it keeps above the main screen,
 // and the one thing that tells the library of it. The bound is
-// `HISTORY_ROWS`, or out of the way (`NO_BOUND`) for a call that may
-// move more rows off the top than there is room for, so that they
-// are there to be lifted and not gone.
+// where it stands (`rows`), or out of the way (`NO_BOUND`) for a
+// call that may move more rows off the top than there is room for,
+// so that they are there to be lifted and not gone.
 //
 // It is told one way, the library's settings (`Term::set_options`,
 // `term/mod.rs`): that reaches the main screen's grid whichever
@@ -21,20 +21,31 @@ use crate::listener::Listener;
 // had, and is forgotten before the next byte (`ScreenBuffer::show`).
 pub(crate) struct Bound {
     settings: Config,
+    // Where it stands while it is not out of the way: `HISTORY_ROWS`,
+    // or more for a screen that rows are left waiting above
+    // (`Limits`).
+    rows: usize,
     out_of_the_way: bool,
 }
 
 impl Bound {
-    pub(crate) const fn new(settings: Config) -> Self {
+    pub(crate) const fn new(settings: Config, rows: usize) -> Self {
         Self {
             settings,
+            rows,
             out_of_the_way: false,
         }
     }
 
     // The settings a screen is made with: the bound in its place.
     pub(crate) fn at_the_start(&self) -> Config {
-        self.settings_with(HISTORY_ROWS)
+        self.settings_with(self.rows)
+    }
+
+    // Where it stands from the next time it is put back: for a new
+    // size, told with the bound out of the way.
+    pub(crate) const fn stands_at(&mut self, rows: usize) {
+        self.rows = rows;
     }
 
     pub(crate) fn move_out_of_the_way(&mut self, term: &mut Term<Listener>) {
@@ -51,7 +62,7 @@ impl Bound {
         }
         let past = self.rows_past(term);
         self.out_of_the_way = false;
-        self.tell(term, HISTORY_ROWS);
+        self.tell(term, self.rows);
         past
     }
 
@@ -60,7 +71,7 @@ impl Bound {
     // front, as the alternate one keeps no row.
     pub(crate) fn rows_past(&self, term: &Term<Listener>) -> usize {
         if self.out_of_the_way {
-            term.grid().history_size().saturating_sub(HISTORY_ROWS)
+            term.grid().history_size().saturating_sub(self.rows)
         } else {
             0
         }
@@ -97,7 +108,7 @@ impl Bound {
         if self.out_of_the_way {
             NO_BOUND
         } else {
-            HISTORY_ROWS
+            self.rows
         }
     }
 

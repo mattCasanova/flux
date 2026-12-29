@@ -34,6 +34,23 @@ pub(crate) const HISTORY_ROWS: usize = 2_000;
 // the screen before rows wait again.
 pub(crate) const LINE_ROWS_HELD: usize = HISTORY_ROWS / 2;
 
+// The most rows left waiting above a screen from one feed to the
+// next, by whoever would sooner let the oldest go than make lines of
+// them (`ScreenBuffer::with_rows_waiting`): a flood of short lines is
+// then mostly rows that nobody ever reads. They are a scrollback's
+// lines not yet made, so this is how long a scrollback can be and
+// still be left unmade: the 10,000 lines Flux keeps unless told
+// otherwise, at a row and four fifths a line. The library makes rows
+// as they leave the screen and none before, so this is a ceiling,
+// and costs nothing where few wait.
+pub(crate) const ROWS_HELD: usize = 18_000;
+
+// And the most cells in those rows, which holds a wide screen to
+// fewer of them. A row is 32 bytes and 24 more for each column,
+// written on or not: 18,000 rows are 58 MB at 133 columns, and would
+// be 218 MB at 500. So many cells are 58 MB at any width.
+pub(crate) const CELLS_HELD: usize = ROWS_HELD * 133;
+
 // The library's bound while it is out of the way, for the one call
 // that may move more rows off the screen's top than there is room
 // for: the rows past `HISTORY_ROWS` are then there to be lifted,

@@ -31,7 +31,14 @@ impl Marks {
         feed: &mut Feed<'_>,
         scrollback: &mut Scrollback,
     ) {
-        match self.reader.osc(payload) {
+        let read = self.reader.osc(payload);
+        if read.is_some() {
+            // A mark is a place among the lines, and those that wait
+            // above the screen come before it: they are made first,
+            // so that it is the same place however long they waited.
+            scrollback.keep(&feed.lift());
+        }
+        match read {
             Some(MarkRead::Whole(mark)) => {
                 let cursor = feed.screen().cursor();
                 log::debug!(
@@ -44,6 +51,11 @@ impl Marks {
             Some(MarkRead::Broken(kind)) => self.cuts.broken(kind, feed, scrollback),
             None => {}
         }
+    }
+
+    // `feed::lets_rows_wait`.
+    pub(crate) fn lets_rows_wait(&self, scrollback: &Scrollback) -> bool {
+        !self.reader.sent || scrollback.running().is_some()
     }
 
     pub(crate) fn titled(&mut self, title: Title, scrollback: &mut Scrollback) {

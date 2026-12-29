@@ -5,6 +5,7 @@ use flux_cells::Row;
 
 use crate::finder::Found;
 use crate::happened::{Cleared, Happened};
+use crate::held::Waiting;
 use crate::listener::TitleNow;
 use crate::on_screen::DownTo;
 use crate::room::{Next, Piece, most, next};
@@ -21,15 +22,17 @@ use crate::tell::{Said, tell};
 // switch in one set of modes) are told one after another with the
 // screen at that sequence's last byte.
 //
-// One thing a step gives is no byte's doing: `Happened::RowsWait`,
-// that rows above the screen go unless they are lifted now. It is
-// told between two bytes, with the screen fed as far as the byte
-// before. They go past the library's bound (`room.rs`), or at the
-// byte that comes next: the last of an erase of what is above the
-// screen, of a reset, or of what may bring the alternate screen in
-// front, behind which nothing is lifted. So what a lift takes there
-// does not turn on how long before that byte the rows were lifted
-// last.
+// Two things a step gives are no byte's doing: that rows above the
+// screen go unless something is done now. Each is told between two
+// bytes, with the screen fed as far as the byte before.
+// `Happened::RowsWait` is that more wait than may, and the next
+// bytes could push the oldest past the library's bound (`room.rs`):
+// they are lifted, or the oldest let go (`let_go`).
+// `Happened::RowsGoNext` is that the byte that comes next takes them
+// all: the last of an erase of what is above the screen, of a reset,
+// or of what may bring the alternate screen in front, behind which
+// nothing is lifted. So what a lift takes there does not turn on how
+// long before that byte the rows were lifted last.
 //
 // Whoever is told can read the screen at a thing, and can lift the
 // rows that have left its top (`lift`) or, at a mark, those still on
@@ -40,11 +43,11 @@ use crate::tell::{Said, tell};
 // with the screen in its hands.
 //
 // The rows that leave the main screen's top wait in the library,
-// which keeps `HISTORY_ROWS` of them and no more. So the feed shows
-// the library no more bytes at once than there is room for the rows
-// they could push, and where there is not room it first says that
-// rows wait: whoever lifts each time it is told loses no row to the
-// bound, whatever the bytes. `room.rs` is the rule.
+// which keeps so many of them and no more (`Limits`). So the feed
+// shows the library no more bytes at once than there is room for the
+// rows they could push, and where there is not room it first says
+// that rows wait: whoever lifts each time it is told loses no row to
+// the bound, whatever the bytes. `room.rs` is the rule.
 #[must_use = "the bytes reach the screen as the feed is stepped"]
 pub struct Feed<'a> {
     screen: &'a mut ScreenBuffer,
@@ -105,6 +108,26 @@ impl<'a> Feed<'a> {
     pub fn lift(&mut self) -> Vec<Row> {
         self.asked = false;
         self.screen.lift()
+    }
+
+    // What waits above the main screen, counted, for whoever leaves
+    // rows there from one feed to the next (`held.rs`). None with the
+    // alternate screen in front.
+    pub fn waiting(&mut self) -> Option<Waiting> {
+        self.screen.count_waiting()
+    }
+
+    // The oldest lines that wait above the main screen go, `lines` of
+    // them at most, and are given to nobody: no row of them is read.
+    // How many went is given back. It is fewer where fewer wait, and
+    // where a lift would leave the rest (`lift`). What is left begins
+    // a line.
+    pub fn let_go(&mut self, lines: usize) -> usize {
+        let went = self.screen.let_go(lines);
+        if went > 0 {
+            self.asked = false;
+        }
+        went
     }
 
     // For a mark that what is written next begins a thing of its
@@ -188,7 +211,8 @@ impl<'a> Feed<'a> {
         }
         if self.takes_what_waits() && !self.forewarned {
             self.forewarned = true;
-            self.ask();
+            self.told.push_back(Happened::RowsGoNext);
+            self.asked = true;
             return;
         }
         let piece = self.piece();
@@ -198,7 +222,7 @@ impl<'a> Feed<'a> {
             .screen
             .waiting()
             .map_or(Next::Show(self.unshown.len()), |waiting| {
-                next(piece, waiting, self.asked)
+                next(piece, waiting, self.asked, self.screen.limits())
             });
         match next {
             Next::Ask => self.ask(),

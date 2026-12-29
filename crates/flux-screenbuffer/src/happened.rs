@@ -34,17 +34,23 @@ pub enum Happened {
     // The program's title is another, or is said again: told after the OSC
     // that set it, as the library read that one.
     Titled(Title),
-    // Rows that have left the main screen's top wait to be lifted
-    // (`Feed::lift`), and what is fed next takes them: it may move
-    // more off the screen than the library has room to keep, or it
-    // erases them, or it may put the alternate screen in front of
-    // theirs. Lifted now, none is lost.
+    // More rows that have left the main screen's top wait above it
+    // than may, and what is fed next may move more off the screen
+    // than the library has room to keep. Lifted now (`Feed::lift`),
+    // none is lost; nor is any that matters where the oldest are let
+    // go (`Feed::let_go`), by whoever knows that nobody will ask for
+    // them.
     // It is told for no byte of the program's: the screen is as it
     // was at the last byte fed, and every row that waits is older
-    // than whatever is told next. Whoever does not lift loses the
+    // than whatever is told next. Whoever does neither loses the
     // oldest rows past the library's bound, as a screen nobody
-    // lifts from always has, and those a program erases.
+    // lifts from always has.
     RowsWait,
+    // Rows wait above the main screen, and the byte fed next takes
+    // every one: it erases them, or it may put the alternate screen
+    // in front of theirs. Told as `RowsWait` is. Lifted now, none is
+    // lost.
+    RowsGoNext,
 }
 
 // None is no title: an empty one is none. It is anyone's text, no longer
@@ -106,6 +112,7 @@ impl fmt::Debug for Happened {
             Self::Replied(bytes) => write!(f, "Replied({} bytes)", bytes.len()),
             Self::Titled(title) => write!(f, "Titled({title:?})"),
             Self::RowsWait => f.write_str("RowsWait"),
+            Self::RowsGoNext => f.write_str("RowsGoNext"),
         }
     }
 }

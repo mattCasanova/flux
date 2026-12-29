@@ -6,12 +6,12 @@ use flux_math::RowsTall;
 
 use crate::helpers::wrapping;
 
-const ENDED: End = End::Known {
+pub(crate) const ENDED: End = End::Known {
     exit_code: 2,
     ran_for: Some(Duration::from_millis(7)),
 };
 
-fn rows(texts: &[&str]) -> Vec<Row> {
+pub(crate) fn rows(texts: &[&str]) -> Vec<Row> {
     texts.iter().map(|text| Row::from(*text)).collect()
 }
 
@@ -19,14 +19,14 @@ fn hidden(text: &str) -> HiddenBytes {
     text.as_bytes().to_vec().into()
 }
 
-fn start(kept: &mut Scrollback, above: &[&str], line: &str) {
+pub(crate) fn start(kept: &mut Scrollback, above: &[&str], line: &str) {
     kept.start(&rows(above), CommandLine::Said(hidden(line)), None);
 }
 
 // Each block in a line: the command and `*` while it runs, `!` once it
 // has ended and how is known, `?` where that is not; `<` where its
 // first lines have gone; and its lines.
-fn said(kept: &Scrollback) -> Vec<String> {
+pub(crate) fn said(kept: &Scrollback) -> Vec<String> {
     kept.blocks()
         .map(|block| {
             let command = block.command().map_or(String::new(), |command| {
@@ -47,7 +47,7 @@ fn said(kept: &Scrollback) -> Vec<String> {
         .collect()
 }
 
-fn ids(kept: &Scrollback) -> Vec<BlockId> {
+pub(crate) fn ids(kept: &Scrollback) -> Vec<BlockId> {
     kept.blocks().map(|block| block.id()).collect()
 }
 
