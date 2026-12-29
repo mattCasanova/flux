@@ -212,9 +212,49 @@ fn a_home_with_no_files_starts_as_it_would() {
             login,
             ..HOW
         };
-        if is_as_without_flux(&format!("login {login}"), &how).is_none() {
+        let named = format!("login {login}");
+        // zsh asks a new user where they have no file at all. Flux's own
+        // `.zshenv` is one, so it starts to a prompt instead, and there
+        // is then nothing without Flux to hold it to.
+        let Some(with) = seen(&How {
+            marked: true,
+            ..how
+        }) else {
             return;
+        };
+        let Some(mut without) = Zsh::start(&How {
+            marked: false,
+            ..how
+        }) else {
+            return;
+        };
+        without.send(PROBE);
+        without.until("the shell's end or a new user's questions", |zsh| {
+            zsh.ended
+                || zsh
+                    .rows()
+                    .iter()
+                    .any(|row| row.contains("Type one of the keys in parentheses"))
+        });
+        if !without.ended {
+            assert!(with.probe.len() > 100, "{named}: {:?}", with.probe);
+            continue;
         }
+        assert!(without.moments.is_empty(), "{without}");
+        let without = Seen {
+            log: without.read_home("log"),
+            probe: without
+                .read_home("probe")
+                .lines()
+                .filter(|line| {
+                    !line.is_empty() && !line.contains("__flux_") && !FLUXS_OWN.contains(line)
+                })
+                .map(str::to_owned)
+                .collect(),
+        };
+        assert_eq!(with.log, without.log, "{named}");
+        assert!(without.probe.len() > 100, "{named}: {:?}", without.probe);
+        assert_eq!(with.probe, without.probe, "{named}");
     }
 }
 
@@ -297,7 +337,14 @@ fn nothing_is_written_in_the_home_nor_in_fluxs_own_folder() {
         names.sort();
         names
     };
-    assert_eq!(names(&zsh.home()), [".zshrc"]);
+    let home = names(&zsh.home());
+    // Ubuntu's zshrc runs compinit, which writes a dump of its own.
+    assert!(
+        home.iter()
+            .all(|name| name == ".zshrc" || name.starts_with(".zcompdump")),
+        "{home:?}"
+    );
+    assert!(home.iter().any(|name| name == ".zshrc"), "{home:?}");
     let flux = zsh.home().with_file_name("flux");
     let version = names(&flux);
     assert_eq!(version.len(), 1);

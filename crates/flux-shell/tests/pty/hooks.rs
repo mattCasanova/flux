@@ -426,7 +426,10 @@ fn a_debug_trap_of_theirs_runs_a_few_times_a_prompt_and_is_still_set() {
     let before = zsh.read_home("log").lines().count();
     zsh.run("true");
     let after = zsh.read_home("log").lines().count();
-    assert!((1..=16).contains(&(after - before)), "{before} {after}");
+    // Once for each function Flux calls, and not once for each line of
+    // them. Ubuntu's zshrc adds hooks of its own, so a prompt there is
+    // more than a Mac's.
+    assert!((1..=80).contains(&(after - before)), "{before} {after}");
     zsh.run("trap");
     zsh.until_shown("DEBUG");
 }

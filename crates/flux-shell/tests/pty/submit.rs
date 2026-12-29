@@ -523,15 +523,16 @@ fn a_line_that_comes_slowly_is_whole() {
     );
 }
 
-// The terminal keeps some thousand bytes for a program that reads lines, and
-// drops the rest with no word.
+// The terminal keeps a few thousand bytes for a program that reads lines, and
+// drops the rest with no word. A Mac keeps fewer than Linux, so the line is
+// longer than either holds.
 #[test]
 fn a_long_line_sent_while_a_command_runs_is_cut_and_does_not_run() {
     let Some(mut zsh) = Zsh::at_a_prompt(PLAIN) else {
         return;
     };
     let count = zsh.moments.len();
-    let long = format!(": {}", "a/".repeat(1_500));
+    let long = format!(": {}", "a/".repeat(3_000));
     zsh.send(alone("sleep 0.5"));
     zsh.until("its start", |zsh| zsh.moments.len() > count + 1);
     zsh.send(submit_bytes(9, long.as_bytes(), None));

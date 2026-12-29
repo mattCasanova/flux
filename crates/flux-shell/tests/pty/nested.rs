@@ -11,7 +11,13 @@ fn a_shell_started_by_hand_sends_no_mark_and_is_one_command() {
     for line in [
         "INNER=1 /bin/zsh",
         "INNER=1 /bin/zsh -l",
-        "INNER=1 script -q /dev/null /bin/zsh",
+        // Linux's script takes the command with `-c`; a Mac takes it after
+        // the file.
+        if cfg!(target_os = "macos") {
+            "INNER=1 script -q /dev/null /bin/zsh"
+        } else {
+            "INNER=1 script -q -c /bin/zsh /dev/null"
+        },
         "(INNER=1 /bin/zsh; true)",
     ] {
         let Some(mut zsh) = Zsh::at_a_prompt(TWO) else {
