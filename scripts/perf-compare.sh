@@ -12,6 +12,8 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
 fat=target/fat/release/flux
+# An older Flux, where one was built and put there to compare with.
+before=target/before/flux
 alacritty=$HOME/src/alacritty/target/release/osx/Alacritty.app/Contents/MacOS/alacritty
 ghostty=/Applications/Ghostty.app/Contents/MacOS/ghostty
 
@@ -52,6 +54,7 @@ wake_screen
 check_screen
 flux_as flux "$flux"
 [ ! -x "$fat" ] || flux_as flux-fat "$fat"
+[ ! -x "$before" ] || flux_as flux-before "$before"
 grid=$(awk '/^grid/ { print $2 }' "$out/flux.txt")
 rows=${grid%x*} cols=${grid#*x}
 job alacritty
