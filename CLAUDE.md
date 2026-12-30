@@ -126,7 +126,10 @@ rule was meant to change.
   that draws. The exceptions that stand today are in
   `crates/flux-engine/CLAUDE.md`.
 - Only the engine reads the clock. Whatever else turns on the time is
-  handed a moment. (Claude's; Matt lets it stand.)
+  handed a moment. (Claude's; Matt lets it stand.) One exception: a
+  shell's reader times how long a batch has been open (mode 2026,
+  `crates/flux-shellsession/src/reader.rs`), as nothing else is awake
+  to.
 - One small step at a time. A step ends with something Matt runs and
   sees, the checks passing, and a commit Matt says yes to.
 - No screen captures and no fake keys or clicks. What is drawn is

@@ -1,12 +1,33 @@
-use std::io::Read;
+use std::io::{self, Read};
+use std::time::{Duration, Instant};
 
-use crate::constants::STEP_BYTES;
+use flux_pty::PtyReader;
+
+use crate::constants::{BATCH_LIMIT, STEP_BYTES};
 use crate::shared::Shared;
+
+// What the reader reads: a PTY, which can also be read with a limit
+// to the wait, giving None where nothing came in that long.
+pub(crate) trait Waits: Read {
+    fn read_within(&mut self, buf: &mut [u8], limit: Duration) -> io::Result<Option<usize>>;
+}
+
+impl Waits for PtyReader {
+    fn read_within(&mut self, buf: &mut [u8], limit: Duration) -> io::Result<Option<usize>> {
+        Self::read_within(self, buf, limit)
+    }
+}
 
 // The reader's thread, from its start to its end: read the PTY,
 // feed the terminal one step of what was read, hand on what the
-// screen answers, and round again. It writes nothing itself and
-// reads no clock.
+// screen answers, and round again. It writes nothing itself.
+//
+// It reads a clock only while the program has a batch open: no
+// frame of the batch is given until its end, and a program may
+// never end it. So the reader waits for more of it no longer than
+// `BATCH_LIMIT` from the batch's begin, and then has it shown as far
+// as it has come. Nobody else can: the terminal reads no clock, and
+// with nothing written nothing else wakes.
 //
 // It ends at the end of what the program writes (the program has
 // gone) or at a read that fails, and at nothing else: as the old
@@ -15,23 +36,50 @@ use crate::shared::Shared;
 // program had still to print would wait in the PTY, and on a Mac a
 // program cannot finish ending while its PTY holds what nobody
 // reads: with a write to it waiting too, it would never end.
-pub(crate) fn read<R, A>(mut pty: R, shared: &Shared, answer: A)
+pub(crate) fn read<R, A>(pty: R, shared: &Shared, answer: A)
 where
-    R: Read,
+    R: Waits,
     A: Fn(Vec<u8>),
+{
+    read_by(pty, shared, answer, Instant::now);
+}
+
+// The same by a clock handed in, so that a test waits no time.
+fn read_by<R, A, C>(mut pty: R, shared: &Shared, answer: A, clock: C)
+where
+    R: Waits,
+    A: Fn(Vec<u8>),
+    C: Fn() -> Instant,
 {
     let _says_the_end = SaysTheEnd(shared);
     let mut step = vec![0; STEP_BYTES];
+    let mut held: Option<Held> = None;
     loop {
-        let count = match pty.read(&mut step) {
-            Ok(0) => break,
-            Ok(count) => count,
+        let read = match held.map(|held| held.left(clock())) {
+            None => pty.read(&mut step).map(Some),
+            // A program that writes without a stop always has more to
+            // read, so the time is looked at before the PTY is.
+            Some(left) if left.is_zero() => Ok(None),
+            Some(left) => pty.read_within(&mut step, left),
+        };
+        let count = match read {
+            Ok(Some(0)) => break,
+            Ok(Some(count)) => count,
+            Ok(None) => {
+                held = None;
+                if let Err(poisoned) = shared.show_batch() {
+                    log::error!("a shell's PTY is read no more: {poisoned}");
+                    break;
+                }
+                continue;
+            }
             Err(error) => {
                 log::error!("a shell's PTY could not be read, and is read no more: {error}");
                 break;
             }
         };
         if shared.stopped() {
+            held = None;
             continue;
         }
         let Some(bytes) = step.get(..count) else {
@@ -41,13 +89,37 @@ where
             break;
         };
         match shared.feed(bytes) {
-            Ok(answers) if answers.is_empty() => {}
-            Ok(answers) => answer(answers),
+            Ok(fed) => {
+                held = fed.batch.map(|batch| match held {
+                    Some(held) if held.batch == batch => held,
+                    _ => Held {
+                        batch,
+                        since: clock(),
+                    },
+                });
+                if !fed.answers.is_empty() {
+                    answer(fed.answers);
+                }
+            }
             Err(poisoned) => {
                 log::error!("a shell's PTY is read no more: {poisoned}");
                 break;
             }
         }
+    }
+}
+
+// The batch the program has open, and when the reader first saw it
+// so: within a read of when it began.
+#[derive(Clone, Copy)]
+struct Held {
+    batch: u64,
+    since: Instant,
+}
+
+impl Held {
+    fn left(self, now: Instant) -> Duration {
+        BATCH_LIMIT.saturating_sub(now.saturating_duration_since(self.since))
     }
 }
 
@@ -71,6 +143,7 @@ mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
 
     use flux_color::Color;
     use flux_marks::Nonce;
@@ -80,8 +153,8 @@ mod tests {
     use flux_testlog::{logged, logged_by};
     use log::Level;
 
-    use super::read;
-    use crate::constants::STEP_BYTES;
+    use super::{Waits, read, read_by};
+    use crate::constants::{BATCH_LIMIT, STEP_BYTES};
     use crate::shared::Shared;
 
     const SIZE: GridSize = GridSize {
@@ -134,6 +207,22 @@ mod tests {
         frame.rows().iter().map(|row| format!("{row:?}")).collect()
     }
 
+    // A reader that has all it will ever give: there is nothing to
+    // wait for, so a read with a limit is a read.
+    struct AllThere<R>(R);
+
+    impl<R: Read> Read for AllThere<R> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.0.read(buf)
+        }
+    }
+
+    impl<R: Read> Waits for AllThere<R> {
+        fn read_within(&mut self, buf: &mut [u8], _: Duration) -> io::Result<Option<usize>> {
+            self.0.read(buf).map(Some)
+        }
+    }
+
     // A byte a read, as a PTY may give them.
     struct OneAtATime<'a>(&'a [u8]);
 
@@ -151,7 +240,7 @@ mod tests {
     #[test]
     fn what_is_read_is_fed_to_the_terminal_in_order_up_to_the_end() {
         let (shared, _wakes) = shared();
-        read(&b"one\r\ntwo"[..], &shared, |_| {});
+        read(AllThere(&b"one\r\ntwo"[..]), &shared, |_| {});
         let expected: Vec<String> = ["one", "two", ""]
             .map(|text| format!("{:?}", flux_cells::Row::from(text)))
             .to_vec();
@@ -162,7 +251,7 @@ mod tests {
     fn the_end_of_what_the_program_writes_says_the_shell_has_ended() {
         let (shared, _wakes) = shared();
         assert!(!shared.take().ended);
-        read(&b"bye"[..], &shared, |_| {});
+        read(AllThere(&b"bye"[..]), &shared, |_| {});
         assert!(shared.take().ended);
         assert!(shared.take().ended, "from then on");
     }
@@ -172,7 +261,7 @@ mod tests {
     #[test]
     fn the_take_that_says_the_end_has_all_that_was_read_before_it() {
         let (shared, _wakes) = shared();
-        read(OneAtATime(b"last words"), &shared, |_| {});
+        read(AllThere(OneAtATime(b"last words")), &shared, |_| {});
         let latest = shared.take();
         assert!(latest.ended);
         let fed = format!("{:?}", latest.frame.expect("a frame").rows());
@@ -183,7 +272,7 @@ mod tests {
     #[test]
     fn what_was_read_is_taken_once_and_nothing_new_is_taken_after() {
         let (shared, _wakes) = shared();
-        read(&b"one"[..], &shared, |_| {});
+        read(AllThere(&b"one"[..]), &shared, |_| {});
         assert!(shared.take().frame.is_some());
         assert!(shared.take().frame.is_none());
     }
@@ -192,14 +281,14 @@ mod tests {
     fn many_reads_are_one_wake_until_a_frame_is_taken() {
         let (shared, wakes) = shared();
         let text = b"a line of text, read a byte at a time\r\n";
-        read(OneAtATime(text), &shared, |_| {});
+        read(AllThere(OneAtATime(text)), &shared, |_| {});
         assert_eq!(
             wakes.load(Ordering::SeqCst),
             1,
             "the end's wake is merged in too"
         );
         let _taken = shared.take();
-        read(OneAtATime(text), &shared, |_| {});
+        read(AllThere(OneAtATime(text)), &shared, |_| {});
         assert_eq!(wakes.load(Ordering::SeqCst), 2);
     }
 
@@ -252,7 +341,7 @@ mod tests {
     #[test]
     fn a_shell_that_ends_having_written_nothing_wakes_once() {
         let (shared, wakes) = shared();
-        read(&b""[..], &shared, |_| {});
+        read(AllThere(&b""[..]), &shared, |_| {});
         assert_eq!(wakes.load(Ordering::SeqCst), 1);
     }
 
@@ -264,9 +353,13 @@ mod tests {
     fn a_colors_answer_is_handed_on_with_the_screens_own_in_one_send() {
         let (shared, _wakes) = shared();
         let answers = RefCell::new(Vec::new());
-        read(&b"\x1b[6n\x1b]11;?\x07\x1b[5n"[..], &shared, |answer| {
-            answers.borrow_mut().push(answer);
-        });
+        read(
+            AllThere(&b"\x1b[6n\x1b]11;?\x07\x1b[5n"[..]),
+            &shared,
+            |answer| {
+                answers.borrow_mut().push(answer);
+            },
+        );
         assert_eq!(
             answers.into_inner(),
             [b"\x1b[1;1R\x1b]11;rgb:0000/0000/0000\x07\x1b[0n".to_vec()]
@@ -279,9 +372,13 @@ mod tests {
     fn what_the_screen_answers_is_handed_on_in_order_and_an_empty_answer_is_not() {
         let (shared, _wakes) = shared();
         let answers = RefCell::new(Vec::new());
-        read(OneAtATime(b"ab\x1b[6ncd\x1b[6n"), &shared, |answer| {
-            answers.borrow_mut().push(answer);
-        });
+        read(
+            AllThere(OneAtATime(b"ab\x1b[6ncd\x1b[6n")),
+            &shared,
+            |answer| {
+                answers.borrow_mut().push(answer);
+            },
+        );
         assert_eq!(
             answers.into_inner(),
             [b"\x1b[1;3R".to_vec(), b"\x1b[1;5R".to_vec()]
@@ -327,7 +424,7 @@ mod tests {
             gone_at: 4,
             shared: &shared,
         };
-        read(flood, &shared, |_| {});
+        read(AllThere(flood), &shared, |_| {});
         assert_eq!(most_room.get(), STEP_BYTES);
         assert_eq!(STEP_BYTES, 65_536);
     }
@@ -347,7 +444,7 @@ mod tests {
             gone_at: 40,
             shared: &shared,
         };
-        read(flood, &shared, |_| {});
+        read(AllThere(flood), &shared, |_| {});
         assert_eq!(reads.get(), 40, "read to the end");
         assert_eq!(wakes.load(Ordering::SeqCst), 1, "for the reads before");
         let latest = shared.take();
@@ -363,7 +460,7 @@ mod tests {
     fn a_reader_that_panics_still_says_the_shell_has_ended_and_wakes() {
         let (shared, wakes) = shared();
         let panicked = catch_unwind(AssertUnwindSafe(|| {
-            read(&b"\x1b[6n"[..], &shared, |_| {
+            read(AllThere(&b"\x1b[6n"[..]), &shared, |_| {
                 panic!("a panic in the reader, on purpose")
             });
         }));
@@ -383,7 +480,7 @@ mod tests {
     #[test]
     fn a_read_that_fails_ends_the_shell_and_is_an_error_in_the_log() {
         let (shared, wakes) = shared();
-        let ((), lines) = logged(|| read(Fails, &shared, |_| {}));
+        let ((), lines) = logged(|| read(AllThere(Fails), &shared, |_| {}));
         assert_eq!(
             lines,
             [(
@@ -403,12 +500,135 @@ mod tests {
         let (shared, _wakes) = shared();
         let mut written = PRINTED.to_vec();
         written.extend(b"\x1b]0;PRINTEDSECRET\x07\x1b[6n");
-        let ((), lines) = logged_by(|| read(OneAtATime(&written), &shared, |_| {}));
+        let ((), lines) = logged_by(|| read(AllThere(OneAtATime(&written)), &shared, |_| {}));
         for line in lines {
             assert!(
                 !line.text.contains("SECRET") || line.target.starts_with("alacritty_terminal"),
                 "{line:?}"
             );
         }
+    }
+
+    const BEGIN: &[u8] = b"\x1b[?2026h";
+    const END: &[u8] = b"\x1b[?2026l";
+
+    // Inside a batch nobody is woken for the screen and no frame is
+    // given: its end is one wake, and the frame has all of it.
+    #[test]
+    fn a_batch_is_one_wake_and_one_frame_at_its_end() {
+        let (shared, wakes) = shared();
+        assert!(shared.take().frame.is_some(), "the first frame");
+        for bytes in [BEGIN, b"half"] {
+            shared.feed(bytes).expect("the lock is whole");
+        }
+        assert_eq!(wakes.load(Ordering::SeqCst), 0);
+        assert!(shared.take().frame.is_none());
+        for bytes in [&b" and half"[..], END] {
+            shared.feed(bytes).expect("the lock is whole");
+        }
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+        let whole = format!("{:?}", flux_cells::Row::from("half and half"));
+        assert_eq!(rows(&shared).first(), Some(&whole));
+    }
+
+    // Where one batch follows another in a read there is a wake too,
+    // for the frame of the one that ended.
+    #[test]
+    fn a_batch_that_ends_with_another_behind_it_is_a_wake_for_its_frame() {
+        let (shared, wakes) = shared();
+        assert!(shared.take().frame.is_some(), "the first frame");
+        shared
+            .feed(&[BEGIN, b"one"].concat())
+            .expect("the lock is whole");
+        assert_eq!(wakes.load(Ordering::SeqCst), 0);
+        let next = [END, BEGIN, b" two"].concat();
+        shared.feed(&next).expect("the lock is whole");
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+        let one = format!("{:?}", flux_cells::Row::from("one"));
+        assert_eq!(rows(&shared).first(), Some(&one));
+        shared.feed(b" three").expect("the lock is whole");
+        assert_eq!(wakes.load(Ordering::SeqCst), 1, "the second is open");
+    }
+
+    // A program that begins a batch, writes some of it and then, as
+    // told here, either stops or writes on without an end. Its first
+    // read has the begin. After the reader has let the batch go it
+    // reads with no limit again: that read says whether a frame was
+    // there to take, and is the end.
+    struct NeverEnds<'a> {
+        shared: &'a Shared,
+        writes_on: bool,
+        begun: bool,
+        limits: &'a RefCell<Vec<Duration>>,
+        shown: &'a Cell<bool>,
+    }
+
+    impl Read for NeverEnds<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.begun {
+                self.shown.set(self.shared.take().frame.is_some());
+                return Ok(0);
+            }
+            self.begun = true;
+            let begin = [BEGIN, b"half"].concat();
+            buf[..begin.len()].copy_from_slice(&begin);
+            Ok(begin.len())
+        }
+    }
+
+    impl Waits for NeverEnds<'_> {
+        fn read_within(&mut self, buf: &mut [u8], limit: Duration) -> io::Result<Option<usize>> {
+            self.limits.borrow_mut().push(limit);
+            if !self.writes_on {
+                return Ok(None);
+            }
+            buf[0] = b'x';
+            Ok(Some(1))
+        }
+    }
+
+    // What the reader waited with, and whether a frame was there once
+    // it had let the batch go, by a clock that says `tick` more at
+    // each look.
+    fn never_ended(writes_on: bool, tick: Duration) -> (Vec<Duration>, bool) {
+        let (shared, _wakes) = shared();
+        assert!(shared.take().frame.is_some(), "the first frame");
+        let (limits, shown) = (RefCell::new(Vec::new()), Cell::new(false));
+        let program = NeverEnds {
+            shared: &shared,
+            writes_on,
+            begun: false,
+            limits: &limits,
+            shown: &shown,
+        };
+        let (start, looks) = (Instant::now(), Cell::new(0_u32));
+        read_by(
+            program,
+            &shared,
+            |_| {},
+            || {
+                let now = start + tick * looks.get();
+                looks.set(looks.get() + 1);
+                now
+            },
+        );
+        (limits.into_inner(), shown.get())
+    }
+
+    #[test]
+    fn a_batch_its_program_stops_in_is_shown_once_the_limit_has_passed() {
+        let (limits, shown) = never_ended(false, Duration::ZERO);
+        assert_eq!(limits, [BATCH_LIMIT]);
+        assert!(shown);
+    }
+
+    // The time is counted from the batch's begin and not from the
+    // last read: a program that never stops writing never leaves the
+    // reader waiting, and its batch is let go all the same.
+    #[test]
+    fn a_batch_its_program_writes_on_in_is_shown_once_the_limit_has_passed() {
+        let (limits, shown) = never_ended(true, BATCH_LIMIT / 3 * 2);
+        assert_eq!(limits, [BATCH_LIMIT / 3]);
+        assert!(shown);
     }
 }

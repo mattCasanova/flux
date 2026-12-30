@@ -1,4 +1,5 @@
 mod answers;
+mod batch;
 mod cleared;
 mod clipboard;
 mod color_question;

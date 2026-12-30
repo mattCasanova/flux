@@ -2,11 +2,10 @@ use flux_blocks::Scrollback;
 use flux_math::PaneHeights;
 use flux_palette::Palette;
 use flux_paneframe::ClipboardAsk;
-use flux_screenbuffer::{
-    Batch, Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer, Title,
-};
+use flux_screenbuffer::{Cleared, Feed, Happened, NotWhole, OscEnd, Screen, ScreenBuffer, Title};
 
 use crate::answers::Answers;
+use crate::batch::Batches;
 use crate::clipboard;
 use crate::color_question::{self, Answer};
 use crate::frame::Under;
@@ -28,7 +27,7 @@ use crate::waits::tend;
 pub(crate) fn feed(
     screen: &mut ScreenBuffer,
     kept: Kept<'_>,
-    (palette, status): (&Palette, &mut Records),
+    (palette, status, batches): (&Palette, &mut Records, &mut Batches),
     mut marked: Option<Marked<'_>>,
     bytes: &[u8],
 ) -> Fed {
@@ -60,10 +59,12 @@ pub(crate) fn feed(
             Happened::Reset => {
                 reset(feed.screen(), scrollback, marked.as_ref());
                 titled(Title::Set(None), scrollback, marked.as_mut());
+                // A screen made new has no batch open on it.
+                batches.let_go();
                 wiped = true;
             }
             Happened::Switched(to) => switched(to, &mut feed, scrollback, marked.as_mut()),
-            Happened::Batch(batch) => batched(batch),
+            Happened::Batch(batch) => batches.told(batch),
             Happened::Replied(reply) => answers.screen_answered(reply),
             Happened::Titled(title) => titled(title, scrollback, marked.as_mut()),
             Happened::RowsWait => {
@@ -229,7 +230,3 @@ fn titled(title: Title, scrollback: &mut Scrollback, marked: Option<&mut Marked<
         marked.marks.titled(title, scrollback);
     }
 }
-
-// A batch's changes are not shown as one yet, and a mark inside it is
-// acted on as any is: the screen never holds a batch's bytes back.
-const fn batched(_batch: Batch) {}

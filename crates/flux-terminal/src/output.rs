@@ -4,6 +4,7 @@ use flux_palette::Palette;
 use flux_paneframe::{ClipboardAsk, Facts, Modes, NoClear, PaneFrame, Picking, Reply, Selecting};
 use flux_screenbuffer::{Screen, ScreenBuffer};
 
+use crate::batch::Batches;
 use crate::cleared;
 use crate::clipboard::Copies;
 use crate::cuts::{Prompt, follow_the_prompt};
@@ -181,10 +182,11 @@ impl Output {
     // What the program is answered is given back, for the whole
     // read in its order. A read that may move many rows off the
     // screen is fed in pieces (`pieces.rs`).
-    pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
+    pub(crate) fn feed(&mut self, told: (&Palette, &mut Batches), bytes: &[u8]) -> Vec<u8> {
+        let (palette, batches) = told;
         let mut answers = Vec::new();
         for piece in pieces(bytes, self.size().columns) {
-            answers.append(&mut self.feed_piece(palette, piece));
+            answers.append(&mut self.feed_piece((palette, batches), piece));
         }
         answers
     }
@@ -192,7 +194,8 @@ impl Output {
     // Inside the feed the rows that wait are kept each time the
     // screen says they must be (`feed.rs`), and what the feed left
     // above the screen is kept here, after it.
-    fn feed_piece(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
+    fn feed_piece(&mut self, told: (&Palette, &mut Batches), bytes: &[u8]) -> Vec<u8> {
+        let (palette, batches) = told;
         let heights = self.heights();
         let marked = self.marks.as_mut().map(|marks| Marked { marks, heights });
         let Fed {
@@ -205,7 +208,7 @@ impl Output {
                 scrollback: &mut self.scrollback,
                 may_wait: self.view.holds_no_place(),
             },
-            (palette, &mut self.status),
+            (palette, &mut self.status, batches),
             marked,
             bytes,
         );

@@ -1,10 +1,9 @@
-use std::mem;
-
 use flux_blocks::{Block, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold};
 use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
 use flux_palette::Palette;
-use flux_paneframe::{Facts, Latest, NoClear, Picking, Selecting};
+use flux_paneframe::{Facts, Latest, NoClear, PaneFrame, Picking, Selecting};
 
+use crate::batch::{self, Batches};
 use crate::cuts::Prompt;
 use crate::marks::Marks;
 use crate::output::Output;
@@ -32,8 +31,19 @@ pub struct Terminal {
     // one its screen took, so a new size is told from an old one
     // by this and never by the screen's.
     told: GridSize,
-    // Whether the screen may show what the last frame taken did not.
+    // Whether the screen may show what the last frame taken did not,
+    // by other than what its program wrote: a new size, a scroll, a
+    // selection.
     changed: bool,
+    // Whether its program has written since the last frame taken. A
+    // frame of that waits for the end of a batch that is open.
+    fed: bool,
+    // Whether its program has a batch open (`batch.rs`).
+    batches: Batches,
+    // The screen as the last batch to end left it, where another was
+    // begun behind it in the same feed: the frame the next take is
+    // given, if that batch is open still.
+    whole: Option<PaneFrame>,
     // As the last take gave them.
     facts_taken: Facts,
     ended: bool,
@@ -58,6 +68,9 @@ impl Terminal {
             palette,
             told: size,
             changed: true,
+            fed: false,
+            batches: Batches::default(),
+            whole: None,
             facts_taken: Facts::NONE,
             ended: false,
         }
@@ -73,8 +86,53 @@ impl Terminal {
         if bytes.is_empty() {
             return Vec::new();
         }
-        self.changed = true;
-        self.output.feed(&self.palette, bytes)
+        self.fed = true;
+        let Some((ends, begins)) = self.cut(bytes) else {
+            return self.output.feed((&self.palette, &mut self.batches), bytes);
+        };
+        let mut answers = self.output.feed((&self.palette, &mut self.batches), ends);
+        if self.batches.open().is_none() {
+            self.whole = Some(self.output.frame());
+        }
+        answers.append(&mut self.output.feed((&self.palette, &mut self.batches), begins));
+        answers
+    }
+
+    // What is to be fed, in two: as far as the end of the batch that
+    // is open, and the rest, which begins another. None where a frame
+    // made between the two would be of no use: no batch is open, or
+    // one made so waits to be taken. So no more frames are made here
+    // than are taken.
+    fn cut<'a>(&self, bytes: &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+        if self.batches.open().is_none() || self.whole.is_some() {
+            return None;
+        }
+        bytes.split_at_checked(batch::cut(bytes)?)
+    }
+
+    // Whether a take now would be given no frame of what was fed: a
+    // batch is open, and no frame of one that ended before it waits.
+    #[must_use]
+    pub const fn holds_frames(&self) -> bool {
+        self.batches.open().is_some() && self.whole.is_none()
+    }
+
+    // The batch its program has open (mode 2026), by its number among
+    // all it has begun: what is fed inside one is read as ever and no
+    // frame of it is given until its end. None where none is open.
+    //
+    // A terminal reads no clock, and a program may begin a batch and
+    // never end it. So whoever feeds a terminal asks this after each
+    // feed, and says when one has been open too long (`show_batch`).
+    #[must_use]
+    pub const fn batch(&self) -> Option<u64> {
+        self.batches.open()
+    }
+
+    // The open batch is held no longer: the take after gives a frame
+    // of what it has changed so far. The next to begin is held.
+    pub const fn show_batch(&mut self) {
+        self.batches.let_go();
     }
 
     // The size its screen really has, which is not always the one
@@ -231,6 +289,8 @@ impl Terminal {
     // The screen is left as it is.
     pub fn end(&mut self) {
         self.ended = true;
+        // A batch it left open is never ended now.
+        self.batches.let_go();
         self.output.shell_ended();
     }
 
@@ -245,8 +305,23 @@ impl Terminal {
     // A frame is made only here, and only where something changed:
     // a row is kept only inside a feed or a new size, so that is
     // never a change by itself, and no frame is made for one.
+    //
+    // What a program wrote inside a batch that is still open is no
+    // frame yet: the frame is of the batch before it, if one was
+    // made (`feed`). A new size, a scroll or a selection is one at once,
+    // batch or no batch: a person is not kept waiting on a program,
+    // and that frame shows the batch as far as it has come.
     pub fn latest(&mut self) -> Latest {
-        let frame = mem::take(&mut self.changed).then(|| self.output.frame());
+        let shows = self.changed || (self.fed && self.batches.open().is_none());
+        let frame = if shows {
+            self.changed = false;
+            self.fed = false;
+            self.whole = None;
+            Some(self.output.frame())
+        } else {
+            // More was fed behind it, and is still held.
+            self.whole.take()
+        };
         let facts = self.output.facts();
         self.facts_taken.clone_from(&facts);
         Latest {

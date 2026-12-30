@@ -27,6 +27,14 @@ pub(crate) struct Shared {
     poisoned: AtomicBool,
 }
 
+// What a feed came to, for the reader: what the screen answers the
+// program, and the batch the program has open after it, by its
+// number (`Terminal::batch`).
+pub(crate) struct Fed {
+    pub(crate) answers: Vec<u8>,
+    pub(crate) batch: Option<u64>,
+}
+
 impl Shared {
     pub(crate) fn new(terminal: Terminal, wake: Box<dyn Fn() + Send + Sync>) -> Self {
         Self {
@@ -47,26 +55,45 @@ impl Shared {
     // woken for them too. They are new until a take gives them, and
     // wakes are merged until one does: so a change is one wake, and what
     // is fed once it is taken is none.
-    pub(crate) fn feed(&self, bytes: &[u8]) -> Result<Vec<u8>, Poisoned> {
-        let (answers, due) = self.fed(bytes)?;
+    pub(crate) fn feed(&self, bytes: &[u8]) -> Result<Fed, Poisoned> {
+        let (fed, due) = self.fed(bytes)?;
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.wake_if(due);
-        Ok(answers)
+        Ok(fed)
     }
 
     // Whether a wake is due is settled under the lock, as `take` settles
     // that none is: a take between the two would have the facts, and be
     // followed by a wake for them.
-    fn fed(&self, bytes: &[u8]) -> Result<(Vec<u8>, bool), Poisoned> {
+    //
+    // Inside a batch the screen's change is no wake: a take would be
+    // given no frame of it. The feed that ends the batch wakes, and
+    // one that ends it and begins the next, or the reader when it has
+    // waited long enough (`show_batch`).
+    fn fed(&self, bytes: &[u8]) -> Result<(Fed, bool), Poisoned> {
         let mut terminal = self.terminal.lock()?;
         let answers = terminal.feed(bytes);
+        let batch = terminal.batch();
         let due = if terminal.has_new_facts() {
             self.wakes.happened()
+        } else if terminal.holds_frames() {
+            false
         } else {
             self.wakes.changed()
         };
         drop(terminal);
-        Ok((answers, due))
+        Ok((Fed { answers, batch }, due))
+    }
+
+    // The batch the program has open has been waited on long enough:
+    // what it has changed so far is shown.
+    pub(crate) fn show_batch(&self) -> Result<(), Poisoned> {
+        let mut terminal = self.terminal.lock()?;
+        terminal.show_batch();
+        let due = self.wakes.changed();
+        drop(terminal);
+        self.wake_if(due);
+        Ok(())
     }
 
     // Said under the lock, so that it comes with a frame: whoever

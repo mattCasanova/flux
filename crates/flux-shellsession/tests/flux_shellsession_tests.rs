@@ -137,18 +137,17 @@ fn the_session_names_the_pty_only_through_fluxs_own_crate() {
     }
 }
 
+// One file reads a clock: the reader, to know how long a batch its
+// program began has been open (`reader.rs`). A length of time is no
+// clock, so `Duration` may be named anywhere.
 #[test]
-fn no_thread_of_the_session_reads_a_clock_or_sleeps() {
+fn only_the_reader_reads_a_clock_and_no_thread_sleeps() {
     for (path, text) in sources() {
-        for clock in [
-            "Instant",
-            "SystemTime",
-            "std::time",
-            "sleep",
-            "park_timeout",
-        ] {
+        let is_the_reader = path.ends_with("reader.rs");
+        for clock in ["Instant", "SystemTime", "sleep", "park_timeout"] {
+            let named = shipped(&text).contains(clock);
             assert!(
-                !shipped(&text).contains(clock),
+                !named || (is_the_reader && clock == "Instant"),
                 "{} names {clock}",
                 path.display()
             );

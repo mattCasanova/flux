@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 // The most the reader feeds the terminal under one hold of the lock,
 // so whoever draws waits for no more than this much to be read.
 // Alacritty's figure, to start with; step T7 measures.
@@ -18,6 +20,13 @@ pub(crate) const MOST_TYPED_BYTES: usize = 1024 * 1024;
 // bound of its own, so that a paste still unread costs a program
 // no answer, and a flood of questions costs the person no key.
 pub(crate) const MOST_ANSWER_BYTES: usize = 1024 * 1024;
+
+// How long a batch a program has begun (mode 2026) is waited on for
+// its end before what it has changed is shown anyway: a program may
+// begin one and never end it, and the screen is not to stand still
+// for that. Alacritty's figure: longer than a redraw takes, shorter
+// than a person takes to see that nothing moved.
+pub(crate) const BATCH_LIMIT: Duration = Duration::from_millis(150);
 
 pub(crate) const READER_THREAD: &str = "flux-shell-reader";
 pub(crate) const WRITER_THREAD: &str = "flux-shell-writer";

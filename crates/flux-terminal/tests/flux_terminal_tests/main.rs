@@ -2,6 +2,7 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
+mod batches;
 mod block_text;
 mod blocks;
 mod box_rest;
