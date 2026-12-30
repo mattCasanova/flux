@@ -12,7 +12,7 @@ use flux_math::num::f32_from_u32;
 
 use crate::atlas::{Atlas, Uv};
 use crate::cell_glyphs::{CellGlyphs, Look};
-use crate::constants::{MEASURED_LETTER, PROBE_SIZE};
+use crate::constants::{CELLS_KEPT, MEASURED_LETTER, PROBE_SIZE};
 use crate::{cell, families, interface, mono, pixels};
 
 // A glyph of a shaped line, in pixels from the line's top left.
@@ -64,8 +64,10 @@ pub(crate) struct Glyphs {
     // asked.
     ui_semibold: Option<bool>,
     mono_semibold: Option<bool>,
-    // The last asked for, with the text's size in pixels as its bits.
-    mono_baseline: Option<(u32, f32)>,
+    // The last few asked for, each with the text's size in pixels as
+    // its bits: a frame asks of more than one size, as it does of a
+    // cell's (`cell.rs`).
+    mono_baseline: [Option<(u32, f32)>; CELLS_KEPT],
     // None: nothing to draw (a space), or no room in the atlas.
     regions: HashMap<CacheKey, Option<Region>>,
     // Both hold places in the atlas, so the two are one owner's, and
@@ -102,7 +104,7 @@ impl Glyphs {
             words_weight: Weight::Regular,
             ui_semibold: None,
             mono_semibold: None,
-            mono_baseline: None,
+            mono_baseline: [None; CELLS_KEPT],
             regions: HashMap::new(),
             cells: CellGlyphs::default(),
             no_font_said: false,
@@ -187,7 +189,7 @@ impl Glyphs {
         terminal.family.clone_into(&mut self.mono_asked);
         self.mono_line_spacing = terminal.line_spacing;
         self.cells.clear();
-        self.mono_baseline = None;
+        self.mono_baseline = [None; CELLS_KEPT];
         true
     }
 
@@ -231,7 +233,7 @@ impl Glyphs {
     pub(crate) fn clear(&mut self) {
         self.regions.clear();
         self.cells.clear();
-        self.mono_baseline = None;
+        self.mono_baseline = [None; CELLS_KEPT];
     }
 
     // In pixels, as wide as `line` draws it.
@@ -275,12 +277,17 @@ impl Glyphs {
     // letter, which the cell's measuring says.
     fn mono_baseline(&mut self, size: f32, scale: Scale) -> Option<f32> {
         let asked = scale.pixels(size).to_bits();
-        if let Some((_, baseline)) = self.mono_baseline.filter(|&(last, _)| last == asked) {
-            return Some(baseline);
+        let kept = self.mono_baseline;
+        if let Some((_, baseline)) = kept.iter().flatten().find(|(was, _)| *was == asked) {
+            return Some(*baseline);
         }
         let shaped = self.measured_letter(size, scale)?;
         let baseline = shaped.layout_runs().next()?.line_y;
-        self.mono_baseline = Some((asked, baseline));
+        // The newest first, and the oldest let go.
+        let newest = std::iter::once(Some((asked, baseline))).chain(kept);
+        for (slot, held) in self.mono_baseline.iter_mut().zip(newest) {
+            *slot = held;
+        }
         Some(baseline)
     }
 
@@ -712,6 +719,24 @@ mod tests {
         glyphs.clear();
         assert!(glyphs.regions.is_empty());
         assert!(glyphs.cells.is_empty());
+    }
+
+    // A frame sets words in the terminal's face at two sizes, the
+    // typed line's and the headers', turn about: a build that kept the
+    // last baseline alone shaped a letter for each of them every frame.
+    #[test]
+    fn the_baselines_of_two_sizes_asked_turn_about_are_both_kept() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let typed = glyphs.mono_baseline(14.0, ONE).expect("a baseline");
+        let header = glyphs.mono_baseline(13.0, ONE).expect("a baseline");
+        let kept = glyphs.mono_baseline;
+        assert_eq!(kept.iter().flatten().count(), 2);
+        assert_eq!(glyphs.mono_baseline(14.0, ONE), Some(typed));
+        assert_eq!(glyphs.mono_baseline(13.0, ONE), Some(header));
+        assert_eq!(
+            glyphs.mono_baseline, kept,
+            "asked again, neither is measured again"
+        );
     }
 
     #[test]
