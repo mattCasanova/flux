@@ -2,7 +2,7 @@
 # The night's run, on a machine that sits logged in with nobody at it:
 # Flux at origin's head, measured by each of the perf scripts, and the
 # rows committed where the other machine reads them. launchd starts it
-# (`~/workspace/flux/plans/perf-nightly-mac-mini.md`), and what it says
+# (`~/workspace/flux/plans/perf/perf-nightly-mac-mini.md`), and what it says
 # is the job's log.
 #
 # A night is all of its rows or none: each script writes to a file of
