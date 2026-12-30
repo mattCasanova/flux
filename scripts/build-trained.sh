@@ -15,12 +15,37 @@
 # half a minute, so it runs where a person is logged in. It needs
 # `rustup component add llvm-tools`.
 #
-#   scripts/build-trained.sh
+#   scripts/build-trained.sh [--if-changed]
+#
+# With `--if-changed` it builds only where the source is not what the
+# trained Flux there was built from: `run-trained.sh` asks it so.
 set -euo pipefail
 
 trained_within_seconds=180
 
 cd "$(git rev-parse --show-toplevel)"
+
+# What the source is now: the commit, and whatever is changed and not
+# committed. A new file not yet added counts by its name alone.
+built_from=target/trained/built-from
+source_now=$({
+    git rev-parse HEAD
+    git status --porcelain
+    git diff HEAD
+} | shasum | cut -d' ' -f1)
+case ${1:-} in
+    "") ;;
+    --if-changed)
+        if [ -x target/trained/flux ] && [ "$(cat "$built_from" 2>/dev/null)" = "$source_now" ]; then
+            exit 0
+        fi
+        ;;
+    *)
+        echo "build-trained: \`$1\` is not a way to run it (--if-changed, or nothing)" >&2
+        exit 2
+        ;;
+esac
+
 source scripts/perf-common.sh
 
 host=$(rustc -vV | sed -n 's/^host: //p')
@@ -35,9 +60,16 @@ vtebench=${VTEBENCH:-$HOME/src/vtebench}
 # (mimalloc) is built as it ever is: cargo's `cc` hands these flags on
 # to the system's clang, whose counts are not the Rust compiler's, and
 # a Flux with both kinds in it falls over as it starts.
+#
+# Both steps optimize across crates as they link (thin LTO), which
+# the plain release build does not: there it makes a build after one
+# small change take 16 seconds where it took 3, and here the whole
+# build is made anew each time anyway. The same in both steps, or the
+# counts of the one do not fit the code of the other.
 build() {
     local flags=$1 c_flags=$2 into=$3
-    CFLAGS=$c_flags RUSTFLAGS=$flags cargo build --release --locked --bin flux --target "$host" --target-dir "$into"
+    CARGO_PROFILE_RELEASE_LTO=thin CFLAGS=$c_flags RUSTFLAGS=$flags \
+        cargo build --release --locked --bin flux --target "$host" --target-dir "$into"
 }
 
 # What the counting Flux reads: the floods the perf scripts time, and
@@ -93,4 +125,5 @@ watched=
 "$merge" merge -o "$work/counts.profdata" "$counts"
 build "-Cprofile-use=$work/counts.profdata" -fno-profile-use target/trained
 cp "target/trained/$host/release/flux" target/trained/flux
+echo "$source_now" >"$built_from"
 echo "trained: target/trained/flux"

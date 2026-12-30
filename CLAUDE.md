@@ -178,8 +178,10 @@ letter, from Flux's own log, at a prompt and in a program.
 of the kinds a terminal reads, and built again with the counts
 (a profile-guided build). It reads a flood 12 to 18% faster than
 what `cargo build --release` makes, which stays as it is and is the
-one the tests and the checks build. Run it again after a pull: the
-counts fit the source they were made from, and are kept nowhere.
+one the tests and the checks build. The counts fit the source they
+were made from, and are kept nowhere. `scripts/run-trained.sh` is
+`cargo run --release` for it: it builds where the source has changed
+since the last trained build, and starts Flux.
 
 - The hooks live in `.githooks`, turned on with
   `git config core.hooksPath .githooks`. Pre-commit runs
