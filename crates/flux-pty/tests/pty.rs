@@ -28,6 +28,9 @@ const PROMPT: &str = "flux-pty-test> ";
 // this long.
 const DEADLINE: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(10);
+// Long enough that a shell with something to write would have
+// written it, and no time to wait in a test.
+const SHORT_WAIT: Duration = Duration::from_millis(50);
 const SIZE: PtySize = PtySize {
     columns: 71,
     rows: 23,
@@ -172,8 +175,13 @@ fn made(extra: &[(&str, &str)]) -> Made {
     }
 }
 
-// None where no PTY opens here: the test has said SKIPPED.
-fn shell_as(arg0: Option<&str>, extra: &[(&str, &str)], unset: &[&str]) -> Option<Shell> {
+// The shell started, and its made-up home, held for its drop. None
+// where no PTY opens here: the test has said SKIPPED.
+fn started_as(
+    arg0: Option<&str>,
+    extra: &[(&str, &str)],
+    unset: &[&str],
+) -> Option<(Started, Scratch)> {
     let mut made = made(extra);
     made.unset.extend(strings(unset));
     let arg0 = arg0.map(OsString::from);
@@ -189,16 +197,23 @@ fn shell_as(arg0: Option<&str>, extra: &[(&str, &str)], unset: &[&str]) -> Optio
         }),
         is_no_pty,
     )?;
+    let started =
+        started.unwrap_or_else(|error| panic!("a PTY opens here, so {SH} must start: {error}"));
+    Some((started, made.home))
+}
+
+fn shell_as(arg0: Option<&str>, extra: &[(&str, &str)], unset: &[&str]) -> Option<Shell> {
+    let (started, home) = started_as(arg0, extra, unset)?;
     let Started {
         pty,
         reader,
         writer,
-    } = started.unwrap_or_else(|error| panic!("a PTY opens here, so {SH} must start: {error}"));
+    } = started;
     let mut shell = Shell {
         pty,
         writer,
         output: Output::of(reader),
-        home: made.home,
+        home,
     };
     shell.output.until_printed(PROMPT);
     Some(shell)
@@ -232,6 +247,46 @@ fn what_is_written_reaches_the_program_and_what_it_prints_is_read_back() {
     let Some(mut shell) = shell() else { return };
     shell.typed("echo wri''tten");
     shell.output.until_printed("written");
+}
+
+// What the program writes, read with a limit to each wait, until
+// `text` is among it.
+fn read_until(reader: &mut PtyReader, text: &str) {
+    let mut buffer = [0; 4096];
+    let mut seen = String::new();
+    while !seen.contains(text) {
+        let count = reader
+            .read_within(&mut buffer, DEADLINE)
+            .expect("the PTY is read")
+            .unwrap_or_else(|| panic!("never came: {text}; seen: {seen:?}"));
+        assert_ne!(count, 0, "the program ended; seen: {seen:?}");
+        seen.push_str(&String::from_utf8_lossy(&buffer[..count]));
+    }
+}
+
+// A shell at its prompt writes nothing until a line is typed.
+#[test]
+fn a_read_with_a_limit_waits_that_long_for_a_program_that_writes_nothing() {
+    let Some((started, _home)) = started_as(None, &[], &[]) else {
+        return;
+    };
+    let Started {
+        pty: _pty,
+        mut reader,
+        mut writer,
+    } = started;
+    read_until(&mut reader, PROMPT);
+
+    let began = Instant::now();
+    let mut buffer = [0; 4096];
+    let read = reader.read_within(&mut buffer, SHORT_WAIT);
+    assert_eq!(read.expect("the PTY is read"), None);
+    assert!(began.elapsed() >= SHORT_WAIT);
+
+    writer
+        .write_all(b"echo wri''tten\n")
+        .expect("the shell takes what is typed");
+    read_until(&mut reader, "written");
 }
 
 #[test]

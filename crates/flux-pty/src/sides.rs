@@ -1,8 +1,9 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::sync::Arc;
+use std::time::Duration;
 
-use rustix::event::{PollFd, PollFlags, poll};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 
 use crate::pty::Master;
@@ -25,6 +26,42 @@ impl PtyReader {
     pub(crate) const fn new(master: Arc<Master>) -> Self {
         Self { master }
     }
+
+    // A read that waits no longer than `limit` for something to read,
+    // and gives None where nothing came in that time: for whoever
+    // must do something by a set time whether or not the program
+    // writes.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "a read takes from the PTY, and is one reader's at a time, as `Read::read` has it"
+    )]
+    pub fn read_within(&mut self, buf: &mut [u8], limit: Duration) -> io::Result<Option<usize>> {
+        self.read_until(buf, Some(limit))
+    }
+
+    // None only where there is a limit and it passed.
+    fn read_until(&self, buf: &mut [u8], limit: Option<Duration>) -> io::Result<Option<usize>> {
+        let mut master: &Master = &self.master;
+        loop {
+            match master.read(buf) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    let revents = match limit {
+                        None => wait(master, PollFlags::IN)?,
+                        Some(limit) => match wait_within(master, PollFlags::IN, limit)? {
+                            Some(revents) => revents,
+                            None => return Ok(None),
+                        },
+                    };
+                    if hung_up(revents) && !revents.contains(PollFlags::IN) {
+                        return Ok(Some(0));
+                    }
+                }
+                Err(error) if is_the_end(&error) => return Ok(Some(0)),
+                read => return read.map(Some),
+            }
+        }
+    }
 }
 
 impl PtyWriter {
@@ -35,20 +72,9 @@ impl PtyWriter {
 
 impl Read for PtyReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let mut master: &Master = &self.master;
-        loop {
-            match master.read(buf) {
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    let revents = wait(master, PollFlags::IN)?;
-                    if hung_up(revents) && !revents.contains(PollFlags::IN) {
-                        return Ok(0);
-                    }
-                }
-                Err(error) if is_the_end(&error) => return Ok(0),
-                read => return read,
-            }
-        }
+        // With no limit there is no time for nothing to come in.
+        self.read_until(buf, None)?
+            .ok_or_else(|| io::Error::other("a read with no limit gave up waiting"))
     }
 }
 
@@ -66,6 +92,26 @@ fn hung_up(revents: PollFlags) -> bool {
 // hang-up itself is what ends the write.
 fn ended() -> io::Error {
     io::Error::from_raw_os_error(Errno::IO.raw_os_error())
+}
+
+// As `wait`, and None where the limit passed with nothing ready. A
+// wait that a signal cuts short starts again with the whole limit:
+// whoever asks counts its own time.
+fn wait_within(
+    master: &Master,
+    ready: PollFlags,
+    limit: Duration,
+) -> io::Result<Option<PollFlags>> {
+    let limit = Timespec::try_from(limit).map_err(io::Error::other)?;
+    let mut fds = [PollFd::new(master, ready)];
+    loop {
+        match poll(&mut fds, Some(&limit)) {
+            Ok(0) => return Ok(None),
+            Ok(_) => return Ok(Some(fds[0].revents())),
+            Err(Errno::INTR) => {}
+            Err(errno) => return Err(errno.into()),
+        }
+    }
 }
 
 fn wait(master: &Master, ready: PollFlags) -> io::Result<PollFlags> {
