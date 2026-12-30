@@ -263,6 +263,41 @@ fn a_question_before_the_folder_drops_a_tab_that_waited() {
 }
 
 #[test]
+fn an_answer_after_the_first_prompt_opens_still_fills_the_line() {
+    let mut pane = Pane::new();
+    pane.writes(&in_folder("/work"));
+    pane.types("ls x");
+    let wanted = asks(&mut pane);
+    pane.writes(&opens());
+    assert!(is_told(&mut pane, &wanted, &["xyz"]));
+    assert_eq!(pane.text(), "ls xyz");
+}
+
+#[test]
+fn an_answer_before_the_first_prompt_opens_fills_the_line() {
+    let mut pane = Pane::new();
+    pane.writes(&in_folder("/work"));
+    pane.types("ls x");
+    let wanted = asks(&mut pane);
+    assert!(is_told(&mut pane, &wanted, &["xyz"]));
+    assert_eq!(pane.text(), "ls xyz");
+    pane.writes(&opens());
+    assert_eq!(pane.text(), "ls xyz");
+}
+
+#[test]
+fn a_tab_that_waited_is_answered_after_the_folder_and_the_first_prompt() {
+    let mut pane = Pane::new();
+    pane.types("ls x");
+    assert!(!tabs(&mut pane));
+    pane.writes(&in_folder("/work"));
+    let wanted = asked_once(&pane);
+    pane.writes(&opens());
+    assert!(is_told(&mut pane, &wanted, &["xyz"]));
+    assert_eq!(pane.text(), "ls xyz");
+}
+
+#[test]
 fn with_no_folder_said_only_a_whole_path_and_one_from_home_are_looked_for() {
     let mut pane = Pane::at_a_prompt();
     for (line, at) in [

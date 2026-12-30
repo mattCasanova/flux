@@ -6,7 +6,7 @@ use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers, Wheel};
 use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
-use flux_paneframe::{By, Facts, HiddenBytes, Reply};
+use flux_paneframe::{By, HiddenBytes};
 use flux_terminal::cells_of;
 use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, MenuKind, MenuStands, OpenMenu};
 
@@ -20,6 +20,7 @@ use crate::recalling::{Lent, Recalling};
 use crate::typing::Undoing;
 
 pub(crate) mod completes;
+mod learn;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -97,74 +98,6 @@ impl PaneBox {
     // Enter on, whatever was said of the box last.
     pub(crate) const fn has_keys(&self) -> bool {
         self.is_open && !self.handover.waits() && !self.shell_asks
-    }
-
-    // As a take said. A question has shown its words and reads a line
-    // with echo off; the line editor reads keys with canonical mode off.
-    pub(crate) fn learn(
-        &mut self,
-        facts: &Facts,
-        replies: Vec<Reply>,
-        asks_for_a_line: bool,
-        wrote: bool,
-    ) {
-        for reply in replies {
-            self.hears(&reply);
-        }
-        self.is_open = facts.box_is_open;
-        self.prompts_opened = facts.prompts_opened;
-        self.prompt_drawn = facts.prompt.is_some();
-        self.shell_asks = !self.prompt_drawn && asks_for_a_line && wrote;
-        if self.shell_asks {
-            self.waits_to_submit = false;
-        }
-        if self.folder != facts.folder {
-            self.folder.clone_from(&facts.folder);
-            self.completing.stop();
-        }
-        // Of a line typed ahead at a prompt nobody saw, the command has only
-        // now begun, and an ask due at the last prompt is not due at this.
-        if self.handover.is_at(facts.prompts_opened) {
-            self.keys = Keys::JustGone;
-            self.ask = Ask::None;
-            self.completing.stop();
-        }
-        self.note_who_has_the_keys();
-        if !self.is_open || self.prompts_opened == 0 || !self.handover.is_to_ask() {
-            self.ask = Ask::None;
-        } else if self.ask == Ask::None {
-            self.ask = Ask::Wanted;
-        } else {
-            // It is due already.
-        }
-    }
-
-    fn hears(&mut self, reply: &Reply) {
-        let Some(came) = self.handover.replied(reply) else {
-            log::debug!(
-                "the shell of {:?} replies to what was not sent, and it is dropped",
-                self.pane
-            );
-            return;
-        };
-        if came.is_taken {
-            self.input_box.is_taken();
-        }
-        if self.input_box.put_in_front(&came.in_front) || came.is_taken {
-            self.completing.stop();
-        }
-    }
-
-    fn note_who_has_the_keys(&mut self) {
-        if self.has_keys() {
-            self.keys = Keys::Here;
-            return;
-        }
-        self.stop_composing();
-        self.completing.stop();
-        if self.keys == Keys::Here {
-            self.keys = Keys::JustGone;
-        }
     }
 
     // The menu that is open has the key first, and here alone: what is no key of
