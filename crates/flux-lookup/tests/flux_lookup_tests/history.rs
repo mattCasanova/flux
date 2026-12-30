@@ -218,15 +218,19 @@ fn the_shells_file_is_read_the_way_the_shell_it_is_of_wrote_it() {
             folder: Some(home.folder()),
             shells: Some(home.written_by(wrote)),
         };
-        let worker = Worker::of(files);
         let first = if wrote == Wrote::Fish {
             "echo a\nb"
         } else {
             "echo a"
         };
-        assert_eq!(worker.finds_before(), [ran(first, 7)], "{wrote:?}");
-        adds(&home.shells(), new);
-        worker.asked.read_again();
-        assert_eq!(worker.finds_new(), [ran("make", 9)], "{wrote:?}");
+        // The worker's thread hands on what it logged, which is caught
+        // only once a `logged` has begun.
+        logging(|| {
+            let worker = Worker::of(files);
+            assert_eq!(worker.finds_before(), [ran(first, 7)], "{wrote:?}");
+            adds(&home.shells(), new);
+            worker.asked.read_again();
+            assert_eq!(worker.finds_new(), [ran("make", 9)], "{wrote:?}");
+        });
     }
 }
