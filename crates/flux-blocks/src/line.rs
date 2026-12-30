@@ -138,6 +138,39 @@ impl Line {
         self.text.chars().zip(spans)
     }
 
+    // The same from the character that holds the cell so many cells
+    // into the line, with none before it made: a line may be a
+    // million characters, and those of its text are passed over as
+    // bytes.
+    pub(crate) fn characters_from(&self, cells: usize) -> impl Iterator<Item = (char, Span)> {
+        let mut passed: usize = 0;
+        let mut whole: usize = 0;
+        let mut left = cells;
+        for span in &self.spans {
+            let in_span = span.characters * span.cells_each();
+            if left < in_span {
+                break;
+            }
+            left -= in_span;
+            passed += span.characters;
+            whole += 1;
+        }
+        let into = self
+            .spans
+            .get(whole)
+            .map_or(0, |span| left / span.cells_each());
+        let spans = self
+            .spans
+            .iter()
+            .skip(whole)
+            .enumerate()
+            .flat_map(move |(index, span)| {
+                let gone = if index == 0 { into } else { 0 };
+                iter::repeat_n(*span, span.characters - gone)
+            });
+        self.text.chars().skip(passed + into).zip(spans)
+    }
+
     // The next row of it. A wide character is one character of two
     // cells, and the blank after it is its second cell and no
     // character. One that is cut is a character of one cell, and

@@ -31,15 +31,46 @@ use crate::line::{Line, Span};
 #[must_use]
 pub fn wrap(line: &Line, width: u16) -> Vec<Row> {
     let width = usize::from(width.max(GridSize::LEAST_COLUMNS));
-    let mut rows = Vec::with_capacity(line.cells().div_ceil(width).max(1));
+    rows_of(line, line.characters(), width, usize::MAX)
+}
+
+// Some of the rows `wrap` gives of a line: as many as `count` from
+// its row `first`, the first being row nought. No row before them
+// is made, and none after: a view shows a few rows of a line that
+// may be a million characters, at every frame.
+pub(crate) fn wrap_rows(line: &Line, width: u16, first: usize, count: usize) -> Vec<Row> {
+    let in_all = rows_at(line, width);
+    if first >= in_all {
+        return Vec::new();
+    }
+    let from = line.characters_from(start_of(line, width, first));
+    let width = usize::from(width.max(GridSize::LEAST_COLUMNS));
+    rows_of(line, from, width, count.min(in_all - first))
+}
+
+// As many rows as `most` of the characters given, which start a row
+// of their line, and are the rest of it.
+fn rows_of<C>(line: &Line, characters: C, width: usize, most: usize) -> Vec<Row>
+where
+    C: Iterator<Item = (char, Span)>,
+{
+    // An edge left blank for a wide character makes more rows than
+    // this, and they are few.
+    let mut rows = Vec::with_capacity(most.min(line.cells().div_ceil(width).max(1)));
+    if most == 0 {
+        return rows;
+    }
     let mut cells = Vec::with_capacity(width.min(line.cells()));
-    for (character, span) in line.characters() {
+    for (character, span) in characters {
         if cells.len() + span.room_each() > width {
             if cells.len() < width {
                 cells.push(Cell::BLANK.of_kind(CellKind::EdgeSpacer));
             }
             let full = mem::replace(&mut cells, Vec::with_capacity(width));
             rows.push(Row::new(full).wrapping());
+            if rows.len() == most {
+                return rows;
+            }
         }
         let cell = Cell::new(character).styled(span.style());
         if span.is_wide() {
@@ -165,7 +196,7 @@ const fn first_on(span: Span, rows: usize, column: usize, width: usize) -> usize
 mod tests {
     use flux_cells::{Cell, CellKind, Row};
 
-    use super::{row_of, start_of, wrap};
+    use super::{row_of, start_of, wrap, wrap_rows};
     use crate::join::join;
     use crate::line::{Line, cells_in};
 
@@ -192,12 +223,8 @@ mod tests {
         line_with(runs, true)
     }
 
-    // What is counted is what `wrap` makes: every row's start, and
-    // the row of every cell, at each width a wide character does
-    // and does not fit a row's end at.
-    #[test]
-    fn a_rows_start_and_a_cells_row_are_counted_as_wrap_makes_them() {
-        let lines = [
+    fn lines() -> [Line; 7] {
+        [
             line(&[]),
             line(&[7]),
             line(&[0, 5]),
@@ -205,8 +232,37 @@ mod tests {
             line(&[1, 1, 1, 1, 6, 4]),
             line(&[12, 1, 12]),
             line_with(&[3, 2, 4, 3, 1], false),
-        ];
-        for one in &lines {
+        ]
+    }
+
+    // Some rows of a line are those rows of all of them, wherever
+    // they start and however many are asked for, past its end too.
+    #[test]
+    fn some_rows_of_a_line_are_those_rows_of_the_whole_wrap() {
+        for one in &lines() {
+            for width in 2..=9 {
+                let rows = wrap(one, width);
+                for first in 0..rows.len() + 2 {
+                    for count in 0..rows.len() + 2 {
+                        let from = first.min(rows.len());
+                        let to = (first + count).min(rows.len());
+                        assert_eq!(
+                            wrap_rows(one, width, first, count),
+                            rows.get(from..to).unwrap_or_default(),
+                            "width {width}, {count} from {first}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // What is counted is what `wrap` makes: every row's start, and
+    // the row of every cell, at each width a wide character does
+    // and does not fit a row's end at.
+    #[test]
+    fn a_rows_start_and_a_cells_row_are_counted_as_wrap_makes_them() {
+        for one in &lines() {
             for width in 2..=9 {
                 let rows = wrap(one, width);
                 let mut start: usize = 0;

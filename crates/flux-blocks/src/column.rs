@@ -11,7 +11,7 @@ use crate::strip::Strip;
 use crate::stuck::{Sticking, Stuck};
 use crate::through::Through;
 use crate::view_top::ViewTop;
-use crate::wrap::wrap;
+use crate::wrap::wrap_rows;
 
 // All there is to scroll through, as one column of rows at a
 // width, top first: every line kept, under the floor or not,
@@ -138,12 +138,12 @@ impl<'a> Column<'a> {
     // whose line has gone is at the oldest thing there is.
     #[must_use]
     pub fn in_view(&self, top: ViewTop, room: RowsTall) -> InView {
-        self.in_view_by(top, room, wrap)
+        self.in_view_by(top, room, wrap_rows)
     }
 
     fn in_view_by<W>(&self, top: ViewTop, room: RowsTall, mut wrapped: W) -> InView
     where
-        W: FnMut(&Line, u16) -> Vec<Row>,
+        W: FnMut(&Line, u16, usize, usize) -> Vec<Row>,
     {
         let foot = RowsDown::from(room);
         let mut view = InView::default();
@@ -182,9 +182,9 @@ impl<'a> Column<'a> {
             let from = view.rows.len();
             match self.chunks.chunk(index) {
                 Chunk::Kept(line) => {
-                    let of_line = wrapped(line, self.chunks.width());
-                    down = down.and(RowsDown::of_rows(of_line.len()));
-                    view.rows.extend(of_line.into_iter().skip(off).take(left));
+                    down = down.and(RowsDown::of_rows(self.chunks.rows_in(index)));
+                    view.rows
+                        .extend(wrapped(line, self.chunks.width(), off, left));
                 }
                 Chunk::Under(under, row) => {
                     down = down.and(RowsDown::of_rows(1));
@@ -210,7 +210,7 @@ impl<'a> Column<'a> {
     // for a hundred thousand lines.
     fn stuck<W>(&self, at: &At, wrapped: &mut W) -> Option<Stuck>
     where
-        W: FnMut(&Line, u16) -> Vec<Row>,
+        W: FnMut(&Line, u16, usize, usize) -> Vec<Row>,
     {
         let mut sticking = Sticking::in_the_block_of(self.prompt_before(at.chunk));
         let reach = RowsDown::from(self.strip).and(RowsDown::of_rows(1));
@@ -242,10 +242,10 @@ impl<'a> Column<'a> {
     // The first row of the line so numbered, where it is there still.
     fn first_row<W>(&self, line: usize, wrapped: &mut W) -> Option<Row>
     where
-        W: FnMut(&Line, u16) -> Vec<Row>,
+        W: FnMut(&Line, u16, usize, usize) -> Vec<Row>,
     {
         match self.chunks.chunk(self.chunks.beginning(line)?) {
-            Chunk::Kept(line) => wrapped(line, self.chunks.width()).into_iter().next(),
+            Chunk::Kept(line) => wrapped(line, self.chunks.width(), 0, 1).pop(),
             Chunk::Under(_, row) => Some(row.clone()),
             Chunk::End => None,
         }
@@ -447,7 +447,7 @@ mod tests {
     use crate::in_view::InView;
     use crate::scrollback::Scrollback;
     use crate::view_top::ViewTop;
-    use crate::wrap::wrap;
+    use crate::wrap::wrap_rows;
 
     fn numbered(lines: usize) -> Scrollback {
         let mut kept = Scrollback::new(lines);
@@ -460,9 +460,10 @@ mod tests {
 
     fn wrapped_for(column: &Column<'_>, top: ViewTop, rows: usize) -> (usize, InView) {
         let mut wrapped: usize = 0;
-        let view = column.in_view_by(top, RowsTall::of_rows(rows), |line, width| {
+        let shown = RowsTall::of_rows(rows);
+        let view = column.in_view_by(top, shown, |line, width, first, count| {
             wrapped += 1;
-            wrap(line, width)
+            wrap_rows(line, width, first, count)
         });
         (wrapped, view)
     }
