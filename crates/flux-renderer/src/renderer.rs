@@ -195,6 +195,9 @@ impl Renderer {
         self.render(&mut encoder, &view, background);
         self.queue.submit(std::iter::once(encoder.finish()));
         frame.present();
+        // The moment a frame leaves Flux for the screen: what
+        // `scripts/perf-typing.sh` times a key to.
+        log::trace!("a frame presented");
     }
 
     // Draws exactly what `draw` would, into a texture that is read back

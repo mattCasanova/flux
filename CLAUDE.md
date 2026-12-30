@@ -128,6 +128,9 @@ rule was meant to change.
 - No screen captures and no fake keys or clicks. What is drawn is
   checked by Matt looking, by a pixel test, or by a PNG from an example.
   A test drives `Router`: it hands in `Input`s and reads the `DrawList`.
+  One exception (Matt, 2026-12-28): `scripts/perf-typing.sh` posts keys
+  to the Flux it starts and to no other program, to time a key to its
+  frame. No test does.
 - All work is in this checkout, built in its own `target/`. No copy of
   the source, no scratch crate (Matt, 2026-12-23).
 - One agent, on the main checkout. No worktrees, no parallel agents, no
@@ -167,6 +170,8 @@ outside the sandbox), `tab_time` (`flux-lookup`), `lift_time`
 three with `--release`. `scripts/perf-core.sh` runs `feed_time` on
 the three floods and counts its instructions: a change to how a
 terminal reads is measured there first, with no window.
+`scripts/perf-typing.sh` times a key to the frame that shows its
+letter, from Flux's own log, at a prompt and in a program.
 
 - The hooks live in `.githooks`, turned on with
   `git config core.hooksPath .githooks`. Pre-commit runs
