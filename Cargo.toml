@@ -101,6 +101,15 @@ flux-testpty = { path = "crates/flux-testpty" }
 [profile.release]
 overflow-checks = true
 
+# Flux's own code alone. The crates Flux uses are built as their
+# authors build and ship them, with no check: the terminal library
+# does a sum or two for every character it reads, and the checks on
+# those cost a flood of long lines 15% of its time. An index out of
+# range is still caught there, so a wrong number cannot reach memory
+# (Matt, 2026-12-30).
+[profile.release.package."*"]
+overflow-checks = false
+
 # Every lint is as strict as it can be without two lints asking for
 # opposite things. Each one left off is named, with why. The checks
 # (`scripts/check.sh`, the pre-commit hook) turn every warning into an
