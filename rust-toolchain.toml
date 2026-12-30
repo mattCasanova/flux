@@ -3,5 +3,8 @@
 # commit, after the checks pass on the new version.
 [toolchain]
 channel = "1.100.1"
-components = ["rustfmt", "clippy"]
+# llvm-tools is for `scripts/build-trained.sh`, which merges counts
+# with the compiler's own `llvm-profdata`: the system's is another
+# version and cannot read them.
+components = ["rustfmt", "clippy", "llvm-tools"]
 targets = ["x86_64-unknown-linux-gnu"]
