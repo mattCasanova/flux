@@ -15,7 +15,7 @@ set -euo pipefail
 # What would share the machine's cores with Flux and slow it.
 busy="cargo rustc xcodebuild"
 # The tests perf-reads.sh writes, in the order of the columns kept.
-reads="grid short-lines colored long-lines vtebench-dense_cells vtebench-medium_cells \
+reads="grid short-lines colored long-lines line-writes vtebench-dense_cells vtebench-medium_cells \
 vtebench-scrolling vtebench-scrolling_bottom_region vtebench-scrolling_bottom_small_region \
 vtebench-scrolling_fullscreen vtebench-scrolling_top_region vtebench-scrolling_top_small_region \
 vtebench-sync_medium_cells vtebench-unicode after-MB"

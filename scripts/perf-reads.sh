@@ -28,6 +28,14 @@ for test in short-lines colored long-lines; do
     echo "$test $best" >>"$out.part"
     echo "$test-written $written" >>"$out.part"
 done
+# The short lines again, each a write of its own, as a program that
+# prints to a terminal a line at a time hands them over.
+best=''
+for _ in 1 2 3; do
+    read -r took _ < <("$here/perf-timed.pl" seq 1 2000000)
+    if [ -z "$best" ] || [ "$took" -lt "$best" ]; then best=$took; fi
+done
+echo "line-writes $best" >>"$out.part"
 "$vtebench/target/release/vtebench" --silent --max-secs 2 --benchmarks "$vtebench/benchmarks" --dat "$work/dat"
 # A column a test and a row a sample: the mean of each column.
 awk 'NR == 1 { for (i = 1; i <= NF; i++) name[i] = $i; next }

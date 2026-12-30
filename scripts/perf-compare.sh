@@ -4,7 +4,7 @@
 # terminal not started here, run perf-reads.sh in it by hand.
 set -euo pipefail
 
-wait_seconds=150
+wait_seconds=240
 cd "$(git rev-parse --show-toplevel)"
 out=${1:?"perf-compare: name the folder to write to"}
 source scripts/perf-common.sh
