@@ -102,6 +102,9 @@ commit=$(git rev-parse --short HEAD)
 say "Flux $commit"
 
 cargo build --release --locked || fail "Flux did not build"
+# The trained Flux is built anew each night, so its row is of
+# tonight's commit and never of an older one left in its folder.
+scripts/build-trained.sh || fail "the trained Flux did not build"
 scripts/perf.sh "$night/$machine.csv" || fail "perf.sh failed"
 PERF_RESULTS=$night/$machine-scenes.csv scripts/perf-scenes.sh || fail "the quick scenes failed"
 PERF_RESULTS=$night/$machine-scenes.csv scripts/perf-scenes.sh soak rest || fail "the slow scenes failed"
