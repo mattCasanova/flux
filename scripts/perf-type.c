@@ -42,6 +42,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (!CGPreflightPostEventAccess()) {
+        // Asked once, so that macOS shows its own question and lists
+        // what started this under Accessibility, where a person can
+        // allow it: without the asking there is nothing there to allow.
+        CGRequestPostEventAccess();
         fprintf(stderr, "perf-type: macOS does not let this post keys: allow what started it under "
                         "System Settings, Privacy & Security, Accessibility\n");
         return 3;
