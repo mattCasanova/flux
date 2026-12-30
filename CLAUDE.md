@@ -162,8 +162,11 @@ cargo run -p flux-engine --example picture -- target/pictures/tabs.png tabs
 ```
 
 Other examples: `rail` and `settings` (`flux-views`), `prompt` (`flux-shellsession`,
-outside the sandbox), `tab_time` (`flux-lookup`) and `lift_time`
-(`flux-screenbuffer`), the last two with `--release`.
+outside the sandbox), `tab_time` (`flux-lookup`), `lift_time`
+(`flux-screenbuffer`) and `feed_time` (`flux-terminal`), the last
+three with `--release`. `scripts/perf-core.sh` runs `feed_time` on
+the three floods and counts its instructions: a change to how a
+terminal reads is measured there first, with no window.
 
 - The hooks live in `.githooks`, turned on with
   `git config core.hooksPath .githooks`. Pre-commit runs

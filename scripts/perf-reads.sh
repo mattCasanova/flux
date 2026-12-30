@@ -10,9 +10,7 @@ vtebench=${VTEBENCH:-$HOME/src/vtebench}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-seq 1 2000000 >"$work/short-lines"
-perl -e 'for my $n (1 .. 200000) { print map({ sprintf "\e[%d;38;5;%dmword%d ", $_ % 2, ($n * 7 + $_ * 31) % 256, $_ } 1 .. 8), "\e[0m\n" }' >"$work/colored"
-perl -e 'for my $n (1 .. 5000) { print substr("$n the quick brown fox " x 250, 0, 5000), "\n" }' >"$work/long-lines"
+"$(dirname "$0")/perf-floods.sh" "$work"
 
 echo "grid $(stty size </dev/tty | tr ' ' x)" >"$out.part"
 sleep 3
