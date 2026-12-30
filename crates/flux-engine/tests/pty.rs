@@ -42,10 +42,10 @@ use flux_engine::{
     EngineShell, FaceNamed, Handed, MakeShell, MarkedShells, News, NoShell, PaneRules, PathsAsked,
     Router, ShellSessions, ShellStart, ShellToStart, StateStart, Wake, WindowShape,
 };
-use flux_history::Entry;
+use flux_history::{Entry, Wrote};
 use flux_input::{Input, Key, KeyInput, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::{Action, Keymap};
-use flux_lookup::{Found, HistoryFiles, HistoryWorker, LookupWorker, list};
+use flux_lookup::{Found, HistoryFiles, HistoryWorker, LookupWorker, ShellsHistory, list};
 use flux_math::{Padding, PixelSize, Point, Scale, Size};
 use flux_mux::{PaneId, Tab};
 use flux_paneframe::BranchTold;
@@ -1773,9 +1773,10 @@ fn up_over_a_real_zsh_gives_the_commands_of_its_file_and_what_ran_since_once() {
     fs::write(&shells, ": 100:0;echo oldest\n: 200:0;echo before\n").expect("its history");
     // Its wake hands on what is logged, which must be caught by then.
     let (ran, lines) = logged_by(|| {
+        let (file, wrote) = (shells.clone(), Wrote::Zsh);
         let files = HistoryFiles {
             folder: Some(home.join("share")),
-            shells: Some(shells.clone()),
+            shells: Some(ShellsHistory { file, wrote }),
         };
         let (tell, found) = channel();
         let worker = HistoryWorker::start(files, move |read| {

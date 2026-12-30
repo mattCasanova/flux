@@ -1,18 +1,24 @@
+mod bash_file;
 mod constants;
 mod entry;
+mod fish_file;
 mod history;
 mod lines;
 mod merge;
 mod own_file;
 mod runs;
 mod search;
+mod shells_file;
 mod zsh_file;
 
+pub use bash_file::of_bash;
 pub use constants::{ENDS_A_CUT_LINE, MOST_COMMAND_BYTES, MOST_COMMANDS};
 pub use entry::Entry;
+pub use fish_file::of_fish;
 pub use history::History;
 pub use lines::Begins;
 pub use merge::Merge;
 pub use own_file::{of_flux, own_line};
 pub use search::{ago, holding};
-pub use zsh_file::{OfZsh, of_zsh};
+pub use shells_file::{OfShell, Wrote, of_shell};
+pub use zsh_file::of_zsh;

@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 
 use flux_file::{AppendError, append_private};
-use flux_history::{ENDS_A_CUT_LINE, Entry, Merge, of_flux, of_zsh, own_line};
+use flux_history::{ENDS_A_CUT_LINE, Entry, Merge, Wrote, of_flux, of_shell, own_line};
 
 use crate::constants::{HISTORY_THREAD, LAST_WRITES, OWN_FILE, OWN_NAME, SHELLS_NAME};
 use crate::fault::{Fault, Said};
@@ -36,8 +36,21 @@ impl Debug for HistoryWorker {
 pub struct HistoryFiles {
     // The folder of what Flux keeps for the person, where there is one.
     pub folder: Option<PathBuf>,
-    // The shell's own file, where it is known: zsh's.
-    pub shells: Option<PathBuf>,
+    // The shell's own file, where it is known.
+    pub shells: Option<ShellsHistory>,
+}
+
+// A shell's own file of the commands it ran, and which shell wrote it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ShellsHistory {
+    pub file: PathBuf,
+    pub wrote: Wrote,
+}
+
+impl Debug for ShellsHistory {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("hidden")
+    }
 }
 
 impl Debug for HistoryFiles {
@@ -211,7 +224,7 @@ fn with_its_cause(error: &AppendError) -> String {
 }
 
 struct ShellsFile {
-    file: Option<PathBuf>,
+    file: Option<ShellsHistory>,
     seen: Option<Stamp>,
 }
 
@@ -219,16 +232,16 @@ impl ShellsFile {
     // None where there is nothing new, or no such file: a shell that never
     // saved a command has none.
     fn read_if_changed(&mut self, said: &mut Said) -> Option<Vec<Entry>> {
-        let file = self.file.as_deref()?;
+        let ShellsHistory { file, wrote } = self.file.as_ref()?;
         let (EndOfFile { bytes, begins }, stamp) = read(file, self.seen, said, SHELLS_NAME)?;
         self.seen = Some(stamp);
-        let of_zsh = of_zsh(&bytes, begins);
-        if of_zsh.is_damaged {
+        let of_the_shell = of_shell(*wrote, &bytes, begins);
+        if of_the_shell.is_damaged {
             said.once(&format!(
                 "{SHELLS_NAME} is damaged in places, and is read as far as it can be"
             ));
         }
-        Some(of_zsh.entries)
+        Some(of_the_shell.entries)
     }
 }
 

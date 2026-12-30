@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use flux_history::Entry;
-use flux_lookup::{Found, HistoryFiles, HistoryWorker};
+use flux_history::{Entry, Wrote};
+use flux_lookup::{Found, HistoryFiles, HistoryWorker, ShellsHistory};
 use flux_testdir::Scratch;
 use flux_testlog::{Line, logged_here};
 
@@ -36,6 +36,18 @@ impl Home {
         self.test.path().join(".zsh_history")
     }
 
+    // The shell's file, as one zsh wrote.
+    pub(crate) fn of_zsh(&self) -> ShellsHistory {
+        self.written_by(Wrote::Zsh)
+    }
+
+    pub(crate) fn written_by(&self, wrote: Wrote) -> ShellsHistory {
+        ShellsHistory {
+            file: self.shells(),
+            wrote,
+        }
+    }
+
     pub(crate) fn with_own(self, text: &str) -> Self {
         fs::create_dir_all(self.folder()).expect("a folder");
         fs::write(self.own(), text).expect("a file");
@@ -50,7 +62,7 @@ impl Home {
     pub(crate) fn worker(&self) -> Worker {
         let files = HistoryFiles {
             folder: Some(self.folder()),
-            shells: Some(self.shells()),
+            shells: Some(self.of_zsh()),
         };
         Worker::of(files)
     }

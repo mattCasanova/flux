@@ -61,9 +61,21 @@ pub(crate) const BASH_FILES: [(&str, &str); 3] = [
 // shell above left is taken out.
 pub(crate) const BASH_SAID: [&str; 2] = ["FLUX_BASH_LOGIN", "FLUX_BASH_ENV"];
 
-// Where zsh keeps its history, in the home folder, where nothing names
-// another file.
+// Where zsh and bash keep their histories: the file this names, or each
+// one's own in the home folder.
+pub(crate) const HISTFILE: &str = "HISTFILE";
 pub(crate) const ZSH_HISTORY: &str = ".zsh_history";
+pub(crate) const BASH_HISTORY: &str = ".bash_history";
+
+// fish keeps its own in the folder of a person's data, on a Mac too:
+// `fish/` there, and a file named for the session, `fish_history` for the
+// usual one. `fish_history` is also the variable that names the session.
+pub(crate) const DATA_HOME: &str = "XDG_DATA_HOME";
+pub(crate) const USUAL_DATA: &str = ".local/share";
+pub(crate) const FISH_DATA: &str = "fish";
+pub(crate) const FISH_HISTORY: &str = "_history";
+pub(crate) const FISH_SESSION: &str = "fish_history";
+pub(crate) const FISH_USUAL_SESSION: &str = "default";
 
 // The two keys the script binds in every keymap, for Flux alone to send.
 // Each is a CSI sequence of private parameters (`=`), which no terminal

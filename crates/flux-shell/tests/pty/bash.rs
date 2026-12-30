@@ -4,8 +4,13 @@
 
 use std::time::Duration;
 
+use std::fs;
+use std::path::Path;
+
 use flux_blocks::{Block, CommandLine, End, Run};
+use flux_history::{Begins, Entry, of_bash};
 use flux_marks::ShellMark;
+use flux_shell::{WrittenBy, history_file};
 use flux_terminal::Prompt;
 use flux_testpty::{Bash, bashes};
 
@@ -748,4 +753,34 @@ fn a_shell_that_takes_an_unset_variable_for_an_error_has_none_of_fluxs() {
             assert!(wrong.is_empty(), "{which:?}: {wrong:?}");
         },
     );
+}
+
+// The whole way: the file a real bash wrote as it ended is where Flux
+// looks for one, and its commands are read back with their times. A
+// login bash since 4 is started in a mode that keeps another file, which
+// Flux's startup file puts right.
+#[test]
+fn what_a_bash_wrote_in_its_own_history_is_found_and_read_back() {
+    let keeps_times = "PS1='theirs> '\nHISTTIMEFORMAT='%s '\n";
+    let files = [(".bashrc", keeps_times), (".bash_profile", keeps_times)];
+    for login in [false, true] {
+        each_started(&files, login, |mut bash, which| {
+            bash.run("echo kept");
+            bash.submit("echo sent by the box");
+            bash.send("exit\r");
+            bash.until_ended();
+
+            let found = history_file(&which.program, Some(&bash.home()), |_| None);
+            let found = found.expect("bash has one");
+            assert_eq!(found.written_by, WrittenBy::Bash);
+            let bytes = fs::read(&found.path).expect("the file bash wrote");
+            let read = of_bash(&bytes, Begins::AtTheStart);
+            let ran: Vec<&str> = read.iter().map(Entry::command).collect();
+            let wanted = ["echo kept", "echo sent by the box", "exit"];
+            assert_eq!(ran, wanted, "{which:?}, login: {login}");
+            assert!(read.iter().all(|entry| entry.at().is_some()), "{which:?}");
+            let others: &Path = &bash.home().join(".sh_history");
+            assert!(!others.exists(), "{which:?}, login: {login}");
+        });
+    }
 }

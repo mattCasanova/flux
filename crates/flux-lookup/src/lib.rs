@@ -9,7 +9,7 @@ mod questions;
 
 pub use constants::MOST_COUNTED;
 pub use entry::{Entry, What, look_at};
-pub use history_worker::{Found, HistoryFiles, HistoryWorker};
+pub use history_worker::{Found, HistoryFiles, HistoryWorker, ShellsHistory};
 pub use listing::{Listing, Unlisted, list};
 pub use lookup_worker::LookupWorker;
 pub use questions::Questions;

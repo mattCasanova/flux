@@ -1,17 +1,19 @@
 use std::env;
 use std::error::Error;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use flux_config::Config;
 use flux_git::Git;
+use flux_history::Wrote;
 use flux_keys::Keymap;
-use flux_lookup::HistoryFiles;
+use flux_lookup::{HistoryFiles, ShellsHistory};
+use flux_shell::{HistoryFile, WrittenBy};
 use flux_window::{MenuConfig, WindowConfig};
 
 use crate::constants::{
-    APP_NAME, FOLDER, HISTFILE_VARIABLE, LOG, ON_A_MAC, SCRIPTS_FOLDER, VERSION, ZDOTDIR_VARIABLE,
+    APP_NAME, FOLDER, LOG, ON_A_MAC, SCRIPTS_FOLDER, VERSION, ZDOTDIR_VARIABLE,
 };
 use crate::engine::{Engine, Settled};
 use crate::marked_shells::MarkedShells;
@@ -95,13 +97,24 @@ where
     MarkedShells::of(&shell.program, &state.join(SCRIPTS_FOLDER), zdotdir)
 }
 
-// The same. The file is not opened here.
-fn shells_history<V>(shell: &ShellToStart, home: Option<&Path>, variable: V) -> Option<PathBuf>
+// The same. The file is not opened here. Each shell writes its own way,
+// and whoever reads the file is told whose it is.
+fn shells_history<V>(
+    shell: &ShellToStart,
+    home: Option<&Path>,
+    variable: V,
+) -> Option<ShellsHistory>
 where
     V: Fn(&str) -> Option<OsString>,
 {
-    let named = variable(HISTFILE_VARIABLE);
-    flux_shell::history_file(&shell.program, named.as_deref(), home)
+    let HistoryFile { path, written_by } =
+        flux_shell::history_file(&shell.program, home, variable)?;
+    let wrote = match written_by {
+        WrittenBy::Zsh => Wrote::Zsh,
+        WrittenBy::Bash => Wrote::Bash,
+        WrittenBy::Fish => Wrote::Fish,
+    };
+    Some(ShellsHistory { file: path, wrote })
 }
 
 fn window_config(config: &Config, keymap: Keymap) -> WindowConfig {
@@ -131,6 +144,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use flux_config::{Config, Terminal};
+    use flux_history::Wrote;
     use flux_keys::{Keymap, OptionAsAlt};
     use flux_shell::Known;
     use flux_terminal::TerminalSetup;
@@ -191,8 +205,45 @@ mod tests {
             let found = shells_history(&shell, Some(Path::new("/home/me")), |name| {
                 named.filter(|_| name == "HISTFILE").map(OsString::from)
             });
-            assert_eq!(found.as_deref(), Some(Path::new(file)));
+            let found = found.expect("zsh has one");
+            assert_eq!(
+                (found.file.as_path(), found.wrote),
+                (Path::new(file), Wrote::Zsh)
+            );
         }
+    }
+
+    // Each shell writes its file its own way: whoever reads it is told
+    // which wrote it, by the program a pane starts.
+    #[test]
+    fn the_shells_history_is_said_to_be_written_by_the_shell_that_is_started() {
+        for (program, file, wrote) in [
+            ("/bin/bash", "/home/me/.bash_history", Wrote::Bash),
+            (
+                "/usr/bin/fish",
+                "/home/me/.local/share/fish/fish_history",
+                Wrote::Fish,
+            ),
+        ] {
+            let shell = ShellToStart {
+                program: PathBuf::from(program),
+                login: true,
+            };
+            let found = shells_history(&shell, Some(Path::new("/home/me")), |_| None);
+            let found = found.expect("it has one");
+            assert_eq!(
+                (found.file.as_path(), found.wrote),
+                (Path::new(file), wrote)
+            );
+        }
+        let plain = ShellToStart {
+            program: PathBuf::from("/bin/sh"),
+            login: true,
+        };
+        assert_eq!(
+            shells_history(&plain, Some(Path::new("/home/me")), |_| None),
+            None
+        );
     }
 
     #[test]

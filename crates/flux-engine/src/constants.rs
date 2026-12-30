@@ -33,8 +33,6 @@ pub(crate) const SEARCH_PATH_VARIABLE: &str = "PATH";
 // Where a person has zsh read their startup files, if not in their
 // home.
 pub(crate) const ZDOTDIR_VARIABLE: &str = "ZDOTDIR";
-// The file a shell keeps its history in, where the person exports it.
-pub(crate) const HISTFILE_VARIABLE: &str = "HISTFILE";
 // Under Flux's state folder: the files its shells read as they
 // start.
 pub(crate) const SCRIPTS_FOLDER: &str = "shell";

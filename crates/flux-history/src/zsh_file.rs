@@ -1,31 +1,13 @@
-use std::fmt::{self, Debug, Formatter};
-
 use crate::constants::{HIDDEN_LAST, META, TURNED};
 use crate::entry::Entry;
 use crate::lines::{Begins, timed, whole};
-
-// What zsh's file holds, oldest first.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct OfZsh {
-    pub entries: Vec<Entry>,
-    // A byte was marked as hidden that zsh hides none by. The mark is left
-    // out, and what is after it is kept as it is: a line's end above all, so
-    // that two commands do not become one.
-    pub is_damaged: bool,
-}
-
-// Not how many there are, either.
-impl Debug for OfZsh {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("hidden")
-    }
-}
+use crate::shells_file::OfShell;
 
 // With `EXTENDED_HISTORY` a line is `: <when>:<seconds it took>;<command>`,
 // and without it the command alone. One of several lines has a backslash at
 // the end of each but its last.
 #[must_use]
-pub fn of_zsh(bytes: &[u8], begins: Begins) -> OfZsh {
+pub fn of_zsh(bytes: &[u8], begins: Begins) -> OfShell {
     let (bytes, is_damaged) = unhidden(bytes);
     let mut entries = Vec::new();
     let mut command: Vec<u8> = Vec::new();
@@ -43,7 +25,7 @@ pub fn of_zsh(bytes: &[u8], begins: Begins) -> OfZsh {
             None => Entry::of(whole_command, None),
         });
     }
-    OfZsh {
+    OfShell {
         entries,
         is_damaged,
     }

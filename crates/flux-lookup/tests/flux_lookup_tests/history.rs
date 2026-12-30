@@ -2,6 +2,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::time::{Duration, Instant};
 
+use flux_history::Wrote;
 use flux_lookup::{Found, HistoryFiles, HistoryWorker};
 use flux_testlog::logged;
 
@@ -120,7 +121,7 @@ fn nothing_printed_says_a_path_or_a_command_or_how_many_there_are() {
     let home = Home::new().with_own(": 1:0;secret\n");
     let files = HistoryFiles {
         folder: Some(home.folder()),
-        shells: Some(home.shells()),
+        shells: Some(home.of_zsh()),
     };
     assert_eq!(format!("{files:?}"), "hidden");
     logging(|| {
@@ -141,7 +142,7 @@ fn a_command_kept_only_after_the_file_was_asked_for_is_not_told_of_as_new() {
     let (tell, told) = std::sync::mpsc::channel();
     let files = HistoryFiles {
         folder: Some(home.folder()),
-        shells: Some(home.shells()),
+        shells: Some(home.of_zsh()),
     };
     let worker = HistoryWorker::start(files, move |found| {
         tell.send(found).expect("the test listens");
@@ -197,4 +198,35 @@ fn with_no_folder_and_no_shells_file_there_is_nothing_to_read_or_keep() {
     worker.asked.keep(entry("ls", 1));
     worker.asked.read_again();
     assert_eq!(worker.ends(), 0);
+}
+
+// Each shell writes its own way, and the worker reads a file the way
+// its shell wrote it: what zsh would take for three commands is one of
+// fish's, and bash's line of a time is no command.
+#[test]
+fn the_shells_file_is_read_the_way_the_shell_it_is_of_wrote_it() {
+    for (wrote, file, new) in [
+        (
+            Wrote::Fish,
+            "- cmd: echo a\\nb\n  when: 7\n  paths:\n    - b\n",
+            "- cmd: make\n  when: 9\n",
+        ),
+        (Wrote::Bash, "#7\necho a\n", "#9\nmake\n"),
+    ] {
+        let home = Home::new().with_shells(file);
+        let files = HistoryFiles {
+            folder: Some(home.folder()),
+            shells: Some(home.written_by(wrote)),
+        };
+        let worker = Worker::of(files);
+        let first = if wrote == Wrote::Fish {
+            "echo a\nb"
+        } else {
+            "echo a"
+        };
+        assert_eq!(worker.finds_before(), [ran(first, 7)], "{wrote:?}");
+        adds(&home.shells(), new);
+        worker.asked.read_again();
+        assert_eq!(worker.finds_new(), [ran("make", 9)], "{wrote:?}");
+    }
 }

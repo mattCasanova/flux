@@ -959,6 +959,7 @@ dependencies = [
  "flux-blocks",
  "flux-cells",
  "flux-color",
+ "flux-history",
  "flux-keys",
  "flux-marks",
  "flux-math",

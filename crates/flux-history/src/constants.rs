@@ -30,6 +30,17 @@ pub(crate) const META: u8 = 0x83;
 pub(crate) const HIDDEN_LAST: u8 = 0xa2;
 pub(crate) const TURNED: u8 = 0x20;
 
+// Before the seconds of a line of bash's file that says when the next ran.
+pub(crate) const BASH_TIME: &[u8] = b"#";
+
+// What begins a command's line in fish's file, and the line under it that
+// says when it ran. In a command a newline is the two bytes `\n`, and a
+// backslash is two of itself.
+pub(crate) const FISH_COMMAND: &[u8] = b"- cmd: ";
+pub(crate) const FISH_WHEN: &[u8] = b"  when: ";
+pub(crate) const FISH_ESCAPE: u8 = b'\\';
+pub(crate) const FISH_NEWLINE: u8 = b'n';
+
 // In seconds. The old Flux's month and year.
 pub(crate) const MINUTE: u64 = 60;
 pub(crate) const HOUR: u64 = 60 * MINUTE;

@@ -1,8 +1,8 @@
-use flux_history::{Begins, OfZsh, of_zsh};
+use flux_history::{Begins, OfShell, of_zsh};
 
 use crate::helpers::{Ran, said};
 
-fn whole(file: &[u8]) -> OfZsh {
+fn whole(file: &[u8]) -> OfShell {
     of_zsh(file, Begins::AtTheStart)
 }
 
@@ -80,5 +80,5 @@ fn what_is_left_of_the_first_command_is_no_command_where_the_bytes_begin_anywher
     let read = of_zsh(file, Begins::Anywhere);
     assert_eq!(said(&read.entries), [("ls", Some(5))]);
     assert_eq!(whole(file).entries.len(), 2);
-    assert_eq!(of_zsh(b"m -rf\\\n", Begins::Anywhere), OfZsh::default());
+    assert_eq!(of_zsh(b"m -rf\\\n", Begins::Anywhere), OfShell::default());
 }

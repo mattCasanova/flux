@@ -3,8 +3,12 @@
 
 use std::time::Duration;
 
+use std::fs;
+
 use flux_blocks::{Block, CommandLine, End, Run};
+use flux_history::{Begins, Entry, of_fish};
 use flux_marks::ShellMark;
+use flux_shell::{WrittenBy, history_file};
 use flux_terminal::Prompt;
 
 use crate::running::{HOW, How, Shell, is_end};
@@ -414,4 +418,26 @@ fn a_login_fish_reads_the_persons_config_and_then_fluxs_script() {
         fish.told_since(3),
         ["C status is-login; and echo login $theirs", "D 0", "A", "B"]
     );
+}
+
+// The whole way: the file a real fish wrote is where Flux looks for one,
+// and its commands are read back with their times.
+#[test]
+fn what_a_fish_wrote_in_its_own_history_is_found_and_read_back() {
+    let (Some(mut fish), Some(program)) = (at_a_prompt(QUIET), flux_testpty::fish()) else {
+        return;
+    };
+    fish.run("echo kept");
+    fish.submit("echo sent by the box");
+    fish.send("exit\r");
+    fish.until_ended();
+
+    let found = history_file(&program, Some(&fish.home()), |_| None);
+    let found = found.expect("fish has one");
+    assert_eq!(found.written_by, WrittenBy::Fish);
+    let bytes = fs::read(&found.path).expect("the file fish wrote");
+    let read = of_fish(&bytes, Begins::AtTheStart);
+    let ran: Vec<&str> = read.iter().map(Entry::command).collect();
+    assert_eq!(ran[..2], ["echo kept", "echo sent by the box"], "{ran:?}");
+    assert!(read.iter().all(|entry| entry.at().is_some()));
 }

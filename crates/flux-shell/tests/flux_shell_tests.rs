@@ -10,7 +10,7 @@ use std::convert::Infallible;
 
 use flux_keys::paste_bytes;
 use flux_shell::{
-    Chosen, Known, Launch, LaunchError, LineKeys, Marks, NotNamed, ScriptFile, Scripts,
+    Chosen, Known, Launch, LaunchError, LineKeys, Marks, NotNamed, ScriptFile, Scripts, WrittenBy,
     WrittenScripts, choose, history_file, launch, sends_marks,
 };
 
@@ -823,24 +823,74 @@ fn a_shell_whose_name_is_not_text_is_chosen_and_named_as_it_is() {
 }
 
 #[test]
-fn a_zshs_history_is_where_histfile_says_or_in_the_home_folder_and_no_other_shells_is_known() {
+fn a_zshs_or_a_bashs_history_is_where_histfile_says_or_in_the_home_folder() {
     use std::os::unix::ffi::OsStrExt as _;
 
     let of = |shell: &str, named: Option<&[u8]>, home: Option<&str>| {
-        history_file(
-            Path::new(shell),
-            named.map(OsStr::from_bytes),
-            home.map(Path::new),
-        )
+        let found = history_file(Path::new(shell), home.map(Path::new), |name| {
+            named
+                .filter(|_| name == "HISTFILE")
+                .map(|named| OsStr::from_bytes(named).to_owned())
+        });
+        found.map(|found| found.path)
     };
     let home = Some("/home/me");
-    let usual = Some(PathBuf::from("/home/me/.zsh_history"));
-    assert_eq!(of("/bin/zsh", None, home), usual);
-    assert_eq!(of("/bin/zsh", Some(b""), home), usual);
-    let not_text = Some(PathBuf::from(OsStr::from_bytes(b"/data/\xff")));
-    assert_eq!(of("/bin/zsh", Some(b"/data/\xff"), home), not_text);
-    assert_eq!(of("/bin/zsh", Some(b"/data/\xff"), None), not_text);
-    assert_eq!(of("/bin/zsh", Some(b"here"), home), None);
-    assert_eq!(of("/bin/zsh", None, None), None);
-    assert_eq!(of("/bin/bash", Some(b"/data/history"), home), None);
+    for (shell, its_own) in [("/bin/zsh", ".zsh_history"), ("/bin/bash", ".bash_history")] {
+        let usual = Some(Path::new("/home/me").join(its_own));
+        assert_eq!(of(shell, None, home), usual);
+        assert_eq!(of(shell, Some(b""), home), usual);
+        let not_text = Some(PathBuf::from(OsStr::from_bytes(b"/data/\xff")));
+        assert_eq!(of(shell, Some(b"/data/\xff"), home), not_text);
+        assert_eq!(of(shell, Some(b"/data/\xff"), None), not_text);
+        assert_eq!(of(shell, Some(b"here"), home), None);
+        assert_eq!(of(shell, None, None), None);
+    }
+    // fish has a file of its own, whatever `HISTFILE` names, and a shell
+    // Flux has no script for has none it knows of.
+    let fishs = Some(PathBuf::from("/home/me/.local/share/fish/fish_history"));
+    assert_eq!(of("/usr/bin/fish", Some(b"/data/history"), home), fishs);
+    assert_eq!(of("/bin/sh", Some(b"/data/history"), home), None);
+    let by = |shell: &str| history_file(Path::new(shell), home.map(Path::new), |_| None);
+    let wrote = ["/bin/zsh", "/bin/bash", "/usr/bin/fish"]
+        .map(|shell| by(shell).map(|found| found.written_by));
+    let each = [WrittenBy::Zsh, WrittenBy::Bash, WrittenBy::Fish].map(Some);
+    assert_eq!(wrote, each);
+}
+
+// In the folder of a person's data, which the environment may name, and
+// named for the session, which it may name too.
+#[test]
+fn fishs_history_is_in_its_folder_of_the_persons_data_and_named_for_its_session() {
+    let of = |set: &[(&str, &str)], home: Option<&str>| {
+        let found = history_file(Path::new("/usr/bin/fish"), home.map(Path::new), |name| {
+            let named = set.iter().find(|(its, _)| *its == name);
+            named.map(|(_, value)| OsString::from(value))
+        });
+        found.map(|found| found.path)
+    };
+    let home = Some("/home/me");
+    let at = |file: &str| Some(PathBuf::from(file));
+    let usual = at("/home/me/.local/share/fish/fish_history");
+    assert_eq!(of(&[], home), usual);
+    assert_eq!(of(&[("XDG_DATA_HOME", "")], home), usual);
+    let named = [("XDG_DATA_HOME", "/data")];
+    assert_eq!(of(&named, home), at("/data/fish/fish_history"));
+    assert_eq!(of(&named, None), at("/data/fish/fish_history"));
+    assert_eq!(
+        of(&[("XDG_DATA_HOME", "data")], home),
+        None,
+        "where is not known"
+    );
+    assert_eq!(of(&[], None), None);
+
+    let session = |its_name| of(&[("fish_history", its_name)], home);
+    assert_eq!(
+        session("work_1"),
+        at("/home/me/.local/share/fish/work_1_history")
+    );
+    // fish's word for the usual one, and a name it would not take.
+    assert_eq!(session("default"), usual);
+    assert_eq!(session("no/name"), usual);
+    // With no name fish keeps none on the disk.
+    assert_eq!(session(""), None);
 }
