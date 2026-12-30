@@ -55,6 +55,9 @@ const LAST_OF_THE_FLOOD: &str =
 // Takes whole lines, echoed, until the file `go` is there, and then reads
 // each key itself. Each file is written after `stty` is done.
 const COOKED_THEN_RAW: &str = "stty sane; : > cooked; until [ -e go ]; do sleep 0.05; done; stty -icanon -echo; : > raw; sleep 30";
+// A batch (mode 2026) begun and written in, and ended only once the
+// file `go` is there.
+const BATCH_HELD_OPEN: &str = "printf '\\033[?2026hheld open\\r\\n'; until [ -e go ]; do sleep 0.05; done; printf '\\033[?2026lended\\r\\n'";
 const FLOOD_WITHOUT_END: &str = "trap '' HUP; while :; do echo a flood that does not end; done";
 const DEAF_FLOOD_WITHOUT_END: &str =
     "trap '' HUP; stty raw -echo; while :; do echo a deaf flood that does not end; done";
@@ -906,6 +909,19 @@ fn a_program_with_a_megabyte_typed_to_it_unread_still_gets_the_answer_it_asks_fo
 
     fs::write(running.home.path().join("go"), "").expect("a file in the made-up home");
     running.until_file("answered");
+}
+
+// The program writes nothing after its batch's first line, and does
+// not end it: the wake for that line, and the frame it is in, are
+// the reader's doing once it has waited as long as it will.
+#[test]
+fn a_batch_its_program_leaves_open_is_shown_all_the_same() {
+    let Some(mut running) = shell() else { return };
+    running.typed(BATCH_HELD_OPEN);
+    running.until_row("held open");
+    assert!(!running.home.path().join("go").exists());
+    fs::write(running.home.path().join("go"), "").expect("the made-up home takes a file");
+    running.until_row("ended");
 }
 
 // The session's own lines, on the thread that holds it; the
