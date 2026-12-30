@@ -1,0 +1,19 @@
+[package]
+name = "flux-account"
+description = "The account Flux runs as: its shell, asked of the system's own record"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+log = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+flux-testdir = { workspace = true }
+flux-testlog = { workspace = true }
+
+[lints]
+workspace = true

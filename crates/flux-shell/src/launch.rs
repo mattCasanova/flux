@@ -3,7 +3,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
 use crate::bash;
-use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, TAKEN_OUT, TERM};
+use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, SHELL, TAKEN_OUT, TERM};
 use crate::error::LaunchError;
 use crate::fish;
 use crate::kind::Kind;
@@ -125,6 +125,7 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
     let mut set = vec![
         (TERM.into(), known.term.into()),
         (COLORTERM.into(), known.colorterm.into()),
+        (SHELL.into(), known.program.into()),
     ];
     if let Some(folder) = known.folder {
         set.push((PWD.into(), folder.into()));

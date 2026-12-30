@@ -114,6 +114,11 @@ pub(crate) const COLORTERM: &str = "COLORTERM";
 // link.
 pub(crate) const PWD: &str = "PWD";
 
+// The shell a program in a pane starts when it wants one (an editor's,
+// `tmux`'s): the one Flux started there, which need not be the one the
+// environment Flux itself was started in names.
+pub(crate) const SHELL: &str = "SHELL";
+
 // Every shell is told it is a login shell the same way: it is started
 // under its own name with this before it (`-zsh`).
 pub(crate) const LOGIN_MARK: &str = "-";

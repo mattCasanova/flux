@@ -50,4 +50,6 @@ a program's own copy (OSC 52, `program_copies.rs`) write it there,
 against the rule. What is pasted must be what was held
 at the press, and the old Flux read it so. On X11 a read can wait 12
 seconds with no frame drawn. A shell's start checks its folder and
-forks on that thread too.
+forks on that thread too. A Flux started from the desktop waits on
+`id` for the account's shell before its window opens
+(`shell_choice.rs`), a second at the most (Claude's, 2026-12-30).

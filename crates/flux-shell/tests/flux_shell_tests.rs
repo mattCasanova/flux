@@ -95,14 +95,19 @@ fn the_program_is_the_one_named_and_is_passed_no_arguments_login_or_not() {
     }
 }
 
+// `SHELL` is what a program in the pane starts when it wants a shell.
+// Flux's own may name another: the shell the account had at its login.
 #[test]
-fn the_terminal_says_what_it_is_in_term_and_colorterm_as_handed_in() {
+fn the_terminal_says_what_it_is_and_which_shell_it_started() {
     for program in ["/bin/zsh", "/opt/homebrew/bin/bash"] {
         for login in [true, false] {
-            assert_eq!(
-                launched(program, login).set,
-                pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM), ("PWD", FOLDER)])
-            );
+            let set = [
+                ("TERM", TERM),
+                ("COLORTERM", COLORTERM),
+                ("SHELL", program),
+                ("PWD", FOLDER),
+            ];
+            assert_eq!(launched(program, login).set, pairs(&set));
         }
     }
 }
@@ -128,7 +133,6 @@ fn what_is_the_persons_own_is_neither_set_nor_taken_out() {
             "SSH_AUTH_SOCK",
             "HOME",
             "PATH",
-            "SHELL",
         ] {
             assert!(!named.contains(&&OsString::from(theirs)), "{named:?}");
         }
@@ -376,7 +380,7 @@ fn a_zdotdir_of_the_persons_is_handed_on_as_it_is_and_none_is_said_by_nothing() 
 
 #[test]
 fn a_zsh_no_marks_are_asked_of_is_started_with_nothing_of_fluxs() {
-    assert_eq!(launched("/bin/zsh", true).set.len(), 3);
+    assert_eq!(launched("/bin/zsh", true).set.len(), 4);
 }
 
 #[test]
@@ -445,7 +449,12 @@ fn a_launch_holds_only_what_it_was_handed() {
             program: PathBuf::from("/made/up/zsh"),
             arg0: Some(OsString::from("-zsh")),
             arguments: Vec::new(),
-            set: pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM), ("PWD", FOLDER)]),
+            set: pairs(&[
+                ("TERM", TERM),
+                ("COLORTERM", COLORTERM),
+                ("SHELL", "/made/up/zsh"),
+                ("PWD", FOLDER),
+            ]),
             unset: EVERY_NAME_TAKEN_OUT.map(OsString::from).to_vec(),
             folder: Some(PathBuf::from(FOLDER)),
             keys: LineKeys::of(Path::new("/made/up/zsh")),

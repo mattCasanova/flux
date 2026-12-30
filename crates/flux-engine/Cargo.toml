@@ -12,6 +12,7 @@ name = "flux"
 path = "src/main.rs"
 
 [dependencies]
+flux-account = { workspace = true }
 flux-cells = { workspace = true }
 flux-clipboard = { workspace = true }
 flux-complete = { workspace = true }

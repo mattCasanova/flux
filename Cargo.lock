@@ -660,6 +660,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
+name = "flux-account"
+version = "0.7.0"
+dependencies = [
+ "flux-testdir",
+ "flux-testlog",
+ "log",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "flux-blocks"
 version = "0.7.0"
 dependencies = [
@@ -733,6 +743,7 @@ dependencies = [
 name = "flux-engine"
 version = "0.7.0"
 dependencies = [
+ "flux-account",
  "flux-blocks",
  "flux-cells",
  "flux-clipboard",

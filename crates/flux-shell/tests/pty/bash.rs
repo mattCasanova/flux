@@ -784,3 +784,17 @@ fn what_a_bash_wrote_in_its_own_history_is_found_and_read_back() {
         });
     }
 }
+
+// The tests start each shell with no `SHELL` but the launch's own, as
+// Flux does where its own names another: the shell the account had at
+// its login.
+#[test]
+fn a_program_in_the_pane_is_told_the_shell_that_was_started_there() {
+    for login in [false, true] {
+        each_started(&[], login, |mut bash, which| {
+            bash.run("echo \"its shell is <$SHELL>\"");
+            let program = which.program.display();
+            bash.until_shown(&format!("its shell is <{program}>"));
+        });
+    }
+}

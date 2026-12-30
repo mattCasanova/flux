@@ -51,6 +51,10 @@ These seams hold:
   `git` no setting of the repository's that runs a program (Matt's
   yes to the place, 2026-12-26). `flux-changes` reads what `git`
   prints, and starts nothing (Matt's yes, 2026-12-26).
+- `flux-account` asks the system for the record of the account Flux
+  runs as: the only crate that starts `id` or `getent`, which it hands
+  no environment. Only the record's shell leaves it (Matt's yes to
+  the crate and the way, 2026-12-30; the wording is Claude's).
 - Which of a Mac's Option keys are Alt is a setting (Matt,
   2026-12-22).
 

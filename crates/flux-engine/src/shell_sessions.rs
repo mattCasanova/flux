@@ -310,9 +310,10 @@ mod tests {
             pairs(&[
                 ("TERM", "xterm-256color"),
                 ("COLORTERM", "truecolor"),
+                ("SHELL", "/made/up/bin/zsh"),
                 ("PWD", FOLDER)
             ]),
-            "what the session's screen says it is, and where the shell is"
+            "what the session's screen says it is, its shell, and where that is"
         );
         let (plain, _) = sessions(false, Some(HOME))
             .ready(None, None, &setup())

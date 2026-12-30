@@ -30,6 +30,13 @@ const LOG_WARNINGS_ONLY: [&str; 3] = ["alacritty_terminal", "vte", "cosmic_text"
 // shell named with no folder is looked for in.
 pub(crate) const SHELL_VARIABLE: &str = "SHELL";
 pub(crate) const SEARCH_PATH_VARIABLE: &str = "PATH";
+// A Mac's launcher, the parent of what the Dock, Finder or `open`
+// starts. A program a shell starts has that shell for its parent.
+pub(crate) const LAUNCHER: u32 = 1;
+// Set by a Linux desktop's launcher to the process it started. A
+// program started from that one inherits it, with a number that is
+// not its own.
+pub(crate) const DESKTOP_LAUNCHED_VARIABLE: &str = "GIO_LAUNCHED_DESKTOP_FILE_PID";
 // Where a person has zsh read their startup files, if not in their
 // home.
 pub(crate) const ZDOTDIR_VARIABLE: &str = "ZDOTDIR";
