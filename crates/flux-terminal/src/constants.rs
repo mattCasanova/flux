@@ -46,3 +46,15 @@ pub(crate) const STATUS_ID_DEPTH_MOST: usize = 8;
 // where nobody says: what the settings have where their file says
 // nothing, which a test of the engine holds this to.
 pub(crate) const SCROLLBACK_LINES: usize = 10_000;
+
+// Where a read that may move more than a thousand rows off a screen
+// is cut (`pieces.rs`): after this many line feeds, and at this many
+// rows' worth of bytes. So a piece moves a thousand rows at most as
+// they are counted there, which is how many the library spares.
+pub(crate) const ROWS_A_PIECE: usize = 500;
+
+// A read no longer than this is fed whole, and not looked at to see
+// how many rows it may move: what a Mac's PTY gives at most. A byte
+// moves one row at most, so it moves more than the library spares
+// only where nearly every byte is a line feed.
+pub(crate) const BYTES_FED_WHOLE: usize = 1024;

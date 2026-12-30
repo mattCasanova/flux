@@ -12,6 +12,7 @@ mod marks;
 mod modes;
 mod output;
 mod picked;
+mod pieces;
 mod selected;
 mod setup;
 mod shown;

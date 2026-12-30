@@ -12,6 +12,7 @@ use crate::input_box::Laid;
 use crate::lost::Lost;
 use crate::marks::Marks;
 use crate::modes;
+use crate::pieces::pieces;
 use crate::status::Records;
 use crate::view::{Of, View};
 use crate::waits::tend;
@@ -177,11 +178,21 @@ impl Output {
         self.scrollback.blocks()
     }
 
-    // What the program is answered is given back. Inside the feed
-    // the rows that wait are kept each time the screen says they
-    // must be (`feed.rs`), and what the feed left above the screen
-    // is kept here, after it.
+    // What the program is answered is given back, for the whole
+    // read in its order. A read that may move many rows off the
+    // screen is fed in pieces (`pieces.rs`).
     pub(crate) fn feed(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
+        let mut answers = Vec::new();
+        for piece in pieces(bytes, self.size().columns) {
+            answers.append(&mut self.feed_piece(palette, piece));
+        }
+        answers
+    }
+
+    // Inside the feed the rows that wait are kept each time the
+    // screen says they must be (`feed.rs`), and what the feed left
+    // above the screen is kept here, after it.
+    fn feed_piece(&mut self, palette: &Palette, bytes: &[u8]) -> Vec<u8> {
         let heights = self.heights();
         let marked = self.marks.as_mut().map(|marks| Marked { marks, heights });
         let Fed {
