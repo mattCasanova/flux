@@ -44,6 +44,9 @@ flux-views = { workspace = true }
 log = { workspace = true }
 thiserror = { workspace = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+mimalloc = { workspace = true }
+
 [dev-dependencies]
 flux-blocks = { workspace = true }
 flux-pty = { workspace = true }
