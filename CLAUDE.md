@@ -213,6 +213,12 @@ since the last trained build, and starts Flux.
   they must run. It also adds clippy for Linux on a Mac, `cargo machete`
   and `cargo deny`. Each step's time is printed at the end.
 - Every warning is an error in the checks.
+- `flux-core` (`~/src/flux-core`, Flux's terminal core, a repo of its
+  own) holds copies of the compiler's version, the lints, `clippy.toml`
+  and the hooks. These are the source: change one here first, then
+  copy it there in the same sitting. Where the core is checked out
+  beside this repo, the checks warn when a copy differs (Matt,
+  2026-12-30).
 - A source file past 400 lines of code warns, and past 500 fails (Matt,
   2026-12-22). Tests are not counted.
 - The lints are as strict as they go without two asking for opposite

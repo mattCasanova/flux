@@ -83,6 +83,23 @@ file_lengths() {
     return "$too_long"
 }
 
+# `flux-core` holds copies of the compiler's version, the lints and
+# the hooks, and this repo's are the source. Where the core is checked
+# out beside this one, its own script says where a copy has come to
+# differ, so a change made here is seen here and not at the core's
+# next commit. It only warns: the core follows Flux, and is a step
+# behind while a change is being made (Matt, 2026-12-30).
+core_copies() {
+    local here=$PWD core="${FLUX_CORE_CHECKOUT:-$PWD/../flux-core}"
+    if [ ! -x "$core/scripts/drift.sh" ]; then
+        echo "check: flux-core is not checked out beside this repo: its copies of these checks are not compared"
+        return 0
+    fi
+    if ! (cd "$core" && FLUX_CHECKOUT="$here" scripts/drift.sh); then
+        echo "check: warning: flux-core's compiler or lints are not these: copy the change there" >&2
+    fi
+}
+
 # Commit and push run the tests in src/ and on the binary. The
 # thorough tests in each crate's tests/ folder run in CI.
 fast_tests() {
@@ -114,6 +131,7 @@ else
     step "gitleaks" gitleaks_tree
 fi
 step "file lengths" file_lengths
+step "flux-core's copies of these checks" core_copies
 step "format" cargo fmt --all --check
 step "lints" cargo clippy --workspace --all-targets --locked -- -D warnings
 
