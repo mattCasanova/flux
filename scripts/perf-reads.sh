@@ -10,17 +10,23 @@ vtebench=${VTEBENCH:-$HOME/src/vtebench}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-"$(dirname "$0")/perf-floods.sh" "$work"
+here=$(cd "$(dirname "$0")" && pwd)
+"$here/perf-floods.sh" "$work"
 
 echo "grid $(stty size </dev/tty | tr ' ' x)" >"$out.part"
 sleep 3
+# A test's time is to the terminal's answer that it has read it all
+# (`perf-timed.pl`). The time to the writer's last write is kept by
+# it as `-written`: where that is far under, the terminal took the
+# bytes and read them after.
 for test in short-lines colored long-lines; do
-    best=
+    best='' written=''
     for _ in 1 2 3; do
-        took=$(perl -MTime::HiRes=time -e '$| = 1; my $b = time; system "cat", $ARGV[0]; printf STDERR "%.0f", (time - $b) * 1000' "$work/$test" 2>&1 >/dev/tty)
-        if [ -z "$best" ] || [ "$took" -lt "$best" ]; then best=$took; fi
+        read -r took wrote _ < <("$here/perf-timed.pl" cat "$work/$test")
+        if [ -z "$best" ] || [ "$took" -lt "$best" ]; then best=$took written=$wrote; fi
     done
     echo "$test $best" >>"$out.part"
+    echo "$test-written $written" >>"$out.part"
 done
 "$vtebench/target/release/vtebench" --silent --max-secs 2 --benchmarks "$vtebench/benchmarks" --dat "$work/dat"
 # A column a test and a row a sample: the mean of each column.

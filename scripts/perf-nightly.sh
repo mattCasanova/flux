@@ -25,6 +25,8 @@ workspace=$HOME/workspace
 kept=$workspace/flux/perf
 machine=$(hostname -s)
 night=$(mktemp -d)
+# The files a night adds rows to.
+rows="$machine.csv $machine-scenes.csv $machine-reads.csv $machine-frames.csv"
 trap 'rm -rf "$night"' EXIT
 
 say() {
@@ -76,6 +78,16 @@ reads_rows() {
     } >"$night/$machine-reads.csv"
 }
 
+# A row a flood, of the lines perf-frames.sh printed.
+frames_rows() {
+    local commit=$1
+    {
+        echo 'date,flux_commit,machine,flood,read_ms,frames,longest_gap_ms,last_frame_ms'
+        awk -v before="$(date +%Y-%m-%dT%H:%M:%S),$commit,$machine" \
+            '{ print before "," $1 "," $3 "," $5 "," $7 "," $9 }' "$night/frames.txt"
+    } >"$night/$machine-frames.csv"
+}
+
 say "begins"
 (caffeinate -dims -w $$ >/dev/null 2>&1 &)
 
@@ -98,6 +110,8 @@ PERF_RESULTS=$night/$machine-scenes.csv scripts/perf-scenes.sh || fail "the quic
 PERF_RESULTS=$night/$machine-scenes.csv scripts/perf-scenes.sh soak rest || fail "the slow scenes failed"
 scripts/perf-compare.sh "$night/reads" || fail "perf-compare.sh failed"
 reads_rows "$commit"
+scripts/perf-frames.sh >"$night/frames.txt" || fail "perf-frames.sh failed"
+frames_rows "$commit"
 for name in $busy; do
     ! pgrep -x "$name" >/dev/null || fail "$name was started here while it ran"
 done
@@ -109,11 +123,11 @@ pulled=yes
 git -C "$workspace" pull --quiet --no-rebase --no-edit || pulled=no
 files=()
 mkdir -p "$kept"
-for file in "$machine.csv" "$machine-scenes.csv" "$machine-reads.csv"; do
+for file in $rows; do
     fits "$file"
     files+=("flux/perf/$file")
 done
-for file in "$machine.csv" "$machine-scenes.csv" "$machine-reads.csv"; do
+for file in $rows; do
     keep "$file"
 done
 say "rows kept for Flux $commit"

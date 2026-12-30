@@ -11,6 +11,7 @@ idle_seconds=30
 flood_lines=2000000
 flood_runs=3
 flood_wait_seconds=60
+look_seconds=0.25
 columns=date,commit,machine,binary_bytes,idle_scale,start_cpu_seconds,start_peak_bytes,idle_cpu_seconds,idle_wakeups,idle_bytes,flood_scale,flood_seconds,flood_cpu_seconds,flood_most_bytes,flood_bytes
 
 cd "$(git rev-parse --show-toplevel)"
@@ -40,21 +41,22 @@ idle() {
     idle_scale=$(scale_of "$run")
 }
 
-# The shell is a script that prints the lines and then waits: the PTY
-# hands them over only as fast as Flux takes them, so the time the
-# printing took is the time Flux took. It waits first: for about a
-# second after it starts, Flux holds some 400 MB that the first frame
-# costs on a Mac, and the flood's numbers are not to hold the start's.
-# The most held is the most seen while looking, not the most there was.
+# The shell is a script that prints the lines, each a write of its
+# own, and then waits. The time is to Flux's answer that it has read
+# them all, and its cursor is checked (`perf-timed.pl`). It waits first: for about a second
+# after it starts, Flux holds some 400 MB that the first frame costs
+# on a Mac, and the flood's numbers are not to hold the start's.
+#
+# The most held is the most seen while looking, not the most there
+# was. Each look stops Flux for a moment, so there is a pause between
+# two: with none, the looking was a share of the time it looked at.
 flood() {
-    local run=$work/flood$1 waited=0 cpu_before held
+    local run=$work/flood$1 began=$SECONDS cpu_before held
     mkdir -p "$run"
     cat >"$run/shell.sh" <<EOF
 #!/bin/sh
 sleep $settle_seconds
-date +%s.%N >"$run/began"
-seq 1 $flood_lines
-date +%s.%N >"$run/ended"
+"$PWD/scripts/perf-timed.pl" seq 1 $flood_lines >"$run/took.part" 2>"$run/took.err" && mv "$run/took.part" "$run/took"
 exec sleep $((flood_wait_seconds * 2))
 EOF
     chmod +x "$run/shell.sh"
@@ -62,14 +64,15 @@ EOF
     sleep "$settle_seconds"
     cpu_before=$(cpu_seconds)
     took_most=0
-    until [ -s "$run/ended" ]; do
-        waited=$((waited + 1))
-        [ "$waited" -lt $((flood_wait_seconds * 10)) ] || fail "the flood did not end in $flood_wait_seconds seconds"
+    until [ -s "$run/took" ]; do
+        [ ! -s "$run/took.err" ] || fail "$(cat "$run/took.err")"
+        [ $((SECONDS - began)) -lt "$flood_wait_seconds" ] || fail "the flood did not end in $flood_wait_seconds seconds"
         held=$(held_bytes)
         [ "$held" -le "$took_most" ] || took_most=$held
+        sleep "$look_seconds"
     done
     sleep "$settle_seconds"
-    took=$(minus "$(cat "$run/ended")" "$(cat "$run/began")")
+    took=$(awk '{ printf "%.2f", $1 / 1000 }' "$run/took")
     took_cpu=$(minus "$(cpu_seconds)" "$cpu_before")
     took_bytes=$(held_bytes)
     stop

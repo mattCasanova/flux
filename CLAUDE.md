@@ -172,6 +172,10 @@ the three floods and counts its instructions: a change to how a
 terminal reads is measured there first, with no window.
 `scripts/perf-typing.sh` times a key to the frame that shows its
 letter, from Flux's own log, at a prompt and in a program.
+`scripts/perf-frames.sh` times the frames Flux shows while it reads a
+flood, from the same log. A flood is timed to the terminal's answer
+that it has read it all, with its cursor checked
+(`scripts/perf-timed.pl`), and not to the writer's last write.
 
 `scripts/build-trained.sh` makes the Flux to run day to day,
 `target/trained/flux`: built once to count what runs, run on output
