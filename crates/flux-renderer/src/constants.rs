@@ -51,6 +51,10 @@ pub(crate) const PROBE_SIZE: f32 = 16.0;
 // The old Flux's: a cell's width as a share of the text's size where
 // no font gives an advance, about what monospace fonts have.
 pub(crate) const FALLBACK_ADVANCE: f32 = 0.6;
+// How many sizes of cell are kept measured. A frame asks of two, and
+// a zoom or a second screen of another scale adds a third for a
+// moment.
+pub(crate) const CELLS_KEPT: usize = 4;
 // The most parts one character drawn by rule is made of: `╬`, two
 // strokes on each of its four arms.
 pub(crate) const MOST_RULED_PARTS: usize = 8;

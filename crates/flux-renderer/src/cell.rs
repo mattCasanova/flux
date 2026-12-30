@@ -4,7 +4,7 @@ use flux_font::CellSize;
 use flux_math::num::{f32_from_u32, whole_pixels};
 use flux_math::{PixelSize, Scale};
 
-use crate::constants::FALLBACK_ADVANCE;
+use crate::constants::{CELLS_KEPT, FALLBACK_ADVANCE};
 use crate::glyphs::Glyphs;
 
 // The terminal's cell, a whole number of pixels each way: the old
@@ -14,8 +14,11 @@ use crate::glyphs::Glyphs;
 #[derive(Debug, Default)]
 pub(crate) struct Cells {
     // Views ask at every layout, and the answer changes only with the
-    // size asked for or the scale.
-    last: Cell<Option<(Asked, PixelSize)>>,
+    // size asked for or the scale. One frame asks of more than one
+    // size (the terminal's, and that of words set in its face around
+    // it), so the last few are kept and not the last alone: with one,
+    // every frame measured twice and wrote two lines to the log.
+    kept: Cell<[Option<(Asked, PixelSize)>; CELLS_KEPT]>,
 }
 
 // Each as its bits, so two are the same only when nothing differs.
@@ -35,14 +38,19 @@ impl Cells {
             size: size.to_bits(),
             scale: scale.0.to_bits(),
         };
-        match self.last.get() {
-            Some((last, pixels)) if last == asked => pixels,
-            Some(_) | None => {
-                let pixels = measure(glyphs, size, scale);
-                self.last.set(Some((asked, pixels)));
-                pixels
-            }
+        let kept = self.kept.get();
+        if let Some((_, pixels)) = kept.iter().flatten().find(|(was, _)| *was == asked) {
+            return *pixels;
         }
+        let pixels = measure(glyphs, size, scale);
+        // The newest first, and the oldest let go.
+        let mut next = [None; CELLS_KEPT];
+        let newest = std::iter::once(Some((asked, pixels))).chain(kept);
+        for (slot, held) in next.iter_mut().zip(newest) {
+            *slot = held;
+        }
+        self.kept.set(next);
+        pixels
     }
 }
 
@@ -182,6 +190,42 @@ mod tests {
             heights.push((cell.height * scale).round());
         }
         assert_eq!(heights, [17.0, 25.0, 34.0]);
+    }
+
+    // A frame asks of the terminal's size and of the words' around it,
+    // turn about: a build that kept the last alone measures every time.
+    #[test]
+    fn two_sizes_asked_turn_about_are_each_measured_once() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let cells = Cells::default();
+        let ((), lines) = logged(|| {
+            for _ in 0_u8..3 {
+                let terminal = cells.of(&mut glyphs, 14.0, Scale(1.0));
+                let words = cells.of(&mut glyphs, 13.0, Scale(1.0));
+                assert_ne!(terminal, words);
+            }
+        });
+        assert_eq!(at(&lines, Level::Info).len(), 2, "{lines:?}");
+    }
+
+    // More sizes than are kept, and then the first again: it was let
+    // go, and is measured anew to the same answer.
+    #[test]
+    fn the_size_asked_longest_ago_is_let_go_and_measured_again() {
+        let mut glyphs = Glyphs::new(MENLO);
+        let cells = Cells::default();
+        let first = cells.of(&mut glyphs, 10.0, Scale(1.0));
+        let ((), lines) = logged(|| {
+            for size in [11.0, 12.0, 13.0, 14.0] {
+                let _other = cells.of(&mut glyphs, size, Scale(1.0));
+            }
+            assert_eq!(
+                cells.of(&mut glyphs, 14.0, Scale(1.0)),
+                cells.of(&mut glyphs, 14.0, Scale(1.0))
+            );
+            assert_eq!(cells.of(&mut glyphs, 10.0, Scale(1.0)), first);
+        });
+        assert_eq!(at(&lines, Level::Info).len(), 5, "{lines:?}");
     }
 
     #[test]
