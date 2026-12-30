@@ -55,8 +55,7 @@ pub(crate) fn lifted(
 // of it (`RowText`). Cells side by side that the library holds alike
 // look alike, so each such run is given its look once.
 fn text(theirs: &LibraryRow<LibraryCell>, unasked: &Unasked) -> Option<RowText> {
-    let plain = |one: &LibraryCell| kind(one.flags) == CellKind::Ordinary;
-    if !(wraps(theirs) && theirs.into_iter().all(plain)) {
+    if !wraps(theirs) {
         return None;
     }
     let mut text = RowText::with_room(theirs.len());
@@ -65,6 +64,12 @@ fn text(theirs: &LibraryRow<LibraryCell>, unasked: &Unasked) -> Option<RowText> 
     };
     for run in theirs[..].chunk_by(alike) {
         if let Some(first) = run.first() {
+            // A run's cells hold the same flags, so what its first is
+            // they all are: the row is not read through once more to
+            // ask each.
+            if kind(first.flags) != CellKind::Ordinary {
+                return None;
+            }
             let look = styled(Cell::BLANK, first, unasked).style();
             text.push(run.iter().map(character), look);
         }
