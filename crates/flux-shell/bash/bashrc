@@ -1,0 +1,82 @@
+# Flux's own startup file for bash, read in the place of the person's:
+# Flux starts bash with `--rcfile` at this file, or, for a login shell,
+# by `login.bash`, which says why. It takes what Flux handed over out
+# of the environment before anything else runs, reads the files bash
+# would have read by itself, and then the marks.
+#
+# What it does not do, or shows:
+# - A login bash since 4 is a true one, started in POSIX mode, which
+#   the first lines here turn off. Its command line shows `--posix`.
+# - A login bash older than 4 is not started as one, and this file
+#   reads what one reads: `/etc/profile`, then the first there is of
+#   `.bash_profile`, `.bash_login` and `.profile`. There
+#   `shopt login_shell` says off, `$0` is the bash's path and not
+#   `-bash`, and `.bash_logout` is not read as it ends.
+# - A bash built to read a system file before `.bashrc` (Debian's
+#   `/etc/bash.bashrc`) reads it before this one, and so does an older
+#   bash that was to be a login shell.
+# - In a file of theirs `$BASH_SOURCE` has this file under it, and a
+#   `return` in one ends that file alone, as it would.
+# - The nonce is in a variable of the shell's from the first line, which
+#   `set` lists: bash hides none. It is in the environment of no program
+#   their files start.
+
+__flux_nonce=${FLUX_NONCE-}
+unset FLUX_NONCE
+__flux_login=${FLUX_BASH_LOGIN-}
+unset FLUX_BASH_LOGIN
+__flux_marks=${BASH_SOURCE[0]%/*}/marks.bash
+
+# Read as `ENV`, in POSIX mode: both are put back as a bash started
+# with neither has them. That mode keeps its history in a file of its
+# own, where the person has named none.
+if [ "$__flux_login" = env ]; then
+  if [ -n "${FLUX_BASH_ENV+set}" ]; then
+    ENV=$FLUX_BASH_ENV
+  else
+    unset ENV
+  fi
+  unset FLUX_BASH_ENV
+  set +o posix
+  shopt -u inherit_errexit 2>/dev/null
+  if [ "${HISTFILE-}" = "${HOME-}/.sh_history" ]; then
+    case $(declare -p HISTFILE 2>/dev/null) in
+      'declare -- '*) HISTFILE=${HOME-}/.bash_history ;;
+    esac
+  fi
+fi
+
+# No loop is around a file of theirs: a `break` in one would be its.
+if [ -n "$__flux_login" ]; then
+  if [ -r /etc/profile ]; then
+    . /etc/profile
+  fi
+  if [ -r "${HOME-}/.bash_profile" ]; then
+    . "${HOME-}/.bash_profile"
+  elif [ -r "${HOME-}/.bash_login" ]; then
+    . "${HOME-}/.bash_login"
+  elif [ -r "${HOME-}/.profile" ]; then
+    . "${HOME-}/.profile"
+  fi
+elif [ -r "${HOME-}/.bashrc" ]; then
+  . "${HOME-}/.bashrc"
+fi
+
+# From here each command's name has a `\` before it, which an alias of
+# theirs by that name is not put in the place of. The marks are read
+# with no alias at all: bash puts one in as it reads a function, and it
+# would be in Flux's for good.
+case $- in
+  *i*)
+    if [ -n "${__flux_nonce-}" ] && [ -r "${__flux_marks-}" ]; then
+      if \shopt -q expand_aliases; then
+        \shopt -u expand_aliases
+        \builtin source "$__flux_marks"
+        \shopt -s expand_aliases
+      else
+        \builtin source "$__flux_marks"
+      fi
+    fi
+    ;;
+esac
+\unset __flux_login __flux_marks

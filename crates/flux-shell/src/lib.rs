@@ -1,3 +1,4 @@
+mod bash;
 mod choose;
 mod constants;
 mod error;

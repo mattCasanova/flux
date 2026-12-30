@@ -2,6 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
+use crate::bash;
 use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, TAKEN_OUT, TERM};
 use crate::error::LaunchError;
 use crate::fish;
@@ -140,7 +141,8 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
     Ok(match (kind, known.marks) {
         (Kind::Zsh, Some(marks)) => zsh::with_marks(signing(plain, marks.nonce), marks),
         (Kind::Fish, Some(marks)) => fish::with_marks(signing(plain, marks.nonce), marks),
-        (Kind::Zsh | Kind::Fish, None) | (Kind::Plain, _) => plain,
+        (Kind::Bash, Some(marks)) => bash::with_marks(signing(plain, marks.nonce), marks),
+        (Kind::Zsh | Kind::Fish | Kind::Bash, None) | (Kind::Plain, _) => plain,
     })
 }
 

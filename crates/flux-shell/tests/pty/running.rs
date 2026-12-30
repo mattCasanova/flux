@@ -73,6 +73,9 @@ impl Moment {
 
 pub(crate) struct How<'a> {
     pub(crate) program: &'a str,
+    // Whether its line editor asks for pastes to be told of once it reads
+    // keys, as zsh's and fish's do. A bash before 4.4 never asks.
+    pub(crate) asks_for_pastes: bool,
     pub(crate) files: &'a [(&'a str, &'a str)],
     pub(crate) login: bool,
     // As the person has it, a folder of the home's by its name.
@@ -88,6 +91,7 @@ pub(crate) struct How<'a> {
 
 pub(crate) const HOW: How<'_> = How {
     program: ZSH,
+    asks_for_pastes: true,
     files: &[(".zshrc", PLAIN)],
     login: false,
     zdotdir: None,
@@ -119,6 +123,7 @@ pub(crate) struct Shell {
     // What its pane's terminal would answer it, were anything written
     // back: no shell is to ask it anything at a prompt.
     pub(crate) answers: Vec<u8>,
+    asks_for_pastes: bool,
     chunks: Receiver<Vec<u8>>,
     screen: ScreenBuffer,
     // A pane's own, told the same: what a person sees.
@@ -286,6 +291,7 @@ impl Shell {
             program: how.program.to_owned(),
             keys: launch.keys,
             answers: Vec::new(),
+            asks_for_pastes: how.asks_for_pastes,
             chunks: read_on_a_thread(reader),
             screen: ScreenBuffer::new(SIZE),
             pane: pane(RowsTall::NONE, RowsTall::NONE),
@@ -398,10 +404,12 @@ impl Shell {
 
     // So many prompts have ended, and the line editor reads keys: it
     // asks for bracketed paste once its hooks have run, and until
-    // then an interrupt would stop those and not a line.
+    // then an interrupt would stop those and not a line. A shell that
+    // never asks has said where typing starts last of all.
     pub(crate) fn until_prompts(&mut self, count: usize) {
-        self.until("a prompt", |zsh| {
-            zsh.prompts() >= count && zsh.screen.modes().bracketed_paste
+        self.until("a prompt", |shell| {
+            shell.prompts() >= count
+                && (!shell.asks_for_pastes || shell.screen.modes().bracketed_paste)
         });
     }
 

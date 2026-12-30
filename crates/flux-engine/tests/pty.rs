@@ -853,8 +853,9 @@ struct Real {
     // above a prompt in the place of theirs.
     their_file: &'static str,
     theirs: &'static str,
-    // What whoever runs the tests may have set that would lead it to
-    // their own files.
+    // Lines of `sh` before it is started: what whoever runs the tests
+    // may have set that would lead it to their own files is taken out,
+    // and so is what it would print that is no person's.
     taken_out: &'static str,
     // The marks of an `exit` typed in the box: a reply to the ask that
     // went out with the line and one to the line, its start, and from
@@ -887,6 +888,35 @@ const FISH: Real = Real {
     taken_out: "unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME\n",
     says_of_exit: &["Reply", "Reply", "CommandStart", "CommandEnd"],
 };
+
+fn oldest_bash() -> Option<PathBuf> {
+    let oldest = flux_testpty::bashes()
+        .into_iter()
+        .min_by_key(|bash| bash.version)?;
+    Some(oldest.program)
+}
+
+fn newest_bash() -> Option<PathBuf> {
+    let newest = flux_testpty::bashes()
+        .into_iter()
+        .max_by_key(|bash| bash.version)?;
+    Some(newest.program)
+}
+
+// A Mac's own bash says at each start that zsh is the shell now.
+const fn bash(find: fn() -> Option<PathBuf>) -> Real {
+    Real {
+        name: "bash",
+        find,
+        their_file: ".bashrc",
+        theirs: "unset HISTFILE\nPS1='flux-engine-pty> '\n",
+        taken_out: "BASH_SILENCE_DEPRECATION_WARNING=1; export BASH_SILENCE_DEPRECATION_WARNING\n",
+        says_of_exit: &["Reply", "Reply", "CommandStart"],
+    }
+}
+
+const OLDEST_BASH: Real = bash(oldest_bash);
+const NEWEST_BASH: Real = bash(newest_bash);
 
 // Named as the shell is, as that is how Flux knows one: it has a
 // made-up home, and becomes the real shell with what Flux set and
@@ -1120,6 +1150,23 @@ fn a_panes_terminal_reads_the_marks_of_the_real_fish_the_engine_started_for_it()
     let test = Scratch::for_this_test(&[]);
     if let Some(lines) = logged_of_a_command_and_an_exit(&FISH, test.path(), |_| {}) {
         assert_each_mark_was_read(&FISH, &lines);
+    }
+}
+
+// The same of bash: of the oldest this machine has, which is typed its
+// line key by key where it is older than 4, and of the newest.
+#[test]
+fn a_panes_terminal_reads_the_marks_of_each_real_bash_the_engine_started_for_it() {
+    let test = Scratch::for_this_test(&[]);
+    let one_bash = oldest_bash() == newest_bash();
+    for (shell, folder) in [(&OLDEST_BASH, "oldest"), (&NEWEST_BASH, "newest")] {
+        if one_bash && folder == "newest" {
+            continue;
+        }
+        let lines = logged_of_a_command_and_an_exit(shell, &test.path().join(folder), |_| {});
+        if let Some(lines) = lines {
+            assert_each_mark_was_read(shell, &lines);
+        }
     }
 }
 

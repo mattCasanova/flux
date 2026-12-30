@@ -382,10 +382,14 @@ fn nothing_is_written_in_the_home_nor_in_fluxs_own_folder() {
     // A folder for each shell Flux has a script for, whichever is started.
     let flux = zsh.home().with_file_name("flux");
     let folders = names(&flux);
-    let [fishs, zshs] = &*folders else {
+    let [bashs, fishs, zshs] = &*folders else {
         panic!("a folder a shell: {folders:?}");
     };
-    assert!(fishs.starts_with("fish-") && zshs.starts_with("zsh-"));
+    assert!(bashs.starts_with("bash-") && fishs.starts_with("fish-") && zshs.starts_with("zsh-"));
+    assert_eq!(
+        names(&flux.join(bashs)),
+        ["bashrc", "login.bash", "marks.bash"]
+    );
     assert_eq!(names(&flux.join(zshs)), [".zshenv", "marks.zsh"]);
     assert_eq!(names(&flux.join(fishs)), ["marks.fish"]);
 }

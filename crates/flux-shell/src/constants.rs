@@ -1,9 +1,11 @@
 use crate::kind::Kind;
 
 // Each shell Flux has a script for, by its program's file name.
-pub(crate) const KINDS: [(&str, Kind); 2] = [(ZSH, Kind::Zsh), (FISH, Kind::Fish)];
+pub(crate) const KINDS: [(&str, Kind); 3] =
+    [(ZSH, Kind::Zsh), (FISH, Kind::Fish), (BASH, Kind::Bash)];
 pub(crate) const ZSH: &str = "zsh";
 pub(crate) const FISH: &str = "fish";
+pub(crate) const BASH: &str = "bash";
 
 // The variable every shell's script is handed its nonce in, and takes
 // out of the environment before anything else runs.
@@ -39,6 +41,25 @@ pub(crate) const FISH_QUOTE: u8 = b'\'';
 // Inside those quotes fish reads this before a quote or before itself
 // as that one byte, and nothing else as anything but what it is.
 pub(crate) const FISH_ESCAPE: u8 = b'\\';
+
+// bash is started with this, and Flux's own startup file: it reads that
+// in the place of the person's `.bashrc`, and the file reads theirs.
+pub(crate) const BASH_RCFILE: &str = "--rcfile";
+pub(crate) const BASH_STARTUP: &str = "bashrc";
+// A login bash reads no file it is started with. So one that is to be a
+// login shell runs this file first, in the mode in which it reads no
+// file of anyone's, and the file starts the shell as that bash can be
+// started: it says how.
+pub(crate) const BASH_AS_LOGIN: &str = "login.bash";
+pub(crate) const BASH_POSIX: &str = "--posix";
+pub(crate) const BASH_FILES: [(&str, &str); 3] = [
+    (BASH_STARTUP, include_str!("../bash/bashrc")),
+    (BASH_AS_LOGIN, include_str!("../bash/login.bash")),
+    ("marks.bash", include_str!("../bash/marks.bash")),
+];
+// What `login.bash` tells Flux's startup file, and nobody else: one a
+// shell above left is taken out.
+pub(crate) const BASH_SAID: [&str; 2] = ["FLUX_BASH_LOGIN", "FLUX_BASH_ENV"];
 
 // Where zsh keeps its history, in the home folder, where nothing names
 // another file.

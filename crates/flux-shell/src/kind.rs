@@ -8,6 +8,7 @@ use crate::constants::KINDS;
 pub(crate) enum Kind {
     Zsh,
     Fish,
+    Bash,
     // A shell Flux has no script for: a plain terminal.
     Plain,
 }
@@ -27,7 +28,7 @@ impl Kind {
 #[must_use]
 pub fn sends_marks(program: &Path) -> bool {
     match Kind::of(program) {
-        Kind::Zsh | Kind::Fish => true,
+        Kind::Zsh | Kind::Fish | Kind::Bash => true,
         Kind::Plain => false,
     }
 }
@@ -46,7 +47,10 @@ mod tests {
         for fish in ["/opt/homebrew/bin/fish", "/usr/bin/fish", "fish"] {
             assert_eq!(Kind::of(Path::new(fish)), Kind::Fish, "{fish}");
         }
-        for plain in ["/bin/bash", "/bin/sh", "/zsh/nu", "/bin/zsh-5.9", "/", ""] {
+        for bash in ["/bin/bash", "/opt/homebrew/bin/bash", "bash"] {
+            assert_eq!(Kind::of(Path::new(bash)), Kind::Bash, "{bash}");
+        }
+        for plain in ["/bin/sh", "/zsh/nu", "/bin/zsh-5.9", "/bin/bash-5", "/", ""] {
             assert_eq!(Kind::of(Path::new(plain)), Kind::Plain, "{plain}");
         }
     }

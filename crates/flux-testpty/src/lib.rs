@@ -5,7 +5,9 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::constants::{ASKS_ITS_VERSION, FISH_OLDEST, FISH_PLACES, REQUIRE_PTY};
+use crate::constants::{
+    ASKS_ITS_VERSION, BASH_PLACES, FISH_OLDEST, FISH_PLACES, REQUIRE_PTY, SAYS_ITS_VERSION,
+};
 pub use crate::constants::{
     BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT,
 };
@@ -94,6 +96,50 @@ fn is_new_enough(fish: &Path) -> bool {
 fn first_number(said: &str) -> Option<u32> {
     let version = said.split_whitespace().next_back()?;
     version.split('.').next()?.parse().ok()
+}
+
+// A bash on this machine, and the first number of its version: what a
+// bash can do for Flux's script turns on it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bash {
+    pub program: PathBuf,
+    pub version: u32,
+}
+
+// Each bash a test of Flux's script for it starts, a Mac's old one and
+// a newer one where both are there. With none the test says SKIPPED.
+#[must_use]
+#[expect(
+    clippy::print_stderr,
+    reason = "a skipped test says so where `cargo test` shows it"
+)]
+pub fn bashes() -> Vec<Bash> {
+    let mut seen = Vec::new();
+    let mut found = Vec::new();
+    for place in BASH_PLACES.iter().map(Path::new) {
+        let Ok(real) = place.canonicalize() else {
+            continue;
+        };
+        let Some(version) = bash_version(place) else {
+            continue;
+        };
+        if !seen.contains(&real) {
+            seen.push(real);
+            found.push(Bash {
+                program: place.to_path_buf(),
+                version,
+            });
+        }
+    }
+    if found.is_empty() {
+        eprintln!("SKIPPED: this machine has no bash");
+    }
+    found
+}
+
+fn bash_version(bash: &Path) -> Option<u32> {
+    let said = Command::new(bash).args(SAYS_ITS_VERSION).output().ok()?;
+    String::from_utf8_lossy(&said.stdout).trim().parse().ok()
 }
 
 // The error and each cause after it: the last is the system's own

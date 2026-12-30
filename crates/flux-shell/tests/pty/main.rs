@@ -9,6 +9,7 @@
 // are skipped (`flux-testpty`). Those in `fish.rs` start a real fish
 // the same way, and are skipped too where the machine has none.
 
+mod bash;
 mod blocks;
 mod commands;
 mod fish;

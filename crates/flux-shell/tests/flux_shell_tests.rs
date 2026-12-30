@@ -212,13 +212,17 @@ fn scripts() -> WrittenScripts {
 }
 
 fn marked(program: &str, zdotdir: Option<&str>) -> Launch {
+    marked_as(program, true, zdotdir)
+}
+
+fn marked_as(program: &str, login: bool, zdotdir: Option<&str>) -> Launch {
     launch(Known {
         marks: Some(Marks {
             nonce: NONCE,
             scripts: &scripts(),
             zdotdir: zdotdir.map(OsStr::new),
         }),
-        ..known(program, true)
+        ..known(program, login)
     })
     .expect("a program with a name")
 }
@@ -233,12 +237,13 @@ fn value_of<'a>(launch: &'a Launch, wanted: &str) -> Option<&'a OsStr> {
 
 #[test]
 fn a_shell_flux_has_no_script_for_is_started_the_same_with_marks_asked_for() {
-    for program in ["/bin/bash", "/bin/sh"] {
+    for program in ["/bin/dash", "/bin/sh", "/bin/bash-5"] {
         assert_eq!(marked(program, Some("/theirs")), launched(program, true));
         assert!(!sends_marks(Path::new(program)), "{program}");
     }
     assert!(sends_marks(Path::new("/bin/zsh")));
     assert!(sends_marks(Path::new("/opt/homebrew/bin/fish")));
+    assert!(sends_marks(Path::new("/bin/bash")));
 }
 
 #[test]
@@ -276,6 +281,63 @@ fn a_fish_is_started_with_the_command_that_reads_its_script() {
     assert!(command.starts_with("source '"), "{command}");
     assert!(command.ends_with("marks.fish'"), "{command}");
     assert!(value_of(&launch, "ZDOTDIR").is_none());
+}
+
+const A_BASH: &str = "/opt/homebrew/bin/bash";
+
+fn script_paths() -> Vec<PathBuf> {
+    let scripts = Scripts::under(Path::new(UNDER));
+    scripts
+        .files()
+        .iter()
+        .map(|file| file.path.clone())
+        .collect()
+}
+
+// Flux's startup file for bash, beside its marks, and nothing left of
+// what the file that starts a login bash tells it: one a shell above
+// left is not this one's.
+fn assert_starts_with_fluxs_file(launch: &Launch, startup: &OsString) {
+    let (startup, paths) = (PathBuf::from(startup), script_paths());
+    assert_eq!(startup.file_name(), Some(OsStr::new("bashrc")));
+    assert!(paths.contains(&startup));
+    assert!(paths.contains(&startup.with_file_name("marks.bash")));
+    for said in ["FLUX_BASH_LOGIN", "FLUX_BASH_ENV"] {
+        assert!(launch.unset.contains(&OsString::from(said)), "{said}");
+        assert!(value_of(launch, said).is_none(), "{said}");
+    }
+    assert_eq!(launch.arg0, None);
+    assert_eq!(value_of(launch, "FLUX_NONCE"), Some(OsStr::new(NONCE)));
+    assert!(value_of(launch, "ZDOTDIR").is_none());
+    assert!(value_of(launch, "ENV").is_none());
+}
+
+#[test]
+fn a_bash_that_is_no_login_shell_is_started_with_fluxs_file() {
+    let launch = marked_as(A_BASH, false, None);
+    let [rcfile, startup] = &*launch.arguments else {
+        panic!("two arguments: {:?}", launch.arguments);
+    };
+    assert_eq!(rcfile, "--rcfile");
+    assert_starts_with_fluxs_file(&launch, startup);
+}
+
+// A login bash reads no file it is started with. So one that is to be
+// a login shell first runs a file of Flux's, in the mode in which it
+// reads no file of anyone's, and that file starts the shell: it is
+// handed Flux's startup file, the login name and the bash.
+#[test]
+fn a_login_bash_is_started_by_fluxs_file_that_starts_one() {
+    let launch = marked_as(A_BASH, true, None);
+    let [posix, starter, startup, name, bash] = &*launch.arguments else {
+        panic!("five arguments: {:?}", launch.arguments);
+    };
+    assert_eq!(posix, "--posix");
+    let starter = PathBuf::from(starter);
+    assert_eq!(starter.file_name(), Some(OsStr::new("login.bash")));
+    assert!(script_paths().contains(&starter));
+    assert_eq!([name, bash], ["-bash", A_BASH]);
+    assert_starts_with_fluxs_file(&launch, startup);
 }
 
 #[test]
@@ -515,9 +577,14 @@ struct Sent {
     hand_back: &'static str,
 }
 
-const EACH_SHELL: [Sent; 2] = [
+const EACH_SHELL: [Sent; 3] = [
     Sent {
         program: "/bin/zsh",
+        submit: "\x1b[=133;1~",
+        hand_back: "\x1b[=133;2~",
+    },
+    Sent {
+        program: "/bin/bash",
         submit: "\x1b[=133;1~",
         hand_back: "\x1b[=133;2~",
     },
@@ -571,9 +638,12 @@ fn each_is_its_key_its_number_the_ask_awaited_the_line_if_any_a_count_and_an_end
 // here for it.
 #[test]
 fn the_keys_are_those_of_the_program_started() {
-    let [zsh, fish] = EACH_SHELL.map(|shell| shell.keys());
+    let [zsh, bash, fish] = EACH_SHELL.map(|shell| shell.keys());
     assert_ne!(zsh, fish);
+    // bash's editor binds any run of bytes, as zsh's does.
+    assert_eq!(zsh, bash);
     assert_eq!(marked("/bin/zsh", None).keys, zsh);
+    assert_eq!(marked("/bin/bash", None).keys, bash);
     assert_eq!(marked("/usr/bin/fish", None).keys, fish);
     assert_eq!(launched("/usr/bin/fish", false).keys, fish);
 }
@@ -642,7 +712,19 @@ fn script_of(shell: &Sent) -> String {
 // alike where no shell can be started.
 #[test]
 fn each_script_binds_each_key_that_is_sent_to_its_own_function() {
-    let [zsh, fish] = &EACH_SHELL;
+    let [zsh, bash, fish] = &EACH_SHELL;
+    let bashs = script_of(bash);
+    for (key, function) in [(bash.submit, "\\C-x\\C-^"), (bash.hand_back, "\\C-x\\C-_")] {
+        let bound = format!("'\"{}\": \"{function}", key.replace('\x1b', "\\e"));
+        assert!(bashs.contains(&bound), "{bound}");
+    }
+    for (short, function) in [
+        ("\\C-x\\C-^", "__flux_key submit"),
+        ("\\C-x\\C-_", "__flux_key hand_back"),
+    ] {
+        let bound = format!("-x '\"{short}\": {function}");
+        assert!(bashs.contains(&bound), "{bound}");
+    }
     let script = script_of(zsh);
     for (key, widget) in [
         (zsh.submit, "__flux_submit"),

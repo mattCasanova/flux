@@ -263,7 +263,7 @@ pub(crate) mod tests {
     fn for_a_shell_with_no_script_nothing_is_written_and_nothing_said() {
         let full = MadeUp::default();
         full.full.set(true);
-        for program in ["/bin/bash", "/bin/sh"] {
+        for program in ["/bin/dash", "/bin/sh"] {
             let (none, lines) = logged(|| {
                 let supplies = Box::new(full.clone());
                 MarkedShells::with(Path::new(program), Path::new(FOLDER), None, supplies).is_none()

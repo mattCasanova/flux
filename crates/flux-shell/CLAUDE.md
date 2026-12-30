@@ -25,6 +25,20 @@ What to start as a pane's shell, and the script that has it send marks.
   that asks its terminal at each prompt plays back a paste that came
   before the answer out of its place, and a line handed over as the
   prompt opens is typed in as text.
+- `bash/bashrc` is the file bash is started with (`--rcfile`). It
+  reads the person's own files, then `bash/marks.bash`. A login bash
+  reads no `--rcfile`, so one is started by `bash/login.bash` (Matt,
+  2026-12-30: "choice two is fine"). A bash since 4 is a true login
+  shell, in POSIX mode with `ENV` at `bashrc`, which turns the mode
+  off first. An older one reads no `ENV` there: it is started as no
+  login shell, and `bashrc` reads the login files. The files are for
+  bash 3.2, a Mac's `/bin/bash`, and each one since.
+  What they do not do is listed at their tops. Run
+  `tests/pty/bash.rs` outside the sandbox after a change: it runs on
+  each bash the machine has.
+- In `marks.bash` no string that may be long is changed with
+  `${…//…}`: bash 3.2 took twenty seconds over the list of names.
+  `__flux_split` is the way.
 
 What a reader of the marks must know:
 
@@ -46,3 +60,9 @@ What a reader of the marks must know:
   nothing, as the prompt does not move. `exit` sends a `D`. A line
   submitted that does not parse, or is not whole, is said to be
   `taken`, is left on fish's own line, and an `S` follows.
+- bash differs from zsh in three things. A line submitted that is not
+  whole is said to be `taken`, is left on bash's own line, and an `S`
+  follows, as with fish. A line that only defines a function sends
+  `A` and `B` alone. A bash older than 4 cannot read its own line: to
+  an ask it replies with an empty line and erases what was typed, and
+  it runs a line of several rows as a command a row.

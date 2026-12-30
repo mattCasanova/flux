@@ -15,6 +15,17 @@ pub(crate) const FISH_PLACES: [&str; 4] = [
 pub(crate) const FISH_OLDEST: u32 = 4;
 pub(crate) const ASKS_ITS_VERSION: &str = "--version";
 
+// Where a bash may be: a Mac's own, which is 3.2 for good, Homebrew's,
+// and a Linux's. More than one is the same program on a Linux whose
+// `/bin` is a link.
+pub(crate) const BASH_PLACES: [&str; 4] = [
+    "/bin/bash",
+    "/opt/homebrew/bin/bash",
+    "/usr/local/bin/bash",
+    "/usr/bin/bash",
+];
+pub(crate) const SAYS_ITS_VERSION: [&str; 2] = ["-c", "echo ${BASH_VERSINFO[0]}"];
+
 // For a test of what a program on a PTY reads as its terminal's
 // size, pixels and all: lines for `/bin/sh` that ask the system, as
 // a program does, and write the answer to a file in the folder they

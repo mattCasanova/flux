@@ -35,7 +35,8 @@ impl LineKeys {
     pub(crate) const fn of_kind(kind: Kind) -> Self {
         match kind {
             Kind::Plain => Self::PLAIN,
-            Kind::Zsh => Self {
+            // bash binds any run of bytes as a key, so zsh's two do for it.
+            Kind::Zsh | Kind::Bash => Self {
                 submit: SUBMIT,
                 hand_back: HAND_BACK,
             },

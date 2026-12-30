@@ -1,7 +1,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use crate::constants::{FISH, FISH_FILES, ZSH, ZSH_FILES};
+use crate::constants::{BASH, BASH_FILES, FISH, FISH_FILES, ZSH, ZSH_FILES};
 
 // A file a shell reads as it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub struct ScriptFile {
 pub struct Scripts {
     zsh: PathBuf,
     fish: PathBuf,
+    bash: PathBuf,
     files: Vec<ScriptFile>,
 }
 
@@ -25,6 +26,7 @@ pub struct Scripts {
 pub struct WrittenScripts {
     zsh: PathBuf,
     fish: PathBuf,
+    bash: PathBuf,
 }
 
 impl Scripts {
@@ -32,9 +34,16 @@ impl Scripts {
     pub fn under(folder: &Path) -> Self {
         let zsh = folder.join(folder_name(ZSH, &ZSH_FILES));
         let fish = folder.join(folder_name(FISH, &FISH_FILES));
+        let bash = folder.join(folder_name(BASH, &BASH_FILES));
         let mut files = files_in(&zsh, &ZSH_FILES);
         files.extend(files_in(&fish, &FISH_FILES));
-        Self { zsh, fish, files }
+        files.extend(files_in(&bash, &BASH_FILES));
+        Self {
+            zsh,
+            fish,
+            bash,
+            files,
+        }
     }
 
     #[must_use]
@@ -53,6 +62,7 @@ impl Scripts {
         Ok(WrittenScripts {
             zsh: self.zsh,
             fish: self.fish,
+            bash: self.bash,
         })
     }
 }
@@ -64,6 +74,10 @@ impl WrittenScripts {
 
     pub(crate) fn fish(&self) -> &Path {
         &self.fish
+    }
+
+    pub(crate) fn bash(&self) -> &Path {
+        &self.bash
     }
 }
 

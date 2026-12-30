@@ -21,6 +21,6 @@ pub fn history_file(program: &Path, named: Option<&OsStr>, home: Option<&Path>) 
             None => home.map(|home| home.join(ZSH_HISTORY)),
         },
         // The lookup still reads a shell's file as zsh wrote it.
-        Kind::Fish | Kind::Plain => None,
+        Kind::Fish | Kind::Bash | Kind::Plain => None,
     }
 }
