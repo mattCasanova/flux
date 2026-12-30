@@ -17,7 +17,7 @@ set -euo pipefail
 
 settle_seconds=5
 wait_seconds=60
-floods="short-lines colored long-lines"
+floods="short-lines colored long-lines batches"
 
 cd "$(git rev-parse --show-toplevel)"
 source scripts/perf-common.sh

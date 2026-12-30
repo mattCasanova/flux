@@ -180,7 +180,8 @@ terminal reads is measured there first, with no window.
 `scripts/perf-typing.sh` times a key to the frame that shows its
 letter, from Flux's own log, at a prompt and in a program.
 `scripts/perf-frames.sh` times the frames Flux shows while it reads a
-flood, from the same log. A flood is timed to the terminal's answer
+flood, from the same log, a flood of batches (mode 2026) among them.
+A flood is timed to the terminal's answer
 that it has read it all, with its cursor checked
 (`scripts/perf-timed.pl`), and not to the writer's last write.
 
