@@ -2,9 +2,7 @@
 
 use flux_marks::ShellMark;
 
-use flux_shell::submit_bytes;
-
-use crate::running::{HOW, How, PLAIN, Zsh, is_end, is_prompt_end, is_start};
+use crate::running::{HOW, How, PLAIN, Zsh, is_end, is_prompt_end, is_start, submit_bytes};
 
 // Each prompt is numbered, so a shell with no marks can be waited for
 // too. With marks none of it is shown.

@@ -1,8 +1,9 @@
 use crate::kind::Kind;
 
 // Each shell Flux has a script for, by its program's file name.
-pub(crate) const KINDS: [(&str, Kind); 1] = [(ZSH, Kind::Zsh)];
+pub(crate) const KINDS: [(&str, Kind); 2] = [(ZSH, Kind::Zsh), (FISH, Kind::Fish)];
 pub(crate) const ZSH: &str = "zsh";
+pub(crate) const FISH: &str = "fish";
 
 // The variable every shell's script is handed its nonce in, and takes
 // out of the environment before anything else runs.
@@ -19,6 +20,25 @@ pub(crate) const ZSH_FILES: [(&str, &str); 2] = [
     (".zshenv", include_str!("../zsh/zshenv")),
     ("marks.zsh", include_str!("../zsh/marks.zsh")),
 ];
+pub(crate) const FISH_SCRIPT: &str = "marks.fish";
+pub(crate) const FISH_FILES: [(&str, &str); 1] =
+    [(FISH_SCRIPT, include_str!("../fish/marks.fish"))];
+// fish is started with this, and the command that reads the script:
+// its own word for reading a file, and the file's path in quotes.
+pub(crate) const FISH_INIT: &str = "--init-command";
+// And with this: fish 4.1 and later ask their terminal three things at
+// each prompt and wait for the answer. A paste that comes while one
+// waits is played back ahead of the key before it, and two of them the
+// wrong way round (seen in 4.9.3), so a line handed over as the prompt
+// opens would be typed in as text. A fish that asks nothing has no such
+// wait. One that does not know the word starts all the same.
+pub(crate) const FISH_FEATURES: &str = "--features";
+pub(crate) const FISH_ASKS_NOTHING: &str = "no-query-term";
+pub(crate) const FISH_READS: &[u8] = b"source ";
+pub(crate) const FISH_QUOTE: u8 = b'\'';
+// Inside those quotes fish reads this before a quote or before itself
+// as that one byte, and nothing else as anything but what it is.
+pub(crate) const FISH_ESCAPE: u8 = b'\\';
 
 // Where zsh keeps its history, in the home folder, where nothing names
 // another file.
@@ -33,6 +53,14 @@ pub(crate) const HAND_BACK: &[u8] = b"\x1b[=133;2~";
 // end, as zsh reads up to that by itself, and a script cannot read keys as
 // fast.
 pub(crate) const ENDS_WHAT_IS_SENT: &[u8] = b"\x1b[201~";
+// fish's two. It drops a sequence it does not know, zsh's among them, and
+// reads no key by a script: so each is a key it can bind, a character no
+// keyboard has (U+F0131, U+F0132) sent as a terminal sends a key by its
+// number, and then a paste's start. fish hands a whole paste to a function
+// of its own, which the script stands in front of. `fish/marks.fish` binds
+// the same two.
+pub(crate) const FISH_SUBMIT: &[u8] = b"\x1b[983345u\x1b[200~";
+pub(crate) const FISH_HAND_BACK: &[u8] = b"\x1b[983346u\x1b[200~";
 // Of the printable, what a line is not sent with as it is: the escape, what
 // a mark's parts are joined by, and what the script's decoding would read.
 pub(crate) const ESCAPED_IN_A_LINE: [u8; 3] = *b"%;\\";

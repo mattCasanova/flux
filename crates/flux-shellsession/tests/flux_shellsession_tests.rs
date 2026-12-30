@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use flux_color::Color;
 use flux_math::{GridSize, PaneHeights, PixelSize, TerminalSize};
 use flux_palette::Palette;
-use flux_shell::Launch;
+use flux_shell::{Launch, LineKeys};
 use flux_shellsession::{ShellSession, StartError};
 use flux_terminal::TerminalSetup;
 
@@ -64,6 +64,7 @@ fn a_shell_whose_folder_is_gone_does_not_start_and_the_error_says_why() {
         set: Vec::new(),
         unset: Vec::<OsString>::new(),
         folder: Some(gone),
+        keys: LineKeys::of(Path::new("/bin/sh")),
     };
     let error = ShellSession::start(&launch, SIZE, TerminalSetup::new(PALETTE), || {})
         .expect_err("no such folder");
@@ -89,6 +90,7 @@ fn a_start_that_fails_for_any_other_reason_keeps_the_ptys_error_as_its_cause() {
         set: Vec::new(),
         unset: Vec::<OsString>::new(),
         folder: None,
+        keys: LineKeys::of(Path::new("/no/such/program/for/flux")),
     };
     let error = ShellSession::start(&launch, SIZE, TerminalSetup::new(PALETTE), || {})
         .expect_err("no such program");

@@ -9,7 +9,7 @@ use flux_paneframe::{
     Selecting,
 };
 use flux_pty::{Pty, Start, Started};
-use flux_shell::Launch;
+use flux_shell::{Launch, LineKeys};
 use flux_terminal::{Terminal, TerminalSetup};
 
 use crate::constants::{MOST_ANSWER_BYTES, MOST_TYPED_BYTES, READER_THREAD};
@@ -33,6 +33,7 @@ pub struct ShellSession {
     pty: Pty,
     outbox: Outbox,
     told: Told,
+    keys: LineKeys,
     // Whether the log has it that the PTY would not say how its program
     // reads keys.
     modes_refused: AtomicBool,
@@ -75,6 +76,7 @@ impl ShellSession {
             set,
             unset,
             folder,
+            keys,
         } = launch;
         let terminal = Terminal::in_pane(size.grid, size.heights, setup);
         let took = terminal.size();
@@ -121,6 +123,7 @@ impl ShellSession {
             pty,
             outbox,
             told,
+            keys: *keys,
             modes_refused: AtomicBool::new(false),
         })
     }
@@ -264,6 +267,12 @@ impl ShellSession {
     #[must_use]
     pub fn reads_keys(&self) -> bool {
         self.keys_said(self.pty.reads_keys())
+    }
+
+    // The two keys its shell takes a line by, as what started it said.
+    #[must_use]
+    pub const fn line_keys(&self) -> LineKeys {
+        self.keys
     }
 
     // Whether the program reads a line and echoes nothing

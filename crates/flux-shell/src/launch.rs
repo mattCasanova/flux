@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, TAKEN_OUT, TERM};
 use crate::error::LaunchError;
+use crate::fish;
 use crate::kind::Kind;
+use crate::line_keys::LineKeys;
 use crate::scripts::WrittenScripts;
 use crate::zsh;
 
@@ -70,6 +72,9 @@ pub struct Launch {
     pub set: Vec<(OsString, OsString)>,
     pub unset: Vec<OsString>,
     pub folder: Option<PathBuf>,
+    // The two keys the shell started so takes, for whoever sends it a
+    // line.
+    pub keys: LineKeys,
 }
 
 // Every field but the nonce's value, which is among what is set.
@@ -82,6 +87,7 @@ impl Debug for Launch {
             set,
             unset,
             folder,
+            keys,
         } = self;
         let set: Vec<(&OsStr, &OsStr)> = set
             .iter()
@@ -101,6 +107,7 @@ impl Debug for Launch {
             .field("set", &set)
             .field("unset", unset)
             .field("folder", folder)
+            .field("keys", keys)
             .finish()
     }
 }
@@ -113,6 +120,7 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
     } else {
         None
     };
+    let kind = Kind::of(known.program);
     let mut set = vec![
         (TERM.into(), known.term.into()),
         (COLORTERM.into(), known.colorterm.into()),
@@ -127,10 +135,12 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
         set,
         unset: TAKEN_OUT.map(OsString::from).to_vec(),
         folder: known.folder.map(Path::to_path_buf),
+        keys: LineKeys::of_kind(kind),
     };
-    Ok(match (Kind::of(known.program), known.marks) {
+    Ok(match (kind, known.marks) {
         (Kind::Zsh, Some(marks)) => zsh::with_marks(signing(plain, marks.nonce), marks),
-        (Kind::Zsh, None) | (Kind::Plain, _) => plain,
+        (Kind::Fish, Some(marks)) => fish::with_marks(signing(plain, marks.nonce), marks),
+        (Kind::Zsh | Kind::Fish, None) | (Kind::Plain, _) => plain,
     })
 }
 

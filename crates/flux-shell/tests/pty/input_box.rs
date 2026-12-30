@@ -1,9 +1,8 @@
 // The box at a pane's foot, by a real zsh's marks.
 
 use flux_paneframe::{BoxStands, PaneFrame};
-use flux_shell::submit_bytes;
 
-use crate::running::{Zsh, is_start};
+use crate::running::{Zsh, is_start, submit_bytes};
 
 // A command that waits does so for a file: a key would be shown.
 const HOSTILE: &str = "unset HISTFILE\nPS1=$'top\\n%~ > '\nRPS1='right'

@@ -11,10 +11,11 @@ use flux_input::{Input, KeyInput, Modifiers, NamedKey};
 use flux_keys::{Action, KeySpec, Keymap};
 use flux_math::{Rect, Size};
 use flux_mux::PaneId;
-use flux_shell::hand_back_bytes;
+use flux_shell::LineKeys;
 use flux_testscene::{CELL, named, typed};
 
 use crate::drive::{WINDOW, every_pane, handed, places, start_with};
+use crate::fakes::hand_back_bytes;
 use crate::fakes::{Board, Desk, DeskShells, Disk, Keeper, Lookups, Wanted};
 use crate::headers::{mark_saying, nonce};
 
@@ -144,9 +145,28 @@ impl Pane {
         })
     }
 
+    // One whose shell says it takes a line by these keys, and no prompt
+    // open yet.
+    pub(crate) fn whose_shell_takes(keys: LineKeys) -> Self {
+        Self::made(
+            Footer {
+                show: false,
+                muted: false,
+            },
+            Some(keys),
+        )
+    }
+
     // With the strip at the window's foot, or without.
     pub(crate) fn started(footer: Footer) -> Self {
+        Self::made(footer, None)
+    }
+
+    fn made(footer: Footer, keys: Option<LineKeys>) -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
+        if let Some(keys) = keys {
+            desk.takes_a_line_by(keys);
+        }
         let board = Board::empty();
         let keeper = Rc::<Keeper>::default();
         let wanted = Rc::<Wanted>::default();

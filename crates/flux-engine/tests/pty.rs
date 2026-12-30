@@ -842,24 +842,69 @@ fn a_command_pasted_from_the_clipboard_and_entered_is_run_by_the_real_shell() {
     }
 }
 
-const ZSH: &str = "/bin/zsh";
-// Flux draws a header above a prompt in the place of theirs.
-const THEIR_ZSHRC: &str = "unset HISTFILE\nPS1='flux-engine-pty> '\n";
+// A shell Flux has a script for, as a test starts the real one.
+struct Real {
+    // How Flux knows one: by its program's name.
+    name: &'static str,
+    // The real one, where this machine has it. With none, the test has
+    // said it is skipped.
+    find: fn() -> Option<PathBuf>,
+    // The person's own startup file, from the home. Flux draws a header
+    // above a prompt in the place of theirs.
+    their_file: &'static str,
+    theirs: &'static str,
+    // What whoever runs the tests may have set that would lead it to
+    // their own files.
+    taken_out: &'static str,
+    // The marks of an `exit` typed in the box: a reply to the ask that
+    // went out with the line and one to the line, its start, and from
+    // fish its end too, which zsh never says.
+    says_of_exit: &'static [&'static str],
+}
 
-// Named `zsh`, as that is how Flux knows one: it has a made-up home,
-// and becomes the real zsh with what Flux set for it. A `ZDOTDIR` of
-// whoever runs the tests is not Flux's, and is taken out.
-fn script_for_zsh(home: &Path, scripts: &Path) -> String {
-    let [home, scripts] = [home, scripts].map(|folder| {
-        let folder = folder.to_str().expect("a folder whose name is text");
-        assert!(!folder.contains('\''), "{folder} cannot be quoted");
-        folder
+// Many a Linux has no zsh. The checks require one where they require a
+// PTY.
+fn zsh() -> Option<PathBuf> {
+    let place = Path::new("/bin/zsh");
+    or_skip(fs::metadata(place), |_| true)?.ok()?;
+    Some(place.to_path_buf())
+}
+
+const ZSH: Real = Real {
+    name: "zsh",
+    find: zsh,
+    their_file: ".zshrc",
+    theirs: "unset HISTFILE\nPS1='flux-engine-pty> '\n",
+    taken_out: "",
+    says_of_exit: &["Reply", "Reply", "CommandStart"],
+};
+
+const FISH: Real = Real {
+    name: "fish",
+    find: flux_testpty::fish,
+    their_file: ".config/fish/config.fish",
+    theirs: "set -g fish_greeting\nfunction fish_prompt; echo 'flux-engine-pty> '; end\n",
+    taken_out: "unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME\n",
+    says_of_exit: &["Reply", "Reply", "CommandStart", "CommandEnd"],
+};
+
+// Named as the shell is, as that is how Flux knows one: it has a
+// made-up home, and becomes the real shell with what Flux set and
+// handed it. A `ZDOTDIR` of whoever runs the tests is not Flux's, and
+// is taken out.
+fn script_for(shell: &Real, real: &Path, home: &Path, scripts: &Path) -> String {
+    let [real, home, scripts] = [real, home, scripts].map(|path| {
+        let path = path.to_str().expect("a path that is text");
+        assert!(!path.contains('\''), "{path} cannot be quoted");
+        path
     });
+    let taken_out = shell.taken_out;
     format!(
         "#!/bin/sh\n\
          HOME='{home}'; export HOME\n\
          case \"$ZDOTDIR\" in '{scripts}'/*) ;; *) unset ZDOTDIR ;; esac\n\
-         exec {ZSH}\n"
+         {taken_out}\
+         exec '{real}' \"$@\"\n"
     )
 }
 
@@ -880,27 +925,37 @@ fn with_a_real_zsh_and(
     with: impl FnOnce(StateStart) -> StateStart,
     after_the_scripts_are_written: impl FnOnce(&Path),
 ) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
-    // Many a Linux has no zsh.
-    let _zsh = or_skip(fs::metadata(ZSH), |_| true)?;
+    with_a_real(&ZSH, test, with, after_the_scripts_are_written)
+}
+
+fn with_a_real(
+    shell: &Real,
+    test: &Path,
+    with: impl FnOnce(StateStart) -> StateStart,
+    after_the_scripts_are_written: impl FnOnce(&Path),
+) -> Option<(Router, Receiver<PaneId>, Receiver<Vec<Line>>)> {
+    let real = (shell.find)()?;
     let (home, bin, scripts) = (test.join("home"), test.join("bin"), test.join("scripts"));
-    fs::create_dir_all(&home).expect("a home");
+    let theirs = home.join(shell.their_file);
+    fs::create_dir_all(theirs.parent()?).expect("a home");
     fs::create_dir_all(&bin).expect("a folder for the program");
-    fs::write(home.join(".zshrc"), THEIR_ZSHRC).expect("their file is written");
-    let program = bin.join("zsh");
-    fs::write(&program, script_for_zsh(&home, &scripts)).expect("the script is written");
+    fs::write(theirs, shell.theirs).expect("their file is written");
+    let program = bin.join(shell.name);
+    let script = script_for(shell, &real, &home, &scripts);
+    fs::write(&program, script).expect("the script is written");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
         .expect("the script may be run");
 
     let marks = MarkedShells::of(&program, &scripts, None);
-    assert!(marks.is_some(), "zsh has a script");
+    assert!(marks.is_some(), "{} has a script", shell.name);
     after_the_scripts_are_written(&scripts);
     let (tell, news) = channel();
     let (say, said) = channel();
-    let shell = ShellToStart {
+    let to_start = ShellToStart {
         program,
         login: false,
     };
-    let sessions = ShellSessions::new(shell, Some(home.clone()), marks, move |pane| {
+    let sessions = ShellSessions::new(to_start, Some(home.clone()), marks, move |pane| {
         let (tell, say) = (tell.clone(), say.clone());
         Wake::new(move || {
             // A test that has ended hears no more of either.
@@ -970,14 +1025,16 @@ fn is_at_prompt(router: &Router, headers_said: &[&str]) -> bool {
     has_an_open_box(router) && headers(router) == headers_said
 }
 
-// A command and then `exit`, typed as keys to a real zsh: what
+// A command and then `exit`, typed as keys to a real shell: what
 // Flux's own code logged on the shell's thread meanwhile.
 fn logged_of_a_command_and_an_exit(
+    shell: &Real,
     test: &Path,
     after_the_scripts_are_written: impl FnOnce(&Path),
 ) -> Option<Vec<Line>> {
     let (lines, on_this_thread) = logged_by(|| {
-        let (mut router, news, said) = with_a_real_zsh(test, after_the_scripts_are_written)?;
+        let (mut router, news, said) =
+            with_a_real(shell, test, |start| start, after_the_scripts_are_written)?;
         let _at_the_prompt = until(&mut router, &news, handed(), "a prompt", |router| {
             is_at_prompt(router, &[])
         });
@@ -1011,7 +1068,7 @@ fn logged_of_a_command_and_an_exit(
 // The marks of `exit` itself may come after the last wake, so they are
 // not asked for. All before it are handed on by the wake of its echo:
 // the prompt it was typed at had been taken, so that one is due.
-fn assert_each_mark_was_read(lines: &[Line]) {
+fn assert_each_mark_was_read(shell: &Real, lines: &[Line]) {
     let kinds: Vec<&str> = lines
         .iter()
         .filter(|line| line.text.starts_with("a shell's mark at"))
@@ -1038,7 +1095,7 @@ fn assert_each_mark_was_read(lines: &[Line]) {
         .as_slice(),
     );
     assert!(
-        of_exit.is_some_and(|rest| ["Reply", "Reply", "CommandStart"].starts_with(rest)),
+        of_exit.is_some_and(|rest| shell.says_of_exit.starts_with(rest)),
         "a prompt, a command and a prompt: {kinds:?}"
     );
     for line in lines {
@@ -1051,8 +1108,18 @@ fn assert_each_mark_was_read(lines: &[Line]) {
 #[test]
 fn a_panes_terminal_reads_the_marks_of_the_real_zsh_the_engine_started_for_it() {
     let test = Scratch::for_this_test(&[]);
-    if let Some(lines) = logged_of_a_command_and_an_exit(test.path(), |_| {}) {
-        assert_each_mark_was_read(&lines);
+    if let Some(lines) = logged_of_a_command_and_an_exit(&ZSH, test.path(), |_| {}) {
+        assert_each_mark_was_read(&ZSH, &lines);
+    }
+}
+
+// The same of a fish, where the machine has one: its own script, its
+// own two keys, and the line typed in the box runs all the same.
+#[test]
+fn a_panes_terminal_reads_the_marks_of_the_real_fish_the_engine_started_for_it() {
+    let test = Scratch::for_this_test(&[]);
+    if let Some(lines) = logged_of_a_command_and_an_exit(&FISH, test.path(), |_| {}) {
+        assert_each_mark_was_read(&FISH, &lines);
     }
 }
 
@@ -1184,11 +1251,11 @@ fn a_command_that_changes_the_branch_in_a_real_zsh_keeps_its_own_and_the_next_pr
 #[test]
 fn a_real_zsh_whose_scripts_were_removed_since_the_start_has_them_and_its_own_files_again() {
     let test = Scratch::for_this_test(&[]);
-    let lines = logged_of_a_command_and_an_exit(test.path(), |scripts| {
+    let lines = logged_of_a_command_and_an_exit(&ZSH, test.path(), |scripts| {
         fs::remove_dir_all(scripts).expect("the scripts are removed");
     });
     if let Some(lines) = lines {
-        assert_each_mark_was_read(&lines);
+        assert_each_mark_was_read(&ZSH, &lines);
     }
 }
 

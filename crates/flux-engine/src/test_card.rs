@@ -6,6 +6,7 @@ use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
     NoClear, PaneFrame, Picking, Selecting,
 };
+use flux_shell::LineKeys;
 
 use crate::constants::{
     CARD_BETWEEN_TENS, CARD_CUBE, CARD_GRAYS, CARD_MARKS, CARD_NO_FOLDER, CARD_SIXTEEN, CARD_TENTH,
@@ -75,6 +76,11 @@ impl EngineShell for TestCard {
     // No program is there to read it, and none to refuse it.
     fn send(&mut self, _bytes: Vec<u8>) -> Sent {
         Sent::Taken
+    }
+
+    // A card is at no prompt, and is sent neither.
+    fn line_keys(&self) -> LineKeys {
+        LineKeys::PLAIN
     }
 
     // A card is all in view: it keeps nothing to scroll to.

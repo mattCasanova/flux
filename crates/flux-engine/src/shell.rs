@@ -8,6 +8,7 @@ use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, NoClear, Picking,
     Selecting,
 };
+use flux_shell::LineKeys;
 use flux_terminal::TerminalSetup;
 
 // What the engine asks of one running shell, and no more: a trait,
@@ -47,6 +48,10 @@ pub trait EngineShell: fmt::Debug {
     // is told to the person.
     #[must_use]
     fn send(&mut self, bytes: Vec<u8>) -> Sent;
+    // The two keys its program takes a line by: one for a line the box
+    // submits, one to have its own handed back. Asked once, as it is made,
+    // and the same from then on: a pane keeps the shell it started.
+    fn line_keys(&self) -> LineKeys;
     // Its pane's view goes this many rows through what its program
     // wrote and Flux kept: up toward older lines, no further than
     // the oldest, and down no further than where the view rests.

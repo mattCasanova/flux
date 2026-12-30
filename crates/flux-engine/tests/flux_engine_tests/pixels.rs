@@ -14,6 +14,7 @@ use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, NoClear, Picking,
     Selecting,
 };
+use flux_shell::LineKeys;
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
 use flux_testscene::{CELL_PIXELS, HalfItsSize, STRIP_HEIGHT, WithCell, WithPixels};
@@ -268,6 +269,10 @@ impl EngineShell for Bare {
 
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken
+    }
+
+    fn line_keys(&self) -> LineKeys {
+        LineKeys::PLAIN
     }
 
     fn scroll(&mut self, by: RowsUp) {

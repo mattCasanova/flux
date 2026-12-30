@@ -1,15 +1,17 @@
 // What passes between a pane's box and its shell, by the order it happens in:
 // no line is lost, and none runs twice.
 
+use std::path::Path;
 use std::time::Duration;
 
 use flux_input::{Modifiers, NamedKey};
 use flux_math::Size;
-use flux_shell::{hand_back_bytes, submit_bytes};
+use flux_shell::LineKeys;
 use flux_testscene::{named, typed};
 
 use crate::box_pane::{ASKS_AFTER, Pane, broken, ctrl, ends, mark, opens, replies, runs, takes};
 use crate::drive::WINDOW;
+use crate::fakes::{hand_back_bytes, submit_bytes};
 use crate::headers::mark_saying;
 
 // The text stays until the shell says it has it, and the keys are the
@@ -35,6 +37,24 @@ fn an_enter_hands_the_line_over_once_and_the_box_is_empty_when_it_is_taken() {
     assert_eq!((pane.text().as_str(), pane.caret()), ("", Some(0)));
     pane.types("z");
     assert_eq!((pane.text().as_str(), pane.sent().len()), ("z", 0));
+}
+
+// Which two keys is the shell's to say, as each shell's script binds its
+// own: the box sends those, and knows no shell by name.
+#[test]
+fn an_ask_and_a_line_go_by_the_keys_the_panes_shell_says_it_takes() {
+    let keys = LineKeys::of(Path::new("/usr/bin/fish"));
+    assert_ne!(keys.hand_back(1, None), hand_back_bytes(1, None));
+    let mut pane = Pane::whose_shell_takes(keys);
+    pane.writes(&opens());
+    pane.passes(ASKS_AFTER);
+    assert_eq!(pane.sent(), [keys.hand_back(1, None)]);
+    pane.writes(&replies(1, None, "line="));
+    pane.types("cat");
+    assert!(pane.enters());
+    assert_eq!(pane.sent(), [keys.submit(2, b"cat", None)]);
+    pane.writes(&takes(2));
+    assert_eq!(pane.text(), "");
 }
 
 #[test]

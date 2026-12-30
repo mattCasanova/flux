@@ -1,7 +1,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use crate::constants::{ZSH, ZSH_FILES};
+use crate::constants::{FISH, FISH_FILES, ZSH, ZSH_FILES};
 
 // A file a shell reads as it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +15,7 @@ pub struct ScriptFile {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scripts {
     zsh: PathBuf,
+    fish: PathBuf,
     files: Vec<ScriptFile>,
 }
 
@@ -23,20 +24,17 @@ pub struct Scripts {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WrittenScripts {
     zsh: PathBuf,
+    fish: PathBuf,
 }
 
 impl Scripts {
     #[must_use]
     pub fn under(folder: &Path) -> Self {
         let zsh = folder.join(folder_name(ZSH, &ZSH_FILES));
-        let files = ZSH_FILES
-            .iter()
-            .map(|(name, contents)| ScriptFile {
-                path: zsh.join(name),
-                contents,
-            })
-            .collect();
-        Self { zsh, files }
+        let fish = folder.join(folder_name(FISH, &FISH_FILES));
+        let mut files = files_in(&zsh, &ZSH_FILES);
+        files.extend(files_in(&fish, &FISH_FILES));
+        Self { zsh, fish, files }
     }
 
     #[must_use]
@@ -52,7 +50,10 @@ impl Scripts {
         W: FnMut(&ScriptFile) -> Result<(), E>,
     {
         self.files.iter().try_for_each(write)?;
-        Ok(WrittenScripts { zsh: self.zsh })
+        Ok(WrittenScripts {
+            zsh: self.zsh,
+            fish: self.fish,
+        })
     }
 }
 
@@ -60,6 +61,20 @@ impl WrittenScripts {
     pub(crate) fn zsh(&self) -> &Path {
         &self.zsh
     }
+
+    pub(crate) fn fish(&self) -> &Path {
+        &self.fish
+    }
+}
+
+fn files_in(folder: &Path, named: &'static [(&'static str, &'static str)]) -> Vec<ScriptFile> {
+    named
+        .iter()
+        .map(|(name, contents)| ScriptFile {
+            path: folder.join(name),
+            contents,
+        })
+        .collect()
 }
 
 // The files' own names are the shell's to say, so it is their folder

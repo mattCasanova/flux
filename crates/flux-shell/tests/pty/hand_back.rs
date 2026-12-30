@@ -1,9 +1,8 @@
 // What lay on the shell's line, asked for and given.
 
 use flux_paneframe::{Replied, Reply};
-use flux_shell::{hand_back_bytes, submit_bytes};
 
-use crate::running::{PLAIN, Zsh};
+use crate::running::{PLAIN, Zsh, hand_back_bytes, submit_bytes};
 
 fn runs(zsh: &mut Zsh, line: &str) {
     let marks = zsh.moments.len();

@@ -8,13 +8,13 @@ use flux_input::{Composing, Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
 use flux_lookup::Found;
 use flux_math::{Point, Size};
-use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_testscene::{CELL, named, typed};
 
 use crate::box_pane::{
     BEFORE_ITS_TEXT, Pane, broken, ctrl, ends, opens, replies, runs, runs_line, takes, text_of,
 };
 use crate::drive::{WINDOW, every_pane, handed, places};
+use crate::fakes::{hand_back_bytes, submit_bytes};
 use crate::history::entries;
 
 const SHIFT: Modifiers = Modifiers {

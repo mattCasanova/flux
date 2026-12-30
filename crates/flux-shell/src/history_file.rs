@@ -20,6 +20,7 @@ pub fn history_file(program: &Path, named: Option<&OsStr>, home: Option<&Path>) 
             Some(named) => Some(PathBuf::from(named)).filter(|file| file.is_absolute()),
             None => home.map(|home| home.join(ZSH_HISTORY)),
         },
-        Kind::Plain => None,
+        // The lookup still reads a shell's file as zsh wrote it.
+        Kind::Fish | Kind::Plain => None,
     }
 }

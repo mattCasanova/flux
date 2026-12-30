@@ -14,6 +14,17 @@ What to start as a pane's shell, and the script that has it send marks.
   `tests/pty/` outside the sandbox after.
 - It changes two things of theirs: `PROMPT` and `RPROMPT` are empty
   while a prompt is there, and `PROMPT_SP` is off.
+- `fish/marks.fish` is read after the person's config, by
+  `--init-command`. Of theirs it takes the three prompt functions,
+  which then draw nothing, and it stands in front of fish's own
+  `__fish_paste`. What it does not do is listed at its top. Run
+  `tests/pty/fish.rs` outside the sandbox after a change, on a
+  machine that has fish.
+- fish is started with `--features no-query-term`, and must be
+  (Matt, 2026-12-30, over having Flux wait for fish's question). One
+  that asks its terminal at each prompt plays back a paste that came
+  before the answer out of its place, and a line handed over as the
+  prompt opens is typed in as text.
 
 What a reader of the marks must know:
 
@@ -28,3 +39,10 @@ What a reader of the marks must know:
   line, one hands it back. The shell replies (`R`) to each, in order.
   Until `taken` comes, whoever sent a line keeps its text. No reply
   comes to a key that was lost.
+- Each script binds its own two keys, as fish drops zsh's: whoever
+  sends asks `LineKeys` of the program it started.
+- fish differs from zsh in four things. Its `D` comes after the
+  person's own handlers have printed. Ctrl+C at its prompt sends
+  nothing, as the prompt does not move. `exit` sends a `D`. A line
+  submitted that does not parse, or is not whole, is said to be
+  `taken`, is left on fish's own line, and an `S` follows.

@@ -9,7 +9,6 @@ use flux_engine::News;
 use flux_input::{Composed, Composing, Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
 use flux_math::{Point, Rect, Size};
-use flux_shell::hand_back_bytes;
 use flux_testlog::logged;
 use flux_testscene::{named, typed};
 
@@ -17,6 +16,7 @@ use crate::box_pane::{
     ASKS_AFTER, DIMS_AFTER, Pane, ctrl, ends, mark, opens, replies, runs, takes,
 };
 use crate::drive::{WINDOW, any_moment, click, every_pane, handed, places};
+use crate::fakes::hand_back_bytes;
 
 #[test]
 fn a_prompt_open_for_a_moment_is_asked_once_what_lies_on_its_line() {

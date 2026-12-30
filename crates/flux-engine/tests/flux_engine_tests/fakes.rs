@@ -28,11 +28,24 @@ use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BoxRoom, BoxStands, BranchTold, ChangesTold, Facts,
     Headed, HiddenBytes, Latest, NoClear, PaneFrame, Picking, Replied, Reply, Selecting,
 };
+use flux_shell::LineKeys;
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 use flux_views::Dot;
 
 use crate::drive::{DATE, in_whole_rows};
+
+// The two keys every stand-in for a shell says it takes, and what the
+// engine is then to send with each.
+const KEYS: LineKeys = LineKeys::PLAIN;
+
+pub(crate) fn submit_bytes(number: u32, line: &[u8], awaited: Option<u32>) -> Vec<u8> {
+    KEYS.submit(number, line, awaited)
+}
+
+pub(crate) fn hand_back_bytes(number: u32, awaited: Option<u32>) -> Vec<u8> {
+    KEYS.hand_back(number, awaited)
+}
 
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
@@ -1044,6 +1057,10 @@ impl EngineShell for NotedShell {
         Sent::Taken
     }
 
+    fn line_keys(&self) -> LineKeys {
+        KEYS
+    }
+
     fn scroll(&mut self, by: RowsUp) {
         self.record.scrolled.borrow_mut().push((self.pane, by));
     }
@@ -1100,6 +1117,9 @@ pub(crate) struct Desk {
     answered: RefCell<Vec<(PaneId, Vec<u8>)>>,
     rested: RefCell<Vec<PaneId>>,
     refusing: Cell<bool>,
+    // The two keys each shell made from now on says it takes, where they
+    // are not `KEYS`.
+    keys: Cell<Option<LineKeys>>,
     reads: RefCell<HashMap<PaneId, u64>>,
     reading_keys: RefCell<HashSet<PaneId>>,
     asking: RefCell<HashSet<PaneId>>,
@@ -1167,6 +1187,10 @@ impl Desk {
         self.refusing.set(refusing);
     }
 
+    pub(crate) fn takes_a_line_by(&self, keys: LineKeys) {
+        self.keys.set(Some(keys));
+    }
+
     // How many rows a pane's terminal was last told it has.
     pub(crate) fn rows(&self, pane: PaneId) -> u16 {
         self.terminal(pane).borrow().size().rows
@@ -1219,6 +1243,10 @@ impl EngineShell for OnTheDesk {
         }
         self.desk.sent.borrow_mut().push((self.pane, bytes));
         Sent::Taken
+    }
+
+    fn line_keys(&self) -> LineKeys {
+        self.desk.keys.get().unwrap_or(KEYS)
     }
 
     fn scroll(&mut self, by: RowsUp) {

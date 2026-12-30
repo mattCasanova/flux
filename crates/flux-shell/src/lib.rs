@@ -1,6 +1,7 @@
 mod choose;
 mod constants;
 mod error;
+mod fish;
 mod history_file;
 mod kind;
 mod launch;
@@ -13,5 +14,5 @@ pub use error::LaunchError;
 pub use history_file::history_file;
 pub use kind::sends_marks;
 pub use launch::{Known, Launch, Marks, launch};
-pub use line_keys::{hand_back_bytes, submit_bytes};
+pub use line_keys::LineKeys;
 pub use scripts::{ScriptFile, Scripts, WrittenScripts};

@@ -2,8 +2,10 @@ mod constants;
 
 use std::env;
 use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use crate::constants::REQUIRE_PTY;
+use crate::constants::{ASKS_ITS_VERSION, FISH_OLDEST, FISH_PLACES, REQUIRE_PTY};
 pub use crate::constants::{
     BACKGROUND_SAID, BACKGROUND_SCRIPT, NO_PERL, WINDOW_SIZE_FILE, WINDOW_SIZE_SCRIPT,
 };
@@ -60,6 +62,40 @@ where
     }
 }
 
+// The fish a test of Flux's script for it starts, where this machine
+// has one the script sends marks in. Where it has none the test says
+// SKIPPED and passes, whatever is required: no check installs a fish,
+// as CI does zsh, and many a machine has none.
+#[must_use]
+#[expect(
+    clippy::print_stderr,
+    reason = "a skipped test says so where `cargo test` shows it"
+)]
+pub fn fish() -> Option<PathBuf> {
+    let found = FISH_PLACES
+        .iter()
+        .map(Path::new)
+        .find(|place| is_new_enough(place));
+    if found.is_none() {
+        eprintln!("SKIPPED: this machine has no fish, or none as new as {FISH_OLDEST}");
+    }
+    found.map(Path::to_path_buf)
+}
+
+fn is_new_enough(fish: &Path) -> bool {
+    let Ok(said) = Command::new(fish).arg(ASKS_ITS_VERSION).output() else {
+        return false;
+    };
+    first_number(&String::from_utf8_lossy(&said.stdout)).is_some_and(|first| first >= FISH_OLDEST)
+}
+
+// Of what it says of itself, `fish, version 4.9.3`: the last word's
+// first number.
+fn first_number(said: &str) -> Option<u32> {
+    let version = said.split_whitespace().next_back()?;
+    version.split('.').next()?.parse().ok()
+}
+
 // The error and each cause after it: the last is the system's own
 // word for why no PTY opens here.
 fn chain(error: &dyn Error) -> String {
@@ -78,7 +114,16 @@ mod tests {
     use std::error::Error;
     use std::fmt;
 
-    use super::or_skip_when;
+    use super::{first_number, or_skip_when};
+
+    #[test]
+    fn a_fishs_first_number_is_read_from_what_it_says_of_itself() {
+        assert_eq!(first_number("fish, version 4.9.3\n"), Some(4));
+        assert_eq!(first_number("fish, version 3.7.0\n"), Some(3));
+        assert_eq!(first_number("fish, version 4.1.0-218-gabc\n"), Some(4));
+        assert_eq!(first_number(""), None);
+        assert_eq!(first_number("no such option"), None);
+    }
 
     #[derive(Debug, PartialEq, Eq)]
     enum Failed {

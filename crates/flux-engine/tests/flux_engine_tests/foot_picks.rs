@@ -7,13 +7,13 @@ use flux_engine::{BranchRead, CompletionAsked, News};
 use flux_input::{Button, Input, Modifiers, NamedKey, Press};
 use flux_math::Point;
 use flux_paneframe::BranchTold;
-use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_testscene::named;
 
 use crate::box_pane::{ASKS_AFTER, Pane, opens, replies, runs, takes};
 use crate::branches::in_folder;
 use crate::completion::{is_told, shown};
 use crate::drive::{WINDOW, handed};
+use crate::fakes::{hand_back_bytes, submit_bytes};
 
 // How tall the strip is.
 const STRIP: f32 = 46.0;

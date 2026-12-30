@@ -7,6 +7,7 @@ use flux_input::{Composing, KeyInput, Modifiers, Wheel};
 use flux_math::{PaneHeights, TerminalSize};
 use flux_mux::PaneId;
 use flux_paneframe::{By, HiddenBytes};
+use flux_shell::LineKeys;
 use flux_terminal::cells_of;
 use flux_views::{BoxKey, BoxMenu, BoxPaste, BoxShown, InputBox, MenuKind, MenuStands, OpenMenu};
 
@@ -74,11 +75,12 @@ pub(crate) struct Ticked {
 }
 
 impl PaneBox {
-    pub(crate) fn new(pane: PaneId) -> Self {
+    // `keys` are the two its shell takes a line by.
+    pub(crate) fn new(pane: PaneId, keys: LineKeys) -> Self {
         Self {
             pane,
             input_box: InputBox::new(cells_of),
-            handover: Handover::default(),
+            handover: Handover::new(keys),
             is_open: false,
             prompts_opened: 0,
             prompt_drawn: false,

@@ -17,9 +17,7 @@ use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_pty::{Pty, PtyReader, PtySize, PtyWriter, Start, StartError, Started, start};
 use flux_screenbuffer::{Batch, Cleared, Happened, Screen, ScreenBuffer, Title};
-use flux_shell::{
-    Known, Launch, Marks, Scripts, WrittenScripts, hand_back_bytes, launch, submit_bytes,
-};
+use flux_shell::{Known, Launch, LineKeys, Marks, Scripts, WrittenScripts, launch};
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testdir::Scratch;
 use flux_testpty::or_skip;
@@ -74,6 +72,7 @@ impl Moment {
 }
 
 pub(crate) struct How<'a> {
+    pub(crate) program: &'a str,
     pub(crate) files: &'a [(&'a str, &'a str)],
     pub(crate) login: bool,
     // As the person has it, a folder of the home's by its name.
@@ -88,6 +87,7 @@ pub(crate) struct How<'a> {
 }
 
 pub(crate) const HOW: How<'_> = How {
+    program: ZSH,
     files: &[(".zshrc", PLAIN)],
     login: false,
     zdotdir: None,
@@ -96,10 +96,29 @@ pub(crate) const HOW: How<'_> = How {
     first: "",
 };
 
-pub(crate) struct Zsh {
+// A zsh's line as Flux's box hands it over, and an ask for the shell's own:
+// for a test that sends either by itself.
+pub(crate) fn submit_bytes(number: u32, line: &[u8], awaited: Option<u32>) -> Vec<u8> {
+    LineKeys::of(Path::new(ZSH)).submit(number, line, awaited)
+}
+
+pub(crate) fn hand_back_bytes(number: u32, awaited: Option<u32>) -> Vec<u8> {
+    LineKeys::of(Path::new(ZSH)).hand_back(number, awaited)
+}
+
+// The name its many tests of zsh know it by.
+pub(crate) type Zsh = Shell;
+
+pub(crate) struct Shell {
     // None only once the shell is being ended.
     pty: Option<Pty>,
     writer: PtyWriter,
+    program: String,
+    // The two keys this shell takes a line by.
+    pub(crate) keys: LineKeys,
+    // What its pane's terminal would answer it, were anything written
+    // back: no shell is to ask it anything at a prompt.
+    pub(crate) answers: Vec<u8>,
     chunks: Receiver<Vec<u8>>,
     screen: ScreenBuffer,
     // A pane's own, told the same: what a person sees.
@@ -174,7 +193,7 @@ fn launch_of(how: &How<'_>, test: &Path) -> (Launch, Vec<(OsString, OsString)>) 
             Ok(())
         });
     let launch = launch(Known {
-        program: Path::new(ZSH),
+        program: Path::new(how.program),
         login: how.login,
         folder: Some(&home),
         term: "xterm-256color",
@@ -237,7 +256,7 @@ fn read_on_a_thread(mut reader: PtyReader) -> Receiver<Vec<u8>> {
     chunks
 }
 
-impl Zsh {
+impl Shell {
     // None where no PTY opens here: the test has said SKIPPED.
     pub(crate) fn start(how: &How<'_>) -> Option<Self> {
         let test = Scratch::for_this_test(&[]);
@@ -259,10 +278,14 @@ impl Zsh {
             pty,
             reader,
             writer,
-        } = started.unwrap_or_else(|error| panic!("a PTY opens, so {ZSH} must start: {error}"));
+        } = started
+            .unwrap_or_else(|error| panic!("a PTY opens, so {} must start: {error}", how.program));
         Some(Self {
             pty: Some(pty),
             writer,
+            program: how.program.to_owned(),
+            keys: launch.keys,
+            answers: Vec::new(),
             chunks: read_on_a_thread(reader),
             screen: ScreenBuffer::new(SIZE),
             pane: pane(RowsTall::NONE, RowsTall::NONE),
@@ -334,14 +357,14 @@ impl Zsh {
     // That it is taken is the first thing said, and is not kept.
     pub(crate) fn submit(&mut self, line: &str) {
         let (marks, prompts) = (self.moments.len(), self.prompts());
-        self.send(submit_bytes(0, line.as_bytes(), None));
+        self.send(self.keys.submit(0, line.as_bytes(), None));
         self.until_prompts(prompts + 1);
         assert_eq!(word(&self.moments.remove(marks).mark), "R 0 taken");
     }
 
     // The shell is asked for its line, and replies.
     pub(crate) fn ask(&mut self, number: u32) {
-        self.send(hand_back_bytes(number, None));
+        self.send(self.keys.hand_back(number, None));
         self.until_replied(number);
     }
 
@@ -485,7 +508,8 @@ impl Zsh {
     fn feed(&mut self, bytes: &[u8]) {
         let nonce = nonce();
         self.bytes.extend_from_slice(bytes);
-        let _answers = self.pane.feed(bytes);
+        let answers = self.pane.feed(bytes);
+        self.answers.extend(answers);
         let mut feed = self.screen.feed(bytes);
         while let Some(happened) = feed.step() {
             // Lifted at each thing told, so what has left the screen
@@ -597,15 +621,21 @@ fn word(mark: &ShellMark) -> String {
     }
 }
 
-impl std::fmt::Display for Zsh {
+impl std::fmt::Display for Shell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "marks {:?}, screen {:#?}", self.told(), self.rows())
+        let Self { program, .. } = self;
+        write!(
+            f,
+            "{program}: marks {:?}, screen {:#?}",
+            self.told(),
+            self.rows()
+        )
     }
 }
 
 // Hung up, and read to its end: a shell of a test's is gone before
 // its home is, and none is left running.
-impl Drop for Zsh {
+impl Drop for Shell {
     fn drop(&mut self) {
         drop(self.pty.take());
         while self.chunks.recv_timeout(DEADLINE).is_ok() {}

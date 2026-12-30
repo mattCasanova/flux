@@ -44,6 +44,7 @@ use flux_paneframe::{
     Picking, Selecting,
 };
 use flux_renderer::Renderer;
+use flux_shell::LineKeys;
 use flux_terminal::Terminal;
 use flux_testscene::{HOME, KEYBOARD, TERMINAL_FONT, named, typed};
 use flux_theme::{DEFAULT_THEME, Themes};
@@ -305,6 +306,10 @@ impl EngineShell for Threadless {
     // No program is there to read it.
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken
+    }
+
+    fn line_keys(&self) -> LineKeys {
+        LineKeys::PLAIN
     }
 
     fn scroll(&mut self, by: RowsUp) {

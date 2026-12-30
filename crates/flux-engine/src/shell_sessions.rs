@@ -7,7 +7,7 @@ use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Latest, NoClear, Picking,
     Selecting,
 };
-use flux_shell::{Known, Launch, launch};
+use flux_shell::{Known, Launch, LineKeys, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
 
@@ -172,6 +172,10 @@ impl EngineShell for ShellSession {
             flux_shellsession::Sent::Taken => Sent::Taken,
             flux_shellsession::Sent::Refused => Sent::Refused,
         }
+    }
+
+    fn line_keys(&self) -> LineKeys {
+        Self::line_keys(self)
     }
 
     fn scroll(&mut self, by: RowsUp) {
@@ -471,7 +475,7 @@ mod tests {
 
     #[test]
     fn a_shell_with_no_script_is_started_as_with_no_marks_and_its_terminal_reads_none() {
-        let sessions = marked("/bin/bash", &MadeUp::default());
+        let sessions = marked("/bin/sh", &MadeUp::default());
         let with_none =
             ShellSessions::new(sessions.shell.clone(), None, None, |_| Wake::new(|| {}));
         let started = |from: &ShellSessions| {

@@ -6,10 +6,12 @@
 // person's own files: a made-up home, an environment that holds only
 // what the test sets, and no history file. The files in `/etc` are
 // the system's, and zsh reads those itself. Where no PTY opens they
-// are skipped (`flux-testpty`).
+// are skipped (`flux-testpty`). Those in `fish.rs` start a real fish
+// the same way, and are skipped too where the machine has none.
 
 mod blocks;
 mod commands;
+mod fish;
 mod hand_back;
 mod header;
 mod hooks;

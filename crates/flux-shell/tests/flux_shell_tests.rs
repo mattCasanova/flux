@@ -10,8 +10,8 @@ use std::convert::Infallible;
 
 use flux_keys::paste_bytes;
 use flux_shell::{
-    Chosen, Known, Launch, LaunchError, Marks, NotNamed, ScriptFile, Scripts, WrittenScripts,
-    choose, hand_back_bytes, history_file, launch, sends_marks, submit_bytes,
+    Chosen, Known, Launch, LaunchError, LineKeys, Marks, NotNamed, ScriptFile, Scripts,
+    WrittenScripts, choose, history_file, launch, sends_marks,
 };
 
 // Made up, so that a value read from the machine the tests run on
@@ -233,11 +233,12 @@ fn value_of<'a>(launch: &'a Launch, wanted: &str) -> Option<&'a OsStr> {
 
 #[test]
 fn a_shell_flux_has_no_script_for_is_started_the_same_with_marks_asked_for() {
-    for program in ["/bin/bash", "/bin/sh", "/usr/bin/fish"] {
+    for program in ["/bin/bash", "/bin/sh"] {
         assert_eq!(marked(program, Some("/theirs")), launched(program, true));
         assert!(!sends_marks(Path::new(program)), "{program}");
     }
     assert!(sends_marks(Path::new("/bin/zsh")));
+    assert!(sends_marks(Path::new("/opt/homebrew/bin/fish")));
 }
 
 #[test]
@@ -251,10 +252,30 @@ fn a_zsh_is_started_in_the_folder_its_first_file_is_in() {
         .iter()
         .map(|file| file.path.as_path())
         .collect();
-    assert_eq!(paths, [folder.join(".zshenv"), folder.join("marks.zsh")]);
+    assert!(paths.contains(&folder.join(".zshenv").as_path()));
+    assert!(paths.contains(&folder.join("marks.zsh").as_path()));
     assert!(scripts.files().iter().all(|file| !file.contents.is_empty()));
     assert_eq!(value_of(&launch, "FLUX_NONCE"), Some(OsStr::new(NONCE)));
     assert_eq!(launch.arguments, Vec::<OsString>::new());
+}
+
+#[test]
+fn a_fish_is_started_with_the_command_that_reads_its_script() {
+    let launch = marked("/opt/homebrew/bin/fish", None);
+    assert_eq!(value_of(&launch, "FLUX_NONCE"), Some(OsStr::new(NONCE)));
+    // Before the command: a fish that asks its terminal nothing, so it
+    // never waits on an answer with a line of Flux's on its way.
+    let [features, asks_nothing, init, command] = &*launch.arguments else {
+        panic!("four arguments: {:?}", launch.arguments);
+    };
+    assert_eq!(
+        [features, asks_nothing, init],
+        ["--features", "no-query-term", "--init-command"]
+    );
+    let command = command.to_string_lossy();
+    assert!(command.starts_with("source '"), "{command}");
+    assert!(command.ends_with("marks.fish'"), "{command}");
+    assert!(value_of(&launch, "ZDOTDIR").is_none());
 }
 
 #[test]
@@ -365,6 +386,7 @@ fn a_launch_holds_only_what_it_was_handed() {
             set: pairs(&[("TERM", TERM), ("COLORTERM", COLORTERM), ("PWD", FOLDER)]),
             unset: EVERY_NAME_TAKEN_OUT.map(OsString::from).to_vec(),
             folder: Some(PathBuf::from(FOLDER)),
+            keys: LineKeys::of(Path::new("/made/up/zsh")),
         }
     );
 }
@@ -484,38 +506,76 @@ fn on_a_machine_with_no_zsh_the_last_resort_is_sh() {
     );
 }
 
-const SUBMIT: &str = "\x1b[=133;1~";
-const HAND_BACK: &str = "\x1b[=133;2~";
 const END: &str = "\x1b[201~";
 
-fn submitted(line: &str, awaited: Option<u32>) -> String {
-    let sent = submit_bytes(7, line.as_bytes(), awaited);
-    String::from_utf8(sent).expect("printable, but for its escapes")
+// A shell's program, and the two keys its script binds.
+struct Sent {
+    program: &'static str,
+    submit: &'static str,
+    hand_back: &'static str,
+}
+
+const EACH_SHELL: [Sent; 2] = [
+    Sent {
+        program: "/bin/zsh",
+        submit: "\x1b[=133;1~",
+        hand_back: "\x1b[=133;2~",
+    },
+    Sent {
+        program: "/opt/homebrew/bin/fish",
+        submit: "\x1b[983345u\x1b[200~",
+        hand_back: "\x1b[983346u\x1b[200~",
+    },
+];
+
+impl Sent {
+    fn keys(&self) -> LineKeys {
+        LineKeys::of(Path::new(self.program))
+    }
+
+    fn submitted(&self, line: &str, awaited: Option<u32>) -> String {
+        let sent = self.keys().submit(7, line.as_bytes(), awaited);
+        String::from_utf8(sent).expect("printable, but for its escapes")
+    }
 }
 
 // Each count worked out by hand.
 #[test]
 fn each_is_its_key_its_number_the_ask_awaited_the_line_if_any_a_count_and_an_end() {
-    for (line, awaited, between) in [
-        ("ls -l", None, "7;;ls -l;9"),
-        ("", None, "7;;;4"),
-        ("ls", Some(0), "7;0;ls;7"),
-        ("ls", Some(u32::MAX), "7;4294967295;ls;16"),
-        (
-            "a;b 100% \\n\t\n\u{e9}",
-            None,
-            "7;;a%3Bb 100%25 %5Cn%09%0A%C3%A9;33",
-        ),
-    ] {
-        let expected = [SUBMIT, between, END].concat();
-        assert_eq!(submitted(line, awaited), expected, "{line:?}");
+    for shell in &EACH_SHELL {
+        for (line, awaited, between) in [
+            ("ls -l", None, "7;;ls -l;9"),
+            ("", None, "7;;;4"),
+            ("ls", Some(0), "7;0;ls;7"),
+            ("ls", Some(u32::MAX), "7;4294967295;ls;16"),
+            (
+                "a;b 100% \\n\t\n\u{e9}",
+                None,
+                "7;;a%3Bb 100%25 %5Cn%09%0A%C3%A9;33",
+            ),
+        ] {
+            let expected = [shell.submit, between, END].concat();
+            assert_eq!(shell.submitted(line, awaited), expected, "{line:?}");
+        }
+        for (awaited, between) in [(None, "41;;4"), (Some(7), "41;7;5")] {
+            assert_eq!(
+                shell.keys().hand_back(41, awaited),
+                [shell.hand_back, between, END].concat().as_bytes()
+            );
+        }
     }
-    for (awaited, between) in [(None, "41;;4"), (Some(7), "41;7;5")] {
-        assert_eq!(
-            hand_back_bytes(41, awaited),
-            [HAND_BACK, between, END].concat().as_bytes()
-        );
-    }
+}
+
+// The script a pane's shell has is the one for its program, and so are
+// the keys: a shell Flux has no script for is sent neither, whatever is
+// here for it.
+#[test]
+fn the_keys_are_those_of_the_program_started() {
+    let [zsh, fish] = EACH_SHELL.map(|shell| shell.keys());
+    assert_ne!(zsh, fish);
+    assert_eq!(marked("/bin/zsh", None).keys, zsh);
+    assert_eq!(marked("/usr/bin/fish", None).keys, fish);
+    assert_eq!(launched("/usr/bin/fish", false).keys, fish);
 }
 
 // Bytes and no text, and the keys and the end themselves: none can end a
@@ -523,47 +583,82 @@ fn each_is_its_key_its_number_the_ask_awaited_the_line_if_any_a_count_and_an_end
 #[test]
 fn no_byte_of_a_line_is_a_key() {
     let every: Vec<u8> = (0..=u8::MAX).collect();
-    let keys = [SUBMIT, HAND_BACK, END].concat().into_bytes();
-    let sent = submit_bytes(7, &[every, keys].concat(), None);
-    let body = sent
-        .strip_prefix(SUBMIT.as_bytes())
-        .and_then(|rest| rest.strip_suffix(END.as_bytes()))
-        .expect("a key, what goes with it and an end");
-    assert!(body.iter().all(|byte| matches!(byte, b' '..=b'~')));
-    let parts = body.split(|byte| *byte == b';').count();
-    assert_eq!(parts, 4, "a number, an ask, the line and the count");
+    for shell in &EACH_SHELL {
+        let keys = [shell.submit, shell.hand_back, END].concat().into_bytes();
+        let sent = shell
+            .keys()
+            .submit(7, &[every.clone(), keys].concat(), None);
+        let body = sent
+            .strip_prefix(shell.submit.as_bytes())
+            .and_then(|rest| rest.strip_suffix(END.as_bytes()))
+            .expect("a key, what goes with it and an end");
+        assert!(body.iter().all(|byte| matches!(byte, b' '..=b'~')));
+        let parts = body.split(|byte| *byte == b';').count();
+        assert_eq!(parts, 4, "a number, an ask, the line and the count");
+    }
 }
 
 // One that no program asked to have marked goes as it is, its Enters too:
 // such a paste runs what is in it by itself.
 #[test]
 fn no_marked_paste_holds_either_key() {
-    let ask =
-        String::from_utf8(hand_back_bytes(1, Some(1))).expect("printable, but for its escapes");
-    for key in [submitted("rm x", None), submitted("", Some(1)), ask] {
-        for text in [
-            key.clone(),
-            key.replace('\x1b', "\x1b\x1b"),
-            key.replace("\x1b[", "\u{9b}"),
-            key.replace("\x1b[", "\x1b\x1b[201~["),
+    for shell in &EACH_SHELL {
+        let ask = String::from_utf8(shell.keys().hand_back(1, Some(1)))
+            .expect("printable, but for its escapes");
+        for key in [
+            shell.submitted("rm x", None),
+            shell.submitted("", Some(1)),
+            ask,
         ] {
-            let pasted = paste_bytes(&text, true);
-            let escapes = pasted.iter().filter(|byte| **byte == b'\x1b');
-            assert_eq!(escapes.count(), 2, "its own two marks: {text:?}");
+            for text in [
+                key.clone(),
+                key.replace('\x1b', "\x1b\x1b"),
+                key.replace("\x1b[", "\u{9b}"),
+                key.replace("\x1b[", "\x1b\x1b[201~["),
+            ] {
+                let pasted = paste_bytes(&text, true);
+                let escapes = pasted.iter().filter(|byte| **byte == b'\x1b');
+                assert_eq!(escapes.count(), 2, "its own two marks: {text:?}");
+            }
         }
     }
+}
+
+fn script_of(shell: &Sent) -> String {
+    let named = Path::new(shell.program).file_name().expect("a name");
+    let scripts = Scripts::under(Path::new("/flux"));
+    let its = scripts.files().iter().filter(|file| {
+        let folder = file.path.parent().and_then(Path::file_name);
+        folder.is_some_and(|folder| {
+            folder
+                .to_string_lossy()
+                .starts_with(&*named.to_string_lossy())
+        })
+    });
+    its.map(|file| file.contents).collect()
 }
 
 // Written once here and once in the script, which nothing else would hold
 // alike where no shell can be started.
 #[test]
-fn the_script_binds_each_key_that_is_sent_to_its_own_widget() {
-    let scripts = Scripts::under(Path::new("/flux"));
-    let script = scripts.files().iter().map(|file| file.contents);
-    let script: String = script.collect();
-    for (key, widget) in [(SUBMIT, "__flux_submit"), (HAND_BACK, "__flux_hand_back")] {
+fn each_script_binds_each_key_that_is_sent_to_its_own_function() {
+    let [zsh, fish] = &EACH_SHELL;
+    let script = script_of(zsh);
+    for (key, widget) in [
+        (zsh.submit, "__flux_submit"),
+        (zsh.hand_back, "__flux_hand_back"),
+    ] {
         let bound = format!("'{}' {widget}", key.replace('\x1b', "\\e"));
         assert!(script.contains(&bound), "{bound}");
+    }
+    let fishs = script_of(fish);
+    for (key, function) in [
+        (fish.submit, "__flux_expect submit"),
+        (fish.hand_back, "__flux_expect hand_back"),
+    ] {
+        let key = key.strip_suffix("\x1b[200~").expect("then a paste");
+        let bound = format!("{} '{function}'", key.replace("\x1b[", "\\e\\["));
+        assert!(fishs.contains(&bound), "{bound}");
     }
 }
 

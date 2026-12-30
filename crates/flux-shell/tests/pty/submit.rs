@@ -3,10 +3,9 @@
 use std::thread;
 use std::time::Duration;
 
-use flux_shell::{hand_back_bytes, submit_bytes};
 use flux_terminal::Prompt;
 
-use crate::running::{HOW, How, PLAIN, SIZE, Zsh, is_start};
+use crate::running::{HOW, How, PLAIN, SIZE, Zsh, hand_back_bytes, is_start, submit_bytes};
 
 // What is on the prompt's rows as each command starts: the last blocks of
 // no command that hold anything.

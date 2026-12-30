@@ -1,5 +1,5 @@
 use flux_paneframe::{HiddenBytes, Replied, Reply};
-use flux_shell::{hand_back_bytes, submit_bytes};
+use flux_shell::LineKeys;
 
 // What passes between a pane's box and its shell, and nothing of either: a
 // line the box submits, and an ask for what lies on the shell's own line.
@@ -21,8 +21,10 @@ use flux_shell::{hand_back_bytes, submit_bytes};
 // at once, and what is sent then is shown in its output. A line submitted
 // sooner has the ask before it, as it would else be all there is on the
 // shell's line.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Handover {
+    // The two keys its shell takes, as the shell said when it was made.
+    keys: LineKeys,
     last_sent: u32,
     last_heard: u32,
     // The prompt that opened last, by its number, and the one there is no
@@ -56,6 +58,18 @@ pub(crate) struct Came {
 }
 
 impl Handover {
+    pub(crate) const fn new(keys: LineKeys) -> Self {
+        Self {
+            keys,
+            last_sent: 0,
+            last_heard: 0,
+            prompt: 0,
+            asked_at: None,
+            awaited: None,
+            out: None,
+        }
+    }
+
     // A line is out, and the keys are the program's.
     pub(crate) const fn waits(&self) -> bool {
         self.out.is_some()
@@ -87,7 +101,7 @@ impl Handover {
         }
         self.asked_at = Some(self.prompt);
         let number = self.next();
-        let bytes = hand_back_bytes(number, self.awaited);
+        let bytes = self.keys.hand_back(number, self.awaited);
         self.awaited = self.awaited.or(Some(number));
         Some(Sending { bytes, then: self })
     }
@@ -101,7 +115,7 @@ impl Handover {
             then: self,
         });
         let number = then.next();
-        bytes.extend(submit_bytes(number, line.as_bytes(), then.awaited));
+        bytes.extend(then.keys.submit(number, line.as_bytes(), then.awaited));
         then.out = Some(Submitted {
             number,
             at: then.prompt,

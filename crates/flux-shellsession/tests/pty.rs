@@ -23,7 +23,7 @@ use flux_marks::Nonce;
 use flux_math::{GridSize, PaneHeights, PixelSize, RowPart, RowsTall, RowsUp, TerminalSize};
 use flux_palette::Palette;
 use flux_paneframe::{End, Facts};
-use flux_shell::{Known, launch};
+use flux_shell::{Known, LineKeys, launch};
 use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
 use flux_terminal::TerminalSetup;
 use flux_testdir::Scratch;
@@ -353,6 +353,31 @@ fn shell() -> Option<Running> {
     )?;
     running.until_prompt();
     Some(running)
+}
+
+// What started it said which two keys its shell takes a line by, and
+// whoever holds it sends by those: here the keys of another shell than
+// the one started, which only the launch can have said.
+#[test]
+fn a_session_takes_a_line_by_the_keys_its_launch_names() {
+    let keys = LineKeys::of(Path::new("/usr/bin/fish"));
+    assert_ne!(keys, LineKeys::of(Path::new(SH)));
+    let mut launch = launch(Known {
+        program: Path::new(SH),
+        login: false,
+        folder: None,
+        term: TERM,
+        colorterm: COLORTERM,
+        marks: None,
+    })
+    .expect("a shell with a name");
+    launch.keys = keys;
+    let setup = TerminalSetup::new(palette());
+    let Some(session) = or_skip(ShellSession::start(&launch, SIZE, setup, || {}), is_no_pty) else {
+        return;
+    };
+    let session = session.expect("a PTY opens here, so the shell starts");
+    assert_eq!(session.line_keys(), keys);
 }
 
 #[test]

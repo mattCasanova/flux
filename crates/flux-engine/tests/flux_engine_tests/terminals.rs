@@ -6,6 +6,7 @@ use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
     Mouse, NoClear, Picking, Replied, Reply, Screen, Selecting,
 };
+use flux_shell::LineKeys;
 use flux_terminal::{Terminal, TerminalSetup};
 use flux_testlog::{at, logged};
 use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -60,6 +61,10 @@ impl EngineShell for Threadless {
 
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken
+    }
+
+    fn line_keys(&self) -> LineKeys {
+        LineKeys::PLAIN
     }
 
     fn scroll(&mut self, by: RowsUp) {
@@ -362,6 +367,10 @@ impl EngineShell for NeverAFrame {
         Sent::Taken
     }
 
+    fn line_keys(&self) -> LineKeys {
+        LineKeys::PLAIN
+    }
+
     fn scroll(&mut self, _: RowsUp) {}
 
     fn rest(&mut self) {}
@@ -444,6 +453,10 @@ impl EngineShell for OneFrame {
 
     fn send(&mut self, _: Vec<u8>) -> Sent {
         Sent::Taken
+    }
+
+    fn line_keys(&self) -> LineKeys {
+        LineKeys::PLAIN
     }
 
     fn scroll(&mut self, _: RowsUp) {}

@@ -3,6 +3,18 @@
 // one.
 pub(crate) const REQUIRE_PTY: &str = "FLUX_REQUIRE_PTY";
 
+// Where a Mac's Homebrew and a Linux put fish, and the oldest that
+// Flux's script for it sends marks in, by the first number of its
+// version.
+pub(crate) const FISH_PLACES: [&str; 4] = [
+    "/opt/homebrew/bin/fish",
+    "/usr/local/bin/fish",
+    "/usr/bin/fish",
+    "/bin/fish",
+];
+pub(crate) const FISH_OLDEST: u32 = 4;
+pub(crate) const ASKS_ITS_VERSION: &str = "--version";
+
 // For a test of what a program on a PTY reads as its terminal's
 // size, pixels and all: lines for `/bin/sh` that ask the system, as
 // a program does, and write the answer to a file in the folder they

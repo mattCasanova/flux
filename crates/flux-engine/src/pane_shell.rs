@@ -88,6 +88,7 @@ impl PaneShell {
         shell: Box<dyn EngineShell>,
         size: TerminalSize,
     ) -> (Self, Option<PaneFrame>) {
+        let keys = shell.line_keys();
         let mut started = Self {
             pane,
             shell,
@@ -100,7 +101,7 @@ impl PaneShell {
             selects: false,
             picked: None,
             mouse_at: None,
-            pane_box: PaneBox::new(pane),
+            pane_box: PaneBox::new(pane, keys),
             shell_wrote: false,
             waits_to_tab: false,
             for_history: ForHistory::default(),
