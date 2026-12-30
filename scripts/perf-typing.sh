@@ -18,8 +18,10 @@
 # the worst, in milliseconds, of key to frame; for `program` the same
 # of key to the PTY's answer and of answer to frame as well.
 #
-# Ends with 3, as `perf-type` does, where macOS does not let the keys
-# be posted: `perf-nightly.sh` tells that from a test that failed.
+# Run by hand, from a program a person has allowed to post keys. The
+# nightly run does not run it: a launchd job needs a grant under
+# Accessibility that background scripts could use, and Matt would
+# not give one (2026-12-30).
 #
 # perf-typing.sh [FLUX]
 set -euo pipefail
