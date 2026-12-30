@@ -728,6 +728,10 @@ fn a_program_that_asks_what_a_color_is_reads_the_palettes() {
     let Some(mut running) = shell() else { return };
     running.typed(". ./ask-the-background");
     running.until_row(&format!("{BACKGROUND_SAID}abab/cdcd/efef"));
+    // Typed before the shell is back at its prompt, the next line is
+    // read late and its answer is written after the prompt, on that
+    // row: so on Linux once, in CI.
+    running.until_prompt();
     running.typed(". ./ask-a-gray");
     running.until_row("got=]4;232;rgb:0808/0808/0808ES");
 }
