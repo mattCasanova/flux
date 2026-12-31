@@ -5,8 +5,8 @@
 use std::iter;
 
 use flux_cells::{
-    Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, RowText, Style, columns_of,
-    is_whole,
+    Ansi, Cell, CellColor, CellKind, Cursor, CursorShape, Mark, Row, RowText, Style, Underline,
+    columns_of, is_whole,
 };
 
 #[test]
@@ -233,6 +233,37 @@ fn each_mark_is_its_own_and_changes_nothing_else_of_the_cell() {
     assert!(Mark::ALL.iter().all(|mark| all.has(*mark)));
 }
 
+// A cell has one line under it or none: a kind given takes the
+// place of the one before, and is neither a mark nor a color.
+#[test]
+fn a_line_under_a_cell_is_of_one_kind_and_changes_nothing_else_of_it() {
+    let plain = Cell::new('a')
+        .with_foreground(RED)
+        .with_background(ORANGE)
+        .with(Mark::Bold);
+    assert_eq!(plain.underline(), None);
+    for kind in Underline::ALL {
+        let under = plain.with_underline(kind);
+        assert_eq!(under.underline(), Some(kind));
+        assert_eq!(under.style().underline(), Some(kind));
+        assert_eq!(under.character(), 'a');
+        assert_eq!(under.foreground(), RED);
+        assert_eq!(under.background(), ORANGE);
+        for mark in Mark::ALL {
+            assert_eq!(under.has(mark), mark == Mark::Bold, "{kind:?}, {mark:?}");
+        }
+        assert_ne!(under, plain, "{kind:?}");
+        assert_eq!(plain.styled(under.style()), under, "{kind:?}");
+        for other in Underline::ALL {
+            assert_eq!(
+                under.with_underline(other).underline(),
+                Some(other),
+                "{kind:?}, then {other:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_cell_says_its_marks_by_name() {
     let cell = Cell::new('a')
@@ -324,6 +355,22 @@ fn a_space_with_a_background_or_with_its_colors_swapped_is_not_blank() {
     assert!(!Cell::BLANK.with(Mark::Inverse).is_blank());
     let swapped = Cell::BLANK.with_foreground(RED).with(Mark::Inverse);
     assert!(!swapped.is_blank());
+}
+
+// A line under a gap between words, or through it, is drawn as it
+// is under the words: a row that ends in such spaces keeps them.
+#[test]
+fn a_space_with_a_line_under_it_or_through_it_is_not_blank() {
+    assert!(!Cell::BLANK.with(Mark::Struck).is_blank());
+    for kind in Underline::ALL {
+        assert!(!Cell::BLANK.with_underline(kind).is_blank(), "{kind:?}");
+    }
+    let row = Row::trimmed(&[
+        Cell::new('a'),
+        Cell::BLANK.with_underline(Underline::Single),
+        Cell::BLANK,
+    ]);
+    assert_eq!(row.cells().len(), 2);
 }
 
 // None of these shows on a space.

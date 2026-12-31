@@ -1,4 +1,4 @@
-use flux_cells::{Ansi, Cell, CellColor, CellKind, Mark};
+use flux_cells::{Ansi, Cell, CellColor, CellKind, Mark, Underline};
 use flux_screenbuffer::ScreenBuffer;
 
 use crate::helpers::{happened, screen};
@@ -103,19 +103,93 @@ fn each_mark_a_program_sets_is_the_cells() {
     assert_eq!(marks(styled("3")), [Mark::Italic]);
     assert_eq!(marks(styled("7")), [Mark::Inverse]);
     assert_eq!(marks(styled("8")), [Mark::Hidden]);
+    assert_eq!(marks(styled("9")), [Mark::Struck]);
     assert_eq!(marks(styled("1;2")), [Mark::Bold, Mark::Dim]);
-    assert_eq!(marks(styled("1;2;3;7;8")), Mark::ALL);
+    assert_eq!(marks(styled("1;2;3;7;8;9")), Mark::ALL);
+}
+
+// A line under the text is asked for plainly (4) or by its kind
+// after a colon.
+#[test]
+fn each_kind_of_line_under_the_text_a_program_asks_for_is_the_cells() {
+    for (asked, kind) in [
+        ("4", Underline::Single),
+        ("4:1", Underline::Single),
+        ("4:2", Underline::Double),
+        ("4:3", Underline::Curly),
+        ("4:4", Underline::Dotted),
+        ("4:5", Underline::Dashed),
+    ] {
+        let cell = styled(asked);
+        assert_eq!(cell.underline(), Some(kind), "{asked}");
+        assert_eq!(marks(cell), [], "{asked}");
+        assert_eq!(cell, Cell::new('x').with_underline(kind), "{asked}");
+    }
+    assert_eq!(styled("1").underline(), None);
+}
+
+// xterm, kitty and Ghostty read 21 as the double line. The library
+// reads it as bold taken back, as the Linux console does
+// (`[21] => Some(Attr::CancelBold)`, `vte/src/ansi.rs`), and Flux
+// may not change the library: a program that wants the double line
+// here asks for `4:2`.
+#[test]
+fn twenty_one_takes_back_bold_and_draws_no_double_line() {
+    assert_eq!(styled("21").underline(), None);
+    assert_eq!(marks(styled("1;3;21")), [Mark::Italic]);
+    assert_eq!(styled("4;21").underline(), Some(Underline::Single));
+}
+
+// One line at most: a kind asked for after another takes its place.
+#[test]
+fn a_later_kind_of_line_takes_the_place_of_an_earlier() {
+    assert_eq!(styled("4;4:3").underline(), Some(Underline::Curly));
+    assert_eq!(styled("4:3;4").underline(), Some(Underline::Single));
+    assert_eq!(styled("4:5;4:2").underline(), Some(Underline::Double));
+    assert_eq!(styled("4:2;4:4").underline(), Some(Underline::Dotted));
+}
+
+// 24 and `4:0` take the line back whatever its kind, and nothing
+// else; nothing else takes it back but the reset of everything.
+#[test]
+fn the_line_under_the_text_is_taken_back_by_its_own_resets_alone() {
+    for kind in ["4", "4:2", "4:3", "4:4", "4:5"] {
+        for reset in ["24", "4:0"] {
+            let cell = styled(&format!("1;9;31;{kind};{reset}"));
+            assert_eq!(cell.underline(), None, "{kind}, {reset}");
+            assert_eq!(marks(cell), [Mark::Bold, Mark::Struck], "{kind}, {reset}");
+            assert_eq!(cell.foreground(), RED, "{kind}, {reset}");
+        }
+        for other in ["22", "23", "27", "28", "29", "39", "49"] {
+            assert!(
+                styled(&format!("{kind};{other}")).underline().is_some(),
+                "{kind}, {other}"
+            );
+        }
+        assert_eq!(styled(&format!("{kind};0")), Cell::new('x'), "{kind}");
+    }
+}
+
+// The line's own color (58) is read by the library and not drawn
+// yet: it changes neither the line nor the text's color.
+#[test]
+fn a_color_asked_for_the_line_alone_leaves_the_cell_as_it_was() {
+    let plain = Cell::new('x').with_underline(Underline::Curly);
+    assert_eq!(styled("4:3;58:2::255:0:0"), plain);
+    assert_eq!(styled("4:3;58;5;196"), plain);
+    assert_eq!(styled("4:3;58;5;196;59"), plain);
 }
 
 // 22 takes back bold and dim together.
 #[test]
 fn each_reset_takes_back_its_own_and_leaves_the_rest() {
-    let all = "1;2;3;7;8;31;44";
+    let all = "1;2;3;7;8;9;31;44";
     for (reset, taken) in [
         ("22", vec![Mark::Bold, Mark::Dim]),
         ("23", vec![Mark::Italic]),
         ("27", vec![Mark::Inverse]),
         ("28", vec![Mark::Hidden]),
+        ("29", vec![Mark::Struck]),
         ("39", vec![]),
         ("49", vec![]),
     ] {

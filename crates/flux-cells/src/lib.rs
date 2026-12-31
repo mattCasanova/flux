@@ -7,6 +7,7 @@ mod lifted;
 mod marks;
 mod row;
 mod style;
+mod underline;
 mod wide;
 mod word;
 
@@ -18,5 +19,6 @@ pub use lifted::{Lifted, RowText, Run};
 pub use marks::Mark;
 pub use row::Row;
 pub use style::Style;
+pub use underline::Underline;
 pub use wide::{columns_of, is_whole};
 pub use word::is_of_a_word;

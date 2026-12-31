@@ -3,6 +3,7 @@ use crate::constants::BLANK;
 use crate::kind::CellKind;
 use crate::marks::Mark;
 use crate::style::Style;
+use crate::underline::Underline;
 
 // One character's room on a terminal's screen, with what a program
 // wrote there and how it asked for it to look. The screen makes
@@ -49,6 +50,12 @@ impl Cell {
         self.styled(self.style.with(mark))
     }
 
+    // With a line of this kind under it, in place of any it had.
+    #[must_use]
+    pub const fn with_underline(self, underline: Underline) -> Self {
+        self.styled(self.style.with_underline(underline))
+    }
+
     #[must_use]
     pub const fn of_kind(self, kind: CellKind) -> Self {
         Self { kind, ..self }
@@ -82,6 +89,11 @@ impl Cell {
     }
 
     #[must_use]
+    pub const fn underline(self) -> Option<Underline> {
+        self.style.underline()
+    }
+
+    #[must_use]
     pub const fn kind(self) -> CellKind {
         self.kind
     }
@@ -94,7 +106,8 @@ impl Cell {
     // Nothing to draw: a space on the screen's own background. A
     // space with a background of its own is a part of a colored
     // bar, and so is one with a mark a space shows (swapped colors,
-    // which stand it on the text's color). A space's foreground and
+    // which stand it on the text's color; a line through it) or a
+    // line under it. A space's foreground and
     // its other marks show nothing, so a program that writes such a
     // space and one that writes nothing leave cells that are both
     // blank. A spacer is the space it holds, and is blank or not as
@@ -105,6 +118,7 @@ impl Cell {
         self.character == BLANK
             && matches!(self.style.background(), CellColor::Default)
             && !self.style.marks().show_on_a_space()
+            && self.style.underline().is_none()
     }
 
     // Whether its character is drawn: a space has none to draw, and

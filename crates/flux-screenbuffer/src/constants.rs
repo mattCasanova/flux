@@ -1,6 +1,6 @@
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
-use flux_cells::{CellKind, Mark};
+use flux_cells::{CellKind, Mark, Underline};
 
 // The least the library can hold (its `MIN_SCREEN_LINES`, `term/mod.rs`).
 pub(crate) const LEAST_ROWS: u16 = 1;
@@ -125,13 +125,35 @@ pub(crate) const ANSWERED: [char; 5] = ['c', 'n', 'p', 't', 'u'];
 // The library's flag for each mark a cell can have. `Flags::DIM`
 // alone: its `DIM_BOLD` is both bits, and would find dim text only
 // where it is bold too.
-pub(crate) const MARKS: [(Flags, Mark); 5] = [
+pub(crate) const MARKS: [(Flags, Mark); 6] = [
     (Flags::BOLD, Mark::Bold),
     (Flags::ITALIC, Mark::Italic),
     (Flags::DIM, Mark::Dim),
     (Flags::INVERSE, Mark::Inverse),
     (Flags::HIDDEN, Mark::Hidden),
+    (Flags::STRIKEOUT, Mark::Struck),
 ];
+
+// The library's flag for each kind of line under a cell's text. It
+// keeps one of them at most: a program that asks for a kind takes
+// back whichever it had.
+pub(crate) const UNDERLINES: [(Flags, Underline); 5] = [
+    (Flags::UNDERLINE, Underline::Single),
+    (Flags::DOUBLE_UNDERLINE, Underline::Double),
+    (Flags::UNDERCURL, Underline::Curly),
+    (Flags::DOTTED_UNDERLINE, Underline::Dotted),
+    (Flags::DASHED_UNDERLINE, Underline::Dashed),
+];
+
+// Every flag of the two tables above. A cell with none of them, as
+// most cells of a screen are, is asked so once and not once a flag.
+pub(crate) const MARKED: Flags = Flags::BOLD
+    .union(Flags::ITALIC)
+    .union(Flags::DIM)
+    .union(Flags::INVERSE)
+    .union(Flags::HIDDEN)
+    .union(Flags::STRIKEOUT)
+    .union(Flags::ALL_UNDERLINES);
 
 // The library's flag for each thing a cell can be of a wide
 // character, searched from the first row. A cell with none of them

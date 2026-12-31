@@ -1,8 +1,8 @@
-use alacritty_terminal::term::cell::Cell as LibraryCell;
+use alacritty_terminal::term::cell::{Cell as LibraryCell, Flags};
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
 use flux_cells::{Ansi, Cell, CellColor};
 
-use crate::constants::MARKS;
+use crate::constants::{MARKED, MARKS, UNDERLINES};
 use crate::said_once::SaidOnce;
 
 // A cell's color that no program can ask for is a bug, of the
@@ -27,8 +27,8 @@ impl Unasked {
     }
 }
 
-// The cell with the colors and the marks the library's has, each as
-// the program asked for it. The library's names for the two default
+// The cell with the colors, the marks and the line under it that the
+// library's has, each as the program asked for it. The library's names for the two default
 // colors are not colors of the sixteen: text is in `Foreground`
 // until a program colors it, and stands on `Background`.
 pub(crate) fn styled(cell: Cell, theirs: &LibraryCell, unasked: &Unasked) -> Cell {
@@ -40,13 +40,22 @@ pub(crate) fn styled(cell: Cell, theirs: &LibraryCell, unasked: &Unasked) -> Cel
         Color::Named(NamedColor::Background) => CellColor::Default,
         asked => color(asked, unasked),
     };
-    MARKS
+    let colored = cell.with_foreground(foreground).with_background(background);
+    if !theirs.flags.intersects(MARKED) {
+        return colored;
+    }
+    let marked = MARKS
         .iter()
         .filter(|(flag, _)| theirs.flags.contains(*flag))
-        .fold(
-            cell.with_foreground(foreground).with_background(background),
-            |cell, (_, mark)| cell.with(*mark),
-        )
+        .fold(colored, |so_far, (_, mark)| so_far.with(*mark));
+    underlined(marked, theirs.flags)
+}
+
+fn underlined(cell: Cell, flags: Flags) -> Cell {
+    UNDERLINES
+        .iter()
+        .find(|(flag, _)| flags.contains(*flag))
+        .map_or(cell, |(_, underline)| cell.with_underline(*underline))
 }
 
 // A color of the sixteen asked for by its name is the color of that

@@ -10,15 +10,18 @@ pub enum Mark {
     Inverse,
     // Its character is there, to be copied, and is not to be seen.
     Hidden,
+    // A line through its text.
+    Struck,
 }
 
 impl Mark {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Bold,
         Self::Italic,
         Self::Dim,
         Self::Inverse,
         Self::Hidden,
+        Self::Struck,
     ];
 
     const fn bit(self) -> u8 {
@@ -28,32 +31,34 @@ impl Mark {
             Self::Dim => 1 << 2,
             Self::Inverse => 1 << 3,
             Self::Hidden => 1 << 4,
+            Self::Struck => 1 << 5,
         }
     }
 
     // Whether a space shows the mark. A space has no ink, so a mark
     // that only changes the ink shows nothing on one. Swapped
-    // colors do: they put the text's color behind the space. The
-    // one place that says so, for whoever asks whether a cell is
-    // blank and for whoever draws one: a mark added later (a line
-    // under the text) is asked here which it is.
+    // colors do: they put the text's color behind the space. And
+    // a line through the text does: it is drawn across the gaps
+    // between words as across the words. The one place that says
+    // so, for whoever asks whether a cell is blank and for whoever
+    // draws one.
     const fn shows_on_a_space(self) -> bool {
         match self {
             Self::Bold | Self::Italic | Self::Dim | Self::Hidden => false,
-            Self::Inverse => true,
+            Self::Inverse | Self::Struck => true,
         }
     }
 
     // Whether the mark keeps a cell's character from being drawn.
     const fn hides_the_character(self) -> bool {
         match self {
-            Self::Bold | Self::Italic | Self::Dim | Self::Inverse => false,
+            Self::Bold | Self::Italic | Self::Dim | Self::Inverse | Self::Struck => false,
             Self::Hidden => true,
         }
     }
 }
 
-// A cell's marks, a bit each: five of them in one byte, so that a
+// A cell's marks, a bit each: six of them in one byte, so that a
 // cell with its colors is sixteen bytes and not twenty.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Marks(u8);
