@@ -1,10 +1,12 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
 
 use flux_mux::Layout;
 
 use crate::constants::SAVER_THREAD;
-use crate::error::NotSaved;
+use crate::error::{NotSaved, NotStarted};
 use crate::session::Session;
 
 // The session, as something to hand layouts to. A thread of its own
@@ -18,6 +20,8 @@ pub struct Saver {
     // layout handed over is on disk before a dropped Saver is gone, and
     // only then is the claim given up.
     jobs: Sender<Job>,
+    // The last save failed, and nobody has asked since.
+    unsaved: Arc<AtomicBool>,
     #[expect(dead_code, reason = "held for its drop, which waits for the thread")]
     worker: Worker,
 }
@@ -31,19 +35,42 @@ enum Job {
 
 impl Saver {
     // `report` is told how each save went, on the saving thread: it is
-    // where a caller sends word back to its own.
-    pub fn start<R>(session: Session, report: R) -> std::io::Result<Self>
+    // where a caller sends word back to its own. Where the thread cannot
+    // start the session is handed back, for whoever took a layout from
+    // it to put that back.
+    pub fn start<R>(session: Session, report: R) -> Result<Self, NotStarted>
     where
         R: Fn(Result<(), NotSaved>) + Send + 'static,
     {
         let (jobs, waiting) = std::sync::mpsc::channel();
-        let worker = std::thread::Builder::new()
+        let unsaved = Arc::new(AtomicBool::new(false));
+        let (session, failed) = (Arc::new(session), Arc::clone(&unsaved));
+        let its_own = Arc::clone(&session);
+        let started = std::thread::Builder::new()
             .name(SAVER_THREAD.to_owned())
-            .spawn(move || work(&session, &waiting, &report))?;
-        Ok(Self {
-            jobs,
-            worker: Worker(Some(worker)),
-        })
+            .spawn(move || work(&its_own, &waiting, &failed, &report));
+        match started {
+            // The thread alone holds the session from here on.
+            Ok(worker) => Ok(Self {
+                jobs,
+                unsaved,
+                worker: Worker(Some(worker)),
+            }),
+            // What the thread was to run was dropped with it, so the
+            // session is held here alone. None would be a thread that
+            // runs after all, which then holds the claim until it ends.
+            Err(cause) => Err(NotStarted {
+                session: Arc::into_inner(session),
+                cause,
+            }),
+        }
+    }
+
+    // True, once, where the last save failed: what was handed over is
+    // not on disk, and is to be handed over again.
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.unsaved.swap(false, Ordering::Relaxed)
     }
 
     // Each is false where the thread that saves has ended, which the log
@@ -86,7 +113,7 @@ impl Drop for Worker {
     }
 }
 
-fn work<R>(session: &Session, waiting: &Receiver<Job>, report: &R)
+fn work<R>(session: &Session, waiting: &Receiver<Job>, failed: &AtomicBool, report: &R)
 where
     R: Fn(Result<(), NotSaved>),
 {
@@ -103,8 +130,17 @@ where
             session.survived();
         }
         match keep {
-            Some(Some(layout)) => report(session.save(&layout)),
-            Some(None) => session.forget(),
+            Some(Some(layout)) => {
+                let saved = session.save(&layout);
+                // Of the last save alone: one that works after one that
+                // failed leaves nothing to hand over again.
+                failed.store(saved.is_err(), Ordering::Relaxed);
+                report(saved);
+            }
+            Some(None) => {
+                session.forget();
+                failed.store(false, Ordering::Relaxed);
+            }
             None => {}
         }
     }

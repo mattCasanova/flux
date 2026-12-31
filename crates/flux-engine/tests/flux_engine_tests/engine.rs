@@ -39,6 +39,8 @@ pub(crate) struct Running {
     // The moment the engine's clock says, which stays until set.
     pub(crate) clock: Rc<Cell<Instant>>,
     renderer: Rc<RefCell<Vec<Asked>>>,
+    // Whether the renderer has a frame to draw into: it has, until set.
+    pub(crate) frames: Rc<Cell<bool>>,
     pub(crate) widths_saved: Rc<RefCell<Vec<Change>>>,
     // What another thread would tell the engine through, and how
     // often it asked for the loop to be woken. Nothing here wakes
@@ -77,6 +79,7 @@ pub(crate) fn running() -> Running {
 pub(crate) fn running_on(router: Router) -> Running {
     let (window, window_record) = FakeWindow::new(SIZE);
     let (renderer, asked) = FakeRenderer::new();
+    let frames = renderer.frames();
     let (settings, widths_saved) = FakeSettings::new();
     let saved = Saved::new(Some(Box::new(settings)), &Config::default());
     let (clock, moment) = FakeClock::new();
@@ -95,6 +98,7 @@ pub(crate) fn running_on(router: Router) -> Running {
         window: window_record,
         clock: moment,
         renderer: asked,
+        frames,
         widths_saved,
         messenger,
         wakes,

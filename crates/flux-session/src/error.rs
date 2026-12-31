@@ -7,6 +7,7 @@ use flux_file::KeepError;
 use flux_mux::BadLayout;
 
 use crate::constants::VERSION;
+use crate::session::Session;
 
 // Which part of the file a line is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +90,8 @@ pub enum NotRestored {
     Unmoved(PathBuf, #[source] Error),
     #[error("{} is no plain file", .0.display())]
     NotAFile(PathBuf),
+    #[error("{} is in the way, and could not be moved or removed", .0.display())]
+    InTheWay(PathBuf),
     #[error("{} could not be read", .0.display())]
     Unreadable(PathBuf, #[source] Error),
     #[error("the saved layout could not be used")]
@@ -101,4 +104,14 @@ pub enum NotSaved {
     Unwritten(#[from] Unwritten),
     #[error("the layout could not be kept")]
     Unkept(#[from] KeepError),
+}
+
+// The thread that saves did not start. The session comes back with it,
+// but where the system has the thread after all.
+#[derive(Debug, thiserror::Error)]
+#[error("the thread that saves the layout did not start")]
+pub struct NotStarted {
+    pub session: Option<Session>,
+    #[source]
+    pub cause: Error,
 }

@@ -2,6 +2,7 @@ use std::fmt::Debug;
 use std::mem;
 use std::time::Instant;
 
+use flux_input::{Input, Press};
 use flux_mux::Layout;
 use flux_session::Saver;
 
@@ -38,8 +39,8 @@ impl TabsNews {
 }
 
 // What `KeptTabs` asks of the saved session: a trait, so its rules are
-// tested with a stand-in that only notes what it was asked. Each is
-// false where nothing will come of it.
+// tested with a stand-in that only notes what it was asked. Each of the
+// first three is false where nothing will come of it.
 pub trait SavedSession: Debug {
     fn save(&self, tabs: Layout) -> bool;
 
@@ -48,6 +49,10 @@ pub trait SavedSession: Debug {
 
     // Flux has lived through the tabs it took at its start.
     fn survived(&self) -> bool;
+
+    // True, once, where the last save failed: what was handed over is
+    // not on disk.
+    fn unsaved(&self) -> bool;
 }
 
 impl SavedSession for Saver {
@@ -62,6 +67,10 @@ impl SavedSession for Saver {
     fn survived(&self) -> bool {
         Self::survived(self)
     }
+
+    fn unsaved(&self) -> bool {
+        Self::unsaved(self)
+    }
 }
 
 // The tabs as Flux is to open with them next, ported from the old
@@ -73,10 +82,18 @@ impl SavedSession for Saver {
 //   differs from the last one handed over.
 // - A change waits `TABS_SAVE_DELAY`, and those that come while it waits
 //   are saved with it: the edge of a split dragged across is one save.
-// - The first is not put off. Tabs taken at the start were moved aside
-//   to be loaded, and must be back under their name at once.
-// - A quit saves at once. Flux that got as far as a quit survived the
-//   tabs it took, whether or not it drew a frame.
+// - A quit saves at once.
+// - Tabs taken at the start are on disk as they were taken, and stay so
+//   until a person does something and the tabs then change. The shells
+//   are new, so until then nothing closes a pane but a shell that could
+//   not start or that ended as it started, by a broken file of its
+//   settings, say. That is not a tab the person closed: it is not saved
+//   over the tabs taken, and a start at which every shell fails removes
+//   nothing.
+// - Flux survived the tabs it took once a frame of them was shown, once
+//   a change to them is saved, or at a quit, whichever is first.
+// - A save that failed is handed over again, after the same wait and at
+//   a quit, though the tabs are as they were.
 #[derive(Debug)]
 pub struct KeptTabs {
     // None where this Flux keeps none: another Flux holds the session, its
@@ -84,8 +101,14 @@ pub struct KeptTabs {
     session: Option<Box<dyn SavedSession>>,
     handed: Last,
     due: Option<Instant>,
-    // Tabs were taken at the start, and no frame has been drawn of them.
+    // Tabs were taken at the start, and Flux has not yet survived them.
     unproven: bool,
+    // False from a start with tabs taken until a person does something:
+    // what becomes of the tabs until then is none of their doing.
+    theirs: bool,
+    // The session stopped taking what it was handed, and nobody has been
+    // told.
+    gave_up: bool,
 }
 
 // What the session was last handed.
@@ -95,6 +118,8 @@ enum Last {
     Tabs(Layout),
     // No tab was left.
     Forgotten,
+    // Tabs that are not on disk: the save failed.
+    Unsaved,
 }
 
 impl Last {
@@ -111,6 +136,8 @@ impl KeptTabs {
             handed: Last::Nothing,
             due: None,
             unproven: false,
+            theirs: true,
+            gave_up: false,
         }
     }
 
@@ -122,6 +149,46 @@ impl KeptTabs {
             handed: Last::Nothing,
             due: None,
             unproven: restored,
+            theirs: !restored,
+            gave_up: false,
+        }
+    }
+
+    // Before the router takes an input. `tabs` as in `look`, and asked
+    // only at the first thing a person does to tabs that were taken.
+    pub fn before<T>(&mut self, input: &Input, tabs: T)
+    where
+        T: FnOnce() -> Option<Layout>,
+    {
+        let a_persons = match input {
+            Input::Key(_) | Input::Composed(_) | Input::QuitRequested => true,
+            Input::Button { press, .. } => *press == Press::Pressed,
+            Input::Modifiers(_)
+            | Input::Composing(_)
+            | Input::PointerMoved(_)
+            | Input::PointerLeft
+            | Input::Wheel(_)
+            | Input::FocusGained
+            | Input::FocusLost
+            | Input::Shown
+            | Input::Hidden
+            | Input::Scale(_) => false,
+        };
+        if a_persons {
+            self.before_a_pick(tabs);
+        }
+    }
+
+    // Before the router takes a pick from the menu bar, which only a
+    // person makes. The tabs as they are now are what is on disk as far
+    // as a person is concerned: only what differs from here on is saved.
+    pub fn before_a_pick<T>(&mut self, tabs: T)
+    where
+        T: FnOnce() -> Option<Layout>,
+    {
+        if !self.theirs && self.session.is_some() {
+            self.theirs = true;
+            self.handed = Last::of(tabs());
         }
     }
 
@@ -132,11 +199,17 @@ impl KeptTabs {
     where
         T: FnOnce() -> Option<Layout>,
     {
-        if self.session.is_none() {
+        let Some(session) = &self.session else {
             return;
+        };
+        if session.unsaved() {
+            self.handed = Last::Unsaved;
         }
         if quitting {
             self.proven();
+        }
+        if !self.theirs {
+            return;
         }
         let tabs = Last::of(tabs());
         if tabs == self.handed {
@@ -172,9 +245,15 @@ impl KeptTabs {
         self.due
     }
 
-    // A frame was drawn.
-    pub fn drawn(&mut self) {
+    // A frame was shown: one drawn into nothing is no proof.
+    pub fn shown(&mut self) {
         self.proven();
+    }
+
+    // True, once, where the session has stopped taking the tabs: a
+    // person is to be told that they are not kept.
+    pub const fn gave_up(&mut self) -> bool {
+        mem::replace(&mut self.gave_up, false)
     }
 
     fn proven(&mut self) {
@@ -182,26 +261,33 @@ impl KeptTabs {
             && let Some(session) = &self.session
             && !session.survived()
         {
-            self.session = None;
+            self.give_up();
         }
     }
 
     fn hand_over(&mut self, tabs: Last) {
         self.due = None;
+        // A change to the tabs that is saved is one Flux lived to save.
+        self.proven();
         let Some(session) = &self.session else {
             return;
         };
         let taken = match &tabs {
             Last::Tabs(tabs) => session.save(tabs.clone()),
             Last::Forgotten => session.forget(),
-            Last::Nothing => return,
+            Last::Nothing | Last::Unsaved => return,
         };
         if taken {
             self.handed = tabs;
         } else {
-            // Its thread has ended, which its own line in the log says:
-            // it is asked no more.
-            self.session = None;
+            self.give_up();
         }
+    }
+
+    // Its thread has ended, which its own line in the log says: it is
+    // asked no more.
+    fn give_up(&mut self) {
+        self.session = None;
+        self.gave_up = true;
     }
 }

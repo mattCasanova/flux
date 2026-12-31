@@ -34,6 +34,8 @@ enum Asked {
 struct Noted {
     asked: RefCell<Vec<Asked>>,
     gone: Cell<bool>,
+    // The last save failed, and nobody has asked since.
+    unsaved: Cell<bool>,
 }
 
 impl Noted {
@@ -66,6 +68,10 @@ impl SavedSession for NotingSession {
 
     fn survived(&self) -> bool {
         self.note(Asked::Survived)
+    }
+
+    fn unsaved(&self) -> bool {
+        self.0.unsaved.replace(false)
     }
 }
 
@@ -165,31 +171,119 @@ fn with_no_tab_left_the_session_is_forgotten() {
     assert_eq!(noted.asked(), [Asked::Forget]);
 }
 
+// They are on disk as they were taken. The shells are new, so what
+// closes a pane before a person does anything is a shell that failed.
 #[test]
-fn tabs_taken_at_the_start_are_survived_at_the_first_frame_and_said_once() {
+fn tabs_taken_at_the_start_are_as_taken_until_a_person_does_something() {
+    let (mut kept, noted) = kept(true);
+    let now = Instant::now();
+    kept.look(|| Some(tabs(3)), false, now);
+    kept.look(|| Some(tabs(2)), false, now);
+    kept.tick(|| Some(tabs(2)), now + A_SECOND);
+    assert_eq!(
+        noted.asked(),
+        [],
+        "a pane closed with no shell is not saved"
+    );
+    assert_eq!(kept.next_wake(), None);
+    for no_doing_of_theirs in [Input::FocusGained, Input::Shown, Input::PointerLeft] {
+        let never = || -> Option<Layout> { panic!("no picture is made for it") };
+        kept.before(&no_doing_of_theirs, never);
+    }
+    kept.look(|| Some(tabs(1)), false, now);
+    assert_eq!(noted.asked(), []);
+}
+
+#[test]
+fn what_a_person_changes_in_tabs_that_were_taken_is_saved_and_only_that() {
     let (mut kept, noted) = kept(true);
     let now = Instant::now();
     kept.look(|| Some(tabs(2)), false, now);
-    assert_eq!(noted.asked(), [saved(2)], "back under their name at once");
-    kept.drawn();
+    kept.before(&Input::QuitRequested, || Some(tabs(2)));
+    kept.look(|| Some(tabs(2)), false, now);
+    assert_eq!(noted.asked(), [], "they changed nothing");
+    assert_eq!(kept.next_wake(), None);
+    kept.before(&Input::QuitRequested, || panic!("asked at the first only"));
+    kept.look(|| Some(tabs(3)), false, now);
+    assert_eq!(kept.next_wake(), Some(now + A_SECOND));
+    kept.tick(|| Some(tabs(3)), now + A_SECOND);
+    assert_eq!(noted.asked(), [Asked::Survived, saved(3)]);
+}
+
+#[test]
+fn a_pick_in_the_menu_bar_is_a_persons_doing() {
+    let (mut kept, noted) = kept(true);
+    kept.before_a_pick(|| Some(tabs(2)));
+    kept.look(|| Some(tabs(3)), true, Instant::now());
+    assert_eq!(noted.asked(), [Asked::Survived, saved(3)]);
+}
+
+#[test]
+fn flux_survived_the_tabs_it_took_at_the_first_frame_shown_and_says_so_once() {
+    let (mut kept, noted) = kept(true);
+    let now = Instant::now();
+    kept.look(|| Some(tabs(2)), false, now);
+    kept.shown();
     assert_eq!(noted.asked(), [Asked::Survived]);
-    kept.drawn();
+    kept.shown();
+    kept.before(&Input::QuitRequested, || Some(tabs(2)));
     kept.look(|| Some(tabs(2)), true, now);
-    assert_eq!(noted.asked(), []);
+    assert_eq!(noted.asked(), [], "and a quit with no change saves nothing");
 }
 
 #[test]
 fn a_quit_before_any_frame_says_flux_survived_the_tabs_it_took() {
     let (mut kept, noted) = kept(true);
     kept.look(|| Some(tabs(2)), true, Instant::now());
-    assert_eq!(noted.asked(), [Asked::Survived, saved(2)]);
+    assert_eq!(noted.asked(), [Asked::Survived]);
+}
+
+// Each shell ended a moment after it started, the last pane took Flux
+// with it, and the tabs it took are what the next start is to open with.
+#[test]
+fn a_start_at_which_every_shell_ends_removes_nothing() {
+    let (mut kept, noted) = kept(true);
+    let now = Instant::now();
+    kept.look(|| Some(tabs(3)), false, now);
+    kept.shown();
+    kept.look(|| Some(tabs(1)), false, now);
+    kept.look(|| None, true, now);
+    assert_eq!(noted.asked(), [Asked::Survived], "and no forgetting");
 }
 
 #[test]
 fn tabs_that_were_not_taken_are_not_said_to_be_survived() {
     let (mut kept, noted) = kept(false);
-    kept.drawn();
+    kept.shown();
     kept.look(|| Some(tabs(1)), true, Instant::now());
+    assert_eq!(noted.asked(), [saved(1)]);
+}
+
+// The tabs are as they were, and are still not on disk.
+#[test]
+fn a_save_that_failed_is_handed_over_again_after_the_wait() {
+    let (mut kept, noted) = kept(false);
+    let now = Instant::now();
+    kept.look(|| Some(tabs(1)), false, now);
+    let _the_first = noted.asked();
+    noted.unsaved.set(true);
+    kept.look(|| Some(tabs(1)), false, now);
+    assert_eq!(noted.asked(), [], "not at every key");
+    assert_eq!(kept.next_wake(), Some(now + A_SECOND));
+    kept.tick(|| Some(tabs(1)), now + A_SECOND);
+    assert_eq!(noted.asked(), [saved(1)]);
+    kept.look(|| Some(tabs(1)), false, now + A_SECOND);
+    assert_eq!(kept.next_wake(), None, "that one worked");
+}
+
+#[test]
+fn a_save_that_failed_is_handed_over_again_at_a_quit() {
+    let (mut kept, noted) = kept(false);
+    let now = Instant::now();
+    kept.look(|| Some(tabs(1)), false, now);
+    let _the_first = noted.asked();
+    noted.unsaved.set(true);
+    kept.look(|| Some(tabs(1)), true, now);
     assert_eq!(noted.asked(), [saved(1)]);
 }
 
@@ -201,8 +295,9 @@ fn with_no_session_the_tabs_are_never_asked_for() {
     kept.look(never, false, now);
     kept.look(never, true, now);
     kept.tick(never, now + A_SECOND);
-    kept.drawn();
+    kept.shown();
     assert_eq!(kept.next_wake(), None);
+    assert!(!kept.gave_up(), "it never kept any");
 }
 
 #[test]
@@ -212,11 +307,14 @@ fn a_session_that_takes_no_more_is_asked_no_more() {
     kept.look(|| Some(tabs(1)), false, now);
     let _the_first = noted.asked();
     noted.gone.set(true);
+    assert!(!kept.gave_up());
     kept.look(|| Some(tabs(2)), true, now);
     noted.gone.set(false);
     let never = || -> Option<Layout> { panic!("no picture is made for no one") };
     kept.look(never, true, now);
     assert_eq!(noted.asked(), []);
+    assert!(kept.gave_up(), "for a person to be told");
+    assert!(!kept.gave_up(), "once");
 }
 
 fn keeping(restored: bool) -> (Running, Rc<Noted>) {
@@ -269,12 +367,60 @@ fn the_engine_saves_its_tabs_as_it_quits_and_forgets_them_when_the_last_is_close
 }
 
 #[test]
-fn the_engine_says_it_survived_the_tabs_it_took_once_it_has_drawn_them() {
+fn the_engine_says_it_survived_the_tabs_it_took_once_a_frame_of_them_is_shown() {
     let (mut running, noted) = keeping(true);
     assert_eq!(noted.asked(), []);
+    // As at a launch on a Mac: a draw is asked for with no frame to
+    // draw into.
+    running.frames.set(false);
+    running.engine.draw();
+    assert_eq!(noted.asked(), [], "a frame drawn into nothing is no proof");
+    running.frames.set(true);
     running.engine.draw();
     running.engine.draw();
     assert_eq!(noted.asked(), [Asked::Survived]);
+}
+
+#[test]
+fn the_engine_saves_tabs_it_took_only_once_a_person_has_changed_them() {
+    let (mut running, noted) = keeping(true);
+    let later = running.clock.get() + A_SECOND;
+    running.engine.input(Input::FocusGained);
+    running.clock.set(later);
+    let _none = running.engine.before_sleep();
+    assert_eq!(noted.asked(), [], "they are on disk as taken");
+    press(&mut running, Action::NewTab);
+    running.clock.set(later + A_SECOND);
+    let _again = running.engine.before_sleep();
+    let asked = noted.asked();
+    assert_eq!(asked.first(), Some(&Asked::Survived));
+    assert!(matches!(asked.get(1), Some(Asked::Save(_))), "{asked:?}");
+}
+
+#[test]
+fn the_engine_says_on_screen_that_a_session_which_takes_no_more_keeps_no_tabs() {
+    let (mut running, noted) = keeping(false);
+    noted.gone.set(true);
+    let redraws = running.window.redraws_asked.get();
+    running.engine.input(Input::FocusGained);
+    assert_eq!(running.window.redraws_asked.get(), redraws + 1);
+    let _before = running.asked();
+    running.engine.draw();
+    let said: Vec<String> = running
+        .asked()
+        .iter()
+        .flat_map(|asked| match asked {
+            crate::fakes::Asked::Draw { list, .. } => {
+                list.texts().map(|text| text.content.clone()).collect()
+            }
+            _ => Vec::new(),
+        })
+        .collect();
+    assert!(
+        said.iter()
+            .any(|text| text == "could not save the tabs: see the log"),
+        "{said:?}"
+    );
 }
 
 // The whole way round, on the real file and the real thread: an engine

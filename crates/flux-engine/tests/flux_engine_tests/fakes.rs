@@ -116,6 +116,9 @@ pub(crate) struct FakeRenderer {
     face: Option<(String, u32)>,
     interface: String,
     words: Weight,
+    // False while there is no frame to draw into, as at a launch on a
+    // Mac: a draw is asked for and nothing is shown.
+    frames: Rc<Cell<bool>>,
 }
 
 pub(crate) const WIDE_FAMILY: &str = "Wide";
@@ -167,8 +170,13 @@ impl FakeRenderer {
             face: None,
             interface: String::new(),
             words: Weight::Regular,
+            frames: Rc::new(Cell::new(true)),
         };
         (renderer, asked)
+    }
+
+    pub(crate) fn frames(&self) -> Rc<Cell<bool>> {
+        Rc::clone(&self.frames)
     }
 }
 
@@ -240,11 +248,12 @@ impl EngineRenderer for FakeRenderer {
         changed
     }
 
-    fn draw(&mut self, background: Color, list: &DrawList) {
+    fn draw(&mut self, background: Color, list: &DrawList) -> bool {
         self.asked.borrow_mut().push(Asked::Draw {
             background,
             list: list.clone(),
         });
+        self.frames.get()
     }
 }
 

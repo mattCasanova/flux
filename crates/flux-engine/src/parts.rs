@@ -38,7 +38,8 @@ pub trait EngineRenderer: Measure + CellPixels {
     // How heavy the plain words of Flux's own text are. True where that
     // text is another width from now on.
     fn set_interface_weight(&mut self, weight: Weight) -> bool;
-    fn draw(&mut self, background: Color, list: &DrawList);
+    // False where there was no frame to draw into, and nothing was shown.
+    fn draw(&mut self, background: Color, list: &DrawList) -> bool;
 }
 
 // What an engine is built on, each a stand-in in a test.
@@ -114,8 +115,8 @@ impl EngineRenderer for Renderer {
         Self::set_interface_weight(self, weight)
     }
 
-    fn draw(&mut self, background: Color, list: &DrawList) {
-        Self::draw(self, background, list);
+    fn draw(&mut self, background: Color, list: &DrawList) -> bool {
+        Self::draw(self, background, list)
     }
 }
 

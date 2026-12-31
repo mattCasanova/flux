@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use flux_mux::Layout;
-use flux_session::{NotSaved, Saver, Session};
+use flux_session::{NotSaved, NotStarted, Saver, Session};
 
 use crate::constants::SESSION_FOLDER;
 use crate::inbox::Messenger;
@@ -41,7 +41,8 @@ impl SessionFound {
         let Some(session) = self.session else {
             return KeptTabs::none();
         };
-        let (failing, messenger) = (AtomicBool::new(false), messenger.clone());
+        let (failing, its_own) = (AtomicBool::new(false), messenger.clone());
+        let messenger = messenger.clone();
         let report = move |saved: Result<(), NotSaved>| {
             if let Some(news) = said_of(&failing, saved) {
                 messenger.tell(News::Tabs(news));
@@ -49,14 +50,26 @@ impl SessionFound {
         };
         match Saver::start(session, report) {
             Ok(saver) => KeptTabs::new(Box::new(saver), restored),
-            Err(error) => {
-                log::error!(
-                    "the tabs will not be kept: the thread that saves them did not start: {error}"
-                );
+            Err(not_started) => {
+                not_kept(&not_started, &its_own);
                 KeptTabs::none()
             }
         }
     }
+}
+
+// The thread that saves did not start, so this Flux keeps none, and
+// says so. The tabs it took go back under their name first: left aside,
+// the next start would take them for tabs Flux died loading.
+fn not_kept(not_started: &NotStarted, messenger: &Messenger) {
+    log::error!(
+        "the tabs will not be kept: {}",
+        flux_log::chain(not_started)
+    );
+    if let Some(session) = &not_started.session {
+        session.survived();
+    }
+    messenger.tell(News::Tabs(TabsNews::NotSaved));
 }
 
 // The old Flux's: a save that fails is in the log each time, and said on
@@ -120,12 +133,12 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use flux_mux::{BadLayout, Layout, NodeLayout, TabLayout};
-    use flux_session::{NotSaved, Session, Unwritten};
+    use flux_session::{NotSaved, NotStarted, Session, Unwritten};
     use flux_testdir::Scratch;
     use flux_testlog::{at, logged};
     use log::Level;
 
-    use super::{found, said_of};
+    use super::{found, not_kept, said_of};
     use crate::constants::SESSION_FOLDER;
     use crate::inbox::Inbox;
     use crate::kept_tabs::TabsNews;
@@ -273,5 +286,37 @@ mod tests {
             "{errors:?}"
         );
         assert_eq!(told(none), [TabsNews::NoFolder]);
+    }
+
+    // Left aside, the next start would take them for tabs Flux died
+    // loading, and set them aside for good.
+    #[test]
+    fn with_no_thread_to_save_them_the_tabs_taken_are_put_back_and_flux_says_it_keeps_none() {
+        let state = Scratch::for_this_test(&[]);
+        saved_in(state.path());
+        let taken = found(true, state.path());
+        assert_eq!(there(state.path()), ["last.toml.loading", "owner.lock"]);
+        let not_started = NotStarted {
+            session: taken.session,
+            cause: std::io::Error::other("no more threads"),
+        };
+        let (inbox, messenger) = Inbox::new(Wake::new(|| {}));
+        let ((), said) = logged(|| not_kept(&not_started, &messenger));
+        assert_eq!(
+            at(&said, Level::Error),
+            [
+                "the tabs will not be kept: the thread that saves the layout did not start: no more threads"
+            ]
+        );
+        assert_eq!(there(state.path()), ["last.toml", "owner.lock"]);
+        let news = inbox.take();
+        assert!(
+            matches!(news.as_slice(), [News::Tabs(TabsNews::NotSaved)]),
+            "told of {} things",
+            news.len()
+        );
+        drop(not_started);
+        let next = found(true, state.path());
+        assert_eq!(next.tabs, Some(one_tab()), "and the next start opens them");
     }
 }

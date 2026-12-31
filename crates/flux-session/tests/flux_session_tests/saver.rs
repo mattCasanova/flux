@@ -99,6 +99,7 @@ fn a_layout_that_cannot_be_written_is_reported_and_the_one_on_disk_stays() {
         .recv_timeout(LONG)
         .unwrap_or_else(|error| panic!("{error}"));
     assert!(first.is_ok(), "{first:?}");
+    assert!(!saver.unsaved());
     let no_tabs = Layout {
         current: 0,
         tabs: Vec::new(),
@@ -110,4 +111,6 @@ fn a_layout_that_cannot_be_written_is_reported_and_the_one_on_disk_stays() {
     let refused = second.expect_err("no tabs");
     assert_eq!(refused.to_string(), "the layout could not be written down");
     assert_eq!(on_disk(&state), to_text(&three_tabs()).ok());
+    assert!(saver.unsaved(), "for whoever handed it over to try again");
+    assert!(!saver.unsaved(), "said once");
 }

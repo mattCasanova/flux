@@ -9,8 +9,9 @@ use flux_window::App;
 use crate::camera::Lens;
 use crate::handed::Handed;
 use crate::inbox::Inbox;
-use crate::kept_tabs::KeptTabs;
+use crate::kept_tabs::{KeptTabs, TabsNews};
 use crate::live::FaceNamed;
+use crate::news::News;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts};
 use crate::router::Router;
 use crate::saved::Saved;
@@ -201,6 +202,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         let camera = self.face.camera();
         let lens = camera.lens(&self.renderer);
         let handed = handed(&lens, &self.renderer, &self.clock, now);
+        if self.tabs.gave_up() {
+            let _said = self.router.hear(News::Tabs(TabsNews::NotSaved), handed);
+            self.window.request_redraw();
+        }
         let shape = self.router.pointer_shape(handed);
         if shape != self.pointer_shape {
             self.window.set_pointer(shape);
@@ -248,6 +253,8 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         // so the first input after one is the end of it; and a key is
         // an input, so no typed frame waits on the window's step.
         self.renderer.end_resize();
+        let router = &self.router;
+        self.tabs.before(&input, || router.layout());
         if let Input::Scale(scale) = input {
             self.renderer.set_scale(scale);
         }
@@ -271,6 +278,8 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
     fn pick(&mut self, action: Action) {
         log::debug!("picked in the menu bar: {action:?}");
         self.renderer.end_resize();
+        let router = &self.router;
+        self.tabs.before_a_pick(|| router.layout());
         let now = self.clock.now();
         let lens = self.face.camera().lens(&self.renderer);
         let changed = self
@@ -291,8 +300,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         let lens = camera.lens(&self.renderer);
         let handed = handed(&lens, &self.renderer, &self.clock, self.clock.now());
         let list = self.router.draw_list(handed).zoomed(camera.zoom());
-        self.renderer.draw(self.router.theme().background, &list);
-        self.tabs.drawn();
+        if self.renderer.draw(self.router.theme().background, &list) {
+            self.tabs.shown();
+        }
     }
 
     // What the clock alone changed (a notice whose time is up, a rail

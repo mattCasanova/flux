@@ -179,9 +179,10 @@ impl Renderer {
         self.glyphs.get_mut().set_words_weight(weight)
     }
 
-    pub fn draw(&mut self, background: Color, list: &DrawList) {
+    // False where there was no frame to draw into: nothing was shown.
+    pub fn draw(&mut self, background: Color, list: &DrawList) -> bool {
         let Some(frame) = self.next_frame() else {
-            return;
+            return false;
         };
         self.prepare(list);
         let view = frame
@@ -198,6 +199,7 @@ impl Renderer {
         // The moment a frame leaves Flux for the screen: what
         // `scripts/perf-typing.sh` times a key to.
         log::trace!("a frame presented");
+        true
     }
 
     // Draws exactly what `draw` would, into a texture that is read back

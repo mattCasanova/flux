@@ -73,22 +73,35 @@ impl Session {
     }
 
     // The saved layout, where there is one, moved aside while Flux
-    // loads it: `survived` moves nothing back, the next save writes it
-    // anew. One still aside from the last run is one Flux did not
-    // survive: it is kept for a look and not tried again, and neither is
-    // the copy of it that run may have saved.
+    // loads it, and moved back by `survived`. One still aside from the
+    // last run is one Flux did not survive: it is kept for a look and
+    // not tried again, and neither is the copy of it that run may have
+    // saved. Only a plain file is moved aside: what else has the name is
+    // set aside at once, so nothing that cannot be removed again is ever
+    // left as the mark.
     pub fn take(&self) -> Result<Option<Layout>, NotRestored> {
-        let loading = self.loading();
+        let (last, loading) = (self.last(), self.loading());
         if loading.symlink_metadata().is_ok() {
             self.set_aside(&loading);
-            remove(&self.last());
+            if loading.symlink_metadata().is_ok() {
+                // Not a mark of Flux's own making. What this run saves is
+                // left alone: it is not the layout's fault.
+                return Err(NotRestored::InTheWay(loading));
+            }
+            discard(&last);
             return Err(NotRestored::DiedLoading);
         }
-        match std::fs::rename(self.last(), &loading) {
-            Ok(()) => {}
+        match last.symlink_metadata() {
+            Ok(about) if about.is_file() => {}
+            Ok(_) => {
+                self.set_aside(&last);
+                return Err(NotRestored::NotAFile(last));
+            }
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(NotRestored::Unmoved(self.last(), error)),
+            Err(error) => return Err(NotRestored::Unreadable(last, error)),
         }
+        std::fs::rename(&last, &loading)
+            .map_err(|error| NotRestored::Unmoved(last.clone(), error))?;
         let read = read(&loading);
         if read.is_err() {
             self.set_aside(&loading);
@@ -96,9 +109,23 @@ impl Session {
         read.map(Some)
     }
 
-    // A frame was drawn with the layout taken: Flux survived it.
+    // Flux survived the layout it took, which goes back under its name
+    // in one step: at no moment does no file hold the tabs. Where a save
+    // has been made since, that is the layout, and the mark is removed.
     pub fn survived(&self) {
-        remove(&self.loading());
+        let (last, loading) = (self.last(), self.loading());
+        if last.symlink_metadata().is_ok() {
+            return discard(&loading);
+        }
+        match std::fs::rename(&loading, &last) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => log::error!(
+                "{} could not be moved back to {}: {error}",
+                loading.display(),
+                last.display()
+            ),
+        }
     }
 
     // Over the saved one, written beside it and moved into place, so a
@@ -111,36 +138,37 @@ impl Session {
 
     // The last tab closed: there is nothing to come back to.
     pub fn forget(&self) {
-        remove(&self.last());
+        discard(&self.last());
     }
 
     // Restoring is off: nothing that lists a person's folders stays.
     pub fn forget_all(&self) {
         for file in [self.last(), self.loading(), self.bad()] {
-            remove(&file);
+            discard(&file);
         }
     }
 
-    // In place of any older one.
+    // In place of any older one, which is removed where it is in the way.
     fn set_aside(&self, file: &Path) {
-        if let Err(error) = std::fs::rename(file, self.bad()) {
+        let bad = self.bad();
+        if std::fs::rename(file, &bad).is_ok() {
+            return;
+        }
+        discard(&bad);
+        if let Err(error) = std::fs::rename(file, &bad) {
             log::error!(
                 "{} could not be set aside, and is removed: {error}",
                 file.display()
             );
-            remove(file);
+            discard(file);
         }
     }
 }
 
-// Only a plain file that is not huge is opened: a pipe waits until
-// something writes into it.
+// Only a file that is not huge is opened.
 fn read(file: &Path) -> Result<Layout, NotRestored> {
     let unreadable = |error| NotRestored::Unreadable(file.to_path_buf(), error);
-    let about = std::fs::metadata(file).map_err(unreadable)?;
-    if !about.is_file() {
-        return Err(NotRestored::NotAFile(file.to_path_buf()));
-    }
+    let about = std::fs::symlink_metadata(file).map_err(unreadable)?;
     // A length no `usize` holds is past the limit, as the largest is.
     let bytes = usize::try_from(about.len()).unwrap_or(usize::MAX);
     if bytes > MOST_BYTES {
@@ -150,10 +178,19 @@ fn read(file: &Path) -> Result<Layout, NotRestored> {
     Ok(from_text(&text)?)
 }
 
-fn remove(file: &Path) {
-    match std::fs::remove_file(file) {
+// A file, or a folder with nothing in it: Flux made neither a folder nor
+// anything inside one here, so what a folder holds is not Flux's to
+// remove, and the log says it stays.
+fn discard(path: &Path) {
+    let is_a_folder = path.symlink_metadata().is_ok_and(|about| about.is_dir());
+    let removed = if is_a_folder {
+        std::fs::remove_dir(path)
+    } else {
+        std::fs::remove_file(path)
+    };
+    match removed {
         Ok(()) => {}
         Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => log::error!("{} could not be removed: {error}", file.display()),
+        Err(error) => log::error!("{} could not be removed: {error}", path.display()),
     }
 }
