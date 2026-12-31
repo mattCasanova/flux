@@ -320,6 +320,25 @@ fn a_colors_answer_leaves_in_its_place_among_the_screens_own() {
     );
 }
 
+// The terminal's name and version (`CSI > q`) are the screen's own
+// answer, as its place and its state are, and leave in their place
+// among the others however the question is cut.
+#[test]
+fn the_terminals_name_is_answered_in_its_place_wherever_the_bytes_are_split() {
+    let asked = b"\x1b]11;?\x07\x1b[>q\x1b[5n";
+    let expected = format!(
+        "\x1b]11;rgb:abab/cdcd/efef\x07\x1bP>|Flux {}\x1b\\\x1b[0n",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(answered(asked), expected);
+    let mut a_byte_a_feed = terminal();
+    let mut answers = Vec::new();
+    for byte in asked {
+        answers.extend(a_byte_a_feed.feed(&[*byte]));
+    }
+    assert_eq!(text(answers), expected);
+}
+
 #[test]
 fn the_answers_are_in_the_order_asked_wherever_the_bytes_are_split() {
     let mut a_byte_a_feed = terminal();

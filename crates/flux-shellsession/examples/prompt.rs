@@ -20,7 +20,7 @@ use flux_math::{GridSize, PaneHeights, PixelSize, TerminalSize};
 use flux_palette::Palette;
 use flux_paneframe::PaneFrame;
 use flux_shell::{Known, launch};
-use flux_shellsession::{COLORTERM, ShellSession, TERM};
+use flux_shellsession::{COLORTERM, ShellSession, TERM, TERM_PROGRAM, TERM_PROGRAM_VERSION};
 use flux_terminal::TerminalSetup;
 
 const SH: &str = "/bin/sh";
@@ -78,6 +78,8 @@ fn show(folder: &Path) -> Result<(), String> {
         folder: Some(folder),
         term: TERM,
         colorterm: COLORTERM,
+        term_program: TERM_PROGRAM,
+        term_program_version: TERM_PROGRAM_VERSION,
         marks: None,
     })
     .map_err(|error| error.to_string())?;

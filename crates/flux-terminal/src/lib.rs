@@ -27,6 +27,6 @@ mod waits;
 // takes there: the screen's to say, handed up so that nobody else need
 // name the screen's crate.
 pub use cuts::Prompt;
-pub use flux_screenbuffer::{COLORTERM, TERM, cells_of};
+pub use flux_screenbuffer::{COLORTERM, TERM, TERM_PROGRAM, TERM_PROGRAM_VERSION, cells_of};
 pub use setup::TerminalSetup;
 pub use terminal::Terminal;

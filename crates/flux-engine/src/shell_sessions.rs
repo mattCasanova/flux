@@ -8,7 +8,9 @@ use flux_paneframe::{
     Selecting,
 };
 use flux_shell::{Known, Launch, LineKeys, launch};
-use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
+use flux_shellsession::{
+    COLORTERM, ShellSession, StartError, TERM, TERM_PROGRAM, TERM_PROGRAM_VERSION,
+};
 use flux_terminal::TerminalSetup;
 
 use crate::marked_shells::{MarkedShells, SignedStart};
@@ -70,6 +72,8 @@ impl ShellSessions {
             folder,
             term: TERM,
             colorterm: COLORTERM,
+            term_program: TERM_PROGRAM,
+            term_program_version: TERM_PROGRAM_VERSION,
             marks: None,
         };
         let setup = setup.clone();
@@ -310,6 +314,8 @@ mod tests {
             pairs(&[
                 ("TERM", "xterm-256color"),
                 ("COLORTERM", "truecolor"),
+                ("TERM_PROGRAM", "Flux"),
+                ("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION")),
                 ("SHELL", "/made/up/bin/zsh"),
                 ("PWD", FOLDER)
             ]),

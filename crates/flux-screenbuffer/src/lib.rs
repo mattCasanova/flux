@@ -22,7 +22,7 @@ mod style;
 mod tell;
 mod zsh_draw;
 
-pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM};
+pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM, TERM_PROGRAM, TERM_PROGRAM_VERSION};
 pub use feed::Feed;
 pub use happened::{Batch, Cleared, Happened, NotWhole, OscEnd, Screen, Title};
 pub use held::Waiting;

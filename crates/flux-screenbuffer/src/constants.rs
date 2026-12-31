@@ -164,6 +164,25 @@ pub(crate) const TAB: char = '\t';
 pub const TERM: &str = "xterm-256color";
 pub const COLORTERM: &str = "truecolor";
 
+// What the terminal is called and its version, as a shell is told
+// them (`TERM_PROGRAM`, `TERM_PROGRAM_VERSION`) and as a program is
+// answered that asks the terminal itself (`CSI > q`, XTVERSION). One
+// version is written for all of Flux's crates, so this crate's is
+// Flux's.
+pub const TERM_PROGRAM: &str = "Flux";
+pub const TERM_PROGRAM_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+// The question of the terminal's name and version, which the library
+// does not answer: its last byte, the mark before it, and the one
+// number it may come with. Without the mark, or with a space for
+// one, the same last byte sets the cursor's shape.
+pub(crate) const ASKS_THE_NAME: char = 'q';
+pub(crate) const OF_THE_TERMINAL: u8 = b'>';
+pub(crate) const THE_NAME: u16 = 0;
+// What the name and version are answered between, as xterm answers.
+pub(crate) const NAME_ANSWER_BEGINS: &str = "\x1bP>|";
+pub(crate) const NAME_ANSWER_ENDS: &str = "\x1b\\";
+
 // How many cells at a row's end are looked at together for whether
 // anything was written there.
 pub(crate) const CELLS_AT_A_TIME: usize = 8;

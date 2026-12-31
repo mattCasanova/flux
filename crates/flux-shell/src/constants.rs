@@ -108,6 +108,10 @@ pub(crate) const HIDDEN: &str = "hidden";
 // the one that says how many colors that terminal draws.
 pub(crate) const TERM: &str = "TERM";
 pub(crate) const COLORTERM: &str = "COLORTERM";
+// The two a program reads to learn which terminal it is in by name,
+// and that terminal's version.
+pub(crate) const TERM_PROGRAM: &str = "TERM_PROGRAM";
+pub(crate) const TERM_PROGRAM_VERSION: &str = "TERM_PROGRAM_VERSION";
 
 // The folder a shell is in, by the way it came there: started with one
 // that is no name of where it is, it asks the system, which knows no
@@ -129,7 +133,7 @@ pub(crate) const LOGIN_MARK: &str = "-";
 // list is Claude's choice, not the old Flux's, which took nothing
 // out. Left in, as the person's own: the folders (`OLDPWD`, `CDPATH`),
 // `SHLVL`, the locale, `SSH_AUTH_SOCK` and `GIT_*`.
-pub(crate) const TAKEN_OUT: [&str; 21] = [
+pub(crate) const TAKEN_OUT: [&str; 19] = [
     // That other terminal's size, and how to draw on it. A size
     // handed on is believed over the PTY's own: bash 3.2, a Mac's
     // `/bin/sh`, never works `COLUMNS` and `LINES` out again, and
@@ -140,11 +144,10 @@ pub(crate) const TAKEN_OUT: [&str; 21] = [
     "TERMCAP",
     "TERMINFO",
     "TERMINFO_DIRS",
-    // Which terminal that is. With these a Mac's zsh loads
-    // Terminal.app's own setup and keeps its saved session under
-    // that other window's name.
-    "TERM_PROGRAM",
-    "TERM_PROGRAM_VERSION",
+    // Which of that terminal's sessions this is: with it a Mac's zsh
+    // keeps its saved session under that other window's name. Which
+    // terminal it is (`TERM_PROGRAM` and its version) is not taken
+    // out but set, to Flux's.
     "TERM_SESSION_ID",
     // Which window, pane or session of it this is: a program that
     // reads one of these talks to that other terminal, or believes

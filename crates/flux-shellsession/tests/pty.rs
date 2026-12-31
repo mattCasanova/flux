@@ -24,7 +24,9 @@ use flux_math::{GridSize, PaneHeights, PixelSize, RowPart, RowsTall, RowsUp, Ter
 use flux_palette::Palette;
 use flux_paneframe::{End, Facts};
 use flux_shell::{Known, LineKeys, launch};
-use flux_shellsession::{COLORTERM, ShellSession, StartError, TERM};
+use flux_shellsession::{
+    COLORTERM, ShellSession, StartError, TERM, TERM_PROGRAM, TERM_PROGRAM_VERSION,
+};
 use flux_terminal::TerminalSetup;
 use flux_testdir::Scratch;
 use flux_testlog::logged;
@@ -289,6 +291,8 @@ fn started_with(
         folder: Some(home.path()),
         term: TERM,
         colorterm: COLORTERM,
+        term_program: TERM_PROGRAM,
+        term_program_version: TERM_PROGRAM_VERSION,
         marks: None,
     })
     .expect("a shell with a name");
@@ -371,6 +375,8 @@ fn a_session_takes_a_line_by_the_keys_its_launch_names() {
         folder: None,
         term: TERM,
         colorterm: COLORTERM,
+        term_program: TERM_PROGRAM,
+        term_program_version: TERM_PROGRAM_VERSION,
         marks: None,
     })
     .expect("a shell with a name");

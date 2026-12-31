@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::mem;
 
+use crate::constants::{NAME_ANSWER_BEGINS, NAME_ANSWER_ENDS, TERM_PROGRAM, TERM_PROGRAM_VERSION};
 use crate::finder::Found;
 use crate::happened::{Happened, Screen, Title};
 use crate::listener::TitleNow;
@@ -55,6 +56,7 @@ pub(crate) fn tell(
                 }
                 told.push_back(Happened::Reset);
             }
+            Found::AskedItsName => told.push_back(Happened::Replied(its_name())),
             Found::MayAnswer | Found::MayPush(_) | Found::ErasedBelow(_) | Found::Up => {}
         }
     }
@@ -66,6 +68,12 @@ pub(crate) fn tell(
         );
         told.push_back(Happened::Switched(after));
     }
+}
+
+// In fixed words: nothing a program wrote goes back to it.
+fn its_name() -> Vec<u8> {
+    format!("{NAME_ANSWER_BEGINS}{TERM_PROGRAM} {TERM_PROGRAM_VERSION}{NAME_ANSWER_ENDS}")
+        .into_bytes()
 }
 
 fn set(now: TitleNow) -> Happened {

@@ -3,7 +3,10 @@ use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
 use crate::bash;
-use crate::constants::{COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, SHELL, TAKEN_OUT, TERM};
+use crate::constants::{
+    COLORTERM, HIDDEN, LOGIN_MARK, NONCE, PWD, SHELL, TAKEN_OUT, TERM, TERM_PROGRAM,
+    TERM_PROGRAM_VERSION,
+};
 use crate::error::LaunchError;
 use crate::fish;
 use crate::kind::Kind;
@@ -29,6 +32,11 @@ pub struct Known<'a> {
     // the screen's to know, so they are handed in.
     pub term: &'a str,
     pub colorterm: &'a str,
+    // The terminal's name and its version, for a program that asks
+    // which terminal it is in. They take the place of those of
+    // whatever terminal Flux itself was started from.
+    pub term_program: &'a str,
+    pub term_program_version: &'a str,
     // None starts any shell as a plain one. A shell Flux has no
     // script for is started so all the same.
     pub marks: Option<Marks<'a>>,
@@ -125,6 +133,11 @@ pub fn launch(known: Known<'_>) -> Result<Launch, LaunchError> {
     let mut set = vec![
         (TERM.into(), known.term.into()),
         (COLORTERM.into(), known.colorterm.into()),
+        (TERM_PROGRAM.into(), known.term_program.into()),
+        (
+            TERM_PROGRAM_VERSION.into(),
+            known.term_program_version.into(),
+        ),
         (SHELL.into(), known.program.into()),
     ];
     if let Some(folder) = known.folder {

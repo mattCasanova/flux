@@ -209,6 +209,8 @@ pub(crate) mod tests {
             folder: None,
             term: "xterm-256color",
             colorterm: "truecolor",
+            term_program: "Flux",
+            term_program_version: "1.2.3",
             marks: None,
         }
     }

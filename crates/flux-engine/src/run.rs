@@ -172,6 +172,8 @@ mod tests {
                 folder: None,
                 term: "",
                 colorterm: "",
+                term_program: "",
+                term_program_version: "",
                 marks: None,
             };
             let setup = TerminalSetup::new(default_theme().palette());

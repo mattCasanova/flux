@@ -1,10 +1,10 @@
 use alacritty_terminal::vte::{Params, Parser, Perform};
 
 use crate::constants::{
-    ALTERNATE_SCREEN_MODES, ANSWERED, BATCH_MODE, BELL, CARRIAGE_RETURN, COLUMNS_MODE, CURSOR_UP,
-    DELETE_LINES, ERASE_BELOW, ERASE_IN_DISPLAY, ERASE_SCREEN, ERASE_SCROLLBACK, FULL_RESET,
-    IDENTIFY, LOOK, OSC_BETWEEN_PARTS, OSC_MOST, OSC_PARTS_KEPT, PRIVATE, REPEAT, RESET_MODE,
-    SCROLL_UP, SET_MODE, ST_LAST_BYTE,
+    ALTERNATE_SCREEN_MODES, ANSWERED, ASKS_THE_NAME, BATCH_MODE, BELL, CARRIAGE_RETURN,
+    COLUMNS_MODE, CURSOR_UP, DELETE_LINES, ERASE_BELOW, ERASE_IN_DISPLAY, ERASE_SCREEN,
+    ERASE_SCROLLBACK, FULL_RESET, IDENTIFY, LOOK, OF_THE_TERMINAL, OSC_BETWEEN_PARTS, OSC_MOST,
+    OSC_PARTS_KEPT, PRIVATE, REPEAT, RESET_MODE, SCROLL_UP, SET_MODE, ST_LAST_BYTE, THE_NAME,
 };
 use crate::happened::{Batch, Cleared, NotWhole, OscEnd};
 use crate::zsh_draw::{Draw, ZshDraw};
@@ -33,6 +33,9 @@ pub(crate) enum Found {
     ErasedBelow(Option<Draw>),
     // The cursor went up, which it may not do past a shell's prompt.
     Up,
+    // The program asked the terminal's name and version, which the
+    // library does not answer: the screen answers at this byte.
+    AskedItsName,
 }
 
 // How many rows a sequence may move off the main screen's top by
@@ -188,6 +191,9 @@ impl Perform for Notes {
             (RESET_MODE, [PRIVATE]) => {
                 self.zsh_draw.stayed_on_its_row();
                 self.modes(params, false);
+            }
+            (ASKS_THE_NAME, [OF_THE_TERMINAL]) if first(params) == THE_NAME => {
+                self.found.push(Found::AskedItsName);
             }
             _ if ANSWERED.contains(&action) => self.found.push(Found::MayAnswer),
             _ => {}

@@ -203,6 +203,8 @@ fn launch_of(how: &How<'_>, test: &Path) -> (Launch, Vec<(OsString, OsString)>) 
         folder: Some(&home),
         term: "xterm-256color",
         colorterm: "truecolor",
+        term_program: "Flux",
+        term_program_version: "1.2.3",
         marks: how.marked.then_some(Marks {
             nonce: nonce().as_text(),
             scripts: &written.expect("a file that is not written has panicked"),

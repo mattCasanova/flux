@@ -18,16 +18,16 @@ use flux_shell::{
 // would not pass for one.
 const TERM: &str = "made-up-term";
 const COLORTERM: &str = "made-up-colors";
+const TERM_PROGRAM: &str = "MadeUpTerminal";
+const TERM_PROGRAM_VERSION: &str = "1.2.3";
 const FOLDER: &str = "/made/up/folder";
 // All of them, so that one added without a thought fails a test.
-const EVERY_NAME_TAKEN_OUT: [&str; 21] = [
+const EVERY_NAME_TAKEN_OUT: [&str; 19] = [
     "COLUMNS",
     "LINES",
     "TERMCAP",
     "TERMINFO",
     "TERMINFO_DIRS",
-    "TERM_PROGRAM",
-    "TERM_PROGRAM_VERSION",
     "TERM_SESSION_ID",
     "TMUX",
     "TMUX_PANE",
@@ -51,6 +51,8 @@ fn known(program: &str, login: bool) -> Known<'_> {
         folder: Some(Path::new(FOLDER)),
         term: TERM,
         colorterm: COLORTERM,
+        term_program: TERM_PROGRAM,
+        term_program_version: TERM_PROGRAM_VERSION,
         marks: None,
     }
 }
@@ -104,6 +106,8 @@ fn the_terminal_says_what_it_is_and_which_shell_it_started() {
             let set = [
                 ("TERM", TERM),
                 ("COLORTERM", COLORTERM),
+                ("TERM_PROGRAM", TERM_PROGRAM),
+                ("TERM_PROGRAM_VERSION", TERM_PROGRAM_VERSION),
                 ("SHELL", program),
                 ("PWD", FOLDER),
             ];
@@ -166,9 +170,18 @@ fn another_terminals_size_and_how_to_draw_on_it_are_taken_out() {
     each_is_taken_out(&["COLUMNS", "LINES", "TERMCAP", "TERMINFO", "TERMINFO_DIRS"]);
 }
 
+// Its name and version are not taken out but written over with
+// Flux's own (`the_terminal_says_what_it_is_and_which_shell_it_started`):
+// a name set is set whatever Flux itself was started with.
 #[test]
-fn which_terminal_flux_was_started_from_is_taken_out() {
-    each_is_taken_out(&["TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID"]);
+fn which_session_of_the_terminal_flux_was_started_from_is_taken_out() {
+    each_is_taken_out(&["TERM_SESSION_ID"]);
+    for name in ["TERM_PROGRAM", "TERM_PROGRAM_VERSION"] {
+        assert!(
+            !taken_out("/bin/zsh", true, name),
+            "{name} is set, and so not taken out"
+        );
+    }
 }
 
 #[test]
@@ -378,9 +391,11 @@ fn a_zdotdir_of_the_persons_is_handed_on_as_it_is_and_none_is_said_by_nothing() 
     assert!(none.unset.contains(&OsString::from("FLUX_ZDOTDIR")));
 }
 
+// What the terminal is, by its four names, the shell and the folder:
+// what any shell is told, and no script or secret of Flux's.
 #[test]
 fn a_zsh_no_marks_are_asked_of_is_started_with_nothing_of_fluxs() {
-    assert_eq!(launched("/bin/zsh", true).set.len(), 4);
+    assert_eq!(launched("/bin/zsh", true).set.len(), 6);
 }
 
 #[test]
@@ -452,6 +467,8 @@ fn a_launch_holds_only_what_it_was_handed() {
             set: pairs(&[
                 ("TERM", TERM),
                 ("COLORTERM", COLORTERM),
+                ("TERM_PROGRAM", TERM_PROGRAM),
+                ("TERM_PROGRAM_VERSION", TERM_PROGRAM_VERSION),
                 ("SHELL", "/made/up/zsh"),
                 ("PWD", FOLDER),
             ]),

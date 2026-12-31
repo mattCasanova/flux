@@ -47,6 +47,62 @@ fn each_question_the_library_answers_is_answered_at_its_own_byte_and_nothing_is_
     }
 }
 
+// The library has no answer to this one, so the screen gives it: the
+// name a shell is told too, and Flux's version, as xterm words it.
+#[test]
+fn the_terminals_name_and_version_are_answered_at_the_question_and_nothing_is_said() {
+    let answer = format!("\x1bP>|Flux {}\x1b\\", env!("CARGO_PKG_VERSION"));
+    assert_eq!(flux_screenbuffer::TERM_PROGRAM, "Flux");
+    assert_eq!(
+        flux_screenbuffer::TERM_PROGRAM_VERSION,
+        env!("CARGO_PKG_VERSION")
+    );
+    for question in [&b"\x1b[>q"[..], b"\x1b[>0q"] {
+        let mut screen = screen(20, 4);
+        let mut bytes = b"before".to_vec();
+        bytes.extend(question);
+        bytes.extend(b"after");
+        let (all, lines) = logged_by(|| told(&mut screen, &bytes));
+        assert_eq!(all.len(), 1, "{question:?}");
+        assert_eq!(all[0].happened, replied(answer.as_bytes()), "{question:?}");
+        assert_eq!(all[0].rows[0], "before", "{question:?}");
+        assert_eq!(text(&screen)[0], "beforeafter", "{question:?}");
+        let said: Vec<_> = lines
+            .iter()
+            .filter(|line| line.level <= Level::Warn)
+            .collect();
+        assert!(said.is_empty(), "{question:?}: {said:?}");
+    }
+}
+
+// The same last byte with another number asks something Flux has no
+// answer to, and with a space before it sets the cursor's shape.
+#[test]
+fn what_only_looks_like_the_question_of_the_name_is_not_answered() {
+    for not_it in [&b"\x1b[>1q"[..], b"\x1b[q", b"\x1b[2 q", b"\x1b[?q"] {
+        let mut screen = screen(20, 4);
+        assert_eq!(happened(&mut screen, not_it), [], "{not_it:?}");
+    }
+}
+
+// It is asked beside the other questions of what the terminal is, and
+// a program reads the answers in the order it asked.
+#[test]
+fn the_name_is_answered_in_order_with_what_the_library_answers() {
+    let mut screen = screen(20, 4);
+    let name = format!("\x1bP>|Flux {}\x1b\\", env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        happened(&mut screen, b"\x1b[c\x1b[>q\x1b[>c\x1b[>q\x1b[5n"),
+        [
+            replied(b"\x1b[?6c"),
+            replied(name.as_bytes()),
+            replied(b"\x1b[>0;2600;1c"),
+            replied(name.as_bytes()),
+            replied(b"\x1b[0n"),
+        ]
+    );
+}
+
 #[test]
 fn every_answer_is_given_in_order_with_what_else_happens_and_none_is_lost() {
     let mut screen = screen(20, 4);
