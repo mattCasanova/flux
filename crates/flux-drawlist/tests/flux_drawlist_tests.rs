@@ -4,7 +4,8 @@
 
 use flux_color::Color;
 use flux_drawlist::{
-    Cell, CellGrid, CellRow, CellText, DrawList, Fill, FillKind, Icon, Item, Outline, Shadow, Text,
+    Cell, CellGrid, CellRow, CellText, DrawList, Fill, FillKind, Icon, Item, Outline, Part, Shadow,
+    Text,
 };
 use flux_font::{Face, Font, Slant, Weight};
 use flux_math::{Point, Rect};
@@ -510,4 +511,96 @@ fn a_shadow_zoomed_spreads_and_falls_as_many_times_as_far() {
         list.zoomed(2.0).shadows().collect::<Vec<_>>(),
         [(Rect::new(20.0, 20.0, 40.0, 40.0), 12.0, twice)]
     );
+}
+
+// Each run of a list as its part's name and the colors of its rects.
+fn runs(list: DrawList) -> Vec<(Option<Part>, Vec<Color>)> {
+    let colors = |items: &[Item]| -> Vec<Color> {
+        let rects = items.iter().filter_map(|item| match item {
+            Item::Rect { color, .. } => Some(*color),
+            Item::Shadow { .. } | Item::Text(_) | Item::Icon { .. } | Item::CellGrid(_) => None,
+        });
+        rects.collect()
+    };
+    let runs = list.into_runs();
+    for run in &runs {
+        assert_eq!(run.items.len(), run.clips.len(), "a clip for each item");
+    }
+    runs.iter()
+        .map(|run| (run.part, colors(&run.items)))
+        .collect()
+}
+
+const SPOT: Rect = Rect::new(0.0, 0.0, 10.0, 10.0);
+
+#[test]
+fn a_list_is_its_parts_and_what_lies_between_them_in_order_with_nothing_left_out() {
+    let mut list = DrawList::new();
+    list.rect(SPOT, Color::WHITE);
+    list.part(Part::Output(3), |list| {
+        list.rect(SPOT, RED);
+        list.rect(SPOT, BLUE);
+    });
+    list.part(Part::InputBox(3), |list| list.rect(SPOT, RED));
+    list.rect(SPOT, BLUE);
+    list.part(Part::Sidebar, |list| list.rect(SPOT, Color::WHITE));
+    assert_eq!(
+        runs(list),
+        [
+            (None, vec![Color::WHITE]),
+            (Some(Part::Output(3)), vec![RED, BLUE]),
+            (Some(Part::InputBox(3)), vec![RED]),
+            (None, vec![BLUE]),
+            (Some(Part::Sidebar), vec![Color::WHITE]),
+        ]
+    );
+    assert_eq!(runs(DrawList::new()), []);
+}
+
+#[test]
+fn a_part_with_nothing_in_it_is_no_run_and_one_inside_another_is_of_the_outer() {
+    let mut list = DrawList::new();
+    list.part(Part::Menu, |_| {});
+    list.part(Part::Sidebar, |list| {
+        list.rect(SPOT, RED);
+        list.part(Part::Tooltip, |list| list.rect(SPOT, BLUE));
+        list.rect(SPOT, RED);
+    });
+    assert_eq!(runs(list), [(Some(Part::Sidebar), vec![RED, BLUE, RED])]);
+}
+
+#[test]
+fn a_part_keeps_the_clip_each_of_its_items_was_added_in() {
+    let clip = Rect::new(2.0, 2.0, 4.0, 4.0);
+    let mut list = DrawList::new();
+    list.part(Part::Foot, |list| {
+        list.rect(SPOT, RED);
+        list.clip(clip, |list| list.rect(SPOT, BLUE));
+    });
+    let runs = list.into_runs();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].clips, [None, Some(clip)]);
+}
+
+#[test]
+fn a_list_appended_brings_its_parts_unless_a_part_is_open_where_it_lands() {
+    let title = || {
+        let mut own = DrawList::new();
+        own.rect(SPOT, Color::WHITE);
+        own.part(Part::TitleBar, |own| own.rect(SPOT, RED));
+        own
+    };
+    let mut list = DrawList::new();
+    list.rect(SPOT, BLUE);
+    list.append(title().zoomed(2.0));
+    assert_eq!(
+        runs(list),
+        [
+            (None, vec![BLUE, Color::WHITE]),
+            (Some(Part::TitleBar), vec![RED]),
+        ]
+    );
+    let mut inside = DrawList::new();
+    inside.part(Part::Over, |over| over.append(title()));
+    assert_eq!(runs(inside), [(Some(Part::Over), vec![Color::WHITE, RED])]);
 }

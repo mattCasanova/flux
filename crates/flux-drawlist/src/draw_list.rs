@@ -4,6 +4,7 @@ use flux_math::{Point, Rect};
 
 use crate::cells::CellGrid;
 use crate::icon::Icon;
+use crate::part::{Part, Run};
 
 // One line. Its origin is the top left of its line box, not its
 // baseline.
@@ -55,6 +56,22 @@ pub enum Item {
     CellGrid(CellGrid),
 }
 
+// What of a list has not been handed out as a run yet.
+struct Rest {
+    items: std::vec::IntoIter<Item>,
+    clips: std::vec::IntoIter<Option<Rect>>,
+}
+
+impl Rest {
+    // The next `many` items, or as many as are left. None where that is
+    // none of them.
+    fn run(&mut self, part: Option<Part>, many: usize) -> Option<Run> {
+        let items: Vec<Item> = self.items.by_ref().take(many).collect();
+        let clips = self.clips.by_ref().take(many).collect();
+        (!items.is_empty()).then_some(Run { part, items, clips })
+    }
+}
+
 // In points, drawn in the order added: a later item covers an earlier
 // one, text and rects alike.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,6 +81,11 @@ pub struct DrawList {
     // inside, as it was when the item was added.
     clips: Vec<Option<Rect>>,
     clip: Option<Rect>,
+    // The parts that have ended, in the list's order, each with where its
+    // items begin and end. None lies inside another.
+    parts: Vec<(Part, usize, usize)>,
+    // The part being added to, and where its items begin.
+    open: Option<(Part, usize)>,
 }
 
 impl DrawList {
@@ -73,7 +95,27 @@ impl DrawList {
             items: Vec::new(),
             clips: Vec::new(),
             clip: None,
+            parts: Vec::new(),
+            open: None,
         }
+    }
+
+    // Whatever `draw` adds is one part, by this name. A closure as a clip
+    // is, so a part ends where the closure does. One opened inside another
+    // is of the outer one: parts lie side by side.
+    pub fn part<D, R>(&mut self, part: Part, draw: D) -> R
+    where
+        D: FnOnce(&mut Self) -> R,
+    {
+        if self.open.is_some() {
+            return draw(self);
+        }
+        self.open = Some((part, self.items.len()));
+        let drawn = draw(self);
+        if let Some((opened, from)) = self.open.take() {
+            self.parts.push((opened, from, self.items.len()));
+        }
+        drawn
     }
 
     // Whatever `draw` adds shows only inside `rect`. Inside another
@@ -183,6 +225,17 @@ impl DrawList {
     // shows inside the clip it was added in there, and inside the one that
     // is open here.
     pub fn append(&mut self, other: Self) {
+        // Its parts come with it, unless a part is open here, which they
+        // would lie inside.
+        if self.open.is_none() {
+            let before = self.items.len();
+            self.parts.extend(
+                other
+                    .parts
+                    .iter()
+                    .map(|(part, from, to)| (*part, before + from, before + to)),
+            );
+        }
         for (item, clip) in other.items.into_iter().zip(other.clips) {
             let within = match (self.clip, clip) {
                 (Some(outer), Some(inner)) => Some(outer.intersection(inner)),
@@ -258,6 +311,25 @@ impl DrawList {
     #[must_use]
     pub fn items(&self) -> &[Item] {
         &self.items
+    }
+
+    // The whole list as its parts and what lies between them, in order.
+    // Nothing is left out, and a run is never empty.
+    #[must_use]
+    pub fn into_runs(self) -> Vec<Run> {
+        let mut rest = Rest {
+            items: self.items.into_iter(),
+            clips: self.clips.into_iter(),
+        };
+        let mut runs = Vec::with_capacity(self.parts.len() * 2 + 1);
+        let mut at = 0;
+        for (part, from, to) in self.parts {
+            runs.extend(rest.run(None, from.saturating_sub(at)));
+            runs.extend(rest.run(Some(part), to.saturating_sub(from)));
+            at = to;
+        }
+        runs.extend(rest.run(None, usize::MAX));
+        runs
     }
 
     // Each item with the rect it shows inside: none where no clip was
