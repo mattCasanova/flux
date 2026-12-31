@@ -24,9 +24,14 @@ const QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
 pub(crate) struct Quads {
     pipeline: wgpu::RenderPipeline,
     atlas: wgpu::BindGroup,
+    writes: Writes,
+}
+
+// Some quads where the GPU reads them, and how many.
+#[derive(Debug)]
+pub(crate) struct Written {
     buffer: wgpu::Buffer,
     count: u32,
-    writes: Writes,
 }
 
 // How a frame's rects reach the GPU.
@@ -65,49 +70,58 @@ impl Quads {
         Self {
             pipeline: pipeline(device, format, &layout),
             atlas: atlas_group(device, &layout, atlas),
-            buffer: buffer(device, MIN_QUADS * QUAD_STRIDE),
-            count: 0,
             writes: Writes::of(device),
         }
     }
 
-    pub(crate) fn prepare(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+    // The quads of one run of a list, written for the GPU. `before` is
+    // what the run was written into last, used again where that spares
+    // making a buffer. None where there is nothing to draw.
+    pub(crate) fn written(
+        &self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
         quads: &[Quad],
         surface: &wgpu::SurfaceConfiguration,
-    ) {
+        before: Option<Written>,
+    ) -> Option<Written> {
         let bytes = instance_bytes(quads, surface.width, surface.height);
         let (Ok(count), Ok(needed)) = (u32::try_from(quads.len()), u64::try_from(bytes.len()))
         else {
             log::error!("too many rects and glyphs to draw: {}", quads.len());
-            self.count = 0;
-            return;
+            return None;
         };
-        self.count = count;
         if count == 0 {
-            return;
+            return None;
         }
-        match self.writes {
-            Writes::InPlace => self.buffer = holding(device, &bytes, needed),
-            Writes::ThroughACopy => {
-                if needed > self.buffer.size() {
-                    self.buffer = buffer(device, needed.next_power_of_two());
-                }
-                queue.write_buffer(&self.buffer, 0, &bytes);
+        let buffer = match (self.writes, before) {
+            (Writes::InPlace, _) => holding(device, &bytes, needed),
+            (Writes::ThroughACopy, Some(was)) if was.buffer.size() >= needed => {
+                queue.write_buffer(&was.buffer, 0, &bytes);
+                was.buffer
             }
-        }
+            (Writes::ThroughACopy, _) => {
+                let size = needed.next_power_of_two().max(MIN_QUADS * QUAD_STRIDE);
+                let made = buffer(device, size);
+                queue.write_buffer(&made, 0, &bytes);
+                made
+            }
+        };
+        Some(Written { buffer, count })
     }
 
-    pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if self.count == 0 {
-            return;
-        }
+    // Each run in the list's order, a call each: a later one covers an
+    // earlier, as a later quad of one run does.
+    pub(crate) fn draw<'w>(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        runs: impl Iterator<Item = &'w Written>,
+    ) {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.atlas, &[]);
-        pass.set_vertex_buffer(0, self.buffer.slice(..));
-        pass.draw(0..4, 0..self.count);
+        for run in runs {
+            pass.set_vertex_buffer(0, run.buffer.slice(..));
+            pass.draw(0..4, 0..run.count);
+        }
     }
 }
 
@@ -303,7 +317,7 @@ fn clip_corners(area: PixelRect, width: u32, height: u32) -> [f32; 4] {
 mod tests {
     use flux_color::Color;
 
-    use super::{Quads, Writes, clip_corners, instance_bytes};
+    use super::{Quads, Writes, Written, clip_corners, instance_bytes};
     use crate::atlas::{Atlas, Uv};
     use crate::constants::WRITTEN_IN_PLACE;
     use crate::quad::{Paint, PixelRect, Quad, Shape};
@@ -405,9 +419,9 @@ mod tests {
         assert_eq!(floats(pieces), [3.0, 4.0, 3.0]);
     }
 
-    // A frame is the one call `draw` makes, of as many instances as
-    // `prepare` counted: quads with a clip, with another and with
-    // none are counted together, in one buffer.
+    // A run is the one call `draw` makes for it, of as many instances as
+    // were counted: quads with a clip, with another and with none are
+    // counted together, in one buffer.
     #[test]
     fn quads_with_clips_and_with_none_are_one_run_of_instances() {
         let Some((_, device, queue)) = flux_testgpu::or_skip(gpu::open(&gpu::instance(), None))
@@ -444,13 +458,16 @@ mod tests {
         for writes in [Writes::of(&device), Writes::ThroughACopy] {
             let mut quads = Quads::new(&device, config.format, atlas.view());
             quads.writes = writes;
-            quads.prepare(&device, &queue, &all, &config);
-            assert_eq!(quads.count, 4);
+            let gpu = (&device, &queue);
+            let count = |written: &Option<Written>| written.as_ref().map(|run| run.count);
+            let first = quads.written(gpu, &all, &config, None);
+            assert_eq!(count(&first), Some(4));
             // More than the buffer first holds, and then none.
-            quads.prepare(&device, &queue, &[plain; 100], &config);
-            assert_eq!(quads.count, 100);
-            quads.prepare(&device, &queue, &[], &config);
-            assert_eq!(quads.count, 0);
+            let more = quads.written(gpu, &[plain; 100], &config, first);
+            assert_eq!(count(&more), Some(100));
+            let fewer = quads.written(gpu, &[plain; 2], &config, more);
+            assert_eq!(count(&fewer), Some(2));
+            assert_eq!(count(&quads.written(gpu, &[], &config, fewer)), None);
         }
     }
 

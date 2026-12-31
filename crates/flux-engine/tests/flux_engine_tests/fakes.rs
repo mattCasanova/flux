@@ -257,11 +257,10 @@ impl EngineRenderer for FakeRenderer {
         changed
     }
 
-    fn draw(&mut self, background: Color, list: &DrawList) -> bool {
-        self.asked.borrow_mut().push(Asked::Draw {
-            background,
-            list: list.clone(),
-        });
+    fn draw(&mut self, background: Color, list: DrawList) -> bool {
+        self.asked
+            .borrow_mut()
+            .push(Asked::Draw { background, list });
         self.frames.get()
     }
 }

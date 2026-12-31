@@ -1,5 +1,5 @@
 use flux_color::Color;
-use flux_drawlist::{DrawList, Icon, Item, Text};
+use flux_drawlist::{Icon, Item, Text};
 use flux_math::num::{f32_from_i32, f32_from_u32, whole_pixels};
 use flux_math::{Rect, Scale};
 
@@ -13,7 +13,7 @@ use crate::quad::{Paint, PixelRect, Quad, Shape, shadow_quad};
 
 // A draw list's items as the quads that draw them, in the list's
 // order. It borrows what of the renderer that takes for the length of
-// one list: glyphs and icons are rasterized into the atlas the first
+// one list, a run of it at a time: glyphs and icons are rasterized into the atlas the first
 // time each is met.
 pub(crate) struct ToQuads<'a> {
     pub(crate) atlas: &'a mut Atlas,
@@ -25,9 +25,12 @@ pub(crate) struct ToQuads<'a> {
 }
 
 impl ToQuads<'_> {
-    pub(crate) fn of(mut self, list: &DrawList) -> Vec<Quad> {
-        let mut quads = Vec::with_capacity(list.items().len());
-        for (item, clip) in list.clipped() {
+    pub(crate) fn of<'i, I>(&mut self, items: I) -> Vec<Quad>
+    where
+        I: Iterator<Item = (&'i Item, Option<Rect>)>,
+    {
+        let mut quads = Vec::with_capacity(items.size_hint().0);
+        for (item, clip) in items {
             let mut out = Clipped::new(&mut quads, clip, self.scale);
             match item {
                 Item::Rect {
@@ -55,7 +58,7 @@ impl ToQuads<'_> {
                 Item::Icon { icon, rect, color } => {
                     out.extend(self.icon_quad(*icon, *rect, *color));
                 }
-                Item::CellGrid(grid) => cell_grid::add(grid, &mut self, &mut out),
+                Item::CellGrid(grid) => cell_grid::add(grid, self, &mut out),
             }
         }
         quads
@@ -212,7 +215,7 @@ mod tests {
                 queue: &self.queue,
                 scale: Scale(1.0),
             }
-            .of(list)
+            .of(list.clipped())
         }
     }
 

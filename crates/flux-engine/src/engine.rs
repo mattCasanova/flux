@@ -303,7 +303,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         let lens = camera.lens(&self.renderer);
         let handed = handed(&lens, &self.renderer, &self.clock, self.clock.now());
         let list = self.router.draw_list(handed).zoomed(camera.zoom());
-        if self.renderer.draw(self.router.theme().background, &list) {
+        if self.renderer.draw(self.router.theme().background, list) {
             self.tabs.shown();
         }
     }

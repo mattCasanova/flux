@@ -17,7 +17,8 @@ use crate::frame::Frame;
 use crate::glyphs::Glyphs;
 use crate::gpu;
 use crate::icons::Icons;
-use crate::quads::Quads;
+use crate::kept::{Kept, MadeFor};
+use crate::quads::{Quads, Written};
 use crate::surface;
 use crate::to_quads::ToQuads;
 
@@ -41,6 +42,8 @@ pub struct Renderer {
     cells: Cells,
     icons: Icons,
     quads: Quads,
+    // What the last list drawn was made into, a run at a time.
+    kept: Kept<Option<Written>>,
 }
 
 impl Renderer {
@@ -108,6 +111,7 @@ impl Renderer {
             cells: Cells::default(),
             icons: Icons::default(),
             quads,
+            kept: Kept::new(),
         }
     }
 
@@ -150,7 +154,10 @@ impl Renderer {
 
     // The settings changed while Flux runs. True where the terminal's
     // text is drawn another way from now on: its cell is measured again.
+    // A face is not in a draw list's items, so nothing kept of the last
+    // list stands, whatever the answer: and so for the two after this.
     pub fn set_terminal_face(&mut self, terminal: TerminalFace<'_>) -> bool {
+        self.kept.forget();
         let changed = self.glyphs.get_mut().set_terminal(terminal);
         if changed {
             self.cells = Cells::default();
@@ -162,6 +169,7 @@ impl Renderer {
     // the system's own, and so is one that is not installed. True where
     // their text is another width from now on.
     pub fn set_interface_family(&mut self, family: &str) -> bool {
+        self.kept.forget();
         self.glyphs.get_mut().set_interface(family)
     }
 
@@ -176,11 +184,12 @@ impl Renderer {
     // step heavier. The terminal's cells are as heavy as each says. True
     // where the words are another width from now on.
     pub fn set_interface_weight(&mut self, weight: Weight) -> bool {
+        self.kept.forget();
         self.glyphs.get_mut().set_words_weight(weight)
     }
 
     // False where there was no frame to draw into: nothing was shown.
-    pub fn draw(&mut self, background: Color, list: &DrawList) -> bool {
+    pub fn draw(&mut self, background: Color, list: DrawList) -> bool {
         let Some(frame) = self.next_frame() else {
             return false;
         };
@@ -205,24 +214,33 @@ impl Renderer {
     // Draws exactly what `draw` would, into a texture that is read back
     // instead of shown.
     pub fn capture(&mut self, background: Color, list: &DrawList) -> Result<Frame, RenderError> {
-        self.prepare(list);
+        self.prepare(list.clone());
         capture::capture(&self.device, &self.queue, &self.config, |encoder, view| {
             self.render(encoder, view, background);
         })
     }
 
-    fn prepare(&mut self, list: &DrawList) {
-        let quads = ToQuads {
+    // Only the runs of the list that are not what they were are made
+    // into quads and written again (`kept.rs`).
+    fn prepare(&mut self, list: DrawList) {
+        let made_for = MadeFor {
+            scale: self.scale,
+            width: self.config.width,
+            height: self.config.height,
+        };
+        let mut to_quads = ToQuads {
             atlas: &mut self.atlas,
             glyphs: self.glyphs.get_mut(),
             cells: &self.cells,
             icons: &mut self.icons,
             queue: &self.queue,
             scale: self.scale,
-        }
-        .of(list);
-        self.quads
-            .prepare(&self.device, &self.queue, &quads, &self.config);
+        };
+        let (quads, gpu, config) = (&self.quads, (&self.device, &self.queue), &self.config);
+        self.kept.take(list, made_for, |run, before| {
+            let made = to_quads.of(run.items.iter().zip(run.clips.iter().copied()));
+            quads.written(gpu, &made, config, before.flatten())
+        });
     }
 
     fn render(
@@ -245,7 +263,7 @@ impl Renderer {
             })],
             ..Default::default()
         });
-        self.quads.draw(&mut pass);
+        self.quads.draw(&mut pass, self.kept.made().flatten());
     }
 
     fn next_frame(&self) -> Option<wgpu::SurfaceTexture> {
