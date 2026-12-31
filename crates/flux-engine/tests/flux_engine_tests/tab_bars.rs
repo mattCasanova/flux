@@ -76,12 +76,14 @@ fn told(body: &str) -> String {
     format!("\x1b]9;4;{body}\x1b\\")
 }
 
+// Matt, 2026-12-31: filled where a program sends a real percent, and the
+// bar that slides for any other command at work, as in the old Flux.
 #[test]
-fn how_far_a_program_says_it_has_got_is_its_row_s_bar_until_its_command_ends() {
+fn a_command_at_work_has_the_bar_that_slides_and_one_that_says_how_far_it_has_got_that() {
     let (mut panes, pane) = on_main();
-    assert_eq!(bars(&panes.router), []);
-    assert!(panes.wrote(pane, &starts("make")));
-    assert_eq!(bars(&panes.router), [], "it has said nothing");
+    assert_eq!(bars(&panes.router), [], "at a prompt");
+    assert!(panes.wrote(pane, &starts("sleep 5")));
+    assert_eq!(bars(&panes.router), [Bar::Slides], "it has said nothing");
     for (body, bar) in [
         ("1;50", Bar::Filled(99.0, Hue::Running)),
         ("2;50", Bar::Filled(99.0, Hue::Failed)),
@@ -89,34 +91,59 @@ fn how_far_a_program_says_it_has_got_is_its_row_s_bar_until_its_command_ends() {
         ("2", Bar::Filled(198.0, Hue::Failed)),
         ("1;0", Bar::Filled(0.0, Hue::Running)),
         ("3", Bar::Slides),
+        ("1;50", Bar::Filled(99.0, Hue::Running)),
+        ("0", Bar::Slides),
     ] {
         assert!(panes.wrote(pane, &told(body)), "{body:?} is drawn");
         assert_eq!(bars(&panes.router), [bar], "{body:?}");
     }
-    assert!(panes.wrote(pane, &told("0")));
-    assert_eq!(bars(&panes.router), [], "taken away");
     let _half = panes.wrote(pane, &told("1;50"));
     let _ended = panes.wrote(pane, &ends(0));
     assert_eq!(bars(&panes.router), [], "its command has ended");
     let _next = panes.wrote(pane, &starts("make"));
-    assert_eq!(bars(&panes.router), [], "the next has said nothing");
+    assert_eq!(
+        bars(&panes.router),
+        [Bar::Slides],
+        "the next has said nothing"
+    );
 }
 
-// The old Flux's: an agent at work has the bar that slides, and one that
-// says how far it has got has that.
+// A program that says what it is doing is taken at its word: at rest, or
+// stopped for the person, nothing slides.
 #[test]
-fn a_program_that_says_it_is_at_work_has_the_bar_that_slides_and_at_rest_none() {
+fn a_program_that_says_it_is_at_rest_or_needs_the_person_has_no_bar_that_slides() {
     let (mut panes, pane, _) = an_agent_runs();
-    assert_eq!(bars(&panes.router), [], "one that says nothing has none");
+    assert_eq!(bars(&panes.router), [Bar::Slides]);
+    assert!(panes.wrote(pane, &reports("blocked")));
+    assert_eq!(bars(&panes.router), []);
     assert!(panes.wrote(pane, &reports("working")));
     assert_eq!(bars(&panes.router), [Bar::Slides]);
     let half = "\x1b]7501;state=working:progress=50\x1b\\";
     assert!(panes.wrote(pane, half));
     assert_eq!(bars(&panes.router), [Bar::Filled(99.0, Hue::Running)]);
-    for at_rest in ["blocked", "done", "error", "idle"] {
+    for at_rest in ["done", "error", "idle"] {
         assert!(panes.wrote(pane, &reports(at_rest)), "{at_rest}");
         assert_eq!(bars(&panes.router), [], "{at_rest}");
     }
+}
+
+// The old Flux's guess: one that reads keys and has gone quiet waits for
+// the person, and is not at work.
+#[test]
+fn a_command_that_waits_for_the_person_has_no_bar_until_it_writes_again() {
+    let (mut panes, pane, t0) = an_agent_runs();
+    assert_eq!(bars(&panes.router), [Bar::Slides]);
+    for later in 1..5 {
+        let _looked = panes.router.tick(t0 + SECOND * later);
+    }
+    assert_eq!(bars(&panes.router), [], "quiet for three seconds");
+    assert!(
+        !panes.router.tick(t0 + SECOND * 4 + FRAME),
+        "and no frame is owed"
+    );
+    panes.feed(pane, "on it");
+    let _looked = panes.router.tick(t0 + SECOND * 5);
+    assert_eq!(bars(&panes.router), [Bar::Slides]);
 }
 
 #[test]
@@ -150,10 +177,11 @@ fn owed(router: &Router, now: Instant) -> bool {
 // A frame each sixteen thousandths of a second while one slides.
 #[test]
 fn frames_are_owed_while_a_bar_slides_at_their_own_pace() {
-    let (mut panes, pane, t0) = an_agent_runs();
+    let (mut panes, pane) = on_main();
+    let t0 = Instant::now();
     let _looked = panes.router.tick(t0);
-    assert!(!owed(&panes.router, t0), "nothing slides");
-    assert!(panes.wrote(pane, &reports("working")));
+    assert!(!owed(&panes.router, t0), "nothing slides at a prompt");
+    assert!(panes.wrote(pane, &starts("sleep 5")));
     assert!(panes.router.tick(t0), "the first of them");
     assert!(owed(&panes.router, t0));
     assert!(!panes.router.tick(t0 + FRAME / 2), "not between two");
@@ -161,14 +189,13 @@ fn frames_are_owed_while_a_bar_slides_at_their_own_pace() {
     assert!(owed(&panes.router, t0 + FRAME));
     // It has moved on between the two.
     let early = panes.router.draw_list(handed(t0 + SECOND / 2));
-    let late = panes.router.draw_list(handed(t0 + SECOND));
+    let late = panes.router.draw_list(handed(t0 + SECOND * 3 / 4));
     assert_ne!(early, late);
 }
 
 #[test]
 fn no_frame_is_owed_once_the_bar_is_filled_or_its_command_has_ended() {
     let (mut panes, pane, t0) = an_agent_runs();
-    assert!(panes.wrote(pane, &told("3")));
     assert!(panes.router.tick(t0) && owed(&panes.router, t0));
     assert!(panes.wrote(pane, &told("1;50")));
     let filled = t0 + FRAME;
@@ -185,8 +212,7 @@ fn no_frame_is_owed_once_the_bar_is_filled_or_its_command_has_ended() {
 
 #[test]
 fn no_frame_is_owed_for_a_bar_in_a_sidebar_that_is_hidden() {
-    let (mut panes, pane, t0) = an_agent_runs();
-    assert!(panes.wrote(pane, &reports("working")));
+    let (mut panes, _, t0) = an_agent_runs();
     assert!(panes.router.tick(t0));
     panes.router.act(Action::ToggleSidebar);
     assert!(!panes.router.tick(t0 + FRAME));

@@ -52,7 +52,13 @@ struct OnePane {
 impl OnePane {
     fn new() -> Self {
         let (shells, desk) = DeskShells::signed(Some(nonce()));
-        let sidebar = Config::default().sidebar;
+        // The sidebar is not to move: the bar that slides on the row of a
+        // tab whose command runs owes frames of its own (`tab_bars.rs`),
+        // and these are of the time in a header alone.
+        let sidebar = flux_config::Sidebar {
+            animate: false,
+            ..Config::default().sidebar
+        };
         let start = start_with(WINDOW, Keymap::defaults(), sidebar, Box::new(shells));
         let router = Router::new(start, any_moment());
         let id = every_pane(&router)[0];

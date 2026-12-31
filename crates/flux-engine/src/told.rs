@@ -113,12 +113,13 @@ impl Told {
         }
     }
 
-    // The bar of the command that runs: how far it says it has got. One
-    // that says only that it is at work has the bar that slides, the old
-    // Flux's, and one that says nothing has none.
+    // The bar of the command that runs: filled as far as it says it has
+    // got, where it says. One that says no such thing has the bar that
+    // slides for as long as it is at work, the old Flux's (and Matt's,
+    // 2026-12-31): not while it waits for the person, nor once it says it
+    // is at rest.
     pub(crate) fn bar(&self) -> Option<Bar> {
-        self.facts.running.as_ref()?;
-        let at_work = (self.facts.says == Some(ProgramSays::Working)).then_some(Progress {
+        let at_work = (self.runs_dot() == Some(Dot::Running)).then_some(Progress {
             stands: Stands::Going,
             done: None,
         });
