@@ -424,6 +424,12 @@ impl Contents {
         changed.filter(|changed| *changed).count() > 0
     }
 
+    // Whether any tab's row has a bar that slides: frames are owed while
+    // one is drawn.
+    pub(crate) fn a_bar_slides(&self) -> bool {
+        self.panes.values().any(PaneContent::bar_slides)
+    }
+
     // The next moment the time of a command in view reads another.
     pub(crate) fn next_tick(&self) -> Option<Instant> {
         self.panes.values().filter_map(PaneContent::next_tick).min()

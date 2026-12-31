@@ -257,6 +257,20 @@ pub(crate) const DOT_REACH: f32 = 3.0;
 pub(crate) const DOT_RING: f32 = 2.0;
 pub(crate) const DOT_LINE: f32 = 1.5;
 // The old Flux's: its rows' inset and padding, and its interface text.
+// The old Flux's bar along the foot of a working tab's row: how thick, how
+// far above the row's foot, and how faint the line it fills. One that
+// slides is a round head with a tail behind it that thins and fades, in so
+// many pieces; the tail is this share of the bar's length, and the head
+// crosses in this long.
+pub(crate) const BAR_THICK: f32 = 2.0;
+pub(crate) const BAR_LIFT: f32 = 3.0;
+pub(crate) const BAR_TRACK_ALPHA: f32 = 0.18;
+pub(crate) const BAR_HEAD: f32 = 4.0;
+pub(crate) const BAR_TAIL: f32 = 0.35;
+pub(crate) const BAR_TAIL_THIN: f32 = 1.0;
+pub(crate) const BAR_TAIL_PIECES: u8 = 14;
+pub(crate) const BAR_CROSSING: Duration = Duration::from_millis(1400);
+
 pub(crate) const ROW_INSET: f32 = 6.0;
 // The corners of the mark behind the tab in front, and the row pointed at.
 pub(crate) const ROW_RADIUS: f32 = 7.0;

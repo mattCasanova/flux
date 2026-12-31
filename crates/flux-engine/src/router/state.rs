@@ -12,6 +12,7 @@ use flux_theme::{Theme, ThemeListed};
 use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
 use super::as_left::AsLeft;
+use super::bars::Sliding;
 use super::blink::Blink;
 use super::colors::Colors;
 use super::mouse::Reports;
@@ -121,6 +122,7 @@ pub(super) struct State {
     // them is given to no one.
     pub(super) session: Session,
     pub(super) blink: Blink,
+    pub(super) sliding: Sliding,
     // What the settings file last said of what a running window takes: a
     // change to the file is told from it.
     pub(super) live: Live,
@@ -207,6 +209,7 @@ impl State {
             menu_bar: MenuLink::new(),
             quitting: false,
             blink: Blink::default(),
+            sliding: Sliding::default(),
             menu_is_open: false,
             selects: Selects::default(),
             reports: Reports::default(),

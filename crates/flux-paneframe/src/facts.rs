@@ -46,14 +46,18 @@ pub struct Facts {
 // How far a program says its work has got, and how that work stands:
 // ConEmu's progress report (`OSC 9;4`), or the percent a status report
 // gives. With no part done named, it is at work and cannot say how far.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+//
+// In the order of how much one wants the person, the weakest first, which
+// is the only place that says which of a tab's panes its row shows: one
+// that has failed, then one paused, then the one that has got furthest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Progress {
     pub stands: Stands,
     // Of a hundred, and never more.
     pub done: Option<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stands {
     Going,
     Paused,

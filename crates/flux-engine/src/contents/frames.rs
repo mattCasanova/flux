@@ -46,12 +46,14 @@ impl Frames for Contents {
         self.panes.get(&pane)?.running_since()
     }
 
-    // The words of the pane in focus, and the strongest of the dots.
+    // The words of the pane in focus, and the strongest of the dots and
+    // of the bars.
     fn row(&self, tab: &Tab) -> RowSays {
         let says = |pane| drawn(self, pane).map_or_default(PaneContent::says);
-        let dots = tab.pane_ids().into_iter().map(|pane| says(pane).dot);
+        let of_each: Vec<RowSays> = tab.pane_ids().into_iter().map(says).collect();
         RowSays {
-            dot: dots.max().flatten(),
+            dot: of_each.iter().map(|pane| pane.dot).max().flatten(),
+            bar: of_each.iter().map(|pane| pane.bar).max().flatten(),
             ..says(tab.focus())
         }
     }

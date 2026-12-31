@@ -93,17 +93,17 @@ fn dots(router: &Router) -> Vec<Option<Dot>> {
     rows(router).into_iter().map(|row| row.dot).collect()
 }
 
-fn starts(line: &str) -> String {
+pub(crate) fn starts(line: &str) -> String {
     let escaped = line.replace(' ', "%20").replace('\n', "%0A");
     mark_saying("C", &format!("line={escaped};"))
 }
 
-fn ends(code: u8) -> String {
+pub(crate) fn ends(code: u8) -> String {
     [mark_saying(&format!("D;{code}"), ""), prompt()].concat()
 }
 
 // The first tab's one pane, at a prompt in `/repo` on `main`.
-fn on_main() -> (Panes, PaneId) {
+pub(crate) fn on_main() -> (Panes, PaneId) {
     let mut panes = Panes::new();
     let pane = every_pane(&panes.router)[0];
     let asked = panes.asked_by(pane, &[in_folder("/repo"), prompt()].concat());
@@ -134,11 +134,11 @@ fn the_row_in_front_says_the_branch_at_a_prompt_and_what_runs_before_it_with_a_d
     }
 }
 
-const SECOND: Duration = Duration::from_secs(1);
+pub(crate) const SECOND: Duration = Duration::from_secs(1);
 
 // The first tab's pane with a command that runs and reads keys as they are
 // pressed, as an agent does, and the moment it was seen to start.
-fn an_agent_runs() -> (Panes, PaneId, Instant) {
+pub(crate) fn an_agent_runs() -> (Panes, PaneId, Instant) {
     let (mut panes, pane) = on_main();
     assert!(panes.wrote(pane, &starts("agent")));
     panes.reads_keys(pane, true);
@@ -217,7 +217,7 @@ fn a_command_that_ended_is_looked_at_no_more_and_the_next_is_watched_from_its_st
     assert_eq!(dots(&panes.router), [Some(Dot::Running)], "not as the last");
 }
 
-fn reports(state: &str) -> String {
+pub(crate) fn reports(state: &str) -> String {
     format!("\x1b]7501;state={state}:app=agent\x1b\\")
 }
 

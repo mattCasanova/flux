@@ -339,6 +339,10 @@ impl PaneContent {
         self.fills.says()
     }
 
+    pub(crate) fn bar_slides(&self) -> bool {
+        self.fills.bar_slides()
+    }
+
     pub(crate) fn foot(&self) -> FootSays {
         self.fills.foot()
     }

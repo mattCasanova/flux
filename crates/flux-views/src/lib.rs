@@ -43,7 +43,7 @@ pub use over::{Choices, Hung, Over};
 pub use pane::BlockSpot;
 pub use pane_spot::{OutputSpot, PaneSpot};
 pub use root::Root;
-pub use row_says::{Dot, RowSays};
+pub use row_says::{Bar, Dot, RowSays};
 pub use settings_page::{PAGE_ROW_HEIGHT, PageShown};
 pub use sidebar::{Sidebar, SidebarForm};
 pub use terminal_style::TerminalStyle;

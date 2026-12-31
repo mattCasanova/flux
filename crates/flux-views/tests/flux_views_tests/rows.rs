@@ -74,7 +74,7 @@ pub(crate) fn says(command: Option<&str>, branch: Option<&str>, dot: Option<Dot>
         command: command.map(hidden),
         branch: branch.map(hidden),
         dot,
-        title: None,
+        ..RowSays::default()
     }
 }
 

@@ -5,8 +5,10 @@ use std::path::Path;
 use std::time::Instant;
 
 use flux_mux::PaneId;
-use flux_paneframe::{BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes, ProgramSays};
-use flux_views::{Dot, FootSays, RowSays};
+use flux_paneframe::{
+    BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes, ProgramSays, Progress, Stands,
+};
+use flux_views::{Bar, Dot, FootSays, RowSays};
 
 use crate::branches::BranchAsked;
 use crate::quiet::Quiet;
@@ -101,6 +103,21 @@ impl Told {
         }
     }
 
+    // The bar of the command that runs: how far it says it has got. One
+    // that says only that it is at work has the bar that slides, the old
+    // Flux's, and one that says nothing has none.
+    pub(crate) fn bar(&self) -> Option<Bar> {
+        self.facts.running.as_ref()?;
+        let at_work = (self.facts.says == Some(ProgramSays::Working)).then_some(Progress {
+            stands: Stands::Going,
+            done: None,
+        });
+        Some(Bar {
+            progress: self.facts.progress.or(at_work)?,
+            since: self.run_time.since(),
+        })
+    }
+
     // A look at the command that runs, by the clock. True when its row says
     // another thing for it.
     pub(crate) fn look(&mut self, now: Instant, signs: Signs) -> bool {
@@ -125,7 +142,9 @@ impl Told {
             branch: prompt
                 .filter(|prompt| prompt.folder == self.facts.folder)
                 .and_then(|prompt| prompt.branch.clone()),
+            doing: self.facts.doing.clone(),
             dot: self.runs_dot().max(self.watched.unseen()),
+            bar: self.bar(),
         }
     }
 

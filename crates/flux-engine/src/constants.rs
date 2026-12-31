@@ -81,6 +81,9 @@ pub(crate) const REFUSAL_SAID_EVERY: u64 = 1000;
 // The old Flux's: a blinking cursor is on for this long and off for as
 // long.
 pub(crate) const CURSOR_TURN: Duration = Duration::from_millis(530);
+// How often a bar that slides along a tab's row is drawn again: the pace
+// of a rail that opens (`flux-views`, `RAIL_FRAME`).
+pub(crate) const BAR_FRAME: Duration = Duration::from_millis(16);
 // The old Flux's: a program that reads keys waits for the person once it has
 // written nothing this long. Longer than the usual programs that draw again
 // by themselves take to (`top` 1s, `htop` 1.5s, `watch` 2s), so those read

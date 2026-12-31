@@ -4,7 +4,7 @@ use std::time::Instant;
 use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::TerminalSize;
 use flux_paneframe::{BlockId, BlockOffers, BlockPart, BlockText, PaneFrame, Spot};
-use flux_views::{FootSays, RowSays};
+use flux_views::{Bar, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
 use crate::changes::ChangesRead;
@@ -110,6 +110,14 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.told().says(),
             Self::Reason(_) => RowSays::default(),
+        }
+    }
+
+    // Whether its bar on its tab's row is one that slides.
+    pub(crate) fn bar_slides(&self) -> bool {
+        match self {
+            Self::Shell(shell) => shell.told().bar().is_some_and(Bar::slides),
+            Self::Reason(_) => false,
         }
     }
 

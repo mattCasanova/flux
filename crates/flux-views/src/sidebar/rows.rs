@@ -5,7 +5,7 @@ use flux_theme::Theme;
 
 use super::buttons::Floating;
 use super::words::{BRANCH_MARK, FIRST_FONT, SECOND_FONT, Words};
-use super::{Sidebar, found};
+use super::{Sidebar, bar, found};
 use crate::constants::{
     BRANCH_ICON, DOT, DOT_LINE, DOT_REACH, DOT_RING, ICON_SIZE, NO_TAB_FOUND, PAGE_NAME, ROW_GAP,
     ROW_HEIGHT, ROW_ICON_GAP, ROW_INSET, ROW_PADDING, ROW_RADIUS, SIDEBAR_HEAD,
@@ -57,6 +57,10 @@ pub(super) fn draw(
         list.icon(drawn, icon, look.ink);
         if let Some(dot) = says.dot {
             draw_dot(dot, icon, look.ground, context.theme, list);
+        }
+        if let Some(says) = says.bar {
+            let at = (context.theme, context.now);
+            bar::draw(says, row, sidebar.animate, at, list);
         }
         if shown <= WORDS_SHOW_FROM {
             continue;

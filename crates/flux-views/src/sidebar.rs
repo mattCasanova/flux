@@ -16,6 +16,7 @@ use crate::view::Context;
 use self::form::Form;
 use self::reveal::End;
 
+mod bar;
 mod buttons;
 mod card;
 mod draw;
