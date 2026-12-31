@@ -41,6 +41,19 @@ pub struct Facts {
     pub doing: Option<HiddenBytes>,
     // How many times a program here has rung the bell. It only grows.
     pub rang: u64,
+    // How many notices programs here have put up, which only grows too,
+    // and the last of them.
+    pub noticed: u64,
+    pub notice: Option<ProgramNotice>,
+}
+
+// A notice a program put up for the person (iTerm's `OSC 9`, rxvt's
+// `OSC 777;notify`): one line of plain text, and before it a title where
+// it gave one. A program's words, which a debug print leaves out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProgramNotice {
+    pub title: Option<HiddenBytes>,
+    pub body: HiddenBytes,
 }
 
 // How far a program says its work has got, and how that work stands:
@@ -89,5 +102,7 @@ impl Facts {
         progress: None,
         doing: None,
         rang: 0,
+        noticed: 0,
+        notice: None,
     };
 }

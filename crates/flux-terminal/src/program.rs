@@ -1,22 +1,18 @@
-use flux_paneframe::{BlockId, HiddenBytes, ProgramSays, Progress, Stands};
+use flux_paneframe::{BlockId, Facts, ProgramSays, Progress, Stands};
 
+use crate::notice::Notices;
 use crate::progress;
 use crate::status::{Asked, Records};
 
-// All that the program in a pane says of itself, and is answered nothing
-// for but the one fixed answer: what it is doing (`status.rs`) and how far
-// it has got (`progress.rs`).
+// All that the programs in a pane say of themselves, and are answered
+// nothing for but the one fixed answer: what one is doing (`status.rs`),
+// how far it has got (`progress.rs`), and the notices they put up
+// (`notice.rs`).
 #[derive(Debug, Default)]
 pub(crate) struct Program {
     status: Records,
     progress: progress::Told,
-}
-
-// What the command that runs has said, as it stands.
-pub(crate) struct Said {
-    pub(crate) says: Option<ProgramSays>,
-    pub(crate) progress: Option<Progress>,
-    pub(crate) doing: Option<HiddenBytes>,
+    notices: Notices,
 }
 
 impl Program {
@@ -25,6 +21,7 @@ impl Program {
     where
         R: Fn() -> Option<BlockId>,
     {
+        self.notices.hear(payload);
         self.progress.hear(payload, &running);
         self.status.hear(payload, &running)
     }
@@ -34,7 +31,11 @@ impl Program {
     // status how far it has got is taken at that. Its line of what goes
     // on is said while it works or waits for the person: at rest it is
     // the line of work that is over.
-    pub(crate) fn said(&self, running: Option<BlockId>) -> Said {
+    //
+    // Among the facts, as the command that runs stands: the facts that are
+    // not a program's to say are none here, and whoever knows them sets
+    // them.
+    pub(crate) fn said(&self, running: Option<BlockId>) -> Facts {
         let lead = self.status.lead(running);
         let says = lead.map(|record| record.says);
         let at_work = lead.filter(|_| says == Some(ProgramSays::Working));
@@ -43,12 +44,16 @@ impl Program {
             done: Some(done),
         });
         let wants_reading = matches!(says, Some(ProgramSays::Working | ProgramSays::Blocked));
-        Said {
+        let (noticed, notice) = self.notices.said();
+        Facts {
             says,
             progress: self.progress.progress(running).or(in_status),
             doing: lead
                 .filter(|_| wants_reading)
                 .and_then(|record| record.doing.clone()),
+            noticed,
+            notice,
+            ..Facts::NONE
         }
     }
 }

@@ -11,6 +11,7 @@ mod input_box;
 mod lost;
 mod marks;
 mod modes;
+mod notice;
 mod output;
 mod picked;
 mod pieces;

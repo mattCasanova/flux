@@ -58,6 +58,19 @@ pub(crate) const PROGRESS_FAILED: &[u8] = b"2";
 pub(crate) const PROGRESS_BUSY: &[u8] = b"3";
 pub(crate) const PROGRESS_PAUSED: &[u8] = b"4";
 pub(crate) const PERCENT_MOST: u8 = 100;
+// The others of ConEmu's commands are numbered up to this, and are not
+// read: one of them is Windows Terminal's word of its folder.
+pub(crate) const CONEMU_COMMANDS: u8 = 12;
+
+// rxvt's OSC for a notice, by its first two parts: after them come a
+// title and the words. And the most characters Flux keeps of each, which
+// is more than its one line of a notice shows.
+pub(crate) const RXVT: &str = "777";
+pub(crate) const RXVT_NOTIFY: &str = "notify";
+pub(crate) const NOTICE_MOST: usize = 200;
+pub(crate) const NOTICE_TITLE_MOST: usize = 60;
+// What ends words that were cut.
+pub(crate) const CUT: char = '\u{2026}';
 
 // How many lines a terminal keeps of what has left its screen's top
 // where nobody says: what the settings have where their file says

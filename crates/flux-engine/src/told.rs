@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use flux_mux::PaneId;
 use flux_paneframe::{
-    BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes, ProgramSays, Progress, Stands,
+    BlockId, Changed, ChangesTold, CommandLine, Facts, HiddenBytes, ProgramNotice, ProgramSays,
+    Progress, Stands,
 };
 use flux_views::{Bar, Dot, FootSays, RowSays};
 
@@ -28,6 +29,9 @@ pub(crate) struct Told {
     // Whether its tab's row says another thing of it than at the last
     // look.
     row_changed: bool,
+    // A notice a program put up while its tab was not in front, until it
+    // is said on screen: the last of them.
+    notice: Option<ProgramNotice>,
     // The prompt a branch was last asked for, and the folder it was in.
     branch_asked: Option<(BlockId, HiddenBytes)>,
     // How much is changed in a folder's repository, as git last said, and
@@ -44,6 +48,7 @@ impl Told {
             facts: Facts::NONE,
             watched: Watched::default(),
             row_changed: false,
+            notice: None,
             branch_asked: None,
             changes: None,
             run_time: RunTime::default(),
@@ -77,6 +82,11 @@ impl Told {
         self.quiet.seen(running);
         let was = mem::replace(&mut self.facts, facts);
         self.watched.learn(&was, &self.facts);
+        // One put up in the tab in front is in a pane the person looks at,
+        // and is said nowhere else: iTerm's rule.
+        if self.facts.noticed != was.noticed && self.watched != Watched::InFront {
+            self.notice.clone_from(&self.facts.notice);
+        }
         self.row_changed |= self.says() != said;
         // `flux-marks` reads no such folder. None is not one: the shell
         // has said none, or its mark was broken, which the log has.
@@ -169,6 +179,11 @@ impl Told {
         let said = self.foot().changes;
         self.changes = told.changes.map(|changes| (told.folder.clone(), changes));
         self.foot().changes != said
+    }
+
+    // Given once.
+    pub(crate) const fn notice_to_say(&mut self) -> Option<ProgramNotice> {
+        self.notice.take()
     }
 
     // True once for each time that changed, or for several at once.

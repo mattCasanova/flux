@@ -32,6 +32,7 @@ mod keys;
 mod live;
 mod mouse;
 mod news;
+mod noticed;
 mod over;
 mod page;
 mod panes;

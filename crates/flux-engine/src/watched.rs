@@ -2,7 +2,8 @@ use flux_paneframe::{Facts, ProgramSays};
 use flux_views::Dot;
 
 // What ended in a pane while nobody was looking, which is while its tab
-// was not in front, and whether its bell rang then: the old Flux's rule. Whatever ends in the tab in front
+// was not in front, and whether its bell rang then or a program put up a
+// notice, which is marked as a bell is: the old Flux's rule. Whatever ends in the tab in front
 // is seen as it does, in the pane in focus or in one beside it, and is not
 // news once the tab goes behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,8 +49,8 @@ impl Watched {
             Some(ProgramSays::Error) => Some(Dot::Failed),
             Some(ProgramSays::Idle | ProgramSays::Working | ProgramSays::Blocked) | None => None,
         };
-        let rang = (now.rang != was.rang).then_some(Dot::Bell);
-        *worst = (*worst).max(rested).max(rang);
+        let called = now.rang != was.rang || now.noticed != was.noticed;
+        *worst = (*worst).max(rested).max(called.then_some(Dot::Bell));
     }
 
     pub(crate) const fn unseen(self) -> Option<Dot> {

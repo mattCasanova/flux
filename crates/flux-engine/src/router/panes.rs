@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_mux::PaneId;
 
-use super::{State, keys, over, page, refusal, scene, way_out};
+use super::{State, keys, noticed, over, page, refusal, scene, way_out};
 use crate::changes::ChangesAsked;
 use crate::contents::{beside, completions, menus};
 use crate::handed::Handed;
@@ -41,7 +41,8 @@ pub(super) fn keep(state: &mut State, handed: Handed<'_>) -> bool {
     let moved = folders_follow(state);
     ask_for_branches(state);
     let tabbed = ask_for_completions(state, handed);
-    let rows_changed = state.contents.rows_changed();
+    let noticed = noticed::say(state, handed.now);
+    let rows_changed = state.contents.rows_changed() || noticed;
     let menu_changed = fit_the_menu(state, handed);
     let over_closed = over::fit(state, handed);
     ask_of_the_row_chosen(state, handed.now);

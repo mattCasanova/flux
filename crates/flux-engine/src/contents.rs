@@ -9,6 +9,7 @@ use flux_font::{CellSize, Measure};
 use flux_keys::KeyboardReport;
 use flux_math::{PixelSize, Rect, TerminalSize};
 use flux_mux::{Mux, PaneId, Tab, TabId};
+use flux_paneframe::ProgramNotice;
 use flux_terminal::TerminalSetup;
 use flux_views::{MainArea, PaneSize, TerminalStyle};
 
@@ -422,6 +423,11 @@ impl Contents {
     pub(crate) fn rows_changed(&mut self) -> bool {
         let changed = self.panes.values_mut().map(PaneContent::row_changed);
         changed.filter(|changed| *changed).count() > 0
+    }
+
+    // A notice a program in the pane put up while its tab was behind, once.
+    pub(crate) fn notice_to_say(&mut self, pane: PaneId) -> Option<ProgramNotice> {
+        self.panes.get_mut(&pane)?.notice_to_say()
     }
 
     // Whether any tab's row has a bar that slides: frames are owed while

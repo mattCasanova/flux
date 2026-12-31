@@ -18,6 +18,7 @@ mod input_box;
 mod library;
 mod marks;
 mod marks_view;
+mod notices;
 mod picked;
 mod progress;
 mod read_or_not;

@@ -6,7 +6,7 @@ use flux_complete::Look;
 use flux_history::History;
 use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::{RowsUp, TerminalSize};
-use flux_paneframe::{BlockId, NoClear, PaneFrame, Picking, Selecting, Spot};
+use flux_paneframe::{BlockId, NoClear, PaneFrame, Picking, ProgramNotice, Selecting, Spot};
 use flux_views::{BoxMenu, BoxShown, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
@@ -341,6 +341,10 @@ impl PaneContent {
 
     pub(crate) fn bar_slides(&self) -> bool {
         self.fills.bar_slides()
+    }
+
+    pub(crate) fn notice_to_say(&mut self) -> Option<ProgramNotice> {
+        self.fills.notice_to_say()
     }
 
     pub(crate) fn foot(&self) -> FootSays {

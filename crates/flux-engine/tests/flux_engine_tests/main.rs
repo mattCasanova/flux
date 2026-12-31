@@ -45,6 +45,7 @@ mod panes;
 mod paste;
 mod pixels;
 mod program_copies;
+mod program_notices;
 mod quitting;
 mod recalling;
 mod restored;

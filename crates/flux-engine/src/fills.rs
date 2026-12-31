@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use flux_keys::{KeyboardReport, MouseDid};
 use flux_math::TerminalSize;
-use flux_paneframe::{BlockId, BlockOffers, BlockPart, BlockText, PaneFrame, Spot};
+use flux_paneframe::{BlockId, BlockOffers, BlockPart, BlockText, PaneFrame, ProgramNotice, Spot};
 use flux_views::{Bar, FootSays, RowSays};
 
 use crate::branches::{BranchAsked, BranchRead};
@@ -110,6 +110,14 @@ impl Fills {
         match self {
             Self::Shell(shell) => shell.told().says(),
             Self::Reason(_) => RowSays::default(),
+        }
+    }
+
+    // A reason has no program.
+    pub(crate) fn notice_to_say(&mut self) -> Option<ProgramNotice> {
+        match self {
+            Self::Shell(shell) => shell.told_mut().notice_to_say(),
+            Self::Reason(_) => None,
         }
     }
 
