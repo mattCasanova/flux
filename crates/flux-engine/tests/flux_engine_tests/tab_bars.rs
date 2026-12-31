@@ -1,14 +1,16 @@
 // The bar along the foot of a tab's row: how far a program there says its
-// work has got, and the frames owed while one slides.
+// work has got, and the frames owed while one slides. And its line of what
+// it is doing, on the row's card.
 
 use std::time::{Duration, Instant};
 
 use flux_color::Color;
 use flux_engine::Router;
+use flux_input::Input;
 use flux_keys::Action;
 use flux_math::Rect;
 
-use crate::drive::{Drive as _, every_pane, handed};
+use crate::drive::{Drive as _, ON_THE_FIRST_ROW, every_pane, handed};
 use crate::tab_rows::{SECOND, an_agent_runs, ends, on_main, reports, starts};
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -192,4 +194,24 @@ fn no_frame_is_owed_for_a_bar_in_a_sidebar_that_is_hidden() {
     assert!(next.is_none_or(|at| at > t0 + FRAME * 2), "{next:?}");
     panes.router.act(Action::ToggleSidebar);
     assert!(panes.router.tick(t0 + FRAME * 2));
+}
+
+// `cnVubmluZyB0ZXN0cw` is "running tests".
+#[test]
+fn the_card_of_a_tab_s_row_says_its_program_s_line_in_quotes_while_it_works() {
+    let (mut panes, pane, _) = an_agent_runs();
+    let _pointed = panes.router.given(Input::PointerMoved(ON_THE_FIRST_ROW));
+    let quoted = |router: &Router| -> Vec<String> {
+        let list = router.drawn();
+        let said = list
+            .texts()
+            .filter(|text| text.content.starts_with('\u{201c}'));
+        said.map(|text| text.content.clone()).collect()
+    };
+    assert_eq!(quoted(&panes.router), [""; 0]);
+    let working = "\x1b]7501;state=working:msg=cnVubmluZyB0ZXN0cw\x1b\\";
+    assert!(panes.wrote(pane, working));
+    assert_eq!(quoted(&panes.router), ["\u{201c}running tests\u{201d}"]);
+    assert!(panes.wrote(pane, &reports("done")));
+    assert_eq!(quoted(&panes.router), [""; 0], "at rest it is over");
 }

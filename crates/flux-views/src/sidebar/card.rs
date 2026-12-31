@@ -12,7 +12,7 @@ use crate::constants::{
     TAB_CARD_TYPED_SIZE, TAB_CARD_WIDTHS, TAB_IS_A_SHELL,
 };
 use crate::fit;
-use crate::one_line::{as_a_line, first_line, folder_said, path_said, title_line};
+use crate::one_line::{as_a_line, first_line, folder_said, path_said, quoted_line, title_line};
 use crate::view::Context;
 
 const PLAIN: Font = Font::ui(TAB_CARD_TEXT_SIZE, Weight::Regular);
@@ -27,8 +27,9 @@ const TYPED: Font = Font {
 
 // The old Flux's card of the tab whose row is under the pointer, laid out as
 // Warp's: its folder in full, its branch, the title its program set, the
-// command that runs there, and what it is, with how much is changed in its
-// repository at that line's end. A row says the start of each, and this
+// command that runs there, the line that program gives of what it is
+// doing, and what it is, with how much is changed in its repository at that
+// line's end. A row says the start of each, and this
 // says all of it. Beside the sidebar and level with its row, inside the
 // window.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,13 +53,14 @@ enum Kind {
     Plain,
     Title,
     Typed,
+    Said,
     Is,
 }
 
 impl Kind {
     const fn font(self) -> Font {
         match self {
-            Self::Folder | Self::Plain => PLAIN,
+            Self::Folder | Self::Plain | Self::Said => PLAIN,
             Self::Title | Self::Typed => TYPED,
             Self::Is => DIM,
         }
@@ -104,6 +106,7 @@ fn lines_of(tab: &Tab, context: Context<'_>) -> (Vec<Line>, Vec<(Tone, String)>)
             row.command.as_ref().and_then(first_line),
             Kind::Typed,
         ),
+        (None, row.doing.as_ref().and_then(quoted_line), Kind::Said),
         (
             Some(Icon::SquareTerminal),
             Some(TAB_IS_A_SHELL.to_owned()),
@@ -170,7 +173,7 @@ impl TabCard {
             let font = line.kind.font();
             let says = match line.kind {
                 Kind::Folder => fit::cut_path(&line.says, font, its_room, measure),
-                Kind::Plain | Kind::Title | Kind::Typed | Kind::Is => {
+                Kind::Plain | Kind::Title | Kind::Typed | Kind::Said | Kind::Is => {
                     fit::cut(&line.says, font, its_room, measure)
                 }
             };

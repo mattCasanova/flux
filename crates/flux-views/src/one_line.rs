@@ -41,6 +41,13 @@ pub(crate) fn first_line(command: &HiddenBytes) -> Option<String> {
     lines.find(|line| !line.is_empty()).map(in_a_line)
 }
 
+// A program's own line of what it is doing, in quotes: these are its
+// words, and not Flux's.
+pub(crate) fn quoted_line(words: &HiddenBytes) -> Option<String> {
+    let line = first_line(words)?;
+    Some(format!("\u{201c}{line}\u{201d}"))
+}
+
 // A program's title. None where nothing of it would be seen: a row of
 // marks says less than its folder.
 pub(crate) fn title_line(title: &HiddenBytes) -> Option<String> {

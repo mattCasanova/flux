@@ -343,6 +343,28 @@ fn a_program_s_title_is_said_dim_in_the_terminal_s_face_before_what_runs() {
     assert_eq!(texts[3].content, "cargo build");
 }
 
+// The old Flux's: these are the program's words, and not Flux's.
+#[test]
+fn a_program_s_line_of_what_it_is_doing_is_said_in_quotes_after_what_runs() {
+    let given = three();
+    let mut says = building();
+    says.row.doing = Some(hidden("  running tests\nand more"));
+    let list = drawn(&given, &says, Some(ON_THE_THIRD_ROW));
+    let frame = Rect::new(CARD_LEFT, 166.0, 180.0, 134.0);
+    assert_eq!(card(&list, &given), Some(frame));
+    let texts = on_the_card(&list, frame);
+    assert_eq!(texts[2].content, "cargo build");
+    let doing = texts[3];
+    assert_eq!(doing.content, "\u{201c}running tests\u{201d}");
+    assert_eq!(doing.origin.x, 248.0, "it has no icon");
+    assert_eq!(doing.color, given.theme.ui.input_text);
+    assert_eq!(doing.font.face, flux_font::Face::Ui);
+    assert_eq!(texts[4].content, "Terminal");
+    says.row.doing = Some(hidden(" \n"));
+    let blank = drawn(&given, &says, Some(ON_THE_THIRD_ROW));
+    assert_eq!(on_the_card(&blank, frame)[3].content, "Terminal");
+}
+
 // The most a card is wide is 380, with 12 inside each edge.
 #[test]
 fn a_long_branch_is_cut_at_the_card_s_most_width_and_a_folder_keeps_its_last_names() {
