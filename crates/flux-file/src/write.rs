@@ -71,11 +71,17 @@ pub fn set(file: &Path, format: &Format, changes: &[Change]) -> Result<(), Write
             most: format.max_bytes,
         }));
     }
+    let text = std::fs::read_to_string(&real).map_err(unread)?;
+    let new = changed(&text, format, changes)?;
+    // What the file holds already is not written again: it keeps its
+    // date, so nobody who watches it reads it for nothing, and a file
+    // that cannot be written is no failure.
+    if new == text {
+        return Ok(());
+    }
     if about.permissions().readonly() {
         return Err(WriteError::ReadOnly);
     }
-    let text = std::fs::read_to_string(&real).map_err(unread)?;
-    let new = changed(&text, format, changes)?;
     replace(&real, about.permissions(), &new).map_err(WriteError::Unwritten)
 }
 

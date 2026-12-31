@@ -122,6 +122,7 @@ fn window_config(config: &Config, keymap: Keymap) -> WindowConfig {
     WindowConfig {
         title: config.window.title.clone(),
         size: config.window.size,
+        place: config.window.place,
         option_as_alt: keyboard::option_as_alt(config.terminal.option_as_alt),
         menu: MenuConfig {
             app_name: APP_NAME,
@@ -147,6 +148,7 @@ mod tests {
     use flux_config::{Config, Terminal};
     use flux_history::Wrote;
     use flux_keys::{Keymap, OptionAsAlt};
+    use flux_math::Point;
     use flux_shell::Known;
     use flux_terminal::TerminalSetup;
     use flux_testdir::Scratch;
@@ -268,7 +270,16 @@ mod tests {
             assert_eq!(window.option_as_alt, told, "{setting:?}");
             assert_eq!(window.title, config.window.title);
             assert_eq!(window.size, config.window.size);
+            assert_eq!(window.place, None, "the system places it");
             assert_eq!(window.menu.keymap, Keymap::defaults());
         }
+    }
+
+    #[test]
+    fn the_window_is_told_the_place_the_settings_have_it_left_at() {
+        let mut config = Config::default();
+        config.window.place = Some(Point::new(-1440.0, 25.0));
+        let window = window_config(&config, Keymap::defaults());
+        assert_eq!(window.place, Some(Point::new(-1440.0, 25.0)));
     }
 }

@@ -1,9 +1,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use flux_config::rows::{WINDOW_HEIGHT, WINDOW_WIDTH, WINDOW_X, WINDOW_Y};
 use flux_config::{Change, Config};
 use flux_engine::Saved;
+use flux_math::{Point, Size};
 use flux_testlog::{at, logged};
+use flux_window::WindowFrame;
 use log::Level;
 
 use crate::fakes::{FakeSettings, widths};
@@ -72,5 +75,112 @@ fn a_line_the_settings_page_asked_for_is_saved_as_it_was_asked() {
     assert_eq!(
         at(&said, Level::Info),
         ["[font] size = 15 is not saved: there is no settings file to save it in"]
+    );
+}
+
+const fn frame(size: Size, place: Option<Point>) -> WindowFrame {
+    WindowFrame { size, place }
+}
+
+// As the default file has it, and no place: a Flux that has never quit.
+const AT_THE_START: Size = Size::new(1200.0, 800.0);
+
+// Another Flux may have written its own since this one read the file: the
+// last to quit is the one the next start opens as.
+#[test]
+fn a_window_left_as_the_file_had_it_is_saved_all_the_same_and_once() {
+    let (mut saved, asked) = saved();
+    let left_at = frame(AT_THE_START, Some(Point::new(-1440.0, 25.0)));
+    saved.keep_window(Some(left_at));
+    let all = [
+        WINDOW_WIDTH.set_to(1200),
+        WINDOW_HEIGHT.set_to(800),
+        WINDOW_X.set_to(-1440.0),
+        WINDOW_Y.set_to(25.0),
+    ];
+    assert_eq!(*asked.borrow(), all);
+    saved.keep_window(Some(left_at));
+    assert_eq!(*asked.borrow(), all, "once, however often it is kept");
+}
+
+// Half a place is none to whoever reads the file: Wayland says no place,
+// and none is written.
+#[test]
+fn a_window_that_says_no_place_saves_its_size_alone() {
+    let (settings, asked) = FakeSettings::new();
+    let mut config = Config::default();
+    config.window.place = Some(Point::new(100.0, 40.0));
+    let mut saved = Saved::new(Some(Box::new(settings)), &config);
+    saved.keep_window(Some(frame(AT_THE_START, None)));
+    assert_eq!(
+        *asked.borrow(),
+        [WINDOW_WIDTH.set_to(1200), WINDOW_HEIGHT.set_to(800)]
+    );
+}
+
+#[test]
+fn a_size_and_a_place_are_saved_in_whole_points() {
+    let (mut saved, asked) = saved();
+    saved.keep_window(Some(frame(
+        Size::new(1200.4, 640.5),
+        Some(Point::new(100.2, -300.6)),
+    )));
+    assert_eq!(
+        *asked.borrow(),
+        [
+            WINDOW_WIDTH.set_to(1200),
+            WINDOW_HEIGHT.set_to(641),
+            WINDOW_X.set_to(100.0),
+            WINDOW_Y.set_to(-301.0)
+        ]
+    );
+}
+
+// One past its row's range would be refused when the file is next read,
+// and the whole place with it.
+#[test]
+fn a_size_or_a_place_past_what_the_file_takes_is_saved_at_its_end() {
+    let (mut saved, asked) = saved();
+    saved.keep_window(Some(frame(
+        Size::new(120.0, 20_000.0),
+        Some(Point::new(-200_000.0, 0.0)),
+    )));
+    assert_eq!(
+        *asked.borrow(),
+        [
+            WINDOW_WIDTH.set_to(200),
+            WINDOW_HEIGHT.set_to(16_000),
+            WINDOW_X.set_to(-100_000.0),
+            WINDOW_Y.set_to(0.0)
+        ]
+    );
+}
+
+// Its size is the screen's then: the file keeps the last that was the
+// window's own.
+#[test]
+fn a_window_in_full_screen_saves_nothing() {
+    let (mut saved, asked) = saved();
+    saved.keep_window(None);
+    assert_eq!(*asked.borrow(), []);
+}
+
+#[test]
+fn a_size_or_a_place_that_is_no_number_is_not_saved_and_the_log_says_so() {
+    let (mut saved, asked) = saved();
+    let no_number = frame(Size::new(900.0, 700.0), Some(Point::new(f32::NAN, 0.0)));
+    let ((), said) = logged(|| saved.keep_window(Some(no_number)));
+    assert_eq!(*asked.borrow(), [], "none of it");
+    let errors = at(&said, Level::Error);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].starts_with("the window is not saved: it says it is "),
+        "{errors:?}"
+    );
+    saved.keep_window(Some(frame(Size::new(900.0, 700.0), None)));
+    assert_eq!(
+        *asked.borrow(),
+        [WINDOW_WIDTH.set_to(900), WINDOW_HEIGHT.set_to(700)],
+        "and what it says next is"
     );
 }

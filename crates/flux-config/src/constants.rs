@@ -28,6 +28,8 @@ pub(crate) const WINDOW: &str = "window";
 pub(crate) const TITLE: &str = "title";
 pub(crate) const WIDTH: &str = "width";
 pub(crate) const HEIGHT: &str = "height";
+pub(crate) const X: &str = "x";
+pub(crate) const Y: &str = "y";
 pub(crate) const PADDING_HORIZONTAL: &str = "padding_horizontal";
 pub(crate) const PADDING_VERTICAL: &str = "padding_vertical";
 pub(crate) const SIDEBAR: &str = "sidebar";
@@ -68,6 +70,10 @@ pub(crate) const AUTO: &str = "auto";
 // cannot be drawn well, or at all.
 const WINDOW_SIDE_LEAST: u32 = 200;
 const WINDOW_SIDE_MOST: u32 = 16_000;
+// How far the window's corner may be from the main screen's, either
+// way: below zero is a screen to its left or above it. No desk of
+// screens is this wide.
+const WINDOW_PLACE_MOST: f32 = 100_000.0;
 // The old Flux's range for the room kept clear round the panes
 // (`PADDING`), and its default file's 10 points.
 const PADDING_LEAST: f32 = 0.0;
@@ -110,6 +116,15 @@ settings! {
     };
     WINDOW_HEIGHT = [WINDOW] HEIGHT: Whole {
         least: WINDOW_SIDE_LEAST, most: WINDOW_SIDE_MOST, default: 800
+    };
+    // Where the window was at the last quit, which Flux writes itself
+    // (Matt, 2026-12-31). The window is placed by them only where the
+    // file sets both: the 0 here is no place of its own.
+    WINDOW_X = [WINDOW] X: Number {
+        least: -WINDOW_PLACE_MOST, most: WINDOW_PLACE_MOST, default: 0.0
+    };
+    WINDOW_Y = [WINDOW] Y: Number {
+        least: -WINDOW_PLACE_MOST, most: WINDOW_PLACE_MOST, default: 0.0
     };
     WINDOW_PADDING_HORIZONTAL = [WINDOW] PADDING_HORIZONTAL: Number {
         least: PADDING_LEAST, most: PADDING_MOST, default: PADDING_DEFAULT

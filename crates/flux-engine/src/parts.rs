@@ -7,7 +7,7 @@ use flux_font::{CellPixels, Measure, TerminalFace, Weight};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
-use flux_window::{StartError, Window};
+use flux_window::{StartError, Window, WindowFrame};
 
 use crate::terminal_font;
 
@@ -20,6 +20,9 @@ pub trait EngineWindow {
     fn set_pointer(&self, shape: PointerShape);
     // Where the text being typed is, for the system's input methods.
     fn set_caret_area(&self, area: Rect);
+    // Where it is and how large, for the next start. None in full
+    // screen.
+    fn frame(&self) -> Option<WindowFrame>;
 }
 
 // It measures text too: the layout a click lands on is the one drawn.
@@ -87,6 +90,10 @@ impl EngineWindow for Window {
 
     fn set_caret_area(&self, area: Rect) {
         Self::set_caret_area(self, area);
+    }
+
+    fn frame(&self) -> Option<WindowFrame> {
+        Self::frame(self)
     }
 }
 

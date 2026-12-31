@@ -23,8 +23,8 @@ pub(super) fn is(state: &State) -> FootIs {
     }
 }
 
-// Its key and its button: for this window, as the sidebar's key is, and
-// the settings file is not written.
+// Its key and its button. Who calls it has the settings file say so
+// (`as_left.rs`).
 pub(super) const fn toggle(state: &mut State) {
     state.footer.show = !state.footer.show;
 }

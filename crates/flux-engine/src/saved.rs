@@ -1,6 +1,10 @@
 use std::fmt::Debug;
 
-use flux_config::{Change, Config, SettingsFile};
+use flux_config::rows::{WINDOW_HEIGHT, WINDOW_WIDTH, WINDOW_X, WINDOW_Y};
+use flux_config::{Change, Config, Number, Setting, SettingsFile, Whole};
+use flux_math::num::{f32_from_u32, whole_i64};
+use flux_math::{Point, Size};
+use flux_window::WindowFrame;
 
 // What `Saved` asks of the settings file: a trait, so its rule is
 // tested with a stand-in that only notes what it was asked.
@@ -19,13 +23,18 @@ impl Settings for SettingsFile {
 // What Flux itself saves in the settings file. The sidebar's width is
 // saved when it comes to differ from what the file holds and at no other
 // time, so whatever changed it (a drag, the settings page) need not say
-// so. Every other setting is saved as the settings page asks (`keep`).
+// so. The window's size and place are saved at a quit alone, whatever
+// the file holds (`keep_window`). Every other setting is saved as the
+// settings page asks (`keep`).
 #[derive(Debug)]
 pub struct Saved {
     // None when there is no settings file to save in: nothing names
     // its folder, or its writer could not start.
     settings: Option<Box<dyn Settings>>,
     sidebar_width: f32,
+    // What the file was last asked to hold of the window, so that a quit
+    // asks once.
+    window_asked: Option<WindowFrame>,
     // What the writer was asked for and has not said it wrote or could
     // not: the last value asked of each key.
     on_its_way: Vec<Change>,
@@ -37,6 +46,7 @@ impl Saved {
         Self {
             settings,
             sidebar_width: config.sidebar.width,
+            window_asked: None,
             on_its_way: Vec::new(),
         }
     }
@@ -47,6 +57,61 @@ impl Saved {
         }
         self.sidebar_width = width;
         self.keep(flux_config::rows::SIDEBAR_WIDTH.set_to(width));
+    }
+
+    // At a quit: the window's size and place, for the next start to open
+    // it as it was left (Matt, 2026-12-31). At a quit alone: a window
+    // dragged is somewhere new hundreds of times, and each would write
+    // the file, under any editor that has it open. A quit waits for the
+    // thread that writes (`flux-file`'s `Writer`). In whole points, as a
+    // person would write them. All of it, and not only what differs from
+    // what the file held at the start: another Flux may have written
+    // its own since, and the last to quit is the one the next start
+    // opens as. The writer leaves alone a file that holds it all already.
+    // None is a window in full screen, whose size is the screen's: the
+    // file keeps the last size that was the window's own.
+    pub fn keep_window(&mut self, frame: Option<WindowFrame>) {
+        let Some(frame) = frame else {
+            log::debug!("a window in full screen has no size or place of its own to save");
+            return;
+        };
+        let corner = frame.place.unwrap_or_default();
+        let said = [frame.size.width, frame.size.height, corner.x, corner.y];
+        if !said.iter().all(|points| points.is_finite()) {
+            log::error!("the window is not saved: it says it is {frame:?}");
+            return;
+        }
+        let width = within_whole(&WINDOW_WIDTH, frame.size.width);
+        let height = within_whole(&WINDOW_HEIGHT, frame.size.height);
+        let place = frame
+            .place
+            .map(|place| Point::new(within(&WINDOW_X, place.x), within(&WINDOW_Y, place.y)));
+        let left_as = WindowFrame {
+            size: Size::new(width, height),
+            place,
+        };
+        if self.window_asked == Some(left_as) {
+            return;
+        }
+        self.window_asked = Some(left_as);
+        self.keep_side(&WINDOW_WIDTH, width);
+        self.keep_side(&WINDOW_HEIGHT, height);
+        // Half a place is none to the file's reader: both or neither.
+        if let Some(place) = place {
+            self.keep(WINDOW_X.set_to(place.x));
+            self.keep(WINDOW_Y.set_to(place.y));
+        }
+    }
+
+    fn keep_side(&mut self, row: &Setting<Whole>, points: f32) {
+        match whole_i64(points).map(u32::try_from) {
+            Some(Ok(points)) => self.keep(row.set_to(points)),
+            Some(Err(_)) | None => log::error!(
+                "[{}] {} is not saved: the window says it is {points} points",
+                row.section,
+                row.key
+            ),
+        }
     }
 
     // A line of the file the settings page asked for.
@@ -82,6 +147,18 @@ impl Saved {
     pub(crate) const fn has_one_on_its_way(&self) -> bool {
         !self.on_its_way.is_empty()
     }
+}
+
+// The nearest whole number of points the row takes: one past its range
+// would be refused when the file is next read.
+const fn within(row: &Setting<Number>, points: f32) -> f32 {
+    points.round().clamp(row.kind.least, row.kind.most)
+}
+
+const fn within_whole(row: &Setting<Whole>, points: f32) -> f32 {
+    points
+        .round()
+        .clamp(f32_from_u32(row.kind.least), f32_from_u32(row.kind.most))
 }
 
 fn is_of_one_key(one: &Change, other: &Change) -> bool {

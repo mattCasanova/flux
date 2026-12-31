@@ -1,4 +1,4 @@
-use super::{State, colors, foot, live, over, refusal};
+use super::{State, as_left, colors, foot, live, over, refusal};
 use crate::contents::{beside, changes, completions, menus};
 use crate::handed::Handed;
 use crate::history::seconds;
@@ -15,6 +15,9 @@ pub(super) fn hear(state: &mut State, news: News, handed: Handed<'_>) -> bool {
         // The engine's own, which does not hand it on.
         News::Saved(_) => false,
         News::NotSaved(not_saved) => {
+            if as_left::keeps_quiet(state, &not_saved) {
+                return false;
+            }
             colors::not_saved(state, &not_saved, now);
             true
         }
