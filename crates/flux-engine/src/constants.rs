@@ -81,9 +81,15 @@ pub(crate) const REFUSAL_SAID_EVERY: u64 = 1000;
 // The old Flux's: a blinking cursor is on for this long and off for as
 // long.
 pub(crate) const CURSOR_TURN: Duration = Duration::from_millis(530);
-// How often a bar that slides along a tab's row is drawn again: the pace
-// of a rail that opens (`flux-views`, `RAIL_FRAME`).
-pub(crate) const BAR_FRAME: Duration = Duration::from_millis(16);
+// How often a bar that slides along a tab's row is drawn again: thirty
+// times a second. Each frame is the whole window drawn and shown anew,
+// about two thousandths of a second of the processor on the mini, so the
+// pace is the cost: 13% of a core at sixty a second, 7% at thirty, 4% at
+// fifteen. And asked for as often as a 60 Hz screen shows them, the
+// frames wait in line for the screen, and the thread that draws them
+// waits with them and takes no key meanwhile: four fifths of its time,
+// read on the mini.
+pub(crate) const BAR_FRAME: Duration = Duration::from_millis(33);
 // The old Flux's: a program that reads keys waits for the person once it has
 // written nothing this long. Longer than the usual programs that draw again
 // by themselves take to (`top` 1s, `htop` 1.5s, `watch` 2s), so those read

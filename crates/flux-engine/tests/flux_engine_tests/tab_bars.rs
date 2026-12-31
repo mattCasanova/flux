@@ -13,7 +13,7 @@ use flux_math::Rect;
 use crate::drive::{Drive as _, ON_THE_FIRST_ROW, every_pane, handed};
 use crate::tab_rows::{SECOND, an_agent_runs, ends, on_main, reports, starts};
 
-const FRAME: Duration = Duration::from_millis(16);
+const FRAME: Duration = Duration::from_millis(33);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hue {
@@ -174,7 +174,7 @@ fn owed(router: &Router, now: Instant) -> bool {
     router.next_wake(now).is_some_and(|at| at <= now + FRAME)
 }
 
-// A frame each sixteen thousandths of a second while one slides.
+// Thirty frames a second while one slides.
 #[test]
 fn frames_are_owed_while_a_bar_slides_at_their_own_pace() {
     let (mut panes, pane) = on_main();
