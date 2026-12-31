@@ -56,6 +56,15 @@ pub(super) fn gives_way_to(state: &mut State, action: Action) {
         | Action::CloseTab
         | Action::NextTab
         | Action::PrevTab
+        | Action::Tab1
+        | Action::Tab2
+        | Action::Tab3
+        | Action::Tab4
+        | Action::Tab5
+        | Action::Tab6
+        | Action::Tab7
+        | Action::Tab8
+        | Action::LastTab
         | Action::SplitRight
         | Action::SplitDown
         | Action::ClosePane

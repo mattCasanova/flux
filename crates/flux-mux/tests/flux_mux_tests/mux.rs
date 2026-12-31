@@ -157,6 +157,24 @@ fn with_no_tab_open_there_is_nothing_to_split_or_close() {
 }
 
 #[test]
+fn the_last_tab_comes_in_front_from_any_other_and_from_itself_nothing_changes() {
+    let mut mux = with_tabs(3);
+    assert!(
+        !mux.select_last_tab(),
+        "a new tab is in front, and is the last"
+    );
+    assert!(mux.select_tab(0));
+    assert!(mux.select_last_tab());
+    assert_eq!(mux.current(), 2);
+    assert!(!mux.close_tab(2));
+    assert!(!mux.close_tab(1));
+    assert!(mux.close_tab(0), "none is left");
+    let before = mux.clone();
+    assert!(!mux.select_last_tab());
+    assert_eq!(mux, before);
+}
+
+#[test]
 fn the_sixty_fifth_tab_is_refused_and_nothing_changes() {
     let mut mux = with_tabs(64);
     assert!(mux.select_tab(10));

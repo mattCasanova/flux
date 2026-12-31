@@ -1,3 +1,5 @@
+use crate::constants::{Action, NUMBERED_TABS};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionInfo {
     // Its name in the settings file's `[keys]`: `close_pane`.
@@ -66,6 +68,14 @@ macro_rules! actions {
 
 pub(crate) use actions;
 
+impl Action {
+    // Its tab's place in the list, of an action that goes to a numbered tab.
+    #[must_use]
+    pub fn numbered_tab(self) -> Option<usize> {
+        NUMBERED_TABS.iter().position(|numbered| *numbered == self)
+    }
+}
+
 // The groups the command palette and the shortcut sheet list actions
 // under, in the old Flux's order. A group comes with its first action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,4 +86,5 @@ pub enum Category {
     View,
     Scroll,
     Blocks,
+    NumberedTabs,
 }

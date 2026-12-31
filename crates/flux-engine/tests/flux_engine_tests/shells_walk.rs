@@ -182,6 +182,27 @@ const BLOCKS: [Action; 5] = [
     Action::ClearPane,
 ];
 const BLOCKS_EVERY: usize = 41;
+// Those a digit runs, one of them now and then, each in its turn, and
+// then back to the tab that was in front: a tab that comes in front is a
+// tab looked at, and all of them at once would leave no tab's dot for the
+// walk to see. Back, so the rest of the walk goes as it did before there
+// were keys for these.
+const TO_A_TAB: [Action; 9] = [
+    Action::Tab1,
+    Action::Tab2,
+    Action::Tab3,
+    Action::Tab4,
+    Action::Tab5,
+    Action::Tab6,
+    Action::Tab7,
+    Action::Tab8,
+    Action::LastTab,
+];
+// Not oftener: seed 2 shows a failed tab's dot in 66 steps, six over the
+// least the walk asks for, and a jump at the wrong step looks at that tab.
+const TO_A_TAB_EVERY: usize = 71;
+// How many of them are a tab's number: the last goes to the last tab.
+const NUMBERED: usize = 8;
 // The settings page is opened and closed again now and then, and not by the
 // dice: its pane has no shell, which every check after a step would take
 // for a pane left without one.
@@ -1205,6 +1226,25 @@ impl Walk {
         }
     }
 
+    // A shell that ended may close its tab in the call that brings it in
+    // front, so the way back is by the tab's id and not by its place.
+    fn a_jump_to_a_tab_and_back(&mut self, when: &str, step: usize) {
+        if !step.is_multiple_of(TO_A_TAB_EVERY) {
+            return;
+        }
+        let turn = (step / TO_A_TAB_EVERY) % TO_A_TAB.len();
+        let was = self.router.tabs().current_tab().map(Tab::id);
+        self.runs_each(when, &TO_A_TAB[turn..=turn]);
+        let tabs = self.router.tabs().tabs();
+        let place = tabs.iter().position(|tab| Some(tab.id()) == was);
+        let back = match place {
+            Some(place) if place + 1 == tabs.len() => Action::LastTab,
+            Some(place) if place < NUMBERED => TO_A_TAB[place],
+            Some(_) | None => return,
+        };
+        self.runs_each(when, &[back]);
+    }
+
     fn does_what_the_dice_do_not(&mut self, when: &str, step: usize) {
         if step.is_multiple_of(A_COMMAND_EVERY) {
             self.a_command_starts_or_ends();
@@ -1238,6 +1278,7 @@ impl Walk {
         if step.is_multiple_of(BLOCKS_EVERY) {
             self.runs_each(when, &BLOCKS);
         }
+        self.a_jump_to_a_tab_and_back(when, step);
         if step.is_multiple_of(SETTINGS_EVERY) {
             self.the_settings_page_comes_and_goes(when);
             self.check(&format!("{when}, the settings page come and gone"));
@@ -1867,7 +1908,8 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                 || FOOT.contains(action)
                 || EDITS.contains(action)
                 || SCROLLS.contains(action)
-                || BLOCKS.contains(action),
+                || BLOCKS.contains(action)
+                || TO_A_TAB.contains(action),
             "{action:?} is not in the walk"
         );
     }

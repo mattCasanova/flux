@@ -16,6 +16,7 @@ const CMD: Modifiers = Modifiers {
     ..NONE
 };
 const CMD_SHIFT: Modifiers = Modifiers { shift: true, ..CMD };
+const ALT: Modifiers = Modifiers { alt: true, ..NONE };
 
 fn chord(text: &str) -> Chord {
     Chord::parse(text).unwrap_or_else(|error| panic!("{error}"))
@@ -87,6 +88,37 @@ fn the_tab_and_rail_chords_are_the_old_flux_s_on_both_platforms() {
         for (action, spelled) in chords {
             assert_eq!(keymap.chord_for(action), Some(chord(spelled)), "{spelled}");
         }
+    }
+}
+
+// The old Flux's digits, of its groups: Cmd on a Mac, and Alt on
+// Linux, where Ctrl with a digit is the shell's.
+#[test]
+fn a_digit_goes_to_its_tab_and_the_ninth_to_the_last_on_both_platforms() {
+    let actions = [
+        Action::Tab1,
+        Action::Tab2,
+        Action::Tab3,
+        Action::Tab4,
+        Action::Tab5,
+        Action::Tab6,
+        Action::Tab7,
+        Action::Tab8,
+        Action::LastTab,
+    ];
+    for (is_mac, held, name) in [(true, CMD, "cmd"), (false, ALT, "alt")] {
+        let keymap = Keymap::defaults_for(is_mac);
+        for (action, digit) in actions.into_iter().zip(1_u8..) {
+            let spelled = format!("{name}+{digit}");
+            assert_eq!(keymap.chord_for(action), Some(chord(&spelled)));
+            assert_eq!(
+                keymap.key_is(&press(&digit.to_string()), held),
+                KeyIs::Action(action),
+                "{spelled}"
+            );
+        }
+        assert_eq!(keymap.key_is(&press("0"), held), KeyIs::Typing);
+        assert_eq!(keymap.key_is(&press("1"), NONE), KeyIs::Typing);
     }
 }
 

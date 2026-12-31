@@ -55,6 +55,19 @@ actions! {
         RerunBlock => "rerun_block", "Re-run block";
         ClearPane => "clear_pane", "Clear pane";
     }
+    // Last, so the palette opens on what a person looks for by name: a
+    // digit is quicker than the name of one of these.
+    NumberedTabs: "Tab by number" {
+        Tab1 => "tab_1", "Go to tab 1";
+        Tab2 => "tab_2", "Go to tab 2";
+        Tab3 => "tab_3", "Go to tab 3";
+        Tab4 => "tab_4", "Go to tab 4";
+        Tab5 => "tab_5", "Go to tab 5";
+        Tab6 => "tab_6", "Go to tab 6";
+        Tab7 => "tab_7", "Go to tab 7";
+        Tab8 => "tab_8", "Go to tab 8";
+        LastTab => "last_tab", "Go to last tab";
+    }
 }
 
 // Those a key held down runs again each time the system sends it again, as
@@ -65,6 +78,20 @@ pub(crate) const HELD_RUNS_AGAIN: [Action; 4] = [
     Action::ScrollLineDown,
     Action::ScrollPageUp,
     Action::ScrollPageDown,
+];
+
+// The tabs a digit goes to, by their place in the list. The ninth digit
+// goes to the last tab, however many there are, as a browser's does: so
+// no count of tabs is refused for want of a digit.
+pub(crate) const NUMBERED_TABS: [Action; 8] = [
+    Action::Tab1,
+    Action::Tab2,
+    Action::Tab3,
+    Action::Tab4,
+    Action::Tab5,
+    Action::Tab6,
+    Action::Tab7,
+    Action::Tab8,
 ];
 
 // The old Flux's actions this one does not have yet. A `[keys]` line
@@ -170,7 +197,7 @@ const fn next_and_previous(mac: bool) -> (Chord, Chord) {
 // when it is the last; with the second tier it closes the whole tab.
 // Next and previous tab are a Mac's brackets, and on Linux what
 // every terminal and browser there uses.
-pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 33] {
+pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 42] {
     let (leader, sibling) = if mac {
         (MAC_LEADER, MAC_SIBLING)
     } else {
@@ -186,6 +213,9 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 33] {
     // The old Flux's: Ctrl alone on Linux, where no shell reads a comma
     // with it.
     let settings = if mac { MAC_LEADER } else { CONTROL };
+    // The old Flux's, of its groups: Alt on Linux, where Ctrl with a
+    // digit is the shell's and Super the desktop's.
+    let digit = if mac { MAC_LEADER } else { ALT };
     [
         (Action::NewTab, letter(leader, 't')),
         (Action::CloseTab, letter(sibling, 'w')),
@@ -227,6 +257,15 @@ pub(crate) const fn default_chords(mac: bool) -> [(Action, Chord); 33] {
         (Action::RerunBlock, letter(leader, 'r')),
         // K for clear, as in the Mac's own terminals.
         (Action::ClearPane, letter(leader, 'k')),
+        (Action::Tab1, letter(digit, '1')),
+        (Action::Tab2, letter(digit, '2')),
+        (Action::Tab3, letter(digit, '3')),
+        (Action::Tab4, letter(digit, '4')),
+        (Action::Tab5, letter(digit, '5')),
+        (Action::Tab6, letter(digit, '6')),
+        (Action::Tab7, letter(digit, '7')),
+        (Action::Tab8, letter(digit, '8')),
+        (Action::LastTab, letter(digit, '9')),
     ]
 }
 

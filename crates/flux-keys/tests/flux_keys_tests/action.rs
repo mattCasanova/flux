@@ -73,6 +73,15 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::CopyBlockOutput, "copy_block_output"),
         (Action::RerunBlock, "rerun_block"),
         (Action::ClearPane, "clear_pane"),
+        (Action::Tab1, "tab_1"),
+        (Action::Tab2, "tab_2"),
+        (Action::Tab3, "tab_3"),
+        (Action::Tab4, "tab_4"),
+        (Action::Tab5, "tab_5"),
+        (Action::Tab6, "tab_6"),
+        (Action::Tab7, "tab_7"),
+        (Action::Tab8, "tab_8"),
+        (Action::LastTab, "last_tab"),
     ];
     for (action, name) in names {
         assert_eq!(action.name(), name);
@@ -91,4 +100,29 @@ fn paste_is_named_labeled_and_grouped_as_the_old_flux_had_it() {
     assert_eq!(info.label, "Paste");
     assert_eq!(info.category, Category::Edit);
     assert_eq!(Category::Edit.label(), "Edit");
+}
+
+#[test]
+fn each_numbered_tab_has_the_place_its_name_says_and_no_other_action_has_one() {
+    let numbered: Vec<(Action, usize)> = Action::ALL
+        .iter()
+        .filter_map(|action| Some((*action, action.numbered_tab()?)))
+        .collect();
+    assert_eq!(
+        numbered,
+        [
+            (Action::Tab1, 0),
+            (Action::Tab2, 1),
+            (Action::Tab3, 2),
+            (Action::Tab4, 3),
+            (Action::Tab5, 4),
+            (Action::Tab6, 5),
+            (Action::Tab7, 6),
+            (Action::Tab8, 7),
+        ]
+    );
+    for (action, place) in numbered {
+        assert_eq!(action.name(), format!("tab_{}", place + 1));
+    }
+    assert_eq!(Action::LastTab.numbered_tab(), None, "it has no number");
 }

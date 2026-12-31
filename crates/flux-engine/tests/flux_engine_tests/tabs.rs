@@ -51,6 +51,42 @@ fn next_and_previous_tab_go_round_the_rows() {
 }
 
 #[test]
+fn a_digit_brings_the_tab_of_its_number_in_front_and_the_ninth_the_last() {
+    let mut router = with_tabs(4);
+    assert_eq!(in_front(&router), [false, false, false, true]);
+    assert!(press(&mut router, chord_of(Action::Tab1)));
+    assert_eq!(in_front(&router), [true, false, false, false]);
+    router.act(Action::Tab3);
+    assert_eq!(in_front(&router), [false, false, true, false]);
+    router.act(Action::Tab3);
+    assert_eq!(
+        in_front(&router),
+        [false, false, true, false],
+        "it is there"
+    );
+    assert!(press(&mut router, chord_of(Action::LastTab)));
+    assert_eq!(in_front(&router), [false, false, false, true]);
+    router.act(Action::Tab2);
+    assert_eq!(in_front(&router), [false, true, false, false]);
+}
+
+#[test]
+fn a_digit_past_the_last_tab_changes_nothing_and_says_nothing() {
+    let mut router = with_tabs(2);
+    router.act(Action::Tab1);
+    let before = ids(&router);
+    let ((), heard) = logged(|| {
+        for action in [Action::Tab3, Action::Tab8] {
+            router.act(action);
+        }
+    });
+    assert_eq!(in_front(&router), [true, false]);
+    assert_eq!(ids(&router), before);
+    assert!(at(&heard, Level::Warn).is_empty(), "{heard:?}");
+    assert!(at(&heard, Level::Error).is_empty(), "{heard:?}");
+}
+
+#[test]
 fn closing_the_last_tab_quits() {
     let mut router = with_tabs(2);
     router.act(Action::CloseTab);

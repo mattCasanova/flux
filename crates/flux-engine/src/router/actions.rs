@@ -28,6 +28,15 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::NewTab => new_tab(state, handed.now),
         Action::NextTab => cycle_tab(state, Step::Next),
         Action::PrevTab => cycle_tab(state, Step::Previous),
+        Action::Tab1
+        | Action::Tab2
+        | Action::Tab3
+        | Action::Tab4
+        | Action::Tab5
+        | Action::Tab6
+        | Action::Tab7
+        | Action::Tab8 => numbered_tab(state, action),
+        Action::LastTab => last_tab(state),
         Action::CloseTab => close_tab(state),
         Action::SplitRight => split(state, Axis::Across, handed),
         Action::SplitDown => split(state, Axis::Down, handed),
@@ -62,6 +71,19 @@ fn new_tab(state: &mut State, now: Instant) {
 
 const fn cycle_tab(state: &mut State, step: Step) {
     state.mux.cycle_tab(step);
+}
+
+// A digit past the last tab does nothing, as a browser's.
+fn numbered_tab(state: &mut State, action: Action) {
+    let Some(index) = action.numbered_tab() else {
+        log::error!("{action:?} is run as a numbered tab and has no number: no tab is picked");
+        return;
+    };
+    state.mux.select_tab(index);
+}
+
+const fn last_tab(state: &mut State) {
+    state.mux.select_last_tab();
 }
 
 fn close_tab(state: &mut State) {

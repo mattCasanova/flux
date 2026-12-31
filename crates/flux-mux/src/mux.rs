@@ -224,6 +224,12 @@ impl Mux {
         true
     }
 
+    // True when another tab came in front.
+    pub const fn select_last_tab(&mut self) -> bool {
+        let count = self.tabs.len();
+        count > 0 && self.select_tab(count - 1)
+    }
+
     // Round the list and back to its other end. True when another
     // tab came in front.
     pub const fn cycle_tab(&mut self, step: Step) -> bool {
