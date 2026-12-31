@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod above;
+mod asked;
 mod clears;
 mod colors;
 mod cursor;
