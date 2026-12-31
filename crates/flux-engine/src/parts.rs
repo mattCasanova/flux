@@ -3,7 +3,7 @@ use std::time::{Instant, SystemTime};
 use flux_color::Color;
 use flux_config::Config;
 use flux_drawlist::DrawList;
-use flux_font::{CellPixels, Measure, TerminalFace, Weight};
+use flux_font::{CellPixels, Families, Measure, TerminalFace, Weight};
 use flux_input::PointerShape;
 use flux_math::{PixelSize, Rect, Scale, Size};
 use flux_renderer::Renderer;
@@ -23,6 +23,9 @@ pub trait EngineWindow {
     // Where it is and how large, for the next start. None in full
     // screen.
     fn frame(&self) -> Option<WindowFrame>;
+    // How much of its top left the system's own buttons cover, in
+    // points from the left edge.
+    fn buttons_width(&self) -> f32;
 }
 
 // It measures text too: the layout a click lands on is the one drawn.
@@ -43,6 +46,8 @@ pub trait EngineRenderer: Measure + CellPixels {
     fn set_interface_weight(&mut self, weight: Weight) -> bool;
     // False where there was no frame to draw into, and nothing was shown.
     fn draw(&mut self, background: Color, list: &DrawList) -> bool;
+    // The families installed, for the settings page to offer.
+    fn families(&self) -> Families;
 }
 
 // What an engine is built on, each a stand-in in a test.
@@ -95,6 +100,10 @@ impl EngineWindow for Window {
     fn frame(&self) -> Option<WindowFrame> {
         Self::frame(self)
     }
+
+    fn buttons_width(&self) -> f32 {
+        Self::buttons_width(self)
+    }
 }
 
 impl EngineRenderer for Renderer {
@@ -124,6 +133,10 @@ impl EngineRenderer for Renderer {
 
     fn draw(&mut self, background: Color, list: &DrawList) -> bool {
         Self::draw(self, background, list)
+    }
+
+    fn families(&self) -> Families {
+        Self::families(self)
     }
 }
 

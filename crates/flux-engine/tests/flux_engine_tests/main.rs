@@ -65,6 +65,7 @@ mod sidebar_edge;
 mod sidebar_rail;
 mod sidebar_slide;
 mod start;
+mod stories;
 mod tab_bars;
 mod tab_buttons;
 mod tab_menu;

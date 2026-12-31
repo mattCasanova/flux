@@ -19,7 +19,7 @@ use crate::inbox::{Inbox, Messenger};
 use crate::live::{FaceNamed, PaneRules};
 use crate::marked_shells::MarkedShells;
 use crate::news::News;
-use crate::parts::{self, Clock as _, Parts, SystemClock};
+use crate::parts::{self, Clock, EngineRenderer, EngineWindow, Parts, SystemClock};
 use crate::paths;
 use crate::router::{Router, StateStart, WindowShape};
 use crate::saved::Saved;
@@ -30,22 +30,22 @@ use crate::shell_sessions::{ShellSessions, ShellToStart};
 use crate::terminal_font;
 use crate::wake::Wake;
 
-// What `run` read before the window opened, for the engine to start
-// on: `run` alone reads the environment. `folder` is the settings
-// folder, if anything names one, and `home` the person's.
+// What was read before the window opened, for the engine to start on
+// (`Settled::read`, in `run.rs`). `folder` is the settings folder, if
+// anything names one, and `home` the person's.
 #[derive(Debug)]
-pub(crate) struct Settled<'a> {
-    pub(crate) config: &'a Config,
+pub struct Settled {
+    pub(crate) config: Config,
     pub(crate) keymap: Keymap,
     pub(crate) keyboard: Keyboard,
-    pub(crate) folder: Option<&'a Path>,
+    pub(crate) folder: Option<PathBuf>,
     pub(crate) home: Option<PathBuf>,
     pub(crate) shell: ShellToStart,
     pub(crate) marks: Option<MarkedShells>,
     pub(crate) history: HistoryFiles,
     pub(crate) git: Git,
     // Flux's state folder, which the tabs it closed with are kept under.
-    pub(crate) state: &'a Path,
+    pub(crate) state: PathBuf,
 }
 
 fn history_worker(files: HistoryFiles, messenger: Messenger) -> HistoryWorker {
@@ -79,86 +79,112 @@ impl Engine<Window, Renderer, SystemClock> {
     pub(crate) fn start(
         window: Window,
         waker: Waker,
-        settled: Settled<'_>,
+        settled: Settled,
     ) -> Result<Self, StartError> {
-        let Settled {
-            config,
-            keymap,
-            keyboard,
-            folder,
-            home,
-            shell,
-            marks,
-            history,
-            git,
-            state,
-        } = settled;
-        let renderer = parts::renderer(&window, config)?;
-        let theme = settings::theme(&settings::themes(folder), config.theme.name.as_deref())?;
-        // After all that can stop a start.
-        let session = session_start::found(config.session.restore, state);
-        let camera = FaceNamed::of(config).camera();
-        // Whatever a thread has to tell the engine wakes the window's
-        // loop, and the thread never knows there is a window. A
-        // `Wake` is `Clone`: what starts a thread is handed one made
-        // here.
-        let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
-        let shells = shells((shell, marks), home.clone(), messenger.clone());
-        let clock = SystemClock;
-        let start = StateStart {
-            window: WindowShape {
-                size: camera.size(window.size()),
-                buttons_width: window.buttons_width(),
-            },
-            keymap,
-            keyboard,
-            home,
-            theme,
-            theme_named: config.theme.name.clone(),
-            sidebar: config.sidebar,
-            padding: config.window.padding,
-            terminal: terminal_font::style(config),
-            face: FaceNamed::of(config),
-            scrollback_lines: terminal_font::scrollback_lines(config),
-            rules: PaneRules::of(config),
-            footer: config.footer,
-            keeps_tabs: config.session.restore,
-            settings_file: folder.map(flux_config::file_in),
-            shells: Box::new(shells),
-            // Made and not yet opened: the system is asked for
-            // its clipboard at the first paste.
-            clipboard: Box::new(Clipboard::new()),
-            branches: Box::new(BranchWorker::start(messenger.clone())),
-            changes: Box::new(ChangesWorker::start(messenger.clone(), git)),
-            completions: Box::new(completion::worker(messenger.clone())),
-            paths: Box::new(paths::worker(messenger.clone())),
-            history: Box::new(history_worker(history, messenger.clone())),
-        };
-        let lens = camera.lens(&renderer);
-        let handed = handed(&lens, &renderer, &clock, clock.now());
-        let router = opened(start, session.tabs.as_ref(), handed);
-        let saved = Saved::new(settings::file_to_save_in(folder, messenger.clone()), config);
+        let renderer = parts::renderer(&window, &settled.config)?;
         let parts = Parts {
             window,
             renderer,
-            clock,
+            clock: SystemClock,
         };
-        let mut engine = Self::new(parts, router, saved, inbox);
-        engine.keep_tabs_with(session.kept(&messenger));
-        Ok(engine.told_of_its_files(folder, messenger))
+        start_on(parts, Wake::new(move || waker.wake()), settled)
     }
+}
 
-    // What the settings page offers and what is watched from the start:
-    // the fonts the renderer read, the themes' files, and the settings
-    // folder.
-    fn told_of_its_files(mut self, folder: Option<&Path>, messenger: Messenger) -> Self {
-        messenger.tell(News::Fonts(Arc::new(self.renderer.families())));
-        self.write_themes_with(settings::theme_files(folder, messenger.clone()));
-        self.watch = folder.map_or_else(SettingsWatch::none, |folder| {
-            SettingsWatch::start(folder, messenger)
-        });
-        self
-    }
+// All of a start that needs no real window: the files read and watched,
+// the threads started, the tabs Flux closed with. Any window and any
+// renderer, so that a test runs a start whole. `wake` wakes whoever
+// calls the engine, when a thread has something to tell it.
+pub fn start_on<W, R, C>(
+    parts: Parts<W, R, C>,
+    wake: Wake,
+    settled: Settled,
+) -> Result<Engine<W, R, C>, StartError>
+where
+    W: EngineWindow,
+    R: EngineRenderer,
+    C: Clock,
+{
+    let Settled {
+        config,
+        keymap,
+        keyboard,
+        folder,
+        home,
+        shell,
+        marks,
+        history,
+        git,
+        state,
+    } = settled;
+    let (config, folder) = (&config, folder.as_deref());
+    let (window, renderer, clock) = (&parts.window, &parts.renderer, &parts.clock);
+    let theme = settings::theme(&settings::themes(folder), config.theme.name.as_deref())?;
+    // After all that can stop a start.
+    let session = session_start::found(config.session.restore, &state);
+    let camera = FaceNamed::of(config).camera();
+    // Whatever a thread has to tell the engine wakes the window's
+    // loop, and the thread never knows there is a window. A
+    // `Wake` is `Clone`: what starts a thread is handed one made
+    // here.
+    let (inbox, messenger) = Inbox::new(wake);
+    let shells = shells((shell, marks), home.clone(), messenger.clone());
+    let start = StateStart {
+        window: WindowShape {
+            size: camera.size(window.size()),
+            buttons_width: window.buttons_width(),
+        },
+        keymap,
+        keyboard,
+        home,
+        theme,
+        theme_named: config.theme.name.clone(),
+        sidebar: config.sidebar,
+        padding: config.window.padding,
+        terminal: terminal_font::style(config),
+        face: FaceNamed::of(config),
+        scrollback_lines: terminal_font::scrollback_lines(config),
+        rules: PaneRules::of(config),
+        footer: config.footer,
+        keeps_tabs: config.session.restore,
+        settings_file: folder.map(flux_config::file_in),
+        shells: Box::new(shells),
+        // Made and not yet opened: the system is asked for
+        // its clipboard at the first paste.
+        clipboard: Box::new(Clipboard::new()),
+        branches: Box::new(BranchWorker::start(messenger.clone())),
+        changes: Box::new(ChangesWorker::start(messenger.clone(), git)),
+        completions: Box::new(completion::worker(messenger.clone())),
+        paths: Box::new(paths::worker(messenger.clone())),
+        history: Box::new(history_worker(history, messenger.clone())),
+    };
+    let lens = camera.lens(renderer);
+    let handed = handed(&lens, renderer, clock, clock.now());
+    let router = opened(start, session.tabs.as_ref(), handed);
+    let saved = Saved::new(settings::file_to_save_in(folder, messenger.clone()), config);
+    let mut engine = Engine::new(parts, router, saved, inbox);
+    engine.keep_tabs_with(session.kept(&messenger));
+    Ok(told_of_its_files(engine, folder, messenger))
+}
+
+// What the settings page offers and what is watched from the start: the
+// fonts the renderer read, the themes' files, and the settings folder.
+fn told_of_its_files<W, R, C>(
+    mut engine: Engine<W, R, C>,
+    folder: Option<&Path>,
+    messenger: Messenger,
+) -> Engine<W, R, C>
+where
+    W: EngineWindow,
+    R: EngineRenderer,
+    C: Clock,
+{
+    messenger.tell(News::Fonts(Arc::new(engine.renderer.families())));
+    engine.write_themes_with(settings::theme_files(folder, messenger.clone()));
+    engine.watch = folder.map_or_else(SettingsWatch::none, |folder| {
+        SettingsWatch::start(folder, messenger)
+    });
+    engine
 }
 
 #[cfg(test)]
