@@ -7,9 +7,10 @@ set -euo pipefail
 
 settle_seconds=5
 blink_seconds=20
+slide_seconds=20
 rest_minutes=10
 round_wait_seconds=60
-quick="colored long wide redraw blink"
+quick="colored long wide redraw blink slide"
 columns=date,commit,machine,scene,round,scale,seconds,cpu_seconds,wakeups,before_bytes,most_bytes,after_bytes,log_problems
 
 cd "$(git rev-parse --show-toplevel)"
@@ -137,6 +138,38 @@ waiting() {
     stop
 }
 
+# A command at work in a window full of colored text, so the bar on its
+# tab's row slides and every frame is the whole window. zsh runs it from
+# its line editor, where a quiet command is taken to wait for a person:
+# the program says it is at work, which Flux takes at its word.
+sliding() {
+    local scene=$1 seconds=$2 run=$work/$1 began
+    mkdir -p "$run/zdot"
+    cat >"$run/zdot/.zshrc" <<EOF
+zmodload zsh/sched
+at_work() {
+    __flux_preexec "work"
+    perl -e 'for my \$n (1 .. 300) { print map({ sprintf "\e[%d;38;5;%dmword%d ", \$_ % 2, (\$n * 7 + \$_ * 31) % 256, \$_ } 1 .. 14), "\e[0m\n" }'
+    printf '\e]7501;state=working\e\\\\'
+    sleep $((seconds + 60))
+}
+sched +1 at_work
+EOF
+    start /bin/zsh "$run"
+    sleep "$settle_seconds"
+    begin_round
+    began=$SECONDS
+    while [ $((SECONDS - began)) -lt "$seconds" ]; do
+        sleep 2
+        look
+    done
+    took=$((SECONDS - began))
+    took_cpu=$(minus "$(cpu_seconds)" "$cpu_before")
+    took_wakeups=$(($(wakeups) - wakeups_before))
+    write_row "$scene" 1 "$run"
+    stop
+}
+
 run_scene() {
     case $1 in
         colored)
@@ -156,6 +189,7 @@ run_scene() {
             printing redraw 1 "perl '$work/redraw.pl'"
             ;;
         blink) waiting blink 1 "$blink_seconds" $'[cursor]\nblink = true' ;;
+        slide) sliding slide "$slide_seconds" ;;
         soak) printing soak 10 "seq -f %.0f 1 2000000" ;;
         rest) waiting rest "$rest_minutes" 60 "" ;;
         *) fail "there is no scene \`$1\`: $quick soak rest" ;;
