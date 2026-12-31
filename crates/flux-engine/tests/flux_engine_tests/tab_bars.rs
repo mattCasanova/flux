@@ -222,6 +222,19 @@ fn no_frame_is_owed_for_a_bar_in_a_sidebar_that_is_hidden() {
     assert!(panes.router.tick(t0 + FRAME * 2));
 }
 
+// Covered whole, in the Dock or on another desktop: nobody sees it slide.
+#[test]
+fn no_frame_is_owed_for_a_bar_in_a_window_none_of_which_can_be_seen() {
+    let (mut panes, _, t0) = an_agent_runs();
+    assert!(panes.router.tick(t0));
+    let _hidden = panes.router.given(Input::Hidden);
+    assert!(!panes.router.tick(t0 + FRAME));
+    let next = panes.router.next_wake(t0 + FRAME);
+    assert!(next.is_none_or(|at| at > t0 + FRAME * 2), "{next:?}");
+    assert!(panes.router.given(Input::Shown), "it is drawn again");
+    assert!(panes.router.tick(t0 + FRAME * 2));
+}
+
 // `cnVubmluZyB0ZXN0cw` is "running tests".
 #[test]
 fn the_card_of_a_tab_s_row_says_its_program_s_line_in_quotes_while_it_works() {

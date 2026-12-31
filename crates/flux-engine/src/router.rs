@@ -266,15 +266,23 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
         // renderer draws it again at the new size; the terminal's
         // cell is another number of points, which each pane's
         // shell is told of when the panes are kept, after this.
-        // Shown: macOS gives no frame to draw into until the window
-        // is on screen, so the first frames at launch are lost, and
-        // it is drawn again.
-        Input::Scale(_) | Input::Shown => true,
+        Input::Scale(_) => true,
+        // macOS gives no frame to draw into until the window is on
+        // screen, so the first frames at launch are lost, and it is
+        // drawn again.
+        Input::Shown => {
+            bars::window_seen(state, true);
+            true
+        }
+        Input::Hidden => {
+            bars::window_seen(state, false);
+            false
+        }
         Input::QuitRequested => {
             way_out::quit(state);
             false
         }
         Input::Wheel(wheel) => wheel::turned(state, wheel, handed),
-        Input::Button { .. } | Input::Hidden => false,
+        Input::Button { .. } => false,
     }
 }
