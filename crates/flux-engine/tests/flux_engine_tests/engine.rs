@@ -304,6 +304,29 @@ fn the_window_s_size_and_place_are_saved_at_a_quit_and_at_no_other_time() {
     assert_eq!(*running.widths_saved.borrow(), saved, "and once");
 }
 
+// As the system ends Flux with no word of the app's, at a quit from the
+// Dock or a log out: the window hands on the close button's request.
+#[test]
+fn a_quit_the_system_asks_for_saves_the_window_as_any_quit_does() {
+    let mut running = running();
+    let left_at = WindowFrame {
+        size: Size::new(1000.0, 700.0),
+        place: Some(Point::new(-60.0, 80.0)),
+    };
+    running.window.frame.set(Some(left_at));
+    running.engine.input(Input::QuitRequested);
+    assert!(running.engine.quitting());
+    assert_eq!(
+        *running.widths_saved.borrow(),
+        [
+            WINDOW_WIDTH.set_to(1000),
+            WINDOW_HEIGHT.set_to(700),
+            WINDOW_X.set_to(-60.0),
+            WINDOW_Y.set_to(80.0),
+        ]
+    );
+}
+
 // Three splits across: in a window this wide the third is refused,
 // which is said on screen.
 fn refuse_a_split(running: &mut Running) {

@@ -85,35 +85,54 @@ const fn frame(size: Size, place: Option<Point>) -> WindowFrame {
 // As the default file has it, and no place: a Flux that has never quit.
 const AT_THE_START: Size = Size::new(1200.0, 800.0);
 
+// Another Flux may have written its own since this one read the file: the
+// last to quit is the one the next start opens as.
 #[test]
-fn a_window_left_as_the_file_has_it_saves_nothing_but_the_place_it_never_had() {
+fn a_window_left_as_the_file_had_it_is_saved_all_the_same_and_once() {
     let (mut saved, asked) = saved();
-    saved.keep_window(Some(frame(AT_THE_START, None)));
-    assert_eq!(*asked.borrow(), [], "Wayland says no place");
-    saved.keep_window(Some(frame(AT_THE_START, Some(Point::new(-1440.0, 25.0)))));
-    assert_eq!(
-        *asked.borrow(),
-        [WINDOW_X.set_to(-1440.0), WINDOW_Y.set_to(25.0)]
-    );
-    saved.keep_window(Some(frame(AT_THE_START, Some(Point::new(-1440.0, 25.0)))));
-    assert_eq!(asked.borrow().len(), 2, "once, however often it is kept");
+    let left_at = frame(AT_THE_START, Some(Point::new(-1440.0, 25.0)));
+    saved.keep_window(Some(left_at));
+    let all = [
+        WINDOW_WIDTH.set_to(1200),
+        WINDOW_HEIGHT.set_to(800),
+        WINDOW_X.set_to(-1440.0),
+        WINDOW_Y.set_to(25.0),
+    ];
+    assert_eq!(*asked.borrow(), all);
+    saved.keep_window(Some(left_at));
+    assert_eq!(*asked.borrow(), all, "once, however often it is kept");
 }
 
-// Half a place is none to whoever reads the file, so with none there
-// both are written; with one there, only what moved.
+// Half a place is none to whoever reads the file: Wayland says no place,
+// and none is written.
 #[test]
-fn only_what_differs_from_the_file_is_saved_in_whole_points() {
+fn a_window_that_says_no_place_saves_its_size_alone() {
     let (settings, asked) = FakeSettings::new();
     let mut config = Config::default();
     config.window.place = Some(Point::new(100.0, 40.0));
     let mut saved = Saved::new(Some(Box::new(settings)), &config);
+    saved.keep_window(Some(frame(AT_THE_START, None)));
+    assert_eq!(
+        *asked.borrow(),
+        [WINDOW_WIDTH.set_to(1200), WINDOW_HEIGHT.set_to(800)]
+    );
+}
+
+#[test]
+fn a_size_and_a_place_are_saved_in_whole_points() {
+    let (mut saved, asked) = saved();
     saved.keep_window(Some(frame(
         Size::new(1200.4, 640.5),
-        Some(Point::new(100.2, 300.0)),
+        Some(Point::new(100.2, -300.6)),
     )));
     assert_eq!(
         *asked.borrow(),
-        [WINDOW_HEIGHT.set_to(641), WINDOW_Y.set_to(300.0)]
+        [
+            WINDOW_WIDTH.set_to(1200),
+            WINDOW_HEIGHT.set_to(641),
+            WINDOW_X.set_to(100.0),
+            WINDOW_Y.set_to(-301.0)
+        ]
     );
 }
 

@@ -8,8 +8,9 @@ use winit::event_loop::{
 };
 use winit::window::{WindowAttributes, WindowId};
 
+use flux_input::Input;
 use flux_keys::Action;
-use flux_math::{Rect, Scale};
+use flux_math::{Point, Scale};
 
 use crate::menu::{self, MenuBar};
 use crate::{
@@ -107,13 +108,13 @@ where
             log::debug!("a pick of {action:?} came after the loop closed");
         }
     });
+    let opens = screens::opens(&screens::there_now(event_loop), config.size, config.place);
     let attributes = option_keys::told(
         under_the_title_bar(placed(
             winit::window::Window::default_attributes()
                 .with_title(config.title.clone())
-                .with_inner_size(LogicalSize::new(config.size.width, config.size.height)),
-            config,
-            &screens::there_now(event_loop),
+                .with_inner_size(LogicalSize::new(opens.size.width, opens.size.height)),
+            opens.place,
         )),
         config.option_as_alt,
     );
@@ -129,20 +130,22 @@ where
     })
 }
 
-// At the place the settings name, where a screen there is now holds it.
-fn placed(
-    attributes: WindowAttributes,
-    config: &WindowConfig,
-    screens: &[Rect],
-) -> WindowAttributes {
-    let Some(place) = config.place else {
-        return attributes;
-    };
-    if !screens::holds_its_strip(screens, place, config.size) {
-        log::info!("no screen holds the place the window was left at: the system places it");
-        return attributes;
+fn placed(attributes: WindowAttributes, place: Option<Point>) -> WindowAttributes {
+    match place {
+        Some(place) => attributes.with_position(LogicalPosition::new(place.x, place.y)),
+        None => attributes,
     }
-    attributes.with_position(LogicalPosition::new(place.x, place.y))
+}
+
+// The system ends Flux with no word of the app's, as at a quit from the
+// Dock, a log out or a restart: the app is asked to quit as the close
+// button asks it, so what it saves at a quit is saved.
+fn last_things<A: App>(app: &mut A) {
+    if app.quitting() {
+        return;
+    }
+    log::info!("the system is ending Flux");
+    app.input(Input::QuitRequested);
 }
 
 // The old Flux's: what Flux draws reaches the window's top, under a
@@ -232,6 +235,16 @@ where
         self.waker.turn_ends();
         event_loop.set_control_flow(sleep_until(running.app.before_sleep()));
     }
+
+    // Where the system ends Flux the process is gone when this returns,
+    // and nothing after the loop is run. So the app is dropped here and
+    // not with the loop: its drop waits for what it has to write.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        let Some(mut running) = self.running.take() else {
+            return;
+        };
+        last_things(&mut running.app);
+    }
 }
 
 // By its kind only: the event may hold what a person typed, and no
@@ -253,11 +266,65 @@ const fn sleep_until(wake: Option<Instant>) -> ControlFlow {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use flux_testlog::logged;
+    use flux_input::Input;
+    use flux_keys::Action;
+    use flux_math::PixelSize;
+    use flux_testlog::{at, logged};
+    use log::Level;
     use winit::event::{Ime, WindowEvent};
     use winit::event_loop::ControlFlow;
 
-    use super::{sleep_until, warn_of_no_window};
+    use super::{last_things, sleep_until, warn_of_no_window};
+    use crate::App;
+
+    // An app that quits when it is asked to, and notes each input.
+    #[derive(Default)]
+    struct Asked {
+        inputs: Vec<Input>,
+        quitting: bool,
+    }
+
+    impl App for Asked {
+        fn resized(&mut self, _size: PixelSize) {}
+
+        fn input(&mut self, input: Input) {
+            self.quitting |= input == Input::QuitRequested;
+            self.inputs.push(input);
+        }
+
+        fn pick(&mut self, _action: Action) {}
+
+        fn woken(&mut self) {}
+
+        fn draw(&mut self) {}
+
+        fn before_sleep(&mut self) -> Option<Instant> {
+            None
+        }
+
+        fn quitting(&self) -> bool {
+            self.quitting
+        }
+    }
+
+    #[test]
+    fn an_app_the_system_ends_is_asked_to_quit_and_the_log_says_so() {
+        let mut app = Asked::default();
+        let ((), said) = logged(|| last_things(&mut app));
+        assert_eq!(app.inputs, [Input::QuitRequested]);
+        assert_eq!(at(&said, Level::Info), ["the system is ending Flux"]);
+    }
+
+    #[test]
+    fn an_app_that_quit_of_its_own_accord_is_asked_nothing_more() {
+        let mut app = Asked {
+            inputs: Vec::new(),
+            quitting: true,
+        };
+        let ((), said) = logged(|| last_things(&mut app));
+        assert_eq!(app.inputs, []);
+        assert_eq!(at(&said, Level::Info), [""; 0]);
+    }
 
     #[test]
     fn an_event_with_no_window_open_is_logged_by_its_kind_and_not_by_what_it_holds() {

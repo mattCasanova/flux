@@ -6,8 +6,8 @@ use flux_config::rows::{
     FONT_FAMILY, FONT_SIZE, SESSION_RESTORE, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE,
 };
 use flux_config::rows::{THEME_BOLD_IS_BRIGHT, UI_ALL_FONTS, UI_FONT_FAMILY, UI_FONT_WEIGHT};
-use flux_config::{Change, Config, UiWeight};
-use flux_engine::{News, Router};
+use flux_config::{Change, Config, UiWeight, WriteError};
+use flux_engine::{News, NotSaved, Router};
 use flux_font::{CellSize, Families, Font, Measure};
 use flux_input::{Input, Modifiers, NamedKey, Wheel};
 use flux_keys::Action;
@@ -16,8 +16,8 @@ use flux_settings::SECTIONS;
 use flux_testscene::{HalfItsSize, named, typed};
 
 use crate::drive::{
-    Drive as _, WINDOW, at_any_moment, chord_of, click, every_pane, noting, noting_with, press,
-    said,
+    Drive as _, WINDOW, any_moment, at_any_moment, chord_of, click, every_pane, noting,
+    noting_with, press, said,
 };
 use crate::fakes::{Board, ShellsRecord};
 
@@ -299,6 +299,29 @@ fn a_sidebar_closed_with_its_key_is_off_on_the_page_and_a_press_opens_it() {
     click_on(&mut router, "Show sidebar");
     assert!(router.sidebar().shown());
     assert_eq!(asked(&mut router), [SIDEBAR_VISIBLE.set_to(true)]);
+}
+
+// What becomes of a line the page asked for is said each time, though
+// the sidebar's key asked for the same line before and was told once.
+#[test]
+fn a_line_the_page_asked_for_that_is_not_saved_is_said_though_a_key_s_was_said_before() {
+    let (mut router, _shells) = flux();
+    let not_saved = |flux: &mut Router| {
+        let changes = asked(flux);
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        let cause = WriteError::ReadOnly;
+        flux.hear(News::NotSaved(NotSaved { changes, cause }), any_moment())
+    };
+    open(&mut router);
+    click_on(&mut router, "Sidebar");
+    router.act(Action::ToggleSidebar);
+    assert!(not_saved(&mut router), "the key's, once");
+    router.act(Action::ToggleSidebar);
+    assert!(!not_saved(&mut router), "the key's again");
+    click_on(&mut router, "Show sidebar");
+    assert!(not_saved(&mut router), "the page's");
+    click_on(&mut router, "Show sidebar");
+    assert!(not_saved(&mut router), "and each time");
 }
 
 // The engine saves a width when the window settles with it, dragged to or
