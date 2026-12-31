@@ -1,3 +1,4 @@
+use flux_config::rows::FOOTER_SHOW;
 use flux_config::{Config, Footer};
 use flux_engine::{ChangesAsked, FaceNamed, Live, News, Router, SettingsRead, StateStart};
 use flux_input::{Input, PointerShape};
@@ -175,10 +176,10 @@ fn the_strip_is_there_for_a_pane_in_focus_beside_one_whose_program_has_the_whole
     assert_eq!(panes.headers().last().map(String::as_str), Some("/one"));
 }
 
-// Its action, by the button at the title bar's far end: for this
-// window, as the sidebar's key is, so nothing is asked of the settings file.
+// Its action, by the button at the title bar's far end. The settings
+// file is asked to say each, so Flux opens as it was left.
 #[test]
-fn the_strips_action_and_its_button_take_it_away_and_bring_it_back_and_save_nothing() {
+fn the_strips_action_and_its_button_take_it_away_and_bring_it_back_and_save_each() {
     let mut panes = Panes::with_the_strip();
     let pane = every_pane(&panes.router)[0];
     panes.writes(pane, &[in_folder("/repo"), prompt()].concat());
@@ -189,7 +190,10 @@ fn the_strips_action_and_its_button_take_it_away_and_bring_it_back_and_save_noth
         (panes.headers(), panes.rows(pane)),
         (vec!["/repo".to_owned()], 32)
     );
-    assert_eq!(panes.router.asked_to_save(), []);
+    assert_eq!(
+        panes.router.asked_to_save(),
+        [FOOTER_SHOW.set_to(false), FOOTER_SHOW.set_to(true)]
+    );
 }
 
 pub(crate) const fn changed(files: usize, added: usize, removed: usize) -> Changed {

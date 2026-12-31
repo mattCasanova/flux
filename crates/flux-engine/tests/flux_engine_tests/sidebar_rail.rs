@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use flux_config::rows::{SIDEBAR_RAIL, SIDEBAR_VISIBLE};
 use flux_config::{Config, Sidebar};
 use flux_engine::Router;
 use flux_input::{Input, PointerShape};
@@ -110,6 +111,24 @@ fn a_press_on_an_icon_brings_its_tab_in_front_and_one_on_the_plus_opens_one() {
     assert_eq!(router.tabs().current(), 1);
     assert!(click(&mut router, ON_THE_FIRST_SLOT));
     assert_eq!(router.tabs().current(), 0);
+}
+
+// Flux opens as it was left (Matt, 2026-12-31). Each key has the file
+// say the one thing it changed: a rail that is hidden is still a rail,
+// and the rail's key shows it again as one.
+#[test]
+fn each_key_of_the_sidebar_has_the_settings_file_say_what_it_changed_and_no_more() {
+    let mut router = flux();
+    router.act(Action::SidebarRail);
+    assert_eq!(router.asked_to_save(), [SIDEBAR_RAIL.set_to(true)]);
+    router.act(Action::ToggleSidebar);
+    assert_eq!(router.asked_to_save(), [SIDEBAR_VISIBLE.set_to(false)]);
+    router.act(Action::SidebarRail);
+    assert_eq!(router.asked_to_save(), [SIDEBAR_VISIBLE.set_to(true)]);
+    assert_eq!(sidebar_drawn(&router), Some(RAIL));
+    router.act(Action::SidebarRail);
+    assert_eq!(router.asked_to_save(), [SIDEBAR_RAIL.set_to(false)]);
+    assert_eq!(sidebar_drawn(&router), Some(FULL));
 }
 
 #[test]

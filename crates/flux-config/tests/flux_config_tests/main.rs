@@ -11,4 +11,5 @@ mod scrollback;
 mod shell_and_box;
 mod table;
 mod ui;
+mod window_place;
 mod write;

@@ -48,6 +48,12 @@ pub(crate) fn read<K: Reads>(
     })
 }
 
+// Whether the file sets it at all, to whatever: for a setting whose
+// absence means something no value of its kind does.
+pub(crate) fn is_set<K>(table: &Table, row: &Setting<K>) -> bool {
+    written(table, row).is_some()
+}
+
 fn written<'a, K>(table: &'a Table, row: &Setting<K>) -> Option<&'a Value> {
     table.get(row.section)?.as_table()?.get(row.key)
 }

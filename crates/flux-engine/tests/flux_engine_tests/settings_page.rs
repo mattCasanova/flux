@@ -282,8 +282,8 @@ fn a_font_is_picked_from_the_families_installed_for_the_terminal_and_for_fluxs_o
     assert!(says(&router, "Avenir"), "the row says it");
 }
 
-// Closed with its key, which the file knows nothing of: the page says what
-// the window has, so a press on the row opens it.
+// Closed with its key, which has the file say so as the row does: the
+// page says what the window has, so a press on the row opens it.
 #[test]
 fn a_sidebar_closed_with_its_key_is_off_on_the_page_and_a_press_opens_it() {
     let (mut router, _shells) = flux();
@@ -291,7 +291,11 @@ fn a_sidebar_closed_with_its_key_is_off_on_the_page_and_a_press_opens_it() {
     click_on(&mut router, "Sidebar");
     router.act(Action::ToggleSidebar);
     assert!(!router.sidebar().shown());
-    assert_eq!(asked(&mut router), [], "its key saves nothing");
+    assert_eq!(
+        asked(&mut router),
+        [SIDEBAR_VISIBLE.set_to(false)],
+        "its key saves it"
+    );
     click_on(&mut router, "Show sidebar");
     assert!(router.sidebar().shown());
     assert_eq!(asked(&mut router), [SIDEBAR_VISIBLE.set_to(true)]);

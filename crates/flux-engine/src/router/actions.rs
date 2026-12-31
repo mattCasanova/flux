@@ -6,7 +6,8 @@ use flux_paneframe::Beside;
 use flux_views::MainArea;
 
 use super::{
-    State, block_keys, editing, foot, over, page, paste, refusal, scene, scroll_keys, way_out,
+    State, as_left, block_keys, editing, foot, over, page, paste, refusal, scene, scroll_keys,
+    way_out,
 };
 use crate::handed::Handed;
 use crate::typing::Undoing;
@@ -21,9 +22,9 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::CommandPalette => over::toggle_palette(state),
         Action::ShowShortcuts => over::toggle_sheet(state),
         Action::PickTheme => over::toggle_themes(state),
-        Action::ToggleSidebar => state.sidebar.toggle(),
-        Action::SidebarRail => state.sidebar.toggle_rail(),
-        Action::ToggleFooter => foot::toggle(state),
+        Action::ToggleSidebar => as_left::change(state, |state| state.sidebar.toggle()),
+        Action::SidebarRail => as_left::change(state, |state| state.sidebar.toggle_rail()),
+        Action::ToggleFooter => as_left::change(state, foot::toggle),
         Action::Quit => way_out::quit(state),
         Action::NewTab => new_tab(state, handed.now),
         Action::NextTab => cycle_tab(state, Step::Next),

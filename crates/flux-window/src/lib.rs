@@ -2,6 +2,7 @@ mod constants;
 mod menu;
 mod option_keys;
 mod os_input;
+mod screens;
 mod shell;
 mod waker;
 mod window;
@@ -11,14 +12,17 @@ use std::time::Instant;
 
 use flux_input::Input;
 use flux_keys::{Action, Keymap, OptionAsAlt};
-use flux_math::{PixelSize, Size};
+use flux_math::{PixelSize, Point, Size};
 pub use waker::Waker;
-pub use window::Window;
+pub use window::{Window, WindowFrame};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowConfig {
     pub title: String,
     pub size: Size,
+    // Where its corner goes, in points from the main screen's corner.
+    // None, or on no screen there is now: where the system puts it.
+    pub place: Option<Point>,
     // Which of a Mac's Option keys are Alt, and type no characters
     // of their own. Elsewhere it changes nothing.
     pub option_as_alt: OptionAsAlt,

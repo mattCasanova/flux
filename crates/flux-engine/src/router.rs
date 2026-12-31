@@ -17,6 +17,7 @@ use crate::news::News;
 use crate::theme_files::ThemeJob;
 
 mod actions;
+mod as_left;
 mod blink;
 mod block_keys;
 mod block_menu;

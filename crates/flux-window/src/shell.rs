@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{
     ActiveEventLoop, ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy,
@@ -9,11 +9,11 @@ use winit::event_loop::{
 use winit::window::{WindowAttributes, WindowId};
 
 use flux_keys::Action;
-use flux_math::Scale;
+use flux_math::{Rect, Scale};
 
 use crate::menu::{self, MenuBar};
 use crate::{
-    App, RunError, StartError, Waker, Window, WindowConfig, option_keys, os_input, window,
+    App, RunError, StartError, Waker, Window, WindowConfig, option_keys, os_input, screens, window,
 };
 
 pub(crate) fn run<A, S>(config: WindowConfig, start: S) -> Result<(), RunError>
@@ -108,11 +108,13 @@ where
         }
     });
     let attributes = option_keys::told(
-        under_the_title_bar(
+        under_the_title_bar(placed(
             winit::window::Window::default_attributes()
                 .with_title(config.title.clone())
                 .with_inner_size(LogicalSize::new(config.size.width, config.size.height)),
-        ),
+            config,
+            &screens::there_now(event_loop),
+        )),
         config.option_as_alt,
     );
     let window = event_loop
@@ -125,6 +127,22 @@ where
         scale,
         _menu: menu,
     })
+}
+
+// At the place the settings name, where a screen there is now holds it.
+fn placed(
+    attributes: WindowAttributes,
+    config: &WindowConfig,
+    screens: &[Rect],
+) -> WindowAttributes {
+    let Some(place) = config.place else {
+        return attributes;
+    };
+    if !screens::holds_its_strip(screens, place, config.size) {
+        log::info!("no screen holds the place the window was left at: the system places it");
+        return attributes;
+    }
+    attributes.with_position(LogicalPosition::new(place.x, place.y))
 }
 
 // The old Flux's: what Flux draws reaches the window's top, under a
