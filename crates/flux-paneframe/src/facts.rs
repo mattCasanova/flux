@@ -34,8 +34,30 @@ pub struct Facts {
     // What the command that runs says it is doing, where it says: the
     // most pressing of what it said last.
     pub says: Option<ProgramSays>,
+    // How far it says its work has got, where it says.
+    pub progress: Option<Progress>,
+    // Its own line of what it is doing, where it gives one with what it
+    // says: a program's text, for a person to read and nothing else.
+    pub doing: Option<HiddenBytes>,
     // How many times a program here has rung the bell. It only grows.
     pub rang: u64,
+}
+
+// How far a program says its work has got, and how that work stands:
+// ConEmu's progress report (`OSC 9;4`), or the percent a status report
+// gives. With no part done named, it is at work and cannot say how far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub stands: Stands,
+    // Of a hundred, and never more.
+    pub done: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    Going,
+    Paused,
+    Failed,
 }
 
 // What a program says it is doing (the Program Status Protocol), in the
@@ -60,6 +82,8 @@ impl Facts {
         last_ended: None,
         last_failed: None,
         says: None,
+        progress: None,
+        doing: None,
         rang: 0,
     };
 }

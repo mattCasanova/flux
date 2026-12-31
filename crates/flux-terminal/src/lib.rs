@@ -14,6 +14,8 @@ mod modes;
 mod output;
 mod picked;
 mod pieces;
+mod program;
+mod progress;
 mod selected;
 mod setup;
 mod shown;
@@ -22,6 +24,7 @@ mod terminal;
 mod titles;
 mod view;
 mod waits;
+mod words;
 
 // What a shell on a terminal is told the terminal is, and what cells a line
 // takes there: the screen's to say, handed up so that nobody else need

@@ -9,7 +9,7 @@ mod selecting;
 // What a strip says is these, so whoever draws one names only this
 // crate.
 pub use copy::{ClipboardAsk, NotRead};
-pub use facts::{Facts, ProgramSays};
+pub use facts::{Facts, ProgramSays, Progress, Stands};
 pub use flux_blocks::{
     Beside, Blank, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, By, Changed,
     ChangesTold, Command, CommandLine, DrawnPrompt, End, Ended, Headed, HiddenBytes, Run, Runs,

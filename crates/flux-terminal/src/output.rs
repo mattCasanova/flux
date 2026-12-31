@@ -14,7 +14,7 @@ use crate::lost::Lost;
 use crate::marks::Marks;
 use crate::modes;
 use crate::pieces::pieces;
-use crate::status::Records;
+use crate::program::Program;
 use crate::view::{Of, View};
 use crate::waits::tend;
 
@@ -48,7 +48,7 @@ pub(crate) struct Output {
     marks: Option<Marks>,
     // What programs asked of the clipboard since the last take.
     copies: Copies,
-    status: Records,
+    program: Program,
     // As they were told: `heights` is what a view is laid out by.
     told: PaneHeights,
     // How many lines the settings ask for.
@@ -69,7 +69,7 @@ impl Output {
             view: View::default(),
             marks,
             copies: Copies::default(),
-            status: Records::default(),
+            program: Program::default(),
             told,
             scrollback_lines,
         };
@@ -126,12 +126,15 @@ impl Output {
 
     pub(crate) fn facts(&self) -> Facts {
         let running = self.scrollback.running();
+        let said = self.program.said(running.as_ref().map(|runs| runs.block));
         Facts {
             folder: self.marks.as_ref().and_then(Marks::folder).cloned(),
             prompt: self.scrollback.newest_prompt(),
             box_is_open: self.laid().is_open(),
             prompts_opened: self.marks.as_ref().map_or(0, Marks::prompts_opened),
-            says: self.status.says(running.as_ref().map(|runs| runs.block)),
+            says: said.says,
+            progress: said.progress,
+            doing: said.doing,
             running,
             last_ended: self.scrollback.last_ended(),
             last_failed: self.scrollback.last_failed(),
@@ -208,7 +211,7 @@ impl Output {
                 scrollback: &mut self.scrollback,
                 may_wait: self.view.holds_no_place(),
             },
-            (palette, &mut self.status, batches),
+            (palette, &mut self.program, batches),
             marked,
             bytes,
         );

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use flux_paneframe::{BlockId, ProgramSays};
+use flux_paneframe::{BlockId, HiddenBytes, ProgramSays};
 use flux_screenbuffer::OSC_BETWEEN_PARTS;
 
 use crate::constants::{STATUS, STATUS_MOST_BYTES, STATUS_MOST_RECORDS, STATUS_QUESTION};
@@ -25,9 +25,19 @@ mod report;
 #[derive(Default)]
 pub(crate) struct Records {
     under: Option<BlockId>,
-    by_id: BTreeMap<String, (ProgramSays, u64)>,
+    by_id: BTreeMap<String, (Record, u64)>,
     // Counts the reports, to know which record is the stalest.
     reports: u64,
+}
+
+// What one report said, in the place of all that was said under its id
+// before: its state, and where it gave them how far its work has got, of
+// a hundred, and its line of what goes on.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Record {
+    pub(crate) says: ProgramSays,
+    pub(crate) done: Option<u8>,
+    pub(crate) doing: Option<HiddenBytes>,
 }
 
 // The program asked whether anyone listens. Only this file makes one, and
@@ -53,17 +63,20 @@ impl Records {
         }
         match report {
             Report::Clear { id } => self.clear(&id),
-            Report::Says { id, says } => self.keep(id, says),
+            Report::Says { id, record } => self.keep(id, record),
             Report::Nothing => {}
         }
         None
     }
 
     // The most pressing of what the command that runs has said, and
-    // nothing where it has said nothing.
-    pub(crate) fn says(&self, running: Option<BlockId>) -> Option<ProgramSays> {
+    // nothing where it has said nothing. Among those as pressing, the
+    // program's own, whose id is empty and so comes first: the old
+    // Flux's.
+    pub(crate) fn lead(&self, running: Option<BlockId>) -> Option<&Record> {
         let said_under_it = running.is_some() && running == self.under;
-        let most = self.by_id.values().map(|(says, _)| *says).max();
+        let records = self.by_id.values().map(|(record, _)| record);
+        let most = records.rev().max_by_key(|record| record.says);
         most.filter(|_| said_under_it)
     }
 
@@ -75,9 +88,9 @@ impl Records {
     }
 
     // Over the most kept, the stalest go.
-    fn keep(&mut self, id: String, says: ProgramSays) {
+    fn keep(&mut self, id: String, record: Record) {
         self.reports = self.reports.saturating_add(1);
-        self.by_id.insert(id, (says, self.reports));
+        self.by_id.insert(id, (record, self.reports));
         while self.by_id.len() > STATUS_MOST_RECORDS {
             let stalest = self.by_id.iter().min_by_key(|(_, (_, at))| *at);
             let Some(stalest) = stalest.map(|(key, _)| key.clone()) else {
@@ -109,15 +122,23 @@ impl fmt::Debug for Records {
 mod tests {
     use flux_paneframe::ProgramSays;
 
-    use super::Records;
+    use super::{Record, Records};
     use crate::constants::STATUS_MOST_RECORDS;
+
+    const fn said(says: ProgramSays) -> Record {
+        Record {
+            says,
+            done: None,
+            doing: None,
+        }
+    }
 
     #[test]
     fn over_the_most_records_kept_the_stalest_go() {
         let mut records = Records::default();
-        records.keep("first".to_owned(), ProgramSays::Blocked);
+        records.keep("first".to_owned(), said(ProgramSays::Blocked));
         for id in 0..STATUS_MOST_RECORDS {
-            records.keep(format!("{id}"), ProgramSays::Working);
+            records.keep(format!("{id}"), said(ProgramSays::Working));
         }
         assert_eq!(records.by_id.len(), STATUS_MOST_RECORDS);
         assert!(!records.by_id.contains_key("first"));
@@ -127,7 +148,7 @@ mod tests {
     fn a_clear_takes_the_record_named_and_those_under_it_and_no_other() {
         let mut records = Records::default();
         for id in ["a", "a/b", "ab", ""] {
-            records.keep(id.to_owned(), ProgramSays::Working);
+            records.keep(id.to_owned(), said(ProgramSays::Working));
         }
         records.clear("a");
         let left: Vec<&str> = records.by_id.keys().map(String::as_str).collect();

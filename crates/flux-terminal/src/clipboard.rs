@@ -57,7 +57,7 @@ const fn digits(encoded: &[u8]) -> &[u8] {
 }
 
 // Standard base64, with its padding or without.
-fn base64(encoded: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn base64(encoded: &[u8]) -> Option<Vec<u8>> {
     let digits = digits(encoded);
     if encoded.len() - digits.len() > 2 || digits.len() % 4 == 1 {
         return None;

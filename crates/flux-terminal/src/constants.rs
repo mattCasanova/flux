@@ -41,6 +41,23 @@ pub(crate) const STATUS_KEY_MOST: usize = 16;
 pub(crate) const STATUS_ID_MOST: usize = 128;
 pub(crate) const STATUS_ID_PART_MOST: usize = 32;
 pub(crate) const STATUS_ID_DEPTH_MOST: usize = 8;
+// And the longest its line of what goes on may be, in bytes, in its
+// base64 and out of it.
+pub(crate) const STATUS_WORDS_MOST_ENCODED: usize = 2732;
+pub(crate) const STATUS_WORDS_MOST: usize = 2048;
+
+// The OSC ConEmu gave its commands, by its first part, and the number of
+// the one that says how far a program's work has got: all of them that
+// Flux reads. After that number come how the work stands and, of a
+// hundred, how much of it is done.
+pub(crate) const CONEMU: &str = "9";
+pub(crate) const CONEMU_PROGRESS: &[u8] = b"4";
+pub(crate) const PROGRESS_GONE: &[u8] = b"0";
+pub(crate) const PROGRESS_SET: &[u8] = b"1";
+pub(crate) const PROGRESS_FAILED: &[u8] = b"2";
+pub(crate) const PROGRESS_BUSY: &[u8] = b"3";
+pub(crate) const PROGRESS_PAUSED: &[u8] = b"4";
+pub(crate) const PERCENT_MOST: u8 = 100;
 
 // How many lines a terminal keeps of what has left its screen's top
 // where nobody says: what the settings have where their file says
