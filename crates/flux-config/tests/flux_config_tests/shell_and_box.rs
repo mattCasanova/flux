@@ -87,3 +87,24 @@ fn a_login_that_is_none_of_the_three_is_named_and_is_auto() {
         );
     }
 }
+
+// On by default with a switch (Matt, 2026-12-13).
+#[test]
+fn the_tabs_flux_closed_with_are_restored_until_the_file_says_not() {
+    for text in ["", "[session]\n", DEFAULT_FILE] {
+        let unset = loaded(text);
+        assert!(unset.config.session.restore);
+        assert_eq!(unset.problems, []);
+    }
+    let off = loaded("[session]\nrestore = false\n");
+    assert!(!off.config.session.restore);
+    assert_eq!(off.problems, []);
+    assert_eq!(off.later, Vec::<String>::new(), "it waits no more");
+    let wrong = loaded("[session]\nrestore = \"yes\"\n");
+    assert_eq!(wrong.config, Config::default());
+    assert_eq!(said(&wrong), ["[session] restore must be true or false"]);
+    assert_eq!(
+        rows::SESSION_RESTORE.set_to(false).to_string(),
+        "[session] restore = false"
+    );
+}

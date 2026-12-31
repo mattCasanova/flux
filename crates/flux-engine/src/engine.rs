@@ -9,6 +9,7 @@ use flux_window::App;
 use crate::camera::Lens;
 use crate::handed::Handed;
 use crate::inbox::Inbox;
+use crate::kept_tabs::KeptTabs;
 use crate::live::FaceNamed;
 use crate::parts::{Clock, EngineRenderer, EngineWindow, Parts};
 use crate::router::Router;
@@ -46,6 +47,7 @@ pub struct Engine<W, R, C> {
     watch: SettingsWatch,
     // None where its thread did not start, and in a test that hands none.
     theme_files: Option<Box<dyn ThemeFiles>>,
+    tabs: KeptTabs,
     inbox: Inbox,
 }
 
@@ -85,6 +87,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             saved,
             watch: SettingsWatch::none(),
             theme_files: None,
+            tabs: KeptTabs::none(),
             inbox,
         }
     }
@@ -93,6 +96,12 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
     // With none, such a color is refused in words.
     pub fn write_themes_with(&mut self, files: Option<Box<dyn ThemeFiles>>) {
         self.theme_files = files;
+    }
+
+    // Who keeps the tabs for the next start. With none, as in a Flux
+    // beside the one that holds the session, they are not kept.
+    pub fn keep_tabs_with(&mut self, tabs: KeptTabs) {
+        self.tabs = tabs;
     }
 
     // What other threads have told since the last look goes to the
@@ -172,9 +181,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
 
     // After the router has taken an input, a pick, news or a tick: the
     // renderer told the terminal's font if it changed, a frame if what
-    // is drawn changed, the settings file told what is at rest, and the
-    // window told the pointer's shape and the caret's area if either
-    // changed.
+    // is drawn changed, the settings file told what is at rest, the tabs
+    // looked at for the next start, and the window told the pointer's
+    // shape and the caret's area if either changed.
     fn settle(&mut self, changed: bool, now: Instant) {
         let changed = self.hand_on_the_colors(now) || changed;
         let changed = self.hand_on_the_font(now) || changed;
@@ -187,6 +196,8 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         if let Some(width) = self.router.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);
         }
+        let router = &self.router;
+        self.tabs.look(|| router.layout(), router.quitting(), now);
         let camera = self.face.camera();
         let lens = camera.lens(&self.renderer);
         let handed = handed(&lens, &self.renderer, &self.clock, now);
@@ -281,6 +292,7 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         let handed = handed(&lens, &self.renderer, &self.clock, self.clock.now());
         let list = self.router.draw_list(handed).zoomed(camera.zoom());
         self.renderer.draw(self.router.theme().background, &list);
+        self.tabs.drawn();
     }
 
     // What the clock alone changed (a notice whose time is up, a rail
@@ -296,7 +308,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
             self.settle(true, now);
         }
         let next_look = self.watch.look(now);
-        let wakes = [self.router.next_wake(now), next_look];
+        let router = &self.router;
+        self.tabs.tick(|| router.layout(), now);
+        let wakes = [router.next_wake(now), next_look, self.tabs.next_wake()];
         wakes.into_iter().flatten().min()
     }
 

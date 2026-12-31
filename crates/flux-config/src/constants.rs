@@ -57,6 +57,8 @@ pub(crate) const INPUT: &str = "input";
 pub(crate) const COLOR: &str = "color";
 pub(crate) const COMPLETION: &str = "completion";
 pub(crate) const SHOW_HIDDEN: &str = "show_hidden";
+pub(crate) const SESSION: &str = "session";
+pub(crate) const RESTORE: &str = "restore";
 pub(crate) const SHELL: &str = "shell";
 pub(crate) const LOGIN: &str = "login";
 // The word for "as the system's own terminals do".
@@ -148,16 +150,17 @@ settings! {
     UI_ALL_FONTS = [UI] UI_ALL: OnOrOff { default: false };
     INPUT_COLOR = [INPUT] COLOR: OnOrOff { default: true };
     COMPLETION_SHOW_HIDDEN = [COMPLETION] SHOW_HIDDEN: OnOrOff { default: true };
+    // On by default with a switch (Matt, 2026-12-13).
+    SESSION_RESTORE = [SESSION] RESTORE: OnOrOff { default: true };
     SHELL_LOGIN = [SHELL] LOGIN: OnOffOrAuto {};
 }
 
 // The old Flux's settings that nothing here uses yet, names only. A
 // file that sets one reads with no complaint, and the log lists it.
 // Each leaves this table for a row of `USED` when Flux uses it.
-pub(crate) const LATER: [(&str, &[&str]); 5] = [
+pub(crate) const LATER: [(&str, &[&str]); 4] = [
     (WINDOW, &["confirm_quit"]),
     (THEME, &["alt_screen_background"]),
-    ("session", &["restore"]),
     ("blocks", &["enabled"]),
     ("accessibility", &["enabled"]),
 ];

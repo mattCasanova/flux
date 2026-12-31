@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod error;
+mod layout;
 mod mux;
 mod others;
 mod pane;

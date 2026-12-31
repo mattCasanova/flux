@@ -24,6 +24,7 @@ pub enum Change {
     CompletionHidden(bool),
     CursorUnderline(bool),
     CursorBlink(bool),
+    RestoreTabs(bool),
     ProgramsCopy(bool),
     // By the name the settings file takes.
     Theme(String),
@@ -60,6 +61,7 @@ impl Change {
             Self::CompletionHidden(_) => Setting::CompletionHidden,
             Self::CursorUnderline(_) => Setting::CursorUnderline,
             Self::CursorBlink(_) => Setting::CursorBlink,
+            Self::RestoreTabs(_) => Setting::RestoreTabs,
             Self::ProgramsCopy(_) => Setting::ProgramsCopy,
             Self::Theme(_) => Setting::Theme,
             Self::Color(slot, _) => Setting::Color(*slot),
@@ -92,6 +94,7 @@ impl Change {
             Self::CompletionHidden(on) => config.completion.show_hidden = *on,
             Self::CursorUnderline(on) => config.cursor.style = cursor(*on),
             Self::CursorBlink(on) => config.cursor.blink = *on,
+            Self::RestoreTabs(on) => config.session.restore = *on,
             Self::ProgramsCopy(on) => config.terminal.osc52_write = *on,
             Self::Theme(name) => config.theme.name = Some(name.clone()),
             // No setting: the theme's file holds it.
@@ -140,6 +143,7 @@ impl Change {
             Self::CompletionHidden(on) => rows::COMPLETION_SHOW_HIDDEN.set_to(*on),
             Self::CursorUnderline(on) => rows::CURSOR_STYLE.set_to(cursor(*on)),
             Self::CursorBlink(on) => rows::CURSOR_BLINK.set_to(*on),
+            Self::RestoreTabs(on) => rows::SESSION_RESTORE.set_to(*on),
             Self::ProgramsCopy(on) => rows::TERMINAL_OSC52_WRITE.set_to(*on),
             Self::Theme(name) => rows::THEME_NAME.set_to(name),
             Self::SidebarShown(on) => rows::SIDEBAR_VISIBLE.set_to(*on),

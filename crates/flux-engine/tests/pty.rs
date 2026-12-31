@@ -181,6 +181,7 @@ fn start(
             show: false,
             muted: false,
         },
+        keeps_tabs: true,
         settings_file: None,
         shells,
         clipboard,

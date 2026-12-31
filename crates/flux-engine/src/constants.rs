@@ -43,6 +43,17 @@ pub(crate) const ZDOTDIR_VARIABLE: &str = "ZDOTDIR";
 // Under Flux's state folder: the files its shells read as they
 // start.
 pub(crate) const SCRIPTS_FOLDER: &str = "shell";
+// Under the state folder: the tabs Flux closed with. A build made to
+// work on Flux keeps its own (Matt, 2026-12-31), so a `cargo run` quit
+// with one tab does not write over the tabs the Flux in daily use is to
+// come back to, and the two run side by side, each with its own.
+pub(crate) const SESSION_FOLDER: &str = if cfg!(debug_assertions) {
+    "session-debug"
+} else {
+    "session"
+};
+// The old Flux's: the longest a change to the tabs waits to be on disk.
+pub(crate) const TABS_SAVE_DELAY: Duration = Duration::from_secs(1);
 pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
 pub(crate) const CHANGES_THREAD: &str = "flux-changes";
 // What a press on the strip's folder and on its branch types at the prompt.
@@ -104,6 +115,13 @@ pub(crate) const PASTE_NOT_SENT: &str = "the program is not reading: the paste w
 pub(crate) const PASTE_TOO_LONG: &str = "too long to paste: a command holds 64 KB at most";
 pub(crate) const FILES_NOT_TAKEN: &str = "files cannot be pasted here";
 pub(crate) const SETTINGS_NOT_SPLIT: &str = "the settings page is not split";
+// The old Flux's, of the tabs kept for the next start.
+pub(crate) const TABS_HELD_BY_ANOTHER: &str =
+    "another Flux is running: this window's tabs will not be kept";
+pub(crate) const TABS_NO_FOLDER: &str = "tabs will not be kept: the session folder cannot be used";
+pub(crate) const TABS_NOT_RESTORED: &str =
+    "the tabs Flux closed with could not be opened again: see the log";
+pub(crate) const TABS_NOT_SAVED: &str = "could not save the tabs: see the log";
 
 // The old Flux's: a notch of a wheel that counts in lines is one
 // row. (A wheel that says how far it moved, a trackpad, goes that

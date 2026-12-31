@@ -24,7 +24,7 @@ mod weight;
 
 // Every row but the colors of a theme, which have tests of their own
 // (`color.rs`).
-const ALL: [Setting; 25] = [
+const ALL: [Setting; 26] = [
     Setting::TextSize,
     Setting::Font,
     Setting::AllFonts,
@@ -45,6 +45,7 @@ const ALL: [Setting; 25] = [
     Setting::SidebarAnimate,
     Setting::FooterShown,
     Setting::FooterMuted,
+    Setting::RestoreTabs,
     Setting::Scrollback,
     Setting::ProgramsCopy,
     Setting::InterfaceSize,
@@ -228,7 +229,7 @@ fn numbers() -> Vec<Case> {
 
 // Those of a pane's box and of what its programs may do, which are on where
 // the file does not say, and the cursor's blink.
-fn more_toggles() -> [Case; 6] {
+fn more_toggles() -> [Case; 7] {
     let showing = [Control::Toggle(true), Control::Toggle(false)];
     [
         case(
@@ -258,6 +259,13 @@ fn more_toggles() -> [Case; 6] {
             Part::Control,
             Change::ProgramsCopy(false),
             "[terminal] osc52_write = false",
+        ),
+        case(
+            Setting::RestoreTabs,
+            [Control::Toggle(true), Control::Toggle(false)],
+            Part::Control,
+            Change::RestoreTabs(false),
+            "[session] restore = false",
         ),
         case(
             Setting::FooterShown,

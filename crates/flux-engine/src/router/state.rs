@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use flux_config::{Change, Footer, Sidebar as SidebarSettings};
+use flux_config::{Change, Footer, Session, Sidebar as SidebarSettings};
 use flux_font::Families;
 use flux_input::Modifiers;
 use flux_keys::{Keyboard, Keymap};
@@ -64,6 +64,8 @@ pub struct StateStart {
     pub rules: PaneRules,
     // The strip at the window's foot: `[footer]`.
     pub footer: Footer,
+    // `[session] restore`.
+    pub keeps_tabs: bool,
     // Where the settings are saved, for the settings page to say. None
     // where nothing names their folder.
     pub settings_file: Option<PathBuf>,
@@ -114,6 +116,9 @@ pub(super) struct State {
     // The palette, or the sheet of keys, while one is open.
     pub(super) over: Over,
     pub(super) footer: Footer,
+    // `restore`: the tabs are kept for the next start. Off, a picture of
+    // them is given to no one.
+    pub(super) session: Session,
     pub(super) blink: Blink,
     // What the settings file last said of what a running window takes: a
     // change to the file is told from it.
@@ -144,10 +149,11 @@ pub(super) struct State {
 }
 
 impl State {
-    // The first pane starts at home, as the old Flux's shell did.
-    // Nothing fills it yet: the door, which makes the state, keeps
-    // the panes before anyone sees it.
-    pub(super) fn new(start: StateStart) -> Self {
+    // `tabs` is one tab whose pane starts at home, as the old Flux's
+    // shell did, or the tabs Flux closed with. Nothing fills a pane yet:
+    // the door, which makes the state, keeps the panes before anyone
+    // sees it.
+    pub(super) fn new(start: StateStart, tabs: Mux) -> Self {
         Self {
             window: start.window,
             // Taken as having it until the window says it has not: a
@@ -161,7 +167,7 @@ impl State {
             modifiers: Modifiers::default(),
             keymap: start.keymap,
             keyboard: start.keyboard,
-            mux: Mux::new(start.home.clone()),
+            mux: tabs,
             home: start.home,
             theme: start.theme,
             theme_said: start.theme_named.clone(),
@@ -173,6 +179,9 @@ impl State {
             main_area: MainArea::new(start.padding),
             over: Over::default(),
             footer: start.footer,
+            session: Session {
+                restore: start.keeps_tabs,
+            },
             live: Live {
                 sidebar: start.sidebar,
                 padding: start.padding,
@@ -180,6 +189,7 @@ impl State {
                 scrollback_lines: start.scrollback_lines,
                 rules: start.rules,
                 footer: start.footer,
+                keeps_tabs: start.keeps_tabs,
             },
             face_said: start.face.clone(),
             face: start.face,

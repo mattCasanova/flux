@@ -23,7 +23,9 @@ cosmic-text = "0.19"
 etagere = "0.3"
 # Icons: Lucide's SVG files, drawn at the size the screen asks for.
 resvg = { version = "0.51", default-features = false }
-toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
+# `display` writes a table as text, for the saved session: its one crate,
+# `toml_writer`, `toml_edit` brings in already.
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "display", "serde"] }
 # Changes one line of a file a person wrote and keeps the rest of it.
 toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 
@@ -85,6 +87,7 @@ flux-mux = { path = "crates/flux-mux" }
 flux-notices = { path = "crates/flux-notices" }
 flux-paths = { path = "crates/flux-paths" }
 flux-settings = { path = "crates/flux-settings" }
+flux-session = { path = "crates/flux-session" }
 flux-views = { path = "crates/flux-views" }
 flux-cells = { path = "crates/flux-cells" }
 flux-blocks = { path = "crates/flux-blocks" }

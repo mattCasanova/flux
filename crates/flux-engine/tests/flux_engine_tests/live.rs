@@ -27,6 +27,7 @@ pub(crate) fn at_the_start() -> Live {
             show: false,
             muted: false,
         },
+        keeps_tabs: true,
     }
 }
 

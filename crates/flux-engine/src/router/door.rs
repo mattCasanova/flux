@@ -2,6 +2,7 @@ use std::mem;
 use std::time::Instant;
 
 use flux_config::Change;
+use flux_mux::Mux;
 
 use super::state::{State, StateStart};
 use super::{blink, clock, panes, rail};
@@ -33,9 +34,9 @@ pub(super) struct Door {
 }
 
 impl Door {
-    pub(super) fn new(start: StateStart, handed: Handed<'_>) -> Self {
+    pub(super) fn new(start: StateStart, tabs: Mux, handed: Handed<'_>) -> Self {
         let mut door = Self {
-            state: State::new(start),
+            state: State::new(start, tabs),
         };
         let _made = make_it_hold(&mut door.state, handed);
         door

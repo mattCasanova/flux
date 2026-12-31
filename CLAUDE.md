@@ -55,6 +55,10 @@ These seams hold:
   runs as: the only crate that starts `id` or `getent`, which it hands
   no environment. Only the record's shell leaves it (Matt's yes to
   the crate and the way, 2026-12-30; the wording is Claude's).
+- `flux-session` keeps the tabs Flux closed with: the only crate
+  that names their files or holds the lock on them. No error or log
+  line of its holds anything of a file's text, which lists folders
+  (Matt's yes to the crate, 2026-12-31; the wording is Claude's).
 - Which of a Mac's Option keys are Alt is a setting (Matt,
   2026-12-22).
 

@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use flux_input::Wheel;
-use flux_mux::{PaneId, Tab, TabId};
+use flux_mux::{Layout, PaneId, Tab, TabId};
 use flux_notices::Notice;
 use flux_views::PageHit;
 
@@ -45,6 +45,20 @@ fn tab_of_the_page(state: &State) -> Option<usize> {
     let tabs = state.mux.tabs().iter();
     tabs.into_iter()
         .position(|tab| tab.pane_ids().contains(&pane))
+}
+
+// The tabs to open with another time. The page's tab is not one: it
+// held no shell, and the settings are a key away. None where no other
+// tab is left, and where the settings say none are kept.
+pub(super) fn tabs_but_its_own(state: &State) -> Option<Layout> {
+    if !state.session.restore {
+        return None;
+    }
+    let all = state.mux.layout()?;
+    match tab_of_the_page(state) {
+        Some(its_own) => all.without_tab(its_own),
+        None => Some(all),
+    }
 }
 
 // A settings tab is one page and no more. True where it is the tab in

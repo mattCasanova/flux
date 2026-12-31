@@ -156,6 +156,7 @@ pub(crate) fn start_with(
             show: false,
             muted: false,
         },
+        keeps_tabs: true,
         // Where the settings page says they are saved: nothing is.
         settings_file: Some(Path::new(HOME).join(SETTINGS_FILE)),
         shells,

@@ -36,6 +36,20 @@ impl Tab {
         }
     }
 
+    // A tab as a picture had it: the picture's own checks have held.
+    pub(crate) const fn from_parts(id: TabId, panes: Vec<Pane>, tree: Node, focus: PaneId) -> Self {
+        Self {
+            id,
+            panes,
+            tree,
+            focus,
+        }
+    }
+
+    pub(crate) const fn tree(&self) -> &Node {
+        &self.tree
+    }
+
     #[must_use]
     pub const fn id(&self) -> TabId {
         self.id

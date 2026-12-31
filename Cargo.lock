@@ -767,6 +767,7 @@ dependencies = [
  "flux-paths",
  "flux-pty",
  "flux-renderer",
+ "flux-session",
  "flux-settings",
  "flux-shell",
  "flux-shellsession",
@@ -948,6 +949,20 @@ dependencies = [
  "flux-math",
  "flux-testlog",
  "log",
+]
+
+[[package]]
+name = "flux-session"
+version = "0.7.0"
+dependencies = [
+ "flux-file",
+ "flux-math",
+ "flux-mux",
+ "flux-testdir",
+ "flux-testlog",
+ "log",
+ "thiserror 2.0.18",
+ "toml",
 ]
 
 [[package]]

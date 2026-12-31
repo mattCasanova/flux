@@ -417,7 +417,7 @@ mod tests {
             "settings-mixed",
             &[(
                 "config.toml",
-                "[window]\nwidht = 900\n[session]\nrestore = true\n[sidebar]\nwidth = 269\n",
+                "[window]\nwidht = 900\n[blocks]\nenabled = true\n[sidebar]\nwidth = 269\n",
             )],
         );
         let folder = scratch.path();
@@ -429,7 +429,7 @@ mod tests {
         );
         assert_eq!(
             at(&lines, Level::Info).last().copied(),
-            Some("settings Flux does not use yet: [session] restore")
+            Some("settings Flux does not use yet: [blocks] enabled")
         );
     }
 
@@ -659,6 +659,7 @@ mod tests {
                 scrollback_lines: terminal_font::scrollback_lines(&Config::default()),
                 rules: PaneRules::of(&Config::default()),
                 footer: Config::default().footer,
+                keeps_tabs: true,
                 settings_file: None,
                 shells: Box::new(TestCards),
                 clipboard: Box::new(NothingCopied),

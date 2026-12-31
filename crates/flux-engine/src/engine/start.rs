@@ -6,7 +6,7 @@ use flux_config::Config;
 use flux_git::Git;
 use flux_keys::{Keyboard, Keymap};
 use flux_lookup::{HistoryFiles, HistoryWorker};
-use flux_mux::PaneId;
+use flux_mux::{Layout, PaneId};
 use flux_renderer::Renderer;
 use flux_window::{StartError, Waker, Window};
 
@@ -14,6 +14,7 @@ use super::{Engine, handed};
 use crate::branch_worker::BranchWorker;
 use crate::changes_worker::ChangesWorker;
 use crate::completion;
+use crate::handed::Handed;
 use crate::inbox::{Inbox, Messenger};
 use crate::live::{FaceNamed, PaneRules};
 use crate::marked_shells::MarkedShells;
@@ -22,6 +23,7 @@ use crate::parts::{self, Clock as _, Parts, SystemClock};
 use crate::paths;
 use crate::router::{Router, StateStart, WindowShape};
 use crate::saved::Saved;
+use crate::session_start;
 use crate::settings;
 use crate::settings_watch::SettingsWatch;
 use crate::shell_sessions::{ShellSessions, ShellToStart};
@@ -42,6 +44,8 @@ pub(crate) struct Settled<'a> {
     pub(crate) marks: Option<MarkedShells>,
     pub(crate) history: HistoryFiles,
     pub(crate) git: Git,
+    // Flux's state folder, which the tabs it closed with are kept under.
+    pub(crate) state: &'a Path,
 }
 
 fn history_worker(files: HistoryFiles, messenger: Messenger) -> HistoryWorker {
@@ -51,6 +55,24 @@ fn history_worker(files: HistoryFiles, messenger: Messenger) -> HistoryWorker {
 fn wake_of(messenger: &Messenger, pane: PaneId) -> Wake {
     let messenger = messenger.clone();
     Wake::new(move || messenger.tell(News::Shell(pane)))
+}
+
+// Each pane's shell is handed a wake of its own, which says which pane
+// it is.
+fn shells(
+    (shell, marks): (ShellToStart, Option<MarkedShells>),
+    home: Option<PathBuf>,
+    messenger: Messenger,
+) -> ShellSessions {
+    ShellSessions::new(shell, home, marks, move |pane| wake_of(&messenger, pane))
+}
+
+// With the tabs Flux closed with, or one new tab.
+fn opened(start: StateStart, tabs: Option<&Layout>, handed: Handed<'_>) -> Router {
+    match tabs {
+        Some(tabs) => Router::with_tabs(start, tabs, handed),
+        None => Router::new(start, handed),
+    }
 }
 
 impl Engine<Window, Renderer, SystemClock> {
@@ -69,58 +91,61 @@ impl Engine<Window, Renderer, SystemClock> {
             marks,
             history,
             git,
+            state,
         } = settled;
         let renderer = parts::renderer(&window, config)?;
+        let theme = settings::theme(&settings::themes(folder), config.theme.name.as_deref())?;
+        // After all that can stop a start.
+        let session = session_start::found(config.session.restore, state);
         let camera = FaceNamed::of(config).camera();
         // Whatever a thread has to tell the engine wakes the window's
         // loop, and the thread never knows there is a window. A
         // `Wake` is `Clone`: what starts a thread is handed one made
-        // here. Each pane's shell is handed its own, which says
-        // which pane it is.
+        // here.
         let (inbox, messenger) = Inbox::new(Wake::new(move || waker.wake()));
-        let of_the_shells = messenger.clone();
-        let shells = ShellSessions::new(shell, home.clone(), marks, move |pane| {
-            wake_of(&of_the_shells, pane)
-        });
+        let shells = shells((shell, marks), home.clone(), messenger.clone());
         let clock = SystemClock;
-        let router = Router::new(
-            StateStart {
-                window: WindowShape {
-                    size: camera.size(window.size()),
-                    buttons_width: window.buttons_width(),
-                },
-                keymap,
-                keyboard,
-                home,
-                theme: settings::theme(&settings::themes(folder), config.theme.name.as_deref())?,
-                theme_named: config.theme.name.clone(),
-                sidebar: config.sidebar,
-                padding: config.window.padding,
-                terminal: terminal_font::style(config),
-                face: FaceNamed::of(config),
-                scrollback_lines: terminal_font::scrollback_lines(config),
-                rules: PaneRules::of(config),
-                footer: config.footer,
-                settings_file: folder.map(flux_config::file_in),
-                shells: Box::new(shells),
-                // Made and not yet opened: the system is asked for
-                // its clipboard at the first paste.
-                clipboard: Box::new(Clipboard::new()),
-                branches: Box::new(BranchWorker::start(messenger.clone())),
-                changes: Box::new(ChangesWorker::start(messenger.clone(), git)),
-                completions: Box::new(completion::worker(messenger.clone())),
-                paths: Box::new(paths::worker(messenger.clone())),
-                history: Box::new(history_worker(history, messenger.clone())),
+        let start = StateStart {
+            window: WindowShape {
+                size: camera.size(window.size()),
+                buttons_width: window.buttons_width(),
             },
-            handed(&camera.lens(&renderer), &renderer, &clock, clock.now()),
-        );
+            keymap,
+            keyboard,
+            home,
+            theme,
+            theme_named: config.theme.name.clone(),
+            sidebar: config.sidebar,
+            padding: config.window.padding,
+            terminal: terminal_font::style(config),
+            face: FaceNamed::of(config),
+            scrollback_lines: terminal_font::scrollback_lines(config),
+            rules: PaneRules::of(config),
+            footer: config.footer,
+            keeps_tabs: config.session.restore,
+            settings_file: folder.map(flux_config::file_in),
+            shells: Box::new(shells),
+            // Made and not yet opened: the system is asked for
+            // its clipboard at the first paste.
+            clipboard: Box::new(Clipboard::new()),
+            branches: Box::new(BranchWorker::start(messenger.clone())),
+            changes: Box::new(ChangesWorker::start(messenger.clone(), git)),
+            completions: Box::new(completion::worker(messenger.clone())),
+            paths: Box::new(paths::worker(messenger.clone())),
+            history: Box::new(history_worker(history, messenger.clone())),
+        };
+        let lens = camera.lens(&renderer);
+        let handed = handed(&lens, &renderer, &clock, clock.now());
+        let router = opened(start, session.tabs.as_ref(), handed);
         let saved = Saved::new(settings::file_to_save_in(folder, messenger.clone()), config);
         let parts = Parts {
             window,
             renderer,
             clock,
         };
-        Ok(Self::new(parts, router, saved, inbox).told_of_its_files(folder, messenger))
+        let mut engine = Self::new(parts, router, saved, inbox);
+        engine.keep_tabs_with(session.kept(&messenger));
+        Ok(engine.told_of_its_files(folder, messenger))
     }
 
     // What the settings page offers and what is watched from the start:
@@ -197,7 +222,8 @@ mod tests {
                 | News::Settings(_)
                 | News::Themes(_)
                 | News::Fonts(_)
-                | News::Colored(_) => None,
+                | News::Colored(_)
+                | News::Tabs(_) => None,
             })
             .collect();
         // The second said so twice and is told of once: one take gives

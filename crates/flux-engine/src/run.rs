@@ -74,6 +74,7 @@ pub fn run() -> ExitCode {
             marks,
             history,
             git,
+            state: &state,
         };
         Engine::start(window, waker, settled)
     }) {

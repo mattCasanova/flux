@@ -43,7 +43,11 @@ pub const SECTIONS: &[Section] = &[
     },
     Section {
         name: "Session",
-        rows: &[Setting::Scrollback, Setting::ProgramsCopy],
+        rows: &[
+            Setting::RestoreTabs,
+            Setting::Scrollback,
+            Setting::ProgramsCopy,
+        ],
     },
     // First in its section, and alone there in the old Flux: the page
     // changes size under the pointer, and no row is over it for the next
@@ -88,6 +92,11 @@ pub(crate) const CURSOR_UNDERLINE_DETAIL: &str =
     "A bar under the character; off is a block over it";
 pub(crate) const CURSOR_BLINK: &str = "Blinking cursor";
 pub(crate) const CURSOR_BLINK_DETAIL: &str = "On and off about once a second";
+// The old Flux's name. Its detail said "Starts with the next launch":
+// here a window stops keeping its tabs, or starts, at once.
+pub(crate) const RESTORE_TABS: &str = "Restore tabs";
+pub(crate) const RESTORE_TABS_DETAIL: &str =
+    "Reopen tabs and splits at launch, each in its folder. Off, none are kept";
 pub(crate) const PROGRAMS_COPY: &str = "Programs may copy";
 pub(crate) const PROGRAMS_COPY_DETAIL: &str =
     "A program in a pane may put text on the clipboard. None may read it";

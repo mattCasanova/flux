@@ -957,6 +957,7 @@ fn start(
         scrollback_lines: usize_from_u32(config.scrollback.lines),
         rules: PaneRules::of(config),
         footer: config.footer,
+        keeps_tabs: config.session.restore,
         // Where the settings page says they are saved: nothing is.
         settings_file: Some(Path::new(HOME).join(".config/flux/config.toml")),
         shells: Box::new(shells),

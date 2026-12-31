@@ -5,7 +5,7 @@ use flux_drawlist::DrawList;
 use flux_input::{Button, Input, PointerShape, Press};
 use flux_keys::Action;
 use flux_math::{Rect, Size};
-use flux_mux::Mux;
+use flux_mux::{Layout, Mux};
 use flux_theme::Theme;
 use flux_views::Sidebar;
 
@@ -70,9 +70,34 @@ pub struct Router {
 impl Router {
     #[must_use]
     pub fn new(start: StateStart, handed: Handed<'_>) -> Self {
+        let tabs = Mux::new(start.home.clone());
         Self {
-            door: Door::new(start, handed),
+            door: Door::new(start, tabs, handed),
         }
+    }
+
+    // With the tabs a picture holds and not one new tab: each pane is
+    // new, and the keep starts a shell in each.
+    #[must_use]
+    pub fn with_tabs(start: StateStart, pictured: &Layout, handed: Handed<'_>) -> Self {
+        let tabs = Mux::restored(pictured).unwrap_or_else(|error| {
+            log::error!(
+                "the tabs Flux closed with cannot be built again, and it opens one new tab: {}",
+                flux_log::chain(&error)
+            );
+            Mux::new(start.home.clone())
+        });
+        Self {
+            door: Door::new(start, tabs, handed),
+        }
+    }
+
+    // A picture of the tabs for Flux to open with another time. None
+    // where there is none to come back to, and while `[session] restore`
+    // is off.
+    #[must_use]
+    pub fn layout(&self) -> Option<Layout> {
+        page::tabs_but_its_own(self.door.state())
     }
 
     #[must_use]

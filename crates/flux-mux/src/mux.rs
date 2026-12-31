@@ -4,7 +4,8 @@ use flux_math::{Point, Rect, Size};
 
 use crate::constants::{MAX_PANES_PER_TAB, MAX_TABS};
 use crate::divider::{Divider, DividerMove};
-use crate::error::{NoSplit, TabsFull};
+use crate::error::{BadLayout, NoSplit, TabsFull};
+use crate::layout::{self, Layout};
 use crate::pane::{Pane, PaneId};
 use crate::tab::{Tab, TabId};
 use crate::toward::Toward;
@@ -61,6 +62,34 @@ impl Mux {
         };
         mux.add(folder);
         mux
+    }
+
+    // The tabs a picture holds, each pane new: whoever fills panes
+    // starts a shell in each, as for any pane it has not met.
+    pub fn restored(pictured: &Layout) -> Result<Self, BadLayout> {
+        pictured.check()?;
+        let mut mux = Self {
+            tabs: Vec::new(),
+            current: pictured.current,
+            next_id: 0,
+            next_pane: 0,
+        };
+        for tab in &pictured.tabs {
+            let id = TabId(mux.next_id);
+            mux.next_id += 1;
+            mux.tabs.push(layout::tab_of(id, tab, &mut mux.next_pane));
+        }
+        Ok(mux)
+    }
+
+    // A picture of the tabs as they stand. None where the last has
+    // closed: there is nothing to come back to.
+    #[must_use]
+    pub fn layout(&self) -> Option<Layout> {
+        (!self.tabs.is_empty()).then(|| Layout {
+            current: self.current,
+            tabs: self.tabs.iter().map(layout::of_tab).collect(),
+        })
     }
 
     #[must_use]

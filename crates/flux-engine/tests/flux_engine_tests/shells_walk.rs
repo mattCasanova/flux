@@ -13,7 +13,7 @@ use flux_config::{Config, FileError, WriteError};
 use flux_drawlist::{DrawList, Item};
 use flux_engine::{
     BranchRead, ChangesRead, ColorAsked, Colored, CompletionAsked, DetailFound, Handed, News,
-    NotSaved, PathsFound, Router, SettingsRead, WindowShape,
+    NotSaved, PathsFound, Router, SettingsRead, TabsNews, WindowShape,
 };
 use flux_font::{CellSize, Families};
 use flux_history::Entry;
@@ -241,7 +241,7 @@ const METHODS: [&str; 9] = [
     "asked_of_the_themes",
 ];
 const INPUT_KINDS: usize = 14;
-const NEWS_KINDS: usize = 13;
+const NEWS_KINDS: usize = 14;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
 // presses, as the search field has the keys at times and Cmd is held
@@ -318,6 +318,7 @@ const fn news_kind(news: &News) -> &'static str {
         News::Themes(_) => "Themes",
         News::Fonts(_) => "Fonts",
         News::Colored(_) => "Colored",
+        News::Tabs(_) => "Tabs",
     }
 }
 
@@ -750,7 +751,8 @@ impl Walk {
             | News::Settings(_)
             | News::Themes(_)
             | News::Fonts(_)
-            | News::Colored(_) => None,
+            | News::Colored(_)
+            | News::Tabs(_) => None,
         };
         let rows = rows_drawn(&self.drawn(), self.router.theme());
         let changed = self.router.hear(news, handed);
@@ -893,6 +895,10 @@ impl Walk {
                 result: Err("there is no themes folder to keep a theme in".to_owned()),
             }));
             return "news of a color that was not set".to_owned();
+        }
+        if self.heard.contains("Colored") && !self.heard.contains("Tabs") {
+            self.hear(News::Tabs(TabsNews::NotSaved));
+            return "news of tabs that were not saved".to_owned();
         }
         self.hear(News::NotSaved(NotSaved {
             changes: width,

@@ -9,6 +9,7 @@ use flux_theme::ThemeListed;
 use crate::branches::BranchRead;
 use crate::changes::ChangesRead;
 use crate::completion::CompletionFound;
+use crate::kept_tabs::TabsNews;
 use crate::live::SettingsRead;
 use crate::paths::{DetailFound, PathsFound};
 use crate::theme_files::Colored;
@@ -49,6 +50,8 @@ pub enum News {
     Fonts(Arc<Families>),
     // What became of a color set on the settings page.
     Colored(Colored),
+    // What went wrong with the tabs kept for the next start.
+    Tabs(TabsNews),
 }
 
 impl News {
@@ -67,6 +70,7 @@ impl News {
             Self::Themes(_) => "the themes there are",
             Self::Fonts(_) => "the fonts installed",
             Self::Colored(_) => "a color set in a theme, or not",
+            Self::Tabs(_) => "the tabs for the next start, not kept",
         }
     }
 }

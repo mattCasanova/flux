@@ -5,7 +5,7 @@ use toml::{Table, Value};
 use crate::constants::{
     COMPLETION_SHOW_HIDDEN, CURSOR_BLINK, CURSOR_STYLE, FONT_FAMILY, FONT_LINE_HEIGHT, FONT_SIZE,
     FONT_STYLE, FONT_WEIGHT, FOOTER_MUTED, FOOTER_SHOW, INPUT_COLOR, KEYS, SCROLLBACK_LINES,
-    SHELL_LOGIN, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
+    SESSION_RESTORE, SHELL_LOGIN, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
     TERMINAL_OPTION_AS_ALT, TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_ALL_FONTS,
     UI_FONT_FAMILY, UI_FONT_SIZE, UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
     WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
@@ -28,6 +28,7 @@ pub struct Config {
     pub ui: Ui,
     pub input: Input,
     pub completion: Completion,
+    pub session: Session,
     pub shell: Shell,
     // `[keys]`: action names and chords as written, for the keymap to
     // read and say what it cannot use.
@@ -182,6 +183,14 @@ pub struct Completion {
     pub show_hidden: bool,
 }
 
+// `[session]`: what Flux opens with. Read at the start alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Session {
+    // The tabs, splits and folders Flux closed with are there again at
+    // its next start, each shell new. Off, no file lists them.
+    pub restore: bool,
+}
+
 // `[shell]`: how a pane's shell is started. Read at the start alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shell {
@@ -229,6 +238,16 @@ impl Ui {
     }
 }
 
+fn font(table: &Table, problems: &mut Vec<Problem>) -> Font {
+    Font {
+        family: value::read(table, &FONT_FAMILY, problems),
+        size: value::read(table, &FONT_SIZE, problems),
+        weight: value::read(table, &FONT_WEIGHT, problems),
+        style: value::read(table, &FONT_STYLE, problems),
+        line_height: value::read(table, &FONT_LINE_HEIGHT, problems),
+    }
+}
+
 fn footer(table: &Table, problems: &mut Vec<Problem>) -> Footer {
     Footer {
         show: value::read(table, &FOOTER_SHOW, problems),
@@ -242,13 +261,7 @@ impl Config {
     // `table` does not set it or sets what cannot be used.
     pub(crate) fn from_table(table: &Table, problems: &mut Vec<Problem>) -> Self {
         Self {
-            font: Font {
-                family: value::read(table, &FONT_FAMILY, problems),
-                size: value::read(table, &FONT_SIZE, problems),
-                weight: value::read(table, &FONT_WEIGHT, problems),
-                style: value::read(table, &FONT_STYLE, problems),
-                line_height: value::read(table, &FONT_LINE_HEIGHT, problems),
-            },
+            font: font(table, problems),
             window: Window {
                 title: value::read(table, &WINDOW_TITLE, problems),
                 size: Size::new(
@@ -293,6 +306,9 @@ impl Config {
             },
             completion: Completion {
                 show_hidden: value::read(table, &COMPLETION_SHOW_HIDDEN, problems),
+            },
+            session: Session {
+                restore: value::read(table, &SESSION_RESTORE, problems),
             },
             shell: Shell {
                 login: Login::of(value::read(table, &SHELL_LOGIN, problems)),

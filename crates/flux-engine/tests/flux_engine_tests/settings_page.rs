@@ -2,7 +2,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use flux_clipboard::Held;
-use flux_config::rows::{FONT_FAMILY, FONT_SIZE, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE};
+use flux_config::rows::{
+    FONT_FAMILY, FONT_SIZE, SESSION_RESTORE, SIDEBAR_ANIMATE, SIDEBAR_VISIBLE,
+};
 use flux_config::rows::{THEME_BOLD_IS_BRIGHT, UI_ALL_FONTS, UI_FONT_FAMILY, UI_FONT_WEIGHT};
 use flux_config::{Change, Config, UiWeight};
 use flux_engine::{News, Router};
@@ -530,4 +532,21 @@ fn with_all_fonts_listed_the_terminals_list_is_every_family_and_its_line_is_aske
     keys(&mut router, &[NamedKey::Enter]);
     assert_eq!(asked(&mut router), [FONT_FAMILY.set_to("Palatino")]);
     assert_eq!(router.face().family, "Palatino");
+}
+
+// The old Flux's row, which there began with the next start. Here the
+// window stops keeping its tabs at the press, and starts again at the
+// next.
+#[test]
+fn restore_tabs_pressed_stops_the_window_keeping_its_tabs_and_asks_for_its_line() {
+    let (mut router, _shells) = flux();
+    assert!(router.layout().is_some());
+    open(&mut router);
+    click_on(&mut router, "Session");
+    click_on(&mut router, "Restore tabs");
+    assert_eq!(router.layout(), None);
+    assert_eq!(asked(&mut router), [SESSION_RESTORE.set_to(false)]);
+    click_on(&mut router, "Restore tabs");
+    assert!(router.layout().is_some());
+    assert_eq!(asked(&mut router), [SESSION_RESTORE.set_to(true)]);
 }

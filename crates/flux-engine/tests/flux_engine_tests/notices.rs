@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::drive::{Drive as _, chord_of, flux, handed, key_of, with_tabs};
 use flux_config::{FileError, WriteError};
-use flux_engine::{News, NotSaved, Router};
+use flux_engine::{News, NotSaved, Router, TabsNews};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_notices::SHOWN_FOR;
@@ -123,4 +123,45 @@ fn a_setting_not_saved_is_said_on_screen_as_a_warning_and_not_in_the_log_again()
     assert_eq!(list.rects().filter(|&(_, color)| color == pill).count(), 1);
     assert_eq!(router.next_wake(t0), Some(t0 + SHOWN_FOR));
     assert_eq!(lines, [], "at any level");
+}
+
+// The old Flux's words. Whoever met it said why in the log, so the state
+// says nothing there. A second Flux beside the first is no fault, and is
+// not said as a warning.
+#[test]
+fn what_went_wrong_with_the_tabs_for_the_next_start_is_said_on_screen() {
+    for (news, words, a_fault) in [
+        (
+            TabsNews::HeldByAnother,
+            "another Flux is running: this window's tabs will not be kept",
+            false,
+        ),
+        (
+            TabsNews::NoFolder,
+            "tabs will not be kept: the session folder cannot be used",
+            true,
+        ),
+        (
+            TabsNews::NotRestored,
+            "the tabs Flux closed with could not be opened again: see the log",
+            true,
+        ),
+        (
+            TabsNews::NotSaved,
+            "could not save the tabs: see the log",
+            true,
+        ),
+    ] {
+        let mut router = flux();
+        let t0 = Instant::now();
+        let (changed, lines) = logged(|| router.hear(News::Tabs(news), handed(t0)));
+        assert!(changed, "the notice is new");
+        assert!(said_at(&router, t0).contains(&words.to_owned()), "{news:?}");
+        let warning = router.theme().ui.notice_bg;
+        let list = router.draw_list(handed(t0));
+        let warnings = list.rects().filter(|&(_, color)| color == warning).count();
+        assert_eq!(warnings, usize::from(a_fault), "{news:?}");
+        assert_eq!(router.next_wake(t0), Some(t0 + SHOWN_FOR));
+        assert_eq!(lines, [], "at any level");
+    }
 }

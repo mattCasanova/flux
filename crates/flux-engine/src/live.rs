@@ -19,6 +19,8 @@ pub struct Live {
     pub scrollback_lines: usize,
     pub footer: Footer,
     pub rules: PaneRules,
+    // `[session] restore`: the tabs are kept for the next start.
+    pub keeps_tabs: bool,
 }
 
 // What of the settings a pane's content goes by, besides how its text is
@@ -96,6 +98,7 @@ impl Live {
             scrollback_lines: terminal_font::scrollback_lines(config),
             footer: config.footer,
             rules: PaneRules::of(config),
+            keeps_tabs: config.session.restore,
         }
     }
 
@@ -138,6 +141,9 @@ impl Live {
             },
             completion: flux_config::Completion {
                 show_hidden: self.rules.offers_hidden,
+            },
+            session: flux_config::Session {
+                restore: self.keeps_tabs,
             },
             shell: own.shell,
             keys: own.keys,
@@ -189,6 +195,7 @@ impl Live {
                 muted: taken(self.footer.muted, &said.footer.muted, says.footer.muted),
             },
             rules: self.rules.with_what_changed(said.rules, says.rules),
+            keeps_tabs: taken(self.keeps_tabs, &said.keeps_tabs, says.keeps_tabs),
         }
     }
 }
@@ -397,6 +404,7 @@ mod tests {
                 offers_hidden: !said().rules.offers_hidden,
                 programs_copy: !said().rules.programs_copy,
             },
+            keeps_tabs: !said().keeps_tabs,
         };
         let face = FaceNamed {
             family: "Menlo".to_owned(),

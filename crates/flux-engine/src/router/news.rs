@@ -1,4 +1,4 @@
-use super::{State, colors, foot, live, over};
+use super::{State, colors, foot, live, over, refusal};
 use crate::contents::{beside, changes, completions, menus};
 use crate::handed::Handed;
 use crate::history::seconds;
@@ -53,5 +53,6 @@ pub(super) fn hear(state: &mut State, news: News, handed: Handed<'_>) -> bool {
             false
         }
         News::Colored(colored) => colors::hear(state, colored, now),
+        News::Tabs(news) => refusal::tabs(state, news, now),
     }
 }

@@ -91,6 +91,7 @@ pub(super) const fn has(state: &State) -> Live {
         scrollback_lines: state.contents.scrollback_lines(),
         footer: state.footer,
         rules: state.contents.rules(),
+        keeps_tabs: state.session.restore,
     }
 }
 
@@ -186,4 +187,5 @@ pub(super) fn put(state: &mut State, had: Live, wanted: Live) {
         wanted.rules,
     );
     state.footer = wanted.footer;
+    state.session.restore = wanted.keeps_tabs;
 }
