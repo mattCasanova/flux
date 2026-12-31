@@ -116,6 +116,11 @@ pub enum FillKind {
     LeftEdge { thickness: f32 },
     // The four sides of its cells taken together, just inside them.
     Border { thickness: f32 },
+    // A line under the text of its cells, and one through the
+    // middle of its small letters. Where a letter's foot is in its
+    // cell is the font's to say, and so the renderer's to find.
+    UnderText { thickness: f32 },
+    ThroughText { thickness: f32 },
 }
 
 // A color on some cells of one row: a cell's background, a

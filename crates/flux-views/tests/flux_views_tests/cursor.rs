@@ -1,4 +1,4 @@
-use flux_cells::{Ansi, Cell as Written, CellKind, Cursor, CursorShape, Row};
+use flux_cells::{Ansi, Cell as Written, CellKind, Cursor, CursorShape, Mark, Row, Underline};
 use flux_color::Color;
 use flux_drawlist::{CellGrid, DrawList, Fill, FillKind, Item};
 use flux_font::CellSize;
@@ -255,7 +255,9 @@ fn a_cursor_s_line_grows_with_the_cell_and_is_never_under_two_points() {
         let thickness = |kind: FillKind| match kind {
             FillKind::Foot { thickness }
             | FillKind::LeftEdge { thickness }
-            | FillKind::Border { thickness } => thickness,
+            | FillKind::Border { thickness }
+            | FillKind::UnderText { thickness }
+            | FillKind::ThroughText { thickness } => thickness,
             FillKind::Whole => panic!("a block has no line"),
         };
         let underline = kind_of(CursorShape::Underline, true);
@@ -400,6 +402,49 @@ fn a_block_is_over_what_is_behind_its_cell_and_its_character_is_not_in_the_cell_
     assert_eq!(
         inks(given.context(None)),
         [(0, red), (1, given.theme.ui.cursor_text), (2, red)]
+    );
+}
+
+// Three cells underlined in red, the middle one a gap under the
+// block, and a letter struck through: a line is one fill of its
+// cells, over the text and a point thick in this cell, in the
+// text's color; under the block it is in the color that shows on
+// the block, as the letter there is.
+#[test]
+fn a_program_s_lines_under_its_text_and_through_it_are_fills_over_the_text_in_its_color() {
+    let asked = Ansi::Red.color();
+    let row = Row::new(vec![
+        Written::new('a')
+            .with_foreground(asked)
+            .with_underline(Underline::Single),
+        Written::BLANK
+            .with_foreground(asked)
+            .with_underline(Underline::Curly),
+        Written::new('b')
+            .with_foreground(asked)
+            .with_underline(Underline::Double),
+        Written::new('c'),
+        Written::new('d').with(Mark::Struck),
+    ]);
+    let given = showing(PaneFrame::new(SCREEN, vec![row]).with_cursor(Cursor::at(1, 0)));
+    let (red, on_the_block) = (given.theme.indexed(1), given.theme.ui.cursor_text);
+    let under = |columns: std::ops::Range<u16>, color| {
+        Fill::new(0, columns, color)
+            .of_kind(FillKind::UnderText { thickness: 1.0 })
+            .over_text()
+    };
+    let through = Fill::new(0, 4..5, given.theme.foreground)
+        .of_kind(FillKind::ThroughText { thickness: 1.0 })
+        .over_text();
+    assert_eq!(
+        fills(&given),
+        [
+            under(0..1, red),
+            under(1..2, on_the_block),
+            under(2..3, red),
+            through,
+            block(&given, 1, 0),
+        ]
     );
 }
 

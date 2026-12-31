@@ -288,7 +288,108 @@ fn colors(kind: FillKind, scale: Scale, cell: CellPixels, x: u32, y: u32) -> boo
             FillKind::Foot { .. } => y >= cell.bottom - line,
             FillKind::LeftEdge { .. } => x < cell.left + line,
             FillKind::Border { .. } => on_the_border(cell, pixels_thick(HAIRLINE, scale), x, y),
+            FillKind::UnderText { .. } | FillKind::ThroughText { .. } => {
+                panic!("a line of the text is where the font puts it: ask the frame")
+            }
         }
+}
+
+// The rows of the frame with a red pixel in them, and the rows with
+// any ink in the frame of the letter alone, each as its first and
+// its last.
+fn rows_where(frame: &Frame, wanted: impl Fn([u8; 4]) -> bool) -> Option<(u32, u32)> {
+    let rows: Vec<u32> = (0..frame.height())
+        .filter(|y| (0..frame.width()).any(|x| frame.pixel(x, *y).is_some_and(&wanted)))
+        .collect();
+    Some((*rows.first()?, *rows.last()?))
+}
+
+// A line of the text over a letter: the line's first and last rows
+// of pixels, and the letter's.
+#[derive(Clone, Copy, Debug)]
+struct Lined {
+    line: (u32, u32),
+    letter: (u32, u32),
+}
+
+// A black `x` alone, and with a red line of `kind` over it. None
+// where there is no GPU to draw on.
+fn an_x_with_a_line(scale: Scale, kind: FillKind) -> Option<(Frame, Frame, CellPixels)> {
+    let line = on_the_cell(kind, RED_INK).over_text();
+    let (alone, cell) = character_with(scale, ('x', BLACK), Vec::new())?;
+    let (lined, _) = character_with(scale, ('x', BLACK), vec![line])?;
+    Some((alone, lined, cell))
+}
+
+// The line is whole rows of red from side to side of its cell, and
+// every other pixel is as the letter alone left it.
+fn read(alone: &Frame, lined: &Frame, cell: CellPixels) -> Lined {
+    let line = rows_where(lined, |pixel| pixel == RED).expect("the line is drawn");
+    for y in 0..lined.height() {
+        for x in 0..lined.width() {
+            if cell.holds(x, y) && (line.0..=line.1).contains(&y) {
+                assert_eq!(lined.pixel(x, y), Some(RED), "{x}, {y}");
+            } else {
+                assert_eq!(lined.pixel(x, y), alone.pixel(x, y), "{x}, {y}");
+            }
+        }
+    }
+    let letter = rows_where(alone, |pixel| pixel != WHITE).expect("the letter is drawn");
+    Lined { line, letter }
+}
+
+// Whole rows of pixels from side to side of its cell, as thick as
+// asked, inside the cell and clear of the letter's feet: a line
+// under a word is not the foot of its letters.
+#[test]
+fn a_line_under_the_text_is_below_a_letter_s_feet_and_inside_its_cell() {
+    for scale in SCALES {
+        let under = FillKind::UnderText {
+            thickness: HAIRLINE,
+        };
+        let Some((alone, lined, cell)) = an_x_with_a_line(scale, under) else {
+            return;
+        };
+        let Lined {
+            line: (top, last),
+            letter: (_, feet),
+        } = read(&alone, &lined, cell);
+        assert_eq!(last - top + 1, pixels_thick(HAIRLINE, scale), "{scale:?}");
+        assert!(
+            top > feet,
+            "{scale:?}: the line at {top}, the feet at {feet}"
+        );
+        assert!(last < cell.bottom, "{scale:?}: {last} in {cell:?}");
+    }
+}
+
+// Across the letter and near its middle: an `x` is as tall as the
+// small letters are, and the line is no more than a fifth of its
+// height from half way up it.
+#[test]
+fn a_line_through_the_text_crosses_the_middle_of_a_small_letter() {
+    for scale in SCALES {
+        let through = FillKind::ThroughText {
+            thickness: HAIRLINE,
+        };
+        let Some((alone, lined, cell)) = an_x_with_a_line(scale, through) else {
+            return;
+        };
+        let Lined {
+            line: (top, last),
+            letter: (head, feet),
+        } = read(&alone, &lined, cell);
+        assert_eq!(last - top + 1, pixels_thick(HAIRLINE, scale), "{scale:?}");
+        assert!(
+            top > head && last < feet,
+            "{scale:?}: {top} to {last} in {head} to {feet}"
+        );
+        let off = (top + last).abs_diff(head + feet);
+        assert!(
+            off * 5 <= (feet - head) * 2,
+            "{scale:?}: the line {top} to {last}, the letter {head} to {feet}"
+        );
+    }
 }
 
 // A full block is every pixel of its cell: a line over it is seen on

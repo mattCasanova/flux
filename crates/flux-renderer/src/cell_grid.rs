@@ -7,7 +7,7 @@ use flux_math::num::f32_from_u32;
 use flux_math::{PixelSize, Point, Scale};
 
 use crate::atlas::Uv;
-use crate::cell_fill::areas;
+use crate::cell_fill::{TextIn, areas};
 use crate::cell_glyphs::Look;
 use crate::clip::Clipped;
 use crate::quad::{PixelRect, Quad, Shape};
@@ -86,12 +86,16 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
     let scale = to.scale;
     let pixels = to.cells.pixels(to.glyphs, grid.size, scale);
     let cells = Grid::new(grid.origin, pixels, scale);
+    let text = TextIn {
+        baseline: to.glyphs.mono_baseline(grid.size, scale),
+        size: scale.pixels(grid.size),
+    };
     let white = to.atlas.white();
     let quads = |fill: &Fill| {
         let (kind, color) = (fill.kind, fill.color);
         let span = cells.span(fill.row, &fill.columns);
         span.into_iter()
-            .flat_map(move |span| areas(span, kind, scale))
+            .flat_map(move |span| areas(span, kind, text, scale))
             .map(move |area| solid(area, color, white))
     };
     let under = grid.fills.iter().filter(|fill| !fill.over_text);

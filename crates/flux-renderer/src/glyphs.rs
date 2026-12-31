@@ -275,7 +275,7 @@ impl Glyphs {
     // another font (Menlo has no Chinese) would stand a pixel or two
     // off the letters beside it. None where no font shaped the
     // letter, which the cell's measuring says.
-    fn mono_baseline(&mut self, size: f32, scale: Scale) -> Option<f32> {
+    pub(crate) fn mono_baseline(&mut self, size: f32, scale: Scale) -> Option<f32> {
         let asked = scale.pixels(size).to_bits();
         let kept = self.mono_baseline;
         if let Some((_, baseline)) = kept.iter().flatten().find(|(was, _)| *was == asked) {

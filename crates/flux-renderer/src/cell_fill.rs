@@ -1,7 +1,19 @@
 use flux_drawlist::FillKind;
 use flux_math::Scale;
 
+use crate::constants::THROUGH_ABOVE_THE_BASELINE;
 use crate::quad::PixelRect;
+
+// Where the text of a grid's cells stands, in pixels: how far below
+// a cell's top its letters' feet are, and how large its font is.
+// No baseline where no font shaped a letter, which the cell's
+// measuring has said: a line of the text is then put by the cell
+// alone, at its foot or across its middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TextIn {
+    pub(crate) baseline: Option<f32>,
+    pub(crate) size: f32,
+}
 
 // A line's thickness in pixels: what its view asked for in points,
 // to the nearest whole pixel and one at least, so no line is part
@@ -19,6 +31,7 @@ const fn whole_pixels_thick(thickness: f32, scale: Scale) -> f32 {
 pub(crate) fn areas(
     span: PixelRect,
     kind: FillKind,
+    text: TextIn,
     scale: Scale,
 ) -> impl Iterator<Item = PixelRect> {
     let parts = match kind {
@@ -44,8 +57,41 @@ pub(crate) fn areas(
         FillKind::Border { thickness } => {
             border(span, whole_pixels_thick(thickness, scale)).map(Some)
         }
+        // Its own thickness clear of the letters' feet, so a line
+        // and an `_` are two things.
+        FillKind::UnderText { thickness } => {
+            let thick = whole_pixels_thick(thickness, scale);
+            let top = text.baseline.map_or(span.bottom - thick, |baseline| {
+                span.top + baseline.round() + thick
+            });
+            [Some(line(span, top, thick)), None, None, None]
+        }
+        FillKind::ThroughText { thickness } => {
+            let thick = whole_pixels_thick(thickness, scale);
+            let middle = text.baseline.map_or_else(
+                || span.top.midpoint(span.bottom),
+                |baseline| {
+                    text.size
+                        .mul_add(-THROUGH_ABOVE_THE_BASELINE, span.top + baseline)
+                },
+            );
+            let top = (middle - thick / 2.0).round();
+            [Some(line(span, top, thick)), None, None, None]
+        }
     };
     parts.into_iter().flatten().filter(|part| part.has_pixels())
+}
+
+// A line from side to side, its top `top` and `thick` pixels of it:
+// moved up where it would leave its cells at the foot, and cut where
+// it is thicker than they are tall.
+fn line(span: PixelRect, top: f32, thick: f32) -> PixelRect {
+    let top = top.min(span.bottom - thick).max(span.top);
+    PixelRect {
+        top,
+        bottom: (top + thick).min(span.bottom),
+        ..span
+    }
 }
 
 // The top and the foot from side to side, and the left and the
@@ -80,7 +126,7 @@ mod tests {
     use flux_drawlist::FillKind;
     use flux_math::Scale;
 
-    use super::areas;
+    use super::{TextIn, areas};
     use crate::quad::PixelRect;
 
     const fn rect(left: f32, top: f32, right: f32, bottom: f32) -> PixelRect {
@@ -95,8 +141,81 @@ mod tests {
     // One cell of 8 by 17 pixels, its corner at 100, 200.
     const CELL: PixelRect = rect(100.0, 200.0, 108.0, 217.0);
 
+    // Letters 13 pixels tall that stand 13 pixels below the cell's
+    // top, as Menlo's do in this cell.
+    const TEXT: TextIn = TextIn {
+        baseline: Some(13.0),
+        size: 13.0,
+    };
+    const NO_FONT: TextIn = TextIn {
+        baseline: None,
+        size: 13.0,
+    };
+
     fn parts(span: PixelRect, kind: FillKind, scale: f32) -> Vec<PixelRect> {
-        areas(span, kind, Scale(scale)).collect()
+        areas(span, kind, TEXT, Scale(scale)).collect()
+    }
+
+    // A pixel clear of the letters' feet, and across the middle of
+    // the small letters, a little under a third of the font's size
+    // above the feet.
+    #[test]
+    fn a_line_of_the_text_is_put_by_where_its_letters_stand() {
+        let under = FillKind::UnderText { thickness: 1.0 };
+        assert_eq!(parts(CELL, under, 1.0), [rect(100.0, 214.0, 108.0, 215.0)]);
+        let through = FillKind::ThroughText { thickness: 1.0 };
+        assert_eq!(
+            parts(CELL, through, 1.0),
+            [rect(100.0, 209.0, 108.0, 210.0)]
+        );
+        let ten_cells = rect(100.0, 200.0, 180.0, 217.0);
+        assert_eq!(
+            parts(ten_cells, under, 1.0),
+            [rect(100.0, 214.0, 180.0, 215.0)]
+        );
+    }
+
+    // With no font to say where a letter stands, the cell's foot
+    // and its middle.
+    #[test]
+    fn with_no_baseline_a_line_of_the_text_is_put_by_its_cell() {
+        let under = FillKind::UnderText { thickness: 2.0 };
+        let through = FillKind::ThroughText { thickness: 1.0 };
+        let by_cell = |kind| areas(CELL, kind, NO_FONT, Scale(1.0)).collect::<Vec<_>>();
+        assert_eq!(by_cell(under), [rect(100.0, 215.0, 108.0, 217.0)]);
+        assert_eq!(by_cell(through), [rect(100.0, 208.0, 108.0, 209.0)]);
+    }
+
+    // Letters that stand at the very foot of their cell leave no
+    // room under them: the line is the cell's last pixels then, and
+    // never under the cell. Nor is any line above it.
+    #[test]
+    fn a_line_of_the_text_stays_inside_its_cells() {
+        let low = TextIn {
+            baseline: Some(17.0),
+            size: 13.0,
+        };
+        for thickness in [1.0, 2.0, 500.0] {
+            let under = FillKind::UnderText { thickness };
+            let got: Vec<_> = areas(CELL, under, low, Scale(1.0)).collect();
+            let thick = thickness.min(17.0);
+            assert_eq!(
+                got,
+                [rect(100.0, 217.0 - thick, 108.0, 217.0)],
+                "{thickness}"
+            );
+        }
+        let high = TextIn {
+            baseline: Some(-40.0),
+            size: 13.0,
+        };
+        for kind in [
+            FillKind::UnderText { thickness: 1.0 },
+            FillKind::ThroughText { thickness: 1.0 },
+        ] {
+            let got: Vec<_> = areas(CELL, kind, high, Scale(1.0)).collect();
+            assert_eq!(got, [rect(100.0, 200.0, 108.0, 201.0)], "{kind:?}");
+        }
     }
 
     #[test]

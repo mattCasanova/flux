@@ -2,7 +2,8 @@ use flux_drawlist::{CellGrid, CellRow, DrawList};
 use flux_math::{Point, Rect};
 use flux_paneframe::{Command, Run, Stuck};
 
-use super::{PaneView, drawn_cells, fills, looks_of};
+use super::row_fills::{fills, line_thick};
+use super::{PaneView, drawn_cells, looks_of};
 use crate::block_header::BlockHeader;
 use crate::constants::LINE;
 use crate::look::Looks;
@@ -69,7 +70,7 @@ pub(super) fn draw(pane: PaneView<'_>, bounds: Rect, context: Context<'_>, list:
                 row: 0,
                 cells: drawn_cells(written, &shown),
             }],
-            fills: fills(0, &shown),
+            fills: fills(0, &shown, line_thick(context.text.cell(font))),
         });
     }
     if lift.is_none() {

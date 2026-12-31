@@ -1,5 +1,6 @@
 mod blocks;
 mod picked;
+mod row_fills;
 mod scroll_bar;
 mod stuck;
 
@@ -13,6 +14,7 @@ use flux_font::CellSize;
 use flux_math::num::floor_u16;
 use flux_math::{GridSize, PaneHeights, Point, Rect, RowPart, RowsTall, Size};
 use flux_paneframe::{PaneFrame, RowRun};
+use row_fills::{fills, line_thick};
 
 use crate::block_header::BlockHeader;
 use crate::constants::{
@@ -100,6 +102,7 @@ impl<'a> PaneView<'a> {
         let looks = Looks::new(context);
         let font = context.terminal.font().size;
         let one_cell = context.text.cell(font);
+        let text_line = line_thick(one_cell);
         let box_has_the_keys = self.input_box.is_some_and(|shown| shown.has_keys);
         let cursor = DrawnCursor::of(
             self.frame,
@@ -136,7 +139,7 @@ impl<'a> PaneView<'a> {
                 if !cells.is_empty() {
                     grid.rows.push(CellRow { row, cells });
                 }
-                grid.fills.extend(fills(row, &shown));
+                grid.fills.extend(fills(row, &shown, text_line));
                 let selected = self.frame.selected_on(index);
                 let selected = selected.map(|taken| taken.start..taken.end.min(columns));
                 let mark = context.theme.ui.selection;
@@ -295,28 +298,6 @@ fn drawn(column: u16, cell: Written, look: Look) -> Option<Drawn> {
     })
 }
 
-// A row's fills, from how its cells look, the first of them in
-// column 0: one fill for each run of cells side by side with the
-// same color behind them, and none where a cell stands on the
-// pane's own. So a status line across the screen is one fill, and
-// an empty row none. A cell joins the fill before it only where
-// that fill ends at the cell and is its color.
-fn fills(row: u16, looks: &[Look]) -> Vec<Fill> {
-    let mut fills: Vec<Fill> = Vec::new();
-    for (column, look) in (0..).zip(looks) {
-        let Some(color) = look.background else {
-            continue;
-        };
-        match fills.last_mut() {
-            Some(run) if run.columns.end == column && run.color == color => {
-                run.columns.end = column + 1;
-            }
-            _ => fills.push(Fill::new(row, column..column + 1, color)),
-        }
-    }
-    fills
-}
-
 impl View for PaneView<'_> {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let grids = self.grids(bounds, context);
@@ -344,80 +325,11 @@ impl View for PaneView<'_> {
 
 #[cfg(test)]
 mod tests {
-    use flux_color::Color;
-    use flux_drawlist::Fill;
-    use flux_font::{CellSize, Slant, Weight};
+    use flux_font::CellSize;
     use flux_math::{GridSize, Point, Rect, Size};
 
-    use super::{fills, floor, grid_size};
+    use super::{floor, grid_size};
     use crate::input_box::points_tall;
-    use crate::look::Look;
-
-    const RED: Color = Color::from_rgb(200, 0, 0);
-    const BLUE: Color = Color::from_rgb(0, 0, 200);
-
-    fn on(background: Option<Color>) -> Look {
-        Look {
-            text: None,
-            background,
-            weight: Weight::Regular,
-            slant: Slant::Upright,
-        }
-    }
-
-    fn behind<const N: usize>(row: [Option<Color>; N]) -> [Look; N] {
-        row.map(on)
-    }
-
-    #[test]
-    fn a_row_with_nothing_behind_its_cells_has_no_fill() {
-        assert_eq!(fills(3, &[]), []);
-        assert_eq!(fills(3, &behind([None; 5])), []);
-    }
-
-    #[test]
-    fn cells_side_by_side_with_one_color_behind_them_are_one_fill_in_their_row() {
-        let bar = behind([Some(RED); 80]);
-        assert_eq!(fills(23, &bar), [Fill::new(23, 0..80, RED)]);
-        let part = behind([None, None, Some(RED), Some(RED), Some(RED), None]);
-        assert_eq!(fills(0, &part), [Fill::new(0, 2..5, RED)]);
-        let last = behind([None, Some(BLUE)]);
-        assert_eq!(fills(7, &last), [Fill::new(7, 1..2, BLUE)]);
-    }
-
-    #[test]
-    fn a_fill_ends_at_a_gap_or_at_another_color_and_the_next_begins_at_its_own_cell() {
-        let (red, blue) = (Some(RED), Some(BLUE));
-        let row = behind([red, red, None, red, blue, blue, None, None, blue, red]);
-        assert_eq!(
-            fills(1, &row),
-            [
-                Fill::new(1, 0..2, RED),
-                Fill::new(1, 3..4, RED),
-                Fill::new(1, 4..6, BLUE),
-                Fill::new(1, 8..9, BLUE),
-                Fill::new(1, 9..10, RED),
-            ]
-        );
-    }
-
-    // Only what is behind a cell says where a fill ends.
-    #[test]
-    fn cells_that_differ_in_their_text_alone_share_a_fill() {
-        let row = [
-            Look {
-                text: Some(BLUE),
-                weight: Weight::Bold,
-                ..on(Some(RED))
-            },
-            on(Some(RED)),
-            Look {
-                slant: Slant::Italic,
-                ..on(Some(RED))
-            },
-        ];
-        assert_eq!(fills(0, &row), [Fill::new(0, 0..3, RED)]);
-    }
 
     const CELL: CellSize = CellSize {
         width: 8.0,

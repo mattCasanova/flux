@@ -55,6 +55,10 @@ pub(crate) const FALLBACK_ADVANCE: f32 = 0.6;
 // a zoom or a second screen of another scale adds a third for a
 // moment.
 pub(crate) const CELLS_KEPT: usize = 4;
+// How far above the letters' feet a line through the text is, as a
+// share of the font's size: the middle of the small letters, which
+// are about half the font's size tall and a little more.
+pub(crate) const THROUGH_ABOVE_THE_BASELINE: f32 = 0.28;
 // The most parts one character drawn by rule is made of: `╬`, two
 // strokes on each of its four arms.
 pub(crate) const MOST_RULED_PARTS: usize = 8;

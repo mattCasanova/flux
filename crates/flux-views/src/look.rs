@@ -10,13 +10,18 @@ use crate::view::Context;
 // How one cell of a terminal is drawn: what a program asked for,
 // answered by the theme and the settings. `text` is none where no
 // character is drawn (a space, or hidden text), and `background` is
-// none where the cell stands on the pane's own.
+// none where the cell stands on the pane's own. The line under its
+// text and the one through it are each in the text's color, and are
+// drawn on a space as on a letter: a line runs across the gaps
+// between words.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Look {
     pub(crate) text: Option<Color>,
     pub(crate) background: Option<Color>,
     pub(crate) weight: Weight,
     pub(crate) slant: Slant,
+    pub(crate) under: Option<Color>,
+    pub(crate) through: Option<Color>,
 }
 
 // What answers: the theme's colors, and the settings' style of the
@@ -66,6 +71,9 @@ impl<'a> Looks<'a> {
             background: behind,
             weight,
             slant,
+            // Of whichever kind, a straight line for now.
+            under: cell.underline().map(|_| ink),
+            through: cell.has(Mark::Struck).then_some(ink),
         }
     }
 
@@ -82,10 +90,14 @@ impl<'a> Looks<'a> {
     // the theme keeps for text on the cursor (`cursor_text`, the
     // background's unless a theme says otherwise), so it shows on
     // the block. What is behind the cell is left as it is: the
-    // block is drawn over it. The old Flux's rule.
+    // block is drawn over it. The old Flux's rule. The lines of its
+    // text are text, and take that color with it.
     pub(crate) fn under_a_block(self, look: Look) -> Look {
+        let on_it = |_| self.theme.ui.cursor_text;
         Look {
-            text: look.text.map(|_| self.theme.ui.cursor_text),
+            text: look.text.map(on_it),
+            under: look.under.map(on_it),
+            through: look.through.map(on_it),
             ..look
         }
     }
@@ -154,7 +166,7 @@ fn dimmed(text: Color, behind: Color) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use flux_cells::{Ansi, Cell as Written, CellColor, Mark};
+    use flux_cells::{Ansi, Cell as Written, CellColor, Mark, Underline};
     use flux_color::Color;
     use flux_font::{Font, Slant, Weight};
     use flux_testscene::{TERMINAL_FONT, default_theme};
@@ -404,6 +416,47 @@ mod tests {
         }
     }
 
+    // A line is text: in the color the letters are drawn in, after
+    // a swap and a dimming, and under a space or hidden text too,
+    // where no letter is drawn.
+    #[test]
+    fn a_line_under_the_text_or_through_it_is_in_the_color_its_text_is_drawn_in() {
+        let of = |cell: Written| look(cell, true, TERMINAL_FONT);
+        let plain = of(Written::new('a'));
+        assert_eq!((plain.under, plain.through), (None, None));
+        for kind in Underline::ALL {
+            for cell in [
+                Written::new('a'),
+                Written::new('a').with_foreground(RED),
+                Written::new('a').with_foreground(RED).with(Mark::Inverse),
+                Written::new('a').with_foreground(RED).with(Mark::Dim),
+                Written::new('a').with_background(ORANGE).with(Mark::Bold),
+            ] {
+                let lined = of(cell.with_underline(kind).with(Mark::Struck));
+                assert_eq!(lined.under, lined.text, "{kind:?}, {cell:?}");
+                assert_eq!(lined.through, lined.text, "{kind:?}, {cell:?}");
+                assert!(lined.text.is_some());
+                assert_eq!(lined.background, of(cell).background, "{kind:?}");
+            }
+        }
+        let gap = of(Written::BLANK
+            .with_foreground(RED)
+            .with_underline(Underline::Single));
+        assert_eq!(
+            (gap.text, gap.under, gap.through),
+            (None, Some(sixteen(1)), None)
+        );
+        let struck = of(Written::BLANK.with(Mark::Struck));
+        assert_eq!(
+            (struck.text, struck.under, struck.through),
+            (None, None, Some(TEXT))
+        );
+        let hidden = of(Written::new('a')
+            .with(Mark::Hidden)
+            .with_underline(Underline::Curly));
+        assert_eq!((hidden.text, hidden.under), (None, Some(TEXT)));
+    }
+
     // Told from every color a cell can have of its own.
     const ON_THE_CURSOR: Color = Color::from_rgb(1, 2, 3);
 
@@ -433,6 +486,16 @@ mod tests {
                 "{cell:?}"
             );
         }
+        let lined = looks.of(letter.with_underline(Underline::Single).with(Mark::Struck));
+        assert_eq!(
+            looks.under_a_block(lined),
+            Look {
+                text: Some(ON_THE_CURSOR),
+                under: Some(ON_THE_CURSOR),
+                through: Some(ON_THE_CURSOR),
+                ..lined
+            }
+        );
         for nothing_drawn in [
             Written::BLANK,
             Written::BLANK.with_background(RED),

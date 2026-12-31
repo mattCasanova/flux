@@ -116,6 +116,11 @@ pub(crate) const COMPOSING_MARKED_LINE: f32 = 2.0;
 // is as thick.
 pub(crate) const CURSOR_LINE_PER_CELL: f32 = 0.12;
 pub(crate) const CURSOR_LINE_LEAST: f32 = 2.0;
+// A line under a terminal's text or through it, as a program asked
+// for it: this share of the cell's height, a point at the sizes a
+// person reads at, and never under a point.
+pub(crate) const TEXT_LINE_PER_CELL: f32 = 0.06;
+pub(crate) const TEXT_LINE_LEAST: f32 = 1.0;
 // A side of the border drawn where nobody is typing: a hairline, as
 // the lines between panes are.
 pub(crate) const CURSOR_BORDER: f32 = 1.0;
