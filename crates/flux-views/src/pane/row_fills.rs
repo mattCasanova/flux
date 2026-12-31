@@ -25,45 +25,43 @@ pub(super) fn line_thick(cell: CellSize) -> f32 {
 // cursor as the text does.
 pub(super) fn fills(row: u16, looks: &[Look], line: f32) -> Vec<Fill> {
     let mut fills = Vec::new();
-    runs(&mut fills, row, looks, |look| look.background, |fill| fill);
-    let under = FillKind::UnderText { thickness: line };
-    runs(
-        &mut fills,
-        row,
-        looks,
-        |look| look.under,
-        |fill| fill.of_kind(under).over_text(),
-    );
-    let through = FillKind::ThroughText { thickness: line };
-    runs(
-        &mut fills,
-        row,
-        looks,
-        |look| look.through,
-        |fill| fill.of_kind(through).over_text(),
-    );
+    runs(&mut fills, (row, looks), false, |look| {
+        Some((look.background?, FillKind::Whole))
+    });
+    runs(&mut fills, (row, looks), true, |look| {
+        let (style, color) = look.under?;
+        let thickness = line;
+        Some((color, FillKind::UnderText { thickness, style }))
+    });
+    runs(&mut fills, (row, looks), true, |look| {
+        Some((look.through?, FillKind::ThroughText { thickness: line }))
+    });
     fills
 }
 
 // One pass over the row for one thing its cells may have, added
-// after what is there: a run joins only a run of its own pass.
+// after what is there: a run joins only a run of its own pass, and
+// ends where the color or the kind of fill changes, so a dotted
+// line is not carried on under text that asked for a whole one.
 fn runs(
     fills: &mut Vec<Fill>,
-    row: u16,
-    looks: &[Look],
-    color: impl Fn(&Look) -> Option<Color>,
-    made: impl Fn(Fill) -> Fill,
+    (row, looks): (u16, &[Look]),
+    over_text: bool,
+    part: impl Fn(&Look) -> Option<(Color, FillKind)>,
 ) {
     let before = fills.len();
     for (column, look) in (0..).zip(looks) {
-        let Some(color) = color(look) else {
+        let Some((color, kind)) = part(look) else {
             continue;
         };
         match fills.get_mut(before..).and_then(<[Fill]>::last_mut) {
-            Some(run) if run.columns.end == column && run.color == color => {
+            Some(run) if run.columns.end == column && run.color == color && run.kind == kind => {
                 run.columns.end = column + 1;
             }
-            _ => fills.push(made(Fill::new(row, column..column + 1, color))),
+            _ => {
+                let fill = Fill::new(row, column..column + 1, color).of_kind(kind);
+                fills.push(if over_text { fill.over_text() } else { fill });
+            }
         }
     }
 }
@@ -71,7 +69,7 @@ fn runs(
 #[cfg(test)]
 mod tests {
     use flux_color::Color;
-    use flux_drawlist::{Fill, FillKind};
+    use flux_drawlist::{Fill, FillKind, LineStyle};
     use flux_font::{CellSize, Slant, Weight};
 
     use super::{fills, line_thick};
@@ -80,7 +78,10 @@ mod tests {
     const RED: Color = Color::from_rgb(200, 0, 0);
     const BLUE: Color = Color::from_rgb(0, 0, 200);
     const LINE: f32 = 1.5;
-    const UNDER: FillKind = FillKind::UnderText { thickness: LINE };
+    const UNDER: FillKind = FillKind::UnderText {
+        thickness: LINE,
+        style: LineStyle::Solid,
+    };
     const THROUGH: FillKind = FillKind::ThroughText { thickness: LINE };
 
     fn on(background: Option<Color>) -> Look {
@@ -100,7 +101,7 @@ mod tests {
 
     fn lined(under: Option<Color>, through: Option<Color>) -> Look {
         Look {
-            under,
+            under: under.map(|color| (LineStyle::Solid, color)),
             through,
             ..on(None)
         }
@@ -201,7 +202,7 @@ mod tests {
     #[test]
     fn a_cell_with_a_color_behind_it_and_both_lines_has_a_fill_for_each() {
         let both = Look {
-            under: Some(RED),
+            under: Some((LineStyle::Solid, RED)),
             through: Some(RED),
             ..on(Some(RED))
         };
@@ -211,6 +212,39 @@ mod tests {
                 Fill::new(0, 0..2, RED),
                 under(0, 0..2, RED),
                 through(0, 0..2, RED),
+            ]
+        );
+    }
+
+    // One color under all five cells: the line still ends where
+    // its kind does.
+    #[test]
+    fn a_line_under_the_text_ends_where_its_kind_changes() {
+        let of = |style| Look {
+            under: Some((style, RED)),
+            ..on(None)
+        };
+        let row = [
+            of(LineStyle::Solid),
+            of(LineStyle::Solid),
+            of(LineStyle::Dotted),
+            of(LineStyle::Dotted),
+            of(LineStyle::Double),
+        ];
+        let over = |columns, style| {
+            Fill::new(0, columns, RED)
+                .of_kind(FillKind::UnderText {
+                    thickness: LINE,
+                    style,
+                })
+                .over_text()
+        };
+        assert_eq!(
+            fills(0, &row, LINE),
+            [
+                over(0..2, LineStyle::Solid),
+                over(2..4, LineStyle::Dotted),
+                over(4..5, LineStyle::Double),
             ]
         );
     }

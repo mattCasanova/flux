@@ -1,6 +1,6 @@
 use flux_cells::{Ansi, Cell as Written, CellKind, Cursor, CursorShape, Mark, Row, Underline};
 use flux_color::Color;
-use flux_drawlist::{CellGrid, DrawList, Fill, FillKind, Item};
+use flux_drawlist::{CellGrid, DrawList, Fill, FillKind, Item, LineStyle};
 use flux_font::CellSize;
 use flux_math::{GridSize, Padding, Rect};
 use flux_mux::{Axis, PaneId, Tab};
@@ -256,7 +256,7 @@ fn a_cursor_s_line_grows_with_the_cell_and_is_never_under_two_points() {
             FillKind::Foot { thickness }
             | FillKind::LeftEdge { thickness }
             | FillKind::Border { thickness }
-            | FillKind::UnderText { thickness }
+            | FillKind::UnderText { thickness, .. }
             | FillKind::ThroughText { thickness } => thickness,
             FillKind::Whole => panic!("a block has no line"),
         };
@@ -428,9 +428,12 @@ fn a_program_s_lines_under_its_text_and_through_it_are_fills_over_the_text_in_it
     ]);
     let given = showing(PaneFrame::new(SCREEN, vec![row]).with_cursor(Cursor::at(1, 0)));
     let (red, on_the_block) = (given.theme.indexed(1), given.theme.ui.cursor_text);
-    let under = |columns: std::ops::Range<u16>, color| {
+    let under = |columns: std::ops::Range<u16>, color, style| {
         Fill::new(0, columns, color)
-            .of_kind(FillKind::UnderText { thickness: 1.0 })
+            .of_kind(FillKind::UnderText {
+                thickness: 1.0,
+                style,
+            })
             .over_text()
     };
     let through = Fill::new(0, 4..5, given.theme.foreground)
@@ -439,9 +442,9 @@ fn a_program_s_lines_under_its_text_and_through_it_are_fills_over_the_text_in_it
     assert_eq!(
         fills(&given),
         [
-            under(0..1, red),
-            under(1..2, on_the_block),
-            under(2..3, red),
+            under(0..1, red, LineStyle::Solid),
+            under(1..2, on_the_block, LineStyle::Solid),
+            under(2..3, red, LineStyle::Double),
             through,
             block(&given, 1, 0),
         ]

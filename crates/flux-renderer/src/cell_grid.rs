@@ -89,6 +89,8 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
     let text = TextIn {
         baseline: to.glyphs.mono_baseline(grid.size, scale),
         size: scale.pixels(grid.size),
+        left: cells.left,
+        cell_width: cells.cell_width,
     };
     let white = to.atlas.white();
     let quads = |fill: &Fill| {

@@ -1,6 +1,6 @@
 use flux_color::Color;
-use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Fill, FillKind};
-use flux_math::num::{f32_from_u32, whole_pixels};
+use flux_drawlist::{Cell, CellGrid, CellRow, DrawList, Fill, FillKind, LineStyle};
+use flux_math::num::{f32_from_u32, usize_from_u32, whole_pixels};
 use flux_math::{PixelSize, Point, Rect, Scale};
 use flux_renderer::Frame;
 
@@ -346,6 +346,7 @@ fn a_line_under_the_text_is_below_a_letter_s_feet_and_inside_its_cell() {
     for scale in SCALES {
         let under = FillKind::UnderText {
             thickness: HAIRLINE,
+            style: LineStyle::Solid,
         };
         let Some((alone, lined, cell)) = an_x_with_a_line(scale, under) else {
             return;
@@ -360,6 +361,73 @@ fn a_line_under_the_text_is_below_a_letter_s_feet_and_inside_its_cell() {
             "{scale:?}: the line at {top}, the feet at {feet}"
         );
         assert!(last < cell.bottom, "{scale:?}: {last} in {cell:?}");
+    }
+}
+
+// The rows and the columns of the frame with a red pixel in them.
+fn red_rows_and_columns(frame: &Frame) -> (Vec<u32>, Vec<u32>) {
+    let is_red = |x: u32, y: u32| frame.pixel(x, y) == Some(RED);
+    let rows = (0..frame.height())
+        .filter(|y| (0..frame.width()).any(|x| is_red(x, *y)))
+        .collect();
+    let columns = (0..frame.width())
+        .filter(|x| (0..frame.height()).any(|y| is_red(*x, y)))
+        .collect();
+    (rows, columns)
+}
+
+// Each kind of line under the text on one cell, as pixels: a double
+// one is two bands of rows with as many clear rows between them, a
+// dotted one squares on every other step of its thickness from the
+// grid's left edge, and a dashed one the first half of the cell.
+#[test]
+fn a_double_a_dotted_and_a_dashed_line_are_each_their_own_pixels() {
+    for scale in SCALES {
+        let thick = pixels_thick(HAIRLINE, scale);
+        let of = |style| {
+            let kind = FillKind::UnderText {
+                thickness: HAIRLINE,
+                style,
+            };
+            drawn(scale, kind, RED_INK).map(|(frame, cell)| (red_rows_and_columns(&frame), cell))
+        };
+        let (Some(((solid, across), cell)), Some(((double, _), _))) =
+            (of(LineStyle::Solid), of(LineStyle::Double))
+        else {
+            return;
+        };
+        let whole: Vec<u32> = (cell.left..cell.right).collect();
+        assert_eq!(across, whole, "{scale:?}: a whole line, from side to side");
+        assert_eq!(
+            double.len(),
+            usize_from_u32(thick * 2),
+            "{scale:?}: {double:?}"
+        );
+        let (first, last) = (double[0], double[double.len() - 1]);
+        assert_eq!(last - first + 1, thick * 3, "{scale:?}: {double:?}");
+        assert!(last < cell.bottom, "{scale:?}: {double:?} in {cell:?}");
+
+        let Some(((rows, dots), _)) = of(LineStyle::Dotted) else {
+            return;
+        };
+        assert_eq!(
+            rows.len(),
+            solid.len(),
+            "{scale:?}: as thick as a whole line"
+        );
+        let wanted: Vec<u32> = whole
+            .iter()
+            .copied()
+            .filter(|x| ((x - NEAREST) / thick).is_multiple_of(2))
+            .collect();
+        assert_eq!(dots, wanted, "{scale:?}");
+
+        let Some(((_, dashes), _)) = of(LineStyle::Dashed) else {
+            return;
+        };
+        let half = (cell.right - cell.left).div_ceil(2);
+        let first_half: Vec<u32> = (cell.left..cell.left + half).collect();
+        assert_eq!(dashes, first_half, "{scale:?}");
     }
 }
 

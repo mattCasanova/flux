@@ -1,5 +1,6 @@
-use flux_cells::{Cell as Written, CellColor, Mark};
+use flux_cells::{Cell as Written, CellColor, Mark, Underline};
 use flux_color::Color;
+use flux_drawlist::LineStyle;
 use flux_font::{Slant, Weight};
 use flux_theme::Theme;
 
@@ -20,7 +21,7 @@ pub(crate) struct Look {
     pub(crate) background: Option<Color>,
     pub(crate) weight: Weight,
     pub(crate) slant: Slant,
-    pub(crate) under: Option<Color>,
+    pub(crate) under: Option<(LineStyle, Color)>,
     pub(crate) through: Option<Color>,
 }
 
@@ -71,8 +72,7 @@ impl<'a> Looks<'a> {
             background: behind,
             weight,
             slant,
-            // Of whichever kind, a straight line for now.
-            under: cell.underline().map(|_| ink),
+            under: cell.underline().map(|kind| (line_style(kind), ink)),
             through: cell.has(Mark::Struck).then_some(ink),
         }
     }
@@ -96,7 +96,9 @@ impl<'a> Looks<'a> {
         let on_it = |_| self.theme.ui.cursor_text;
         Look {
             text: look.text.map(on_it),
-            under: look.under.map(on_it),
+            under: look
+                .under
+                .map(|(style, _)| (style, self.theme.ui.cursor_text)),
             through: look.through.map(on_it),
             ..look
         }
@@ -141,6 +143,17 @@ impl<'a> Looks<'a> {
     }
 }
 
+// A curly line is drawn straight until the renderer can draw a wave
+// (Flux issue 91).
+const fn line_style(kind: Underline) -> LineStyle {
+    match kind {
+        Underline::Single | Underline::Curly => LineStyle::Solid,
+        Underline::Double => LineStyle::Double,
+        Underline::Dotted => LineStyle::Dotted,
+        Underline::Dashed => LineStyle::Dashed,
+    }
+}
+
 // The bright one of the first eight colors. Any other color has
 // none.
 const fn brightened(asked: CellColor) -> CellColor {
@@ -168,6 +181,7 @@ fn dimmed(text: Color, behind: Color) -> Color {
 mod tests {
     use flux_cells::{Ansi, Cell as Written, CellColor, Mark, Underline};
     use flux_color::Color;
+    use flux_drawlist::LineStyle;
     use flux_font::{Font, Slant, Weight};
     use flux_testscene::{TERMINAL_FONT, default_theme};
     use flux_theme::Theme;
@@ -433,7 +447,11 @@ mod tests {
                 Written::new('a').with_background(ORANGE).with(Mark::Bold),
             ] {
                 let lined = of(cell.with_underline(kind).with(Mark::Struck));
-                assert_eq!(lined.under, lined.text, "{kind:?}, {cell:?}");
+                assert_eq!(
+                    lined.under.map(|(_, color)| color),
+                    lined.text,
+                    "{kind:?}, {cell:?}"
+                );
                 assert_eq!(lined.through, lined.text, "{kind:?}, {cell:?}");
                 assert!(lined.text.is_some());
                 assert_eq!(lined.background, of(cell).background, "{kind:?}");
@@ -444,7 +462,7 @@ mod tests {
             .with_underline(Underline::Single));
         assert_eq!(
             (gap.text, gap.under, gap.through),
-            (None, Some(sixteen(1)), None)
+            (None, Some((LineStyle::Solid, sixteen(1))), None)
         );
         let struck = of(Written::BLANK.with(Mark::Struck));
         assert_eq!(
@@ -454,7 +472,24 @@ mod tests {
         let hidden = of(Written::new('a')
             .with(Mark::Hidden)
             .with_underline(Underline::Curly));
-        assert_eq!((hidden.text, hidden.under), (None, Some(TEXT)));
+        assert_eq!(
+            (hidden.text, hidden.under),
+            (None, Some((LineStyle::Solid, TEXT)))
+        );
+    }
+
+    #[test]
+    fn each_kind_of_line_is_drawn_as_its_own_but_the_curly_one_which_is_straight() {
+        let drawn = |kind| {
+            look(Written::new('a').with_underline(kind), true, TERMINAL_FONT)
+                .under
+                .map(|(style, _)| style)
+        };
+        assert_eq!(drawn(Underline::Single), Some(LineStyle::Solid));
+        assert_eq!(drawn(Underline::Curly), Some(LineStyle::Solid));
+        assert_eq!(drawn(Underline::Double), Some(LineStyle::Double));
+        assert_eq!(drawn(Underline::Dotted), Some(LineStyle::Dotted));
+        assert_eq!(drawn(Underline::Dashed), Some(LineStyle::Dashed));
     }
 
     // Told from every color a cell can have of its own.
@@ -491,7 +526,7 @@ mod tests {
             looks.under_a_block(lined),
             Look {
                 text: Some(ON_THE_CURSOR),
-                under: Some(ON_THE_CURSOR),
+                under: Some((LineStyle::Solid, ON_THE_CURSOR)),
                 through: Some(ON_THE_CURSOR),
                 ..lined
             }

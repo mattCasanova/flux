@@ -119,8 +119,22 @@ pub enum FillKind {
     // A line under the text of its cells, and one through the
     // middle of its small letters. Where a letter's foot is in its
     // cell is the font's to say, and so the renderer's to find.
-    UnderText { thickness: f32 },
+    UnderText { thickness: f32, style: LineStyle },
     ThroughText { thickness: f32 },
+}
+
+// How a line under text is made. Its pieces are placed by the grid
+// and not by the fill, so two fills side by side on one row make
+// one line with no break in its beat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LineStyle {
+    Solid,
+    // Two, the second a line's thickness under the first.
+    Double,
+    // Squares a line's thickness wide, as far apart as they are wide.
+    Dotted,
+    // A piece to a cell, over its first half.
+    Dashed,
 }
 
 // A color on some cells of one row: a cell's background, a

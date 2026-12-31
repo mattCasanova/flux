@@ -1,18 +1,22 @@
-use flux_drawlist::FillKind;
+use flux_drawlist::{FillKind, LineStyle};
 use flux_math::Scale;
 
 use crate::constants::THROUGH_ABOVE_THE_BASELINE;
 use crate::quad::PixelRect;
 
-// Where the text of a grid's cells stands, in pixels: how far below
-// a cell's top its letters' feet are, and how large its font is.
-// No baseline where no font shaped a letter, which the cell's
-// measuring has said: a line of the text is then put by the cell
-// alone, at its foot or across its middle.
+// What of a grid places a line of its text, in pixels: how far below
+// a cell's top its letters' feet are and how large its font is, and
+// the grid's left edge and how wide a cell is, by which a line in
+// pieces keeps its beat from one fill to the next. No baseline where
+// no font shaped a letter, which the cell's measuring has said: a
+// line of the text is then put by the cell alone, at its foot or
+// across its middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TextIn {
     pub(crate) baseline: Option<f32>,
     pub(crate) size: f32,
+    pub(crate) left: f32,
+    pub(crate) cell_width: f32,
 }
 
 // A line's thickness in pixels: what its view asked for in points,
@@ -34,37 +38,23 @@ pub(crate) fn areas(
     text: TextIn,
     scale: Scale,
 ) -> impl Iterator<Item = PixelRect> {
-    let parts = match kind {
-        FillKind::Whole => [Some(span), None, None, None],
-        FillKind::Foot { thickness } => [
-            Some(PixelRect {
-                top: (span.bottom - whole_pixels_thick(thickness, scale)).max(span.top),
-                ..span
-            }),
-            None,
-            None,
-            None,
-        ],
-        FillKind::LeftEdge { thickness } => [
-            Some(PixelRect {
-                right: (span.left + whole_pixels_thick(thickness, scale)).min(span.right),
-                ..span
-            }),
-            None,
-            None,
-            None,
-        ],
-        FillKind::Border { thickness } => {
-            border(span, whole_pixels_thick(thickness, scale)).map(Some)
-        }
-        // Its own thickness clear of the letters' feet, so a line
-        // and an `_` are two things.
-        FillKind::UnderText { thickness } => {
-            let thick = whole_pixels_thick(thickness, scale);
-            let top = text.baseline.map_or(span.bottom - thick, |baseline| {
-                span.top + baseline.round() + thick
-            });
-            [Some(line(span, top, thick)), None, None, None]
+    let one = |part: PixelRect| ([Some(part), None, None, None], Pieces::NONE);
+    let (parts, pieces) = match kind {
+        FillKind::Whole => one(span),
+        FillKind::Foot { thickness } => one(PixelRect {
+            top: (span.bottom - whole_pixels_thick(thickness, scale)).max(span.top),
+            ..span
+        }),
+        FillKind::LeftEdge { thickness } => one(PixelRect {
+            right: (span.left + whole_pixels_thick(thickness, scale)).min(span.right),
+            ..span
+        }),
+        FillKind::Border { thickness } => (
+            border(span, whole_pixels_thick(thickness, scale)).map(Some),
+            Pieces::NONE,
+        ),
+        FillKind::UnderText { thickness, style } => {
+            under(span, whole_pixels_thick(thickness, scale), style, text)
         }
         FillKind::ThroughText { thickness } => {
             let thick = whole_pixels_thick(thickness, scale);
@@ -75,11 +65,106 @@ pub(crate) fn areas(
                         .mul_add(-THROUGH_ABOVE_THE_BASELINE, span.top + baseline)
                 },
             );
-            let top = (middle - thick / 2.0).round();
-            [Some(line(span, top, thick)), None, None, None]
+            one(line(span, (middle - thick / 2.0).round(), thick))
         }
     };
-    parts.into_iter().flatten().filter(|part| part.has_pixels())
+    parts
+        .into_iter()
+        .flatten()
+        .chain(pieces)
+        .filter(|part| part.has_pixels())
+}
+
+// A line under the text, `thick` pixels of it and its own thickness
+// clear of the letters' feet, so a line and an `_` are two things.
+fn under(
+    span: PixelRect,
+    thick: f32,
+    style: LineStyle,
+    text: TextIn,
+) -> ([Option<PixelRect>; 4], Pieces) {
+    let top = text.baseline.map_or(span.bottom - thick, |baseline| {
+        span.top + baseline.round() + thick
+    });
+    let band = line(span, top, thick);
+    match style {
+        LineStyle::Solid => ([Some(band), None, None, None], Pieces::NONE),
+        // Moved up together where the second would leave the cell,
+        // and one line where the cell has no room for two.
+        LineStyle::Double => {
+            let first = line(span, top.min(thick.mul_add(-3.0, span.bottom)), thick);
+            let second = line(span, thick.mul_add(2.0, first.top), thick);
+            let apart = span.bottom - span.top >= thick * 3.0;
+            (
+                [Some(first), apart.then_some(second), None, None],
+                Pieces::NONE,
+            )
+        }
+        LineStyle::Dotted => {
+            let beat = thick * 2.0;
+            let since = ((span.left - text.left) / beat).ceil();
+            (
+                [None; 4],
+                Pieces {
+                    band,
+                    next: since.mul_add(beat, text.left),
+                    wide: thick,
+                    beat,
+                },
+            )
+        }
+        LineStyle::Dashed => {
+            let beat = text.cell_width.max(1.0);
+            (
+                [None; 4],
+                Pieces {
+                    band,
+                    next: span.left,
+                    wide: (beat / 2.0).round().max(1.0),
+                    beat,
+                },
+            )
+        }
+    }
+}
+
+// A line in pieces: each `wide` pixels of the band, the next a beat
+// along, to the band's right edge, where the last is cut.
+#[derive(Clone, Debug)]
+struct Pieces {
+    band: PixelRect,
+    next: f32,
+    wide: f32,
+    beat: f32,
+}
+
+impl Pieces {
+    const NONE: Self = Self {
+        band: PixelRect::EVERYWHERE,
+        next: f32::INFINITY,
+        wide: 0.0,
+        beat: 1.0,
+    };
+}
+
+impl Iterator for Pieces {
+    type Item = PixelRect;
+
+    // A beat that is no number, or none, would never reach the edge:
+    // such a line has no pieces.
+    fn next(&mut self) -> Option<PixelRect> {
+        let goes_on = self.next < self.band.right && self.beat >= 1.0;
+        if !goes_on {
+            return None;
+        }
+        let piece = PixelRect {
+            left: self.next.max(self.band.left),
+            right: (self.next + self.wide).min(self.band.right),
+            ..self.band
+        };
+        self.next += self.beat;
+        Some(piece)
+    }
 }
 
 // A line from side to side, its top `top` and `thick` pixels of it:
@@ -123,7 +208,7 @@ fn border(span: PixelRect, thick: f32) -> [PixelRect; 4] {
 
 #[cfg(test)]
 mod tests {
-    use flux_drawlist::FillKind;
+    use flux_drawlist::{FillKind, LineStyle};
     use flux_math::Scale;
 
     use super::{TextIn, areas};
@@ -146,11 +231,17 @@ mod tests {
     const TEXT: TextIn = TextIn {
         baseline: Some(13.0),
         size: 13.0,
+        left: 60.0,
+        cell_width: 8.0,
     };
     const NO_FONT: TextIn = TextIn {
         baseline: None,
-        size: 13.0,
+        ..TEXT
     };
+
+    const fn under_text(thickness: f32, style: LineStyle) -> FillKind {
+        FillKind::UnderText { thickness, style }
+    }
 
     fn parts(span: PixelRect, kind: FillKind, scale: f32) -> Vec<PixelRect> {
         areas(span, kind, TEXT, Scale(scale)).collect()
@@ -161,7 +252,7 @@ mod tests {
     // above the feet.
     #[test]
     fn a_line_of_the_text_is_put_by_where_its_letters_stand() {
-        let under = FillKind::UnderText { thickness: 1.0 };
+        let under = under_text(1.0, LineStyle::Solid);
         assert_eq!(parts(CELL, under, 1.0), [rect(100.0, 214.0, 108.0, 215.0)]);
         let through = FillKind::ThroughText { thickness: 1.0 };
         assert_eq!(
@@ -179,7 +270,7 @@ mod tests {
     // and its middle.
     #[test]
     fn with_no_baseline_a_line_of_the_text_is_put_by_its_cell() {
-        let under = FillKind::UnderText { thickness: 2.0 };
+        let under = under_text(2.0, LineStyle::Solid);
         let through = FillKind::ThroughText { thickness: 1.0 };
         let by_cell = |kind| areas(CELL, kind, NO_FONT, Scale(1.0)).collect::<Vec<_>>();
         assert_eq!(by_cell(under), [rect(100.0, 215.0, 108.0, 217.0)]);
@@ -193,10 +284,10 @@ mod tests {
     fn a_line_of_the_text_stays_inside_its_cells() {
         let low = TextIn {
             baseline: Some(17.0),
-            size: 13.0,
+            ..TEXT
         };
         for thickness in [1.0, 2.0, 500.0] {
-            let under = FillKind::UnderText { thickness };
+            let under = under_text(thickness, LineStyle::Solid);
             let got: Vec<_> = areas(CELL, under, low, Scale(1.0)).collect();
             let thick = thickness.min(17.0);
             assert_eq!(
@@ -207,15 +298,126 @@ mod tests {
         }
         let high = TextIn {
             baseline: Some(-40.0),
-            size: 13.0,
+            ..TEXT
         };
         for kind in [
-            FillKind::UnderText { thickness: 1.0 },
+            under_text(1.0, LineStyle::Solid),
             FillKind::ThroughText { thickness: 1.0 },
         ] {
             let got: Vec<_> = areas(CELL, kind, high, Scale(1.0)).collect();
             assert_eq!(got, [rect(100.0, 200.0, 108.0, 201.0)], "{kind:?}");
         }
+    }
+
+    // The first where the one line is, the second its thickness
+    // under that.
+    #[test]
+    fn a_double_line_is_two_with_a_line_s_thickness_between_them() {
+        let double = under_text(1.0, LineStyle::Double);
+        assert_eq!(
+            parts(CELL, double, 1.0),
+            [
+                rect(100.0, 214.0, 108.0, 215.0),
+                rect(100.0, 216.0, 108.0, 217.0)
+            ]
+        );
+    }
+
+    // At two pixels a line the second would be under the cell: both
+    // go up, and keep their thickness and what is between them. In a
+    // cell with no room for two there is one.
+    #[test]
+    fn a_double_line_is_moved_up_to_stay_in_its_cells_and_is_one_line_where_two_do_not_fit() {
+        let double = under_text(1.0, LineStyle::Double);
+        assert_eq!(
+            parts(CELL, double, 2.0),
+            [
+                rect(100.0, 211.0, 108.0, 213.0),
+                rect(100.0, 215.0, 108.0, 217.0)
+            ]
+        );
+        let short = rect(100.0, 200.0, 108.0, 202.0);
+        assert_eq!(
+            areas(short, double, NO_FONT, Scale(1.0)).collect::<Vec<_>>(),
+            [rect(100.0, 200.0, 108.0, 201.0)]
+        );
+    }
+
+    // Squares a pixel wide on every other pixel, counted from the
+    // grid's left edge at 60 and not from the fill's: a fill that
+    // begins on an odd pixel begins with a gap, so two fills side by
+    // side are one dotted line.
+    #[test]
+    fn a_dotted_line_is_squares_that_keep_the_grid_s_beat() {
+        let dotted = under_text(1.0, LineStyle::Dotted);
+        let dots = |left: f32, right: f32| -> Vec<f32> {
+            parts(rect(left, 200.0, right, 217.0), dotted, 1.0)
+                .into_iter()
+                .map(|dot| {
+                    assert_eq!((dot.top, dot.bottom), (214.0, 215.0));
+                    assert!((dot.right - dot.left - 1.0).abs() < f32::EPSILON);
+                    dot.left
+                })
+                .collect()
+        };
+        assert_eq!(dots(100.0, 108.0), [100.0, 102.0, 104.0, 106.0]);
+        assert_eq!(dots(101.0, 108.0), [102.0, 104.0, 106.0]);
+        assert_eq!(dots(100.0, 105.0), [100.0, 102.0, 104.0]);
+        let two = dots(100.0, 103.0).into_iter().chain(dots(103.0, 108.0));
+        assert_eq!(two.collect::<Vec<_>>(), dots(100.0, 108.0));
+    }
+
+    // At a scale of 2 a dot is two pixels and so is the gap.
+    #[test]
+    fn a_dot_is_as_wide_as_its_line_is_thick() {
+        let dotted = under_text(1.0, LineStyle::Dotted);
+        assert_eq!(
+            parts(CELL, dotted, 2.0),
+            [
+                rect(100.0, 215.0, 102.0, 217.0),
+                rect(104.0, 215.0, 106.0, 217.0)
+            ]
+        );
+    }
+
+    // A piece over the first half of each cell, so a dash and its
+    // gap are a cell together wherever the fill begins.
+    #[test]
+    fn a_dashed_line_is_a_piece_over_the_first_half_of_each_cell() {
+        let dashed = under_text(1.0, LineStyle::Dashed);
+        let three_cells = rect(100.0, 200.0, 124.0, 217.0);
+        assert_eq!(
+            parts(three_cells, dashed, 1.0),
+            [
+                rect(100.0, 214.0, 104.0, 215.0),
+                rect(108.0, 214.0, 112.0, 215.0),
+                rect(116.0, 214.0, 120.0, 215.0),
+            ]
+        );
+    }
+
+    // A grid whose cell's width is no number, none or without end
+    // still ends its line at its cells' right edge: a pixel is the
+    // least a beat is, so there are never more pieces than pixels.
+    #[test]
+    fn a_line_in_pieces_ends_whatever_the_grid_says_of_its_cells() {
+        for cell_width in [f32::NAN, f32::INFINITY, 0.0, -8.0] {
+            let odd = TextIn { cell_width, ..TEXT };
+            let dashed = under_text(1.0, LineStyle::Dashed);
+            let got: Vec<_> = areas(CELL, dashed, odd, Scale(1.0)).take(100).collect();
+            assert!(got.len() <= 8, "{cell_width}: {got:?}");
+            assert!(
+                got.iter()
+                    .all(|piece| piece.left >= 100.0 && piece.right <= 108.0),
+                "{cell_width}: {got:?}"
+            );
+        }
+        let nowhere = TextIn {
+            left: f32::NAN,
+            ..TEXT
+        };
+        let dotted = under_text(1.0, LineStyle::Dotted);
+        assert_eq!(areas(CELL, dotted, nowhere, Scale(1.0)).count(), 0);
     }
 
     #[test]
