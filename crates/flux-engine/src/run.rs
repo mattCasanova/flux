@@ -1,7 +1,7 @@
 use std::env;
 use std::error::Error;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use flux_config::Config;
@@ -9,6 +9,7 @@ use flux_git::Git;
 use flux_history::Wrote;
 use flux_keys::Keymap;
 use flux_lookup::{HistoryFiles, ShellsHistory};
+use flux_paths::NoFolder;
 use flux_shell::{HistoryFile, WrittenBy};
 use flux_window::{MenuConfig, WindowConfig};
 
@@ -35,47 +36,15 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // Before the window opens: its title and size are settings.
-    let folder = flux_paths::config(FOLDER);
-    let config = settings::read_config(folder.as_deref());
-    // Made once: the menu bar shows the keys the state runs.
-    let keymap = settings::keymap(&config.keys);
-    // Chosen once: every pane starts the same shell.
-    let shell = shell_choice::from_environment(config.shell.login.on(ON_A_MAC));
-    let marks = marked_shells(&shell, &state, |name| env::var_os(name));
-    let home = env::home_dir();
-    if home.is_none() {
-        log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
-    }
-    let history = HistoryFiles {
-        folder: flux_paths::data(FOLDER)
-            .inspect_err(|error| log::warn!("commands run in Flux are not kept: {error}"))
-            .ok(),
-        shells: shells_history(&shell, home.as_deref(), |name| env::var_os(name)),
+    let surroundings = Surroundings {
+        state,
+        config: flux_paths::config(FOLDER),
+        data: flux_paths::data(FOLDER),
+        home: env::home_dir(),
+        variables: env::vars_os().collect(),
     };
-    // git is handed what Flux was started with, and takes its own names
-    // off it: where its program is found, and a person's home and config.
-    let git = Git::new(env::vars_os());
-    // `[terminal] option_as_alt` is told twice: to the window
-    // (`window_config`), which has the system leave out what an
-    // Option that is Alt would type, and, in the keyboard, to
-    // whoever turns a key into bytes, which then sends Alt for it.
-    let keyboard = keyboard::of(ON_A_MAC, config.terminal.option_as_alt);
-    log::info!("keys typed to a shell are read as {keyboard:?}");
-    let window = window_config(&config, keymap.clone());
-    match flux_window::run(window, move |window, waker| {
-        let settled = Settled {
-            config: &config,
-            keymap,
-            keyboard,
-            folder: folder.as_deref().ok(),
-            home,
-            shell,
-            marks,
-            history,
-            git,
-            state: &state,
-        };
+    let settled = Settled::read(surroundings, shell_choice::from_environment);
+    match flux_window::run(settled.window_config(), move |window, waker| {
         Engine::start(window, waker, settled)
     }) {
         Ok(()) => {
@@ -86,6 +55,87 @@ pub fn run() -> ExitCode {
             log::error!("{}", flux_log::chain(&error));
             ExitCode::FAILURE
         }
+    }
+}
+
+// What Flux reads of the system it runs on, before its window opens.
+// `run` alone reads the environment, and hands this on; a test hands
+// one of folders made for it, so that a start is run whole against
+// files that are nobody's own.
+#[derive(Debug)]
+pub struct Surroundings {
+    // Flux's own: its scripts for shells, and the tabs it closed with.
+    pub state: PathBuf,
+    // Where the settings file and the themes are, if anything names it.
+    pub config: Result<PathBuf, NoFolder>,
+    // Where the commands run in Flux are kept, the same.
+    pub data: Result<PathBuf, NoFolder>,
+    pub home: Option<PathBuf>,
+    // The environment Flux was started with.
+    pub variables: Vec<(OsString, OsString)>,
+}
+
+impl Settled {
+    // Before the window opens: its title and size are settings. `shell`
+    // says which shell every pane starts, once it is told what
+    // `[shell] login` says of this system.
+    pub fn read<S>(surroundings: Surroundings, shell: S) -> Self
+    where
+        S: FnOnce(bool) -> ShellToStart,
+    {
+        let Surroundings {
+            state,
+            config: folder,
+            data,
+            home,
+            variables,
+        } = surroundings;
+        let config = settings::read_config(folder.as_deref());
+        // Made once: the menu bar shows the keys the state runs.
+        let keymap = settings::keymap(&config.keys);
+        // Chosen once: every pane starts the same shell.
+        let shell = shell(config.shell.login.on(ON_A_MAC));
+        let variable = |name: &str| {
+            let named = variables.iter().find(|(known, _)| known == name);
+            named.map(|(_, value)| value.clone())
+        };
+        let marks = marked_shells(&shell, &state, variable);
+        if home.is_none() {
+            log::warn!("no home folder (HOME is not set): the first tab is called \"shell\"");
+        }
+        let history = HistoryFiles {
+            folder: data
+                .inspect_err(|error| log::warn!("commands run in Flux are not kept: {error}"))
+                .ok(),
+            shells: shells_history(&shell, home.as_deref(), variable),
+        };
+        // `[terminal] option_as_alt` is told twice: to the window
+        // (`window_config`), which has the system leave out what an
+        // Option that is Alt would type, and, in the keyboard, to
+        // whoever turns a key into bytes, which then sends Alt for it.
+        let keyboard = keyboard::of(ON_A_MAC, config.terminal.option_as_alt);
+        log::info!("keys typed to a shell are read as {keyboard:?}");
+        Self {
+            keymap,
+            keyboard,
+            folder: folder.ok(),
+            home,
+            shell,
+            marks,
+            history,
+            // git is handed what Flux was started with, and takes its own
+            // names off it: where its program is found, and a person's
+            // home and config.
+            git: Git::new(variables),
+            state,
+            config,
+        }
+    }
+
+    // What the window is opened as.
+    #[must_use]
+    pub fn window_config(&self) -> WindowConfig {
+        window_config(&self.config, self.keymap.clone())
     }
 }
 
