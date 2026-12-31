@@ -40,6 +40,7 @@ accent  = "#7e9cd8"
 divider = "#54546d"
 cursor      = "#c8c093"
 cursor_text = "#1f1f28"
+bold_text   = "#dcd7ba"
 
 selection      = "#2d4f67"
 block_selected = "#7e9cd833"

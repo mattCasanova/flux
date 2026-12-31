@@ -51,6 +51,8 @@ ui_colors! {
     divider,
     cursor,
     cursor_text,
+    // A program's bold text that it gave no color of its own.
+    bold_text,
     selection,
     block_selected,
     search_match,
@@ -110,6 +112,7 @@ pub(crate) fn from_palette(
         divider: toward_text(DIVIDER_SHARE),
         cursor,
         cursor_text: background,
+        bold_text: foreground,
         selection: with_alpha(accent, SELECTION_ALPHA),
         block_selected: with_alpha(accent, BLOCK_SELECTED_ALPHA),
         search_match: with_alpha(ansi[YELLOW], SEARCH_MATCH_ALPHA),
@@ -193,7 +196,7 @@ mod tests {
                 .collect();
             assert_eq!(found, [*name]);
         }
-        assert_eq!(UiColors::NAMES.len(), 38);
+        assert_eq!(UiColors::NAMES.len(), 39);
     }
 
     #[test]

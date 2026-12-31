@@ -48,7 +48,7 @@ impl<'a> Looks<'a> {
     pub(crate) fn of(self, cell: Written) -> Look {
         let foreground = self
             .color(self.asked_foreground(cell))
-            .unwrap_or(self.theme.foreground);
+            .unwrap_or_else(|| self.plain(cell));
         let background = self.color(cell.background());
         // Swapped, the text's color is behind the cell even where
         // it is the default one: a status line in `less`, the
@@ -101,6 +101,19 @@ impl<'a> Looks<'a> {
                 .map(|(style, _)| (style, self.theme.ui.cursor_text)),
             through: look.through.map(on_it),
             ..look
+        }
+    }
+
+    // Text its program gave no color: the theme's, and where it is
+    // bold the theme's color for that (`bold_text`, the text's own
+    // unless a theme says otherwise), so a heading stands out by more
+    // than its weight. What is typed at a prompt is drawn bold by
+    // Flux and is not this.
+    const fn plain(self, cell: Written) -> Color {
+        if cell.has(Mark::Bold) {
+            self.theme.ui.bold_text
+        } else {
+            self.theme.foreground
         }
     }
 
@@ -185,7 +198,7 @@ mod tests {
     use flux_testscene::{TERMINAL_FONT, default_theme};
     use flux_theme::Theme;
 
-    use super::{Look, Looks};
+    use super::{Look, Looks, dimmed};
     use crate::terminal_style::TerminalStyle;
 
     const TEXT: Color = Color::from_rgb(250, 250, 250);
@@ -206,6 +219,7 @@ mod tests {
     fn theme() -> Theme {
         let mut theme = default_theme();
         theme.foreground = TEXT;
+        theme.ui.bold_text = TEXT;
         theme.background = PAPER;
         for (number, color) in (0..).zip(&mut theme.ansi) {
             *color = sixteen(number);
@@ -489,6 +503,49 @@ mod tests {
         assert_eq!(drawn(Underline::Double), Some(LineStyle::Double));
         assert_eq!(drawn(Underline::Dotted), Some(LineStyle::Dotted));
         assert_eq!(drawn(Underline::Dashed), Some(LineStyle::Dashed));
+    }
+
+    // Told from every color a cell can have of its own.
+    const BOLD: Color = Color::from_rgb(3, 2, 1);
+
+    // The theme's color for bold text is for text its program gave no
+    // color, and for nothing else: not text with a color, not what is
+    // behind a cell, not text that is not bold. Its lines take it
+    // with it, dim text is dimmed from it, and swapped it is behind
+    // the cell as the text's color would be.
+    #[test]
+    fn bold_text_with_no_color_of_its_own_is_in_the_theme_s_color_for_it() {
+        let mut theme = theme();
+        theme.ui.bold_text = BOLD;
+        let looks = Looks {
+            theme: &theme,
+            style: TerminalStyle::new(TERMINAL_FONT).with_bold_is_bright(true),
+        };
+        let bold = Written::new('a').with(Mark::Bold);
+        assert_eq!(looks.of(bold).text, Some(BOLD));
+        assert_eq!(looks.of(bold).background, None);
+        assert_eq!(looks.of(Written::new('a')).text, Some(TEXT), "not bold");
+        assert_eq!(
+            looks.of(bold.with_foreground(RED)).text,
+            Some(sixteen(9)),
+            "a color of its own, made bright as the settings ask"
+        );
+        assert_eq!(
+            looks.of(bold.with_background(RED)).background,
+            Some(sixteen(1))
+        );
+        let lined = looks.of(bold.with_underline(Underline::Single).with(Mark::Struck));
+        assert_eq!(lined.under, Some((LineStyle::Solid, BOLD)));
+        assert_eq!(lined.through, Some(BOLD));
+        let swapped = looks.of(bold.with(Mark::Inverse));
+        assert_eq!(
+            (swapped.text, swapped.background),
+            (Some(PAPER), Some(BOLD))
+        );
+        assert_eq!(
+            looks.of(bold.with(Mark::Dim)).text,
+            Some(dimmed(BOLD, PAPER))
+        );
     }
 
     // Told from every color a cell can have of its own.
