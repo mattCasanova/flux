@@ -151,8 +151,10 @@ rule was meant to change.
 - Port, don't drag: before building anything the old Flux had, read how
   it did it (`old/crates/`) and port what fits the new layers.
 - A new third-party crate waits for Matt's yes.
-- No globals, singletons or mutable statics. One exception, Matt's yes
-  on 2026-12-19: `flux-testlog`'s logger.
+- No globals, singletons or mutable statics. Two exceptions, both in
+  tests only: `flux-testlog`'s logger (Matt's yes, 2026-12-19), and
+  the lock that runs the engine's stories one at a time (Matt's yes,
+  2026-12-31).
 - These files stay short (Matt, 2026-12-24, of 5,000 lines: "that's
   not OK"). Design notes, what a step built, lists of types and tests
   do not go in a CLAUDE.md: the code, the tests, git and the plan hold

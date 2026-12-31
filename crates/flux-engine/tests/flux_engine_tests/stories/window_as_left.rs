@@ -50,7 +50,7 @@ fn flux_opens_as_it_was_left() {
     // nothing.
     flux.press(Action::ToggleSidebar);
     flux.press(Action::ToggleFooter);
-    flux.until("the settings file says both are hidden", || {
+    flux.until("the settings file says both are hidden", |_| {
         let says = home.settings();
         !says.sidebar.shown && !says.footer.show
     });
