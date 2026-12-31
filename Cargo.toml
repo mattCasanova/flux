@@ -42,7 +42,7 @@ alacritty_terminal = { version = "0.26.0", default-features = false }
 # byte once, and stops at what Flux must act on. Named by
 # `flux-screenbuffer` and no other crate. Held at a commit of the
 # core whose checks passed, until a tag is cut.
-flux-core-parser = { git = "https://github.com/mattCasanova/flux-core", rev = "c66d91c4194e05b969177e05aeaba8747d24bccf" }
+flux-core-parser = { git = "https://github.com/mattCasanova/flux-core", rev = "bd83eb32c663cba39c5a5c0d09b41442a9b7a178" }
 # The PTY: opens one and starts a program on it as the leader of its
 # own session, with no `unsafe` in Flux. Named by `flux-pty` and no
 # other crate. Its default features leave tokio out.

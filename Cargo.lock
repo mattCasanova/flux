@@ -732,8 +732,8 @@ dependencies = [
 
 [[package]]
 name = "flux-core-parser"
-version = "0.0.0"
-source = "git+https://github.com/mattCasanova/flux-core?rev=c66d91c4194e05b969177e05aeaba8747d24bccf#c66d91c4194e05b969177e05aeaba8747d24bccf"
+version = "0.1.0"
+source = "git+https://github.com/mattCasanova/flux-core?rev=bd83eb32c663cba39c5a5c0d09b41442a9b7a178#bd83eb32c663cba39c5a5c0d09b41442a9b7a178"
 
 [[package]]
 name = "flux-drawlist"
