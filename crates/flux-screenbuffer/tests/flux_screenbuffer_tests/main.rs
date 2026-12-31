@@ -28,6 +28,7 @@ mod rows_left;
 mod rows_wait;
 mod seam;
 mod taken_above;
+mod tape;
 mod titles;
 mod vim;
 mod wraps;

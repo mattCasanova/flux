@@ -55,8 +55,8 @@ confidence-threshold = 0.93
 multiple-versions = "warn"
 
 [sources]
-# Every package comes from crates.io.
+# Every package comes from crates.io, but Flux's own core.
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+allow-git = ["https://github.com/mattCasanova/flux-core"]

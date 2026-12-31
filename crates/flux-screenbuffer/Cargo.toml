@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 alacritty_terminal = { workspace = true }
 flux-cells = { workspace = true }
+flux-core-parser = { workspace = true }
 flux-math = { workspace = true }
 log = { workspace = true }
 

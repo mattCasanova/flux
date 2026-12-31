@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod against_the_finder;
 mod bound;
 mod constants;
 mod cursor;

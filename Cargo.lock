@@ -731,6 +731,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-core-parser"
+version = "0.0.0"
+source = "git+https://github.com/mattCasanova/flux-core?rev=c66d91c4194e05b969177e05aeaba8747d24bccf#c66d91c4194e05b969177e05aeaba8747d24bccf"
+
+[[package]]
 name = "flux-drawlist"
 version = "0.7.0"
 dependencies = [
@@ -946,6 +951,7 @@ version = "0.7.0"
 dependencies = [
  "alacritty_terminal",
  "flux-cells",
+ "flux-core-parser",
  "flux-math",
  "flux-testlog",
  "log",
