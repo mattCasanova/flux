@@ -18,6 +18,8 @@ trained=target/trained/flux
 before=target/before/flux
 alacritty=$HOME/src/alacritty/target/release/osx/Alacritty.app/Contents/MacOS/alacritty
 ghostty=/Applications/Ghostty.app/Contents/MacOS/ghostty
+# WezTerm built from its source, where that has been done.
+wezterm=$HOME/src/wezterm/target/release/wezterm-gui
 
 # Starts what follows the name, and waits for the tests in it to end.
 terminal() {
@@ -51,6 +53,18 @@ flux_as() {
     terminal "$name" env XDG_CONFIG_HOME="$run/config" XDG_STATE_HOME="$run/state" \
         XDG_DATA_HOME="$run/data" SHELL="$work/$name.sh" "$binary"
 }
+# `-n` reads no settings file. The folders keep it out of a person's
+# own, and the two settings turned off would each put up a notice.
+wezterm_at() {
+    local run=$work/wezterm
+    mkdir -p "$run/config" "$run/data" "$run/runtime"
+    job wezterm
+    terminal wezterm env XDG_CONFIG_HOME="$run/config" XDG_DATA_HOME="$run/data" \
+        XDG_RUNTIME_DIR="$run/runtime" "$wezterm" -n --config "initial_cols=$1" \
+        --config "initial_rows=$2" --config check_for_updates=false \
+        --config warn_about_missing_glyphs=false --config mux_enable_ssh_agent=false \
+        start --always-new-process -- "$work/wezterm.sh"
+}
 
 wake_screen
 check_screen
@@ -66,4 +80,5 @@ terminal alacritty "$alacritty" --config-file /dev/null -o "window.dimensions.co
 job ghostty
 terminal ghostty "$ghostty" --config-default-files=false --auto-update=off --quit-after-last-window-closed=true \
     --window-width="$cols" --window-height="$rows" -e "$work/ghostty.sh"
+[ ! -x "$wezterm" ] || wezterm_at "$cols" "$rows"
 check_screen
