@@ -1,5 +1,5 @@
 use flux_math::num::f32_from_u32;
-use flux_math::{Padding, Size};
+use flux_math::{Padding, Point, Size};
 use toml::{Table, Value};
 
 use crate::constants::{
@@ -8,7 +8,7 @@ use crate::constants::{
     SESSION_RESTORE, SHELL_LOGIN, SIDEBAR_ANIMATE, SIDEBAR_RAIL, SIDEBAR_VISIBLE, SIDEBAR_WIDTH,
     TERMINAL_OPTION_AS_ALT, TERMINAL_OSC52_WRITE, THEME_BOLD_IS_BRIGHT, THEME_NAME, UI_ALL_FONTS,
     UI_FONT_FAMILY, UI_FONT_SIZE, UI_FONT_WEIGHT, WINDOW_HEIGHT, WINDOW_PADDING_HORIZONTAL,
-    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH,
+    WINDOW_PADDING_VERTICAL, WINDOW_TITLE, WINDOW_WIDTH, WINDOW_X, WINDOW_Y,
 };
 use crate::error::Problem;
 use crate::value;
@@ -63,6 +63,9 @@ pub enum FontStyle {
 pub struct Window {
     pub title: String,
     pub size: Size,
+    // Where its corner was at the last quit, from the main screen's
+    // corner. None where the file does not say: the system places it.
+    pub place: Option<Point>,
     // The room kept clear between the panes and what is round them.
     pub padding: Padding,
 }
@@ -238,6 +241,19 @@ impl Ui {
     }
 }
 
+// Both or neither: half a place is none, and so is one with a value
+// that cannot be used. Each is read whatever the other is, so a value
+// that cannot be used is named in `problems` as any setting's is.
+fn place(table: &Table, problems: &mut Vec<Problem>) -> Option<Point> {
+    let before = problems.len();
+    let place = Point::new(
+        value::read(table, &WINDOW_X, problems),
+        value::read(table, &WINDOW_Y, problems),
+    );
+    let is_whole = value::is_set(table, &WINDOW_X) && value::is_set(table, &WINDOW_Y);
+    (is_whole && problems.len() == before).then_some(place)
+}
+
 fn font(table: &Table, problems: &mut Vec<Problem>) -> Font {
     Font {
         family: value::read(table, &FONT_FAMILY, problems),
@@ -268,6 +284,7 @@ impl Config {
                     f32_from_u32(value::read(table, &WINDOW_WIDTH, problems)),
                     f32_from_u32(value::read(table, &WINDOW_HEIGHT, problems)),
                 ),
+                place: place(table, problems),
                 padding: Padding::new(
                     value::read(table, &WINDOW_PADDING_HORIZONTAL, problems),
                     value::read(table, &WINDOW_PADDING_VERTICAL, problems),

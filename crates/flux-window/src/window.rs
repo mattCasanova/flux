@@ -2,13 +2,22 @@ use std::sync::Arc;
 
 use flux_input::PointerShape;
 use flux_math::num::f32_from_f64;
-use flux_math::{PixelSize, Rect, Scale, Size};
+use flux_math::{PixelSize, Point, Rect, Scale, Size};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 
 use crate::constants::BUTTONS_WIDTH;
 use crate::os_input::{caret_area, cursor_icon};
+
+// Where a window is and how large, for a later start to open it so.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowFrame {
+    pub size: Size,
+    // From the main screen's corner. None where the system does not say,
+    // as Wayland does not.
+    pub place: Option<Point>,
+}
 
 #[derive(Clone, Debug)]
 pub struct Window {
@@ -45,6 +54,30 @@ impl Window {
     #[must_use]
     pub fn scale(&self) -> Scale {
         scale(self.inner.scale_factor())
+    }
+
+    // None in full screen: the size is the screen's then and not the
+    // window's own, and a start that took it would open a window with no
+    // edge on the screen to take hold of.
+    #[must_use]
+    pub fn frame(&self) -> Option<WindowFrame> {
+        if self.inner.fullscreen().is_some() {
+            return None;
+        }
+        let place = match self.inner.outer_position() {
+            Ok(corner) => {
+                let corner = corner.to_logical::<f64>(self.inner.scale_factor());
+                Some(Point::new(f32_from_f64(corner.x), f32_from_f64(corner.y)))
+            }
+            Err(error) => {
+                log::debug!("where the window is, is not known: {error}");
+                None
+            }
+        };
+        Some(WindowFrame {
+            size: self.size(),
+            place,
+        })
     }
 
     // In points from the left edge: what Flux draws at the top must

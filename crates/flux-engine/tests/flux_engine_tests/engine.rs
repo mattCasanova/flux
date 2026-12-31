@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use flux_config::rows::{SIDEBAR_RAIL, WINDOW_HEIGHT, WINDOW_WIDTH, WINDOW_X, WINDOW_Y};
 use flux_config::{Change, Config};
 use flux_engine::{Engine, Inbox, Messenger, Parts, Router, SAME_PRESS, Saved, Wake, WindowShape};
 use flux_input::{Button, Input, PointerShape, Press};
@@ -12,7 +13,7 @@ use flux_math::{PixelSize, Point, Scale, Size};
 use flux_notices::SHOWN_FOR;
 use flux_testlog::logged;
 use flux_testscene::{default_theme, typed};
-use flux_window::App as _;
+use flux_window::{App as _, WindowFrame};
 
 use crate::drive::{ON_THE_SEARCH, any_moment, chord_of, flux_with, handed, key_of};
 use crate::fakes::{
@@ -258,19 +259,72 @@ fn a_drag_cut_short_by_the_window_losing_the_keyboard_is_saved_too() {
     assert_eq!(*running.widths_saved.borrow(), widths(&[180.0]));
 }
 
-// The old Flux's: its key changed the form until Flux closed, and
-// the file's `rail` line was the settings page's to write.
+// Flux opens as it was left (Matt, 2026-12-31): the rail's key has the
+// file say so, where the old Flux's changed the form until Flux closed.
 #[test]
-fn a_change_to_a_rail_and_back_saves_nothing_and_never_the_rail_s_own_width() {
+fn a_change_to_a_rail_and_back_saves_each_and_never_the_rail_s_own_width() {
     let mut running = running();
     let chord = chord_of(Action::SidebarRail);
     running.engine.input(Input::Modifiers(chord.modifiers));
     let frames = running.window.redraws_asked.get();
-    for changes in 1..=2 {
+    for (changes, is_a_rail) in [(1, true), (2, false)] {
         running.engine.input(key_of(chord));
         assert_eq!(running.window.redraws_asked.get(), frames + changes);
-        assert_eq!(*running.widths_saved.borrow(), []);
+        assert_eq!(
+            running.widths_saved.borrow().last(),
+            Some(&SIDEBAR_RAIL.set_to(is_a_rail))
+        );
     }
+    assert_eq!(running.widths_saved.borrow().len(), 2, "and no width");
+}
+
+// At a quit alone (Matt, 2026-12-31): a window dragged is somewhere new
+// hundreds of times, and each would write the settings file.
+#[test]
+fn the_window_s_size_and_place_are_saved_at_a_quit_and_at_no_other_time() {
+    let mut running = running();
+    let left_at = WindowFrame {
+        size: Size::new(1000.0, 700.0),
+        place: Some(Point::new(60.0, 80.0)),
+    };
+    running.window.frame.set(Some(left_at));
+    running.engine.input(Input::FocusGained);
+    running.engine.pick(Action::NewTab);
+    assert_eq!(*running.widths_saved.borrow(), [], "it has not quit");
+    running.engine.pick(Action::Quit);
+    assert!(running.engine.quitting());
+    let saved = [
+        WINDOW_WIDTH.set_to(1000),
+        WINDOW_HEIGHT.set_to(700),
+        WINDOW_X.set_to(60.0),
+        WINDOW_Y.set_to(80.0),
+    ];
+    assert_eq!(*running.widths_saved.borrow(), saved);
+    running.engine.input(Input::FocusLost);
+    assert_eq!(*running.widths_saved.borrow(), saved, "and once");
+}
+
+// As the system ends Flux with no word of the app's, at a quit from the
+// Dock or a log out: the window hands on the close button's request.
+#[test]
+fn a_quit_the_system_asks_for_saves_the_window_as_any_quit_does() {
+    let mut running = running();
+    let left_at = WindowFrame {
+        size: Size::new(1000.0, 700.0),
+        place: Some(Point::new(-60.0, 80.0)),
+    };
+    running.window.frame.set(Some(left_at));
+    running.engine.input(Input::QuitRequested);
+    assert!(running.engine.quitting());
+    assert_eq!(
+        *running.widths_saved.borrow(),
+        [
+            WINDOW_WIDTH.set_to(1000),
+            WINDOW_HEIGHT.set_to(700),
+            WINDOW_X.set_to(-60.0),
+            WINDOW_Y.set_to(80.0),
+        ]
+    );
 }
 
 // Three splits across: in a window this wide the third is refused,

@@ -1,4 +1,6 @@
+use std::fs::File;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use flux_file::{Change, FileError, Format, NewValue, WriteError, set};
 use flux_testdir::Scratch;
@@ -307,6 +309,23 @@ fn the_change_is_in_the_file_and_nothing_is_left_beside_it() {
 }
 
 #[test]
+fn a_change_the_file_holds_already_writes_nothing() {
+    let text = "[sidebar]\nwidth = 300 # mine\n";
+    let scratch = Scratch::with_files("write-same", &[("config.toml", text)]);
+    let file = scratch.path().join("config.toml");
+    let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    File::options()
+        .write(true)
+        .open(&file)
+        .and_then(|opened| opened.set_modified(long_ago))
+        .unwrap_or_else(|error| panic!("{error}"));
+    set(&file, &FORMAT, &[WIDTH]).unwrap_or_else(|error| panic!("{error}"));
+    let modified = std::fs::metadata(&file).and_then(|about| about.modified());
+    assert_eq!(modified.ok(), Some(long_ago), "the file was not touched");
+    assert_eq!(text_of(&file), text);
+}
+
+#[test]
 fn with_no_file_none_is_made() {
     let scratch = Scratch::new("write-none");
     let error = set(&scratch.path().join("config.toml"), &FORMAT, &[WIDTH]);
@@ -398,4 +417,20 @@ fn a_read_only_file_is_refused_and_left_as_it_was() {
     assert!(matches!(error, Err(WriteError::ReadOnly)), "{error:?}");
     assert_eq!(text_of(&file), "[sidebar]\nwidth = 200\n");
     assert_eq!(files_in(scratch.path()), ["config.toml"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_file_that_holds_the_change_already_is_no_failure() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let scratch = Scratch::with_files(
+        "write-locked-same",
+        &[("config.toml", "[sidebar]\nwidth = 300\n")],
+    );
+    let file = scratch.path().join("config.toml");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(set(&file, &FORMAT, &[WIDTH]), Ok(())));
+    assert_eq!(text_of(&file), "[sidebar]\nwidth = 300\n");
 }

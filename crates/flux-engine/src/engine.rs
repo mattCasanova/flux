@@ -197,6 +197,9 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
         if let Some(width) = self.router.sidebar_width_at_rest() {
             self.saved.keep_sidebar_width(width);
         }
+        if self.router.quitting() {
+            self.saved.keep_window(self.window.frame());
+        }
         let router = &self.router;
         self.tabs.look(|| router.layout(), router.quitting(), now);
         let camera = self.face.camera();

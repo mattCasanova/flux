@@ -32,6 +32,7 @@ use flux_shell::LineKeys;
 use flux_terminal::Terminal;
 use flux_testscene::{CELL, CELL_PIXELS, HalfItsSize};
 use flux_views::Dot;
+use flux_window::WindowFrame;
 
 use crate::drive::{DATE, in_whole_rows};
 
@@ -57,6 +58,9 @@ pub(crate) struct WindowRecord {
     pub(crate) redraws_asked: Cell<usize>,
     pub(crate) pointers_shown: RefCell<Vec<PointerShape>>,
     pub(crate) caret_areas: RefCell<Vec<Rect>>,
+    // None, as in full screen, until a test sets one: a quit then saves
+    // nothing of the window.
+    pub(crate) frame: Cell<Option<WindowFrame>>,
 }
 
 #[derive(Debug)]
@@ -69,6 +73,7 @@ impl FakeWindow {
             redraws_asked: Cell::new(0),
             pointers_shown: RefCell::new(Vec::new()),
             caret_areas: RefCell::new(Vec::new()),
+            frame: Cell::new(None),
         });
         (Self(Rc::clone(&record)), record)
     }
@@ -89,6 +94,10 @@ impl EngineWindow for FakeWindow {
 
     fn set_caret_area(&self, area: Rect) {
         self.0.caret_areas.borrow_mut().push(area);
+    }
+
+    fn frame(&self) -> Option<WindowFrame> {
+        self.0.frame.get()
     }
 }
 

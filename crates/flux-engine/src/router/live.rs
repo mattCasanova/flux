@@ -9,7 +9,7 @@ use flux_theme::{DEFAULT_THEME, Theme};
 use flux_views::SidebarForm;
 
 use super::state::sidebar_form;
-use super::{State, colors, refusal};
+use super::{State, as_left, colors, refusal};
 use crate::contents;
 use crate::live::{FaceNamed, Live, SettingsRead};
 
@@ -42,14 +42,30 @@ pub(super) fn take(state: &mut State, read: SettingsRead, now: Instant) -> bool 
     state.face = face_wanted;
     state.live = says;
     state.face_said = face;
-    match problems.first() {
+    as_left::the_file_was_read(state);
+    let news = news_of(&state.problems, &problems).cloned();
+    state.problems = problems;
+    match &news {
         Some(problem) => refusal::show(state, problem, now),
         None if changed => state
             .notices
             .say(Notice::info("settings applied".to_owned()), now),
         None => {}
     }
-    changed || !problems.is_empty()
+    changed || news.is_some()
+}
+
+// The problem to say on screen, of those a read found. One that the read
+// before found too is not said again: Flux reads the file after each line
+// it writes there, and a press of a key would say it every time. Where
+// they are not the same, the first that is new, or the first left
+// standing when another has gone.
+fn news_of<'a>(said: &[String], found: &'a [String]) -> Option<&'a String> {
+    if said == found {
+        return None;
+    }
+    let new = found.iter().find(|problem| !said.contains(problem));
+    new.or_else(|| found.first())
 }
 
 // The theme is taken as any setting is: where the file names another than
@@ -129,8 +145,12 @@ pub(super) fn set(state: &mut State, change: &Change) {
     if let Change::Theme(name) = change {
         put_on_the_theme(state, name);
     }
-    if !matches!(change, Change::SidebarWidth(_)) {
-        state.to_save.extend(change.line());
+    if matches!(change, Change::SidebarWidth(_)) {
+        return;
+    }
+    if let Some(line) = change.line() {
+        as_left::the_page_asked(state, &line);
+        state.to_save.push(line);
     }
 }
 

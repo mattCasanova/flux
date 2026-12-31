@@ -1313,6 +1313,9 @@ impl Walk {
         let before = every_pane(&self.router);
         let focus = self.router.tabs().current_tab().map(Tab::focus);
         let made = self.shells.made().len();
+        // The lines the sidebar's and the footer's keys asked for in the
+        // walk so far are not the page's.
+        let _the_keys = self.router.asked_to_save();
         self.run(Action::OpenSettings);
         let open = every_pane(&self.router);
         let new: Vec<PaneId> = open

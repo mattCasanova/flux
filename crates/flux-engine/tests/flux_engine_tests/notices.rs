@@ -1,12 +1,15 @@
 use std::time::{Duration, Instant};
 
 use crate::drive::{Drive as _, chord_of, flux, handed, key_of, with_tabs};
-use flux_config::{FileError, WriteError};
-use flux_engine::{News, NotSaved, Router, TabsNews};
+use flux_config::{Config, FileError, WriteError};
+use flux_engine::{FaceNamed, News, NotSaved, Router, SettingsRead, TabsNews};
 use flux_input::Input;
 use flux_keys::Action;
 use flux_notices::SHOWN_FOR;
 use flux_testlog::logged;
+use flux_testscene::default_theme;
+
+use crate::live::at_the_start;
 
 const TOO_SMALL: &str = "the pane in focus is too small to split";
 
@@ -123,6 +126,109 @@ fn a_setting_not_saved_is_said_on_screen_as_a_warning_and_not_in_the_log_again()
     assert_eq!(list.rects().filter(|&(_, color)| color == pill).count(), 1);
     assert_eq!(router.next_wake(t0), Some(t0 + SHOWN_FOR));
     assert_eq!(lines, [], "at any level");
+}
+
+// The sidebar's key pressed, and its line of the file not written for
+// `cause`. True when that is said on screen.
+fn a_key_s_line_is_not_saved(router: &mut Router, cause: WriteError, at: Instant) -> bool {
+    router.act(Action::ToggleSidebar);
+    let changes = router.asked_to_save();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    router.hear(News::NotSaved(NotSaved { changes, cause }), handed(at))
+}
+
+fn read_with(problems: &[&str]) -> News {
+    News::Settings(SettingsRead::Taken {
+        live: at_the_start(),
+        theme: Box::new(default_theme()),
+        theme_named: None,
+        problems: problems.iter().map(|&problem| problem.to_owned()).collect(),
+        face: FaceNamed::of(&Config::default()),
+    })
+}
+
+// A person who pressed the key asked to hide the sidebar, and it is
+// hidden. That the file does not hold it is said once, and not at every
+// press.
+#[test]
+fn a_key_s_line_that_is_not_saved_is_said_once_until_the_file_is_read_again() {
+    let mut router = flux();
+    let t0 = Instant::now();
+    assert!(a_key_s_line_is_not_saved(
+        &mut router,
+        WriteError::ReadOnly,
+        t0
+    ));
+    let words = "[sidebar] visible = false is not saved: the file is read-only";
+    assert!(said_at(&router, t0).contains(&words.to_owned()));
+
+    let later = t0 + SHOWN_FOR + Duration::from_secs(1);
+    assert!(!a_key_s_line_is_not_saved(
+        &mut router,
+        WriteError::ReadOnly,
+        later
+    ));
+    let said = said_at(&router, later);
+    assert!(
+        !said.iter().any(|text| text.contains("not saved")),
+        "{said:?}"
+    );
+
+    let _nothing_new = router.hear(read_with(&[]), handed(later));
+    assert!(
+        a_key_s_line_is_not_saved(&mut router, WriteError::ReadOnly, later),
+        "the file has changed since it was said"
+    );
+}
+
+// Flux makes no settings file of its own accord, and a person who has
+// none is missing nothing.
+#[test]
+fn with_no_settings_file_a_key_s_line_is_never_said_on_screen() {
+    let mut router = flux();
+    let t0 = Instant::now();
+    for _ in 0..2_u8 {
+        assert!(!a_key_s_line_is_not_saved(
+            &mut router,
+            WriteError::NoFile,
+            t0
+        ));
+    }
+    let said = said_at(&router, t0);
+    assert!(
+        !said.iter().any(|text| text.contains("not saved")),
+        "{said:?}"
+    );
+}
+
+// Flux reads the file again after each line it writes there: a problem
+// that stands in it would be said at every press of a key.
+#[test]
+fn a_problem_the_read_before_found_too_is_not_said_again() {
+    const SIZE: &str = "[font] size is 100000, and can be 200 at most";
+    const WIDTH: &str = "[sidebar] width is 2, and must be 120 at least";
+    let mut router = flux();
+    let t0 = Instant::now();
+    assert!(router.hear(read_with(&[SIZE]), handed(t0)));
+    assert!(said_at(&router, t0).contains(&SIZE.to_owned()));
+
+    let later = t0 + SHOWN_FOR + Duration::from_secs(1);
+    assert!(!router.hear(read_with(&[SIZE]), handed(later)), "old news");
+    assert!(!said_at(&router, later).contains(&SIZE.to_owned()));
+
+    assert!(router.hear(read_with(&[SIZE, WIDTH]), handed(later)));
+    assert!(
+        said_at(&router, later).contains(&WIDTH.to_owned()),
+        "the new"
+    );
+
+    let last = later + SHOWN_FOR + Duration::from_secs(1);
+    assert!(router.hear(read_with(&[SIZE]), handed(last)));
+    assert!(
+        said_at(&router, last).contains(&SIZE.to_owned()),
+        "one has gone: the one left standing"
+    );
+    assert!(!router.hear(read_with(&[]), handed(last)), "all gone");
 }
 
 // The old Flux's words. Whoever met it said why in the log, so the state

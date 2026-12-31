@@ -11,6 +11,7 @@ use flux_notices::Notices;
 use flux_theme::{Theme, ThemeListed};
 use flux_views::{MainArea, Sidebar, SidebarForm, TerminalStyle};
 
+use super::as_left::AsLeft;
 use super::blink::Blink;
 use super::colors::Colors;
 use super::mouse::Reports;
@@ -131,6 +132,10 @@ pub(super) struct State {
     // The lines of the settings file a press on the settings page asked
     // for, until the engine takes them for the writer.
     pub(super) to_save: Vec<Change>,
+    pub(super) as_left: AsLeft,
+    // What the settings file's last read said it could not use: said on
+    // screen when it changes, and not again at every read.
+    pub(super) problems: Vec<String>,
     pub(super) colors: Colors,
     pub(super) notices: Notices,
     pub(super) menu_bar: MenuLink,
@@ -195,6 +200,8 @@ impl State {
             face: start.face,
             settings_file: start.settings_file,
             to_save: Vec::new(),
+            as_left: AsLeft::default(),
+            problems: Vec::new(),
             colors: Colors::default(),
             notices: Notices::new(),
             menu_bar: MenuLink::new(),
