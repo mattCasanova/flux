@@ -5,7 +5,7 @@ use alacritty_terminal::grid::Dimensions as _;
 use alacritty_terminal::term::TermMode;
 use flux_cells::{Cursor, Lifted, Row};
 use flux_core_parser::{Parser, Step, Unapplied};
-use flux_math::GridSize;
+use flux_math::{GridSize, PixelSize};
 
 use crate::bound::Bound;
 use crate::cursor::{NoSuchCursor, cursor};
@@ -79,6 +79,13 @@ impl ScreenBuffer {
             prompt: None,
             counted,
         }
+    }
+
+    // The whole screen's pixels as its PTY is told them, 0 by 0 where
+    // not known: what a program that asks the terminal (`CSI 14 t`)
+    // is answered, so it reads one size whichever way it asks.
+    pub const fn pixels_are(&mut self, screen: PixelSize) {
+        self.answers.pixels_are(screen);
     }
 
     // The library's own resize: a narrower or a wider main screen
@@ -350,7 +357,8 @@ impl ScreenBuffer {
     ) -> (T, Option<TitleNow>) {
         let before = self.waiting();
         self.titles.forget();
-        let given = read(&mut self.parser, &mut ToLibrary(&mut self.term));
+        let mut library = ToLibrary(&mut self.term, &self.answers);
+        let given = read(&mut self.parser, &mut library);
         if let (Some(before), Some(after)) = (before, self.waiting()) {
             self.oldest_went(before.saturating_sub(after));
         } else {

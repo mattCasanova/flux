@@ -34,6 +34,17 @@ impl Told {
     }
 }
 
+// The whole screen's pixels as a PTY of this size is told them, for
+// the screen to answer a program that asks the terminal itself: the
+// PTY's own numbers, worked out nowhere else.
+pub(crate) fn screen_pixels(size: PtySize) -> PixelSize {
+    let (across, down) = size.pixels();
+    PixelSize {
+        width: across.into(),
+        height: down.into(),
+    }
+}
+
 fn pty_size(took: GridSize, cell: PixelSize) -> PtySize {
     let (cell_width, cell_height) = match (u16::try_from(cell.width), u16::try_from(cell.height)) {
         (Ok(width), Ok(height)) => (width, height),
@@ -54,7 +65,7 @@ mod tests {
     use flux_testlog::logged;
     use log::Level;
 
-    use super::{Told, pty_size};
+    use super::{Told, pty_size, screen_pixels};
 
     const SCREEN: GridSize = GridSize {
         columns: 80,
@@ -101,6 +112,34 @@ mod tests {
             told(1, 1, 65_535, 65_534),
             "the most a PTY keeps"
         );
+    }
+
+    // The screen is handed what the PTY works out, across first: the
+    // sides are not the same number, so a build that swapped them
+    // fails here, and so does one that cut a side to fit.
+    #[test]
+    fn the_screen_is_handed_the_whole_screens_pixels_as_its_pty_is_told_them() {
+        assert_eq!(
+            screen_pixels(pty_size(SCREEN, cell(8, 17))),
+            PixelSize {
+                width: 640,
+                height: 408
+            }
+        );
+        for not_known in [
+            pty_size(SCREEN, cell(65_536, 17)),
+            pty_size(SCREEN, cell(0, 17)),
+            pty_size(SCREEN, cell(900, 17)),
+        ] {
+            assert_eq!(
+                screen_pixels(not_known),
+                PixelSize {
+                    width: 0,
+                    height: 0
+                },
+                "{not_known:?}"
+            );
+        }
     }
 
     #[test]

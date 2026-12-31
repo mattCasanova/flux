@@ -4,7 +4,9 @@ use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::vte::ansi::Handler as _;
 
-use crate::constants::TITLE_MOST;
+use flux_math::PixelSize;
+
+use crate::constants::{PIXELS_ANSWER_BEGINS, PIXELS_ANSWER_ENDS, PIXELS_NOT_KNOWN, TITLE_MOST};
 
 // What the library reports while it reads bytes, which it does
 // through a `&self`: so the answers it gives a program go down a
@@ -17,7 +19,15 @@ pub(crate) struct Listener {
     titles: Sender<TitleNow>,
 }
 
-pub(crate) struct Answers(Receiver<Vec<u8>>);
+// The screen's end of the queue, and a way onto it for the one
+// answer the screen gives by itself, so that it is in order with the
+// library's: the whole screen's size in pixels, as its PTY was last
+// told it.
+pub(crate) struct Answers {
+    given: Receiver<Vec<u8>>,
+    own: Sender<Vec<u8>>,
+    pixels: PixelSize,
+}
 
 pub(crate) struct Titles(Receiver<TitleNow>);
 
@@ -31,7 +41,16 @@ pub(crate) struct TitleNow {
 pub(crate) fn listener() -> (Listener, Answers, Titles) {
     let (answers, given) = channel();
     let (titles, set) = channel();
-    (Listener { answers, titles }, Answers(given), Titles(set))
+    let own = answers.clone();
+    (
+        Listener { answers, titles },
+        Answers {
+            given,
+            own,
+            pixels: PIXELS_NOT_KNOWN,
+        },
+        Titles(set),
+    )
 }
 
 impl Titles {
@@ -80,7 +99,23 @@ impl Listener {
 impl Answers {
     // Each answer given since the last take, oldest first.
     pub(crate) fn take(&self) -> Vec<Vec<u8>> {
-        self.0.try_iter().collect()
+        self.given.try_iter().collect()
+    }
+
+    pub(crate) const fn pixels_are(&mut self, screen: PixelSize) {
+        self.pixels = screen;
+    }
+
+    // The pixels are answered, after every answer given before: the
+    // height first, as xterm answers, and in numbers alone, so
+    // nothing a program wrote goes back to it.
+    pub(crate) fn give_pixels(&self) {
+        let PixelSize { width, height } = self.pixels;
+        let answer = format!("{PIXELS_ANSWER_BEGINS}{height};{width}{PIXELS_ANSWER_ENDS}");
+        // Both ends are held here, so a closed queue is a bug.
+        if self.own.send(answer.into_bytes()).is_err() {
+            log::error!("the screen's queue of answers is closed: an answer is lost");
+        }
     }
 }
 
@@ -98,10 +133,12 @@ impl EventListener for Listener {
             }
             Event::Title(title) => self.title_is(bounded(&title)),
             Event::ResetTitle => self.title_is(bounded("")),
-            // Answered once the screen is handed a cell's size in
-            // pixels, which it is not yet.
+            // The screen answers that question itself, from what its
+            // PTY is told (`sink.rs`), and never asks the library.
             Event::TextAreaSizeRequest(_) => {
-                log::debug!("a program asked the screen's size in pixels, and is not answered yet");
+                log::error!(
+                    "the library was asked the screen's size in pixels, which the screen answers itself: nothing is answered from here"
+                );
             }
             // The library is told to read no clipboard request: an
             // OSC is told with nothing read into it, this one among
@@ -131,8 +168,11 @@ impl EventListener for Listener {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use alacritty_terminal::event::{Event, EventListener as _};
     use alacritty_terminal::term::ClipboardType;
+    use flux_math::PixelSize;
     use flux_testlog::logged;
     use log::Level;
 
@@ -156,6 +196,41 @@ mod tests {
             )]
         );
         assert_eq!(answers.take(), Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn a_size_in_pixels_asked_of_the_library_is_said_and_not_answered() {
+        let (listener, answers, _titles) = listener();
+        let ((), lines) = logged(|| {
+            listener.send_event(Event::TextAreaSizeRequest(Arc::new(|_| {
+                "4;1;1t".to_owned()
+            })));
+        });
+        assert_eq!(
+            lines,
+            [(
+                Level::Error,
+                "the library was asked the screen's size in pixels, which the screen answers itself: nothing is answered from here"
+                    .to_owned()
+            )]
+        );
+        assert_eq!(answers.take(), Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn the_screens_own_answer_comes_after_those_given_before() {
+        let (listener, mut answers, _titles) = listener();
+        answers.pixels_are(PixelSize {
+            width: 640,
+            height: 408,
+        });
+        listener.send_event(Event::PtyWrite("first".to_owned()));
+        answers.give_pixels();
+        listener.send_event(Event::PtyWrite("third".to_owned()));
+        assert_eq!(
+            answers.take(),
+            [&b"first"[..], b"\x1b[4;408;640t", b"third"]
+        );
     }
 
     #[test]

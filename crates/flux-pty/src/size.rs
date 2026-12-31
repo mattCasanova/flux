@@ -25,11 +25,14 @@ impl PtySize {
     }
 
     // What the system keeps is the whole screen's size in pixels,
-    // and 0 is what a program reads as "not known". Both are told or
-    // neither: where one side is not known, or is more than can be
-    // counted, a size with the other side filled in is one a program
-    // would believe.
-    fn pixels(self) -> (u16, u16) {
+    // across and down, and 0 is what a program reads as "not known".
+    // Both are told or neither: where one side is not known, or is
+    // more than can be counted, a size with the other side filled in
+    // is one a program would believe. Whoever answers a program that
+    // asks the terminal the same thing answers with these, so the
+    // two ways of asking never differ.
+    #[must_use]
+    pub fn pixels(self) -> (u16, u16) {
         match (
             side(self.columns, self.cell_width),
             side(self.rows, self.cell_height),

@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use flux_math::{GridSize, PaneHeights, RowsUp};
+use flux_math::{GridSize, PaneHeights, PixelSize, RowsUp};
 use flux_paneframe::{
     BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold, Facts, Latest, Modes,
     NoClear, Picking, Selecting,
@@ -161,6 +161,13 @@ impl Shared {
         let mut terminal = self.terminal.lock()?;
         terminal.resize_in_pane(size, heights);
         Ok(terminal.size())
+    }
+
+    // What the screen's PTY is told its pixels are, for the screen to
+    // answer a program with.
+    pub(crate) fn pixels_are(&self, screen: PixelSize) -> Result<(), Poisoned> {
+        self.terminal.lock()?.pixels_are(screen);
+        Ok(())
     }
 
     // The view of the shell's pane goes some rows, under the lock

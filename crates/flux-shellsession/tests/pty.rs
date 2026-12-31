@@ -67,6 +67,10 @@ const DEAF_FLOOD_WITHOUT_END: &str =
 // with the terminal neither echoing them nor waiting for a line.
 // (`set +m`: see `flux-testpty`'s `BACKGROUND_SCRIPT`.)
 const ASK: &str = "set +m; stty raw -echo; printf '\\033[6n'; answer=$(dd bs=1 count=6 2>/dev/null); stty sane; echo \"got=${answer#?}\"\n";
+// Asks the terminal its screen's size in pixels and reads the answer
+// a byte at a time as far as the `t` it ends with, as it is no fixed
+// length.
+const ASK_THE_PIXELS: &str = "set +m; stty raw -echo; printf '\\033[14t'; answer=; while :; do byte=$(dd bs=1 count=1 2>/dev/null); answer=\"$answer$byte\"; [ \"$byte\" = t ] && break; done; stty sane; echo \"pixels=${answer#?}\"\n";
 // Asks one of the 256 and ends the question with ST, so the answer
 // ends with the two bytes of one, 28 in all. They are shown as
 // letters: an `echo` may read a backslash as the start of something.
@@ -214,6 +218,15 @@ impl Running {
         size
     }
 
+    // The system's word and then the terminal's own, asked one after
+    // the other of the same size.
+    fn reads_pixels(&mut self, system: &str, terminal: &str, named: &str) {
+        assert_eq!(self.window_size(), system, "{named}");
+        self.typed(". ./ask-the-pixels");
+        self.until_row(&format!("pixels=[4;{terminal}t"));
+        self.until_prompt();
+    }
+
     // Its process id, which it is asked for: the session gives none.
     fn pid(&mut self) -> String {
         self.typed("echo pid=$$");
@@ -353,6 +366,7 @@ fn shell() -> Option<Running> {
             ("ask", ASK),
             ("ask-the-background", BACKGROUND_SCRIPT),
             ("ask-a-gray", ASK_A_GRAY),
+            ("ask-the-pixels", ASK_THE_PIXELS),
             ("asks", ASKS),
             ("asks-behind", ASKS_BEHIND),
             ("ask-the-window-size", WINDOW_SIZE_SCRIPT),
@@ -581,14 +595,13 @@ fn a_new_size_is_the_screens_and_the_shell_is_told_it() {
 // width and down by the height, which the PTY works out. A new
 // scale with the same cells is a new size, and so is a cell too
 // large to tell, which is told as not known both ways.
+//
+// A program that asks the terminal itself (`CSI 14 t`) reads the
+// same pixels each time, the height first.
 #[test]
 fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size() {
     let Some(mut running) = shell() else { return };
-    assert_eq!(
-        running.window_size(),
-        "24 80 640 408\n",
-        "80 by 8, 24 by 17"
-    );
+    running.reads_pixels("24 80 640 408\n", "408;640", "80 by 8, 24 by 17");
 
     let on_retina = TerminalSize {
         cell_pixels: PixelSize {
@@ -601,7 +614,7 @@ fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size
         .session
         .resize(on_retina)
         .expect("a shell that runs takes a size");
-    assert_eq!(running.window_size(), "24 80 1360 816\n", "the same cells");
+    running.reads_pixels("24 80 1360 816\n", "816;1360", "the same cells");
     assert_eq!(running.rows.len(), 24, "and the same screen");
 
     let smaller = TerminalSize {
@@ -619,7 +632,7 @@ fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size
         .session
         .resize(smaller)
         .expect("a shell that runs takes a size");
-    assert_eq!(running.window_size(), "30 100 1300 750\n", "both at once");
+    running.reads_pixels("30 100 1300 750\n", "750;1300", "both at once");
 
     let too_large = TerminalSize {
         cell_pixels: PixelSize {
@@ -632,7 +645,7 @@ fn the_shells_program_reads_the_screens_pixels_at_the_start_and_at_each_new_size
         .session
         .resize(too_large)
         .expect("a shell that runs takes a size");
-    assert_eq!(running.window_size(), "30 100 0 0\n", "not known");
+    running.reads_pixels("30 100 0 0\n", "0;0", "not known");
 }
 
 // A program that draws by the window's pixels asks again when the

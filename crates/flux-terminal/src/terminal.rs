@@ -1,5 +1,5 @@
 use flux_blocks::{Block, BlockId, BlockOffers, BlockPart, BlockText, BranchTold, ChangesTold};
-use flux_math::{GridSize, PaneHeights, RowPart, RowsUp};
+use flux_math::{GridSize, PaneHeights, PixelSize, RowPart, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{Facts, Latest, NoClear, PaneFrame, Picking, Selecting};
 
@@ -141,6 +141,17 @@ impl Terminal {
     #[must_use]
     pub const fn size(&self) -> GridSize {
         self.output.size()
+    }
+
+    // The whole screen's size in pixels as its program's PTY is told
+    // it, 0 by 0 where that is not known: what a program is answered
+    // that asks the terminal and not the system (`CSI 14 t`). Whoever
+    // tells a PTY its size tells this too, in the PTY's own numbers,
+    // so a program reads one size whichever way it asks. It is no
+    // new size: nothing the pane shows changes, and the take after
+    // gives no frame for it.
+    pub const fn pixels_are(&mut self, screen: PixelSize) {
+        self.output.pixels_are(screen);
     }
 
     // The take after a new size always gives a frame, whether or

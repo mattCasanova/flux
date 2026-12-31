@@ -1,6 +1,7 @@
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
 use flux_cells::{CellKind, Mark, Underline};
+use flux_math::PixelSize;
 
 // The least the library can hold (its `MIN_SCREEN_LINES`, `term/mod.rs`).
 pub(crate) const LEAST_ROWS: u16 = 1;
@@ -145,6 +146,17 @@ pub const TERM_PROGRAM_VERSION: &str = env!("CARGO_PKG_VERSION");
 // What the name and version are answered between, as xterm answers.
 pub(crate) const NAME_ANSWER_BEGINS: &str = "\x1bP>|";
 pub(crate) const NAME_ANSWER_ENDS: &str = "\x1b\\";
+
+// What a PTY is told of a screen whose size in pixels is not known.
+pub(crate) const PIXELS_NOT_KNOWN: PixelSize = PixelSize {
+    width: 0,
+    height: 0,
+};
+
+// What the screen's size in pixels is answered between (`CSI 14 t`),
+// as xterm answers: its height, a `;`, and its width.
+pub(crate) const PIXELS_ANSWER_BEGINS: &str = "\x1b[4;";
+pub(crate) const PIXELS_ANSWER_ENDS: &str = "t";
 
 // How many cells at a row's end are looked at together for whether
 // anything was written there.

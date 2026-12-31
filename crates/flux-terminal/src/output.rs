@@ -1,5 +1,5 @@
 use flux_blocks::{Block, BranchTold, ChangesTold, Column, HiddenBytes, Scrollback};
-use flux_math::{GridSize, PaneHeights, RowsUp};
+use flux_math::{GridSize, PaneHeights, PixelSize, RowsUp};
 use flux_palette::Palette;
 use flux_paneframe::{ClipboardAsk, Facts, Modes, NoClear, PaneFrame, Picking, Reply, Selecting};
 use flux_screenbuffer::{Screen, ScreenBuffer};
@@ -255,6 +255,10 @@ impl Output {
     // The size the screen really took.
     pub(crate) const fn size(&self) -> GridSize {
         self.screen.size()
+    }
+
+    pub(crate) const fn pixels_are(&mut self, screen: PixelSize) {
+        self.screen.pixels_are(screen);
     }
 
     pub(crate) fn modes(&self) -> Modes {

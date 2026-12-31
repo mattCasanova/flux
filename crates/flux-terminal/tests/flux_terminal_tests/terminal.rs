@@ -1,5 +1,5 @@
 use flux_cells::{Ansi, Cell, CellColor, Cursor, CursorShape, Mark, Row};
-use flux_math::GridSize;
+use flux_math::{GridSize, PixelSize};
 use flux_paneframe::{Facts, Latest, Modes, Mouse, PaneFrame, Screen};
 use flux_terminal::Terminal;
 use flux_testlog::{at, logged};
@@ -195,6 +195,27 @@ fn a_shells_end_is_said_at_the_take_after_it_and_at_every_take_after() {
     };
     assert_eq!(terminal.latest(), ended_and_nothing_new);
     assert_eq!(terminal.latest(), ended_and_nothing_new);
+}
+
+// The pixels a terminal is told are what its program is answered,
+// in its place among the other answers wherever the bytes are split.
+// Telling them changes nothing the pane shows, so no frame comes of
+// it.
+#[test]
+fn the_pixels_a_terminal_is_told_are_answered_and_are_no_new_frame() {
+    let mut terminal = Terminal::new(SIZE, setup());
+    assert_eq!(terminal.feed(b"\x1b[14t"), b"\x1b[4;0;0t", "not known");
+    let _first = terminal.latest();
+    terminal.pixels_are(PixelSize {
+        width: 640,
+        height: 408,
+    });
+    assert_eq!(terminal.latest(), NOTHING_NEW);
+    let mut answers = Vec::new();
+    for byte in b"\x1b[5n\x1b[14t\x1b[5n" {
+        answers.extend(terminal.feed(&[*byte]));
+    }
+    assert_eq!(answers, b"\x1b[0n\x1b[4;408;640t\x1b[0n");
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use flux_math::{GridSize, PixelSize};
 use flux_screenbuffer::Happened;
 use flux_testlog::logged_by;
 use log::Level;
@@ -83,6 +84,103 @@ fn what_only_looks_like_the_question_of_the_name_is_not_answered() {
         let mut screen = screen(20, 4);
         assert_eq!(happened(&mut screen, not_it), [], "{not_it:?}");
     }
+}
+
+// The screen answers this one too, with the pixels it was told its
+// PTY is told and no others: the height first, as xterm answers. A
+// screen nobody has told answers what a PTY nobody has told holds.
+#[test]
+fn the_screens_size_in_pixels_is_answered_as_it_was_last_told_and_nothing_is_said() {
+    let mut screen = screen(20, 4);
+    let asked = b"before\x1b[14tafter";
+    let (all, lines) = logged_by(|| told(&mut screen, asked));
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].happened, replied(b"\x1b[4;0;0t"), "not known");
+    assert_eq!(all[0].rows[0], "before", "at the question's own byte");
+
+    screen.pixels_are(PixelSize {
+        width: 640,
+        height: 408,
+    });
+    let (again, more) = logged_by(|| happened(&mut screen, b"\x1b[14t"));
+    assert_eq!(again, [replied(b"\x1b[4;408;640t")]);
+    screen.pixels_are(PixelSize {
+        width: 65_535,
+        height: 1,
+    });
+    assert_eq!(
+        happened(&mut screen, b"\x1b[14t\x1b[14t"),
+        [replied(b"\x1b[4;1;65535t"), replied(b"\x1b[4;1;65535t")]
+    );
+    assert_eq!(
+        text(&screen)[0],
+        "beforeafter",
+        "and the screen is as it was"
+    );
+    let said: Vec<_> = lines
+        .iter()
+        .chain(&more)
+        .filter(|line| line.target.starts_with("flux_"))
+        .collect();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+// A new size in cells is not a new size in pixels until the screen
+// is told one: the answer is what the PTY holds, which is told after
+// the screen.
+#[test]
+fn a_screen_of_other_cells_answers_the_pixels_it_was_told_until_it_is_told_again() {
+    let mut screen = screen(20, 4);
+    screen.pixels_are(PixelSize {
+        width: 160,
+        height: 68,
+    });
+    drop(screen.resize(GridSize {
+        columns: 40,
+        rows: 8,
+    }));
+    assert_eq!(
+        happened(&mut screen, b"\x1b[14t\x1b[18t"),
+        [replied(b"\x1b[4;68;160t"), replied(b"\x1b[8;8;40t")]
+    );
+}
+
+#[test]
+fn what_only_looks_like_the_question_of_the_pixels_is_answered_as_something_else_or_not_at_all() {
+    let mut screen = screen(20, 4);
+    screen.pixels_are(PixelSize {
+        width: 160,
+        height: 68,
+    });
+    assert_eq!(
+        happened(
+            &mut screen,
+            b"\x1b[16t\x1b[15t\x1b[>14t\x1b[?14t\x1b[14 t\x1b[14;1t"
+        ),
+        [replied(b"\x1b[4;68;160t")],
+        "one cell's pixels and the window's are not answered yet; a first number of 14 is the question"
+    );
+}
+
+// It is asked beside the other questions, and a program reads the
+// answers in the order it asked.
+#[test]
+fn the_pixels_are_answered_in_order_with_what_the_library_answers() {
+    let mut screen = screen(20, 4);
+    screen.pixels_are(PixelSize {
+        width: 160,
+        height: 68,
+    });
+    assert_eq!(
+        happened(&mut screen, b"\x1b[c\x1b[14t\x1b[18t\x1b[14t\x1b[6n"),
+        [
+            replied(b"\x1b[?6c"),
+            replied(b"\x1b[4;68;160t"),
+            replied(b"\x1b[8;4;20t"),
+            replied(b"\x1b[4;68;160t"),
+            replied(b"\x1b[1;1R"),
+        ]
+    );
 }
 
 // It is asked beside the other questions of what the terminal is, and

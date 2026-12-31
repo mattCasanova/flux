@@ -6,15 +6,18 @@ use flux_core_parser::{
     TextUpdate,
 };
 
-use crate::listener::Listener;
+use crate::listener::{Answers, Listener};
 use crate::sink_kinds::{keyboard, look, mode, private_mode, rgb, shape, slot};
 
 // The core's parser tells the library's screen. Each call the parser
 // makes is the one the library's own parser made for the same bytes:
 // the core's tests hold the two to each other. A run of text comes a
 // character at a time, as the library takes it. The pointer's shape
-// (OSC 22) is not handed on: the library does nothing with it.
-pub(crate) struct ToLibrary<'a>(pub(crate) &'a mut Term<Listener>);
+// (OSC 22) is not handed on: the library does nothing with it. Nor
+// is the question of the screen's size in pixels, which the library
+// would hand back to be answered: the screen answers it, down the
+// queue the library's own answers go down.
+pub(crate) struct ToLibrary<'a>(pub(crate) &'a mut Term<Listener>, pub(crate) &'a Answers);
 
 impl Sink for ToLibrary<'_> {
     fn character(&mut self, character: char) {
@@ -188,7 +191,7 @@ impl Sink for ToLibrary<'_> {
         self.0.report_private_mode(private_mode(of));
     }
     fn report_size_in_pixels(&mut self) {
-        self.0.text_area_size_pixels();
+        self.1.give_pixels();
     }
     fn report_size_in_cells(&mut self) {
         self.0.text_area_size_chars();

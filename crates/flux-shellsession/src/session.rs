@@ -17,7 +17,7 @@ use crate::error::{ResizeError, StartError};
 use crate::outbox::{Most, Outbox, Sent};
 use crate::reader::read;
 use crate::shared::Shared;
-use crate::told::Told;
+use crate::told::{Told, screen_pixels};
 
 // One running shell: a terminal behind a lock, a thread that reads
 // the shell's PTY and feeds it, and a thread that writes to the PTY.
@@ -78,9 +78,11 @@ impl ShellSession {
             folder,
             keys,
         } = launch;
-        let terminal = Terminal::in_pane(size.grid, size.heights, setup);
+        let mut terminal = Terminal::in_pane(size.grid, size.heights, setup);
         let took = terminal.size();
         let mut told = Told::default();
+        let pty_size = told.size(took, size.cell_pixels);
+        terminal.pixels_are(screen_pixels(pty_size));
         let Started {
             pty,
             reader,
@@ -92,7 +94,7 @@ impl ShellSession {
             unset,
             set,
             folder: folder.as_deref(),
-            size: told.size(took, size.cell_pixels),
+            size: pty_size,
         })
         .map_err(StartError::from_pty)?;
         let shared = Arc::new(Shared::new(terminal, Box::new(wake)));
@@ -141,14 +143,21 @@ impl ShellSession {
     // and the PTY is told the size it has, which the system signals
     // to nobody. One holder is meant:
     // two sizes told at once could reach the PTY out of order.
+    //
+    // The screen is told the pixels the PTY is about to be, so a
+    // program that asks the terminal its size in pixels is answered
+    // what the system would say. It is told before the PTY: the
+    // signal a program asks again at comes after both.
     pub fn resize(&mut self, size: TerminalSize) -> Result<(), ResizeError> {
         let took = self
             .shared
             .resize(size.grid, size.heights)
             .map_err(|_poisoned| ResizeError::Stopped)?;
-        self.pty
-            .resize(self.told.size(took, size.cell_pixels))
-            .map_err(ResizeError::Pty)
+        let pty_size = self.told.size(took, size.cell_pixels);
+        self.shared
+            .pixels_are(screen_pixels(pty_size))
+            .map_err(|_poisoned| ResizeError::Stopped)?;
+        self.pty.resize(pty_size).map_err(ResizeError::Pty)
     }
 
     // What is new since the last take, whether the shell has ended
