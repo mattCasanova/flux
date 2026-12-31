@@ -18,7 +18,7 @@ use flux_engine::{
     EngineWindow, MakeShell, NoShell, PathsAsked, Sent, Settings, ShellStart, Signs, TestCards,
     ThemeFiles, ThemeJob,
 };
-use flux_font::{CellPixels, CellSize, Font, Measure, TerminalFace, Weight};
+use flux_font::{CellPixels, CellSize, Families, Font, Measure, TerminalFace, Weight};
 use flux_history::Entry;
 use flux_input::PointerShape;
 use flux_marks::Nonce;
@@ -51,6 +51,9 @@ pub(crate) fn hand_back_bytes(number: u32, awaited: Option<u32>) -> Vec<u8> {
 // Stand-ins for the tests: each does nothing but note what it was
 // asked, in a record the test keeps a hold of after handing the
 // stand-in over.
+
+// A Mac's: what the system's three buttons cover of a window's top.
+pub(crate) const BUTTONS_WIDTH: f32 = 78.0;
 
 #[derive(Debug)]
 pub(crate) struct WindowRecord {
@@ -98,6 +101,10 @@ impl EngineWindow for FakeWindow {
 
     fn frame(&self) -> Option<WindowFrame> {
         self.0.frame.get()
+    }
+
+    fn buttons_width(&self) -> f32 {
+        BUTTONS_WIDTH
     }
 }
 
@@ -263,6 +270,10 @@ impl EngineRenderer for FakeRenderer {
             list: list.clone(),
         });
         self.frames.get()
+    }
+
+    fn families(&self) -> Families {
+        Families::default()
     }
 }
 

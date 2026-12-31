@@ -21,7 +21,7 @@ use crate::{own_writes, terminal_font};
 
 mod start;
 
-pub(crate) use start::Settled;
+pub use start::{Settled, start_on};
 
 // The router's link to the window and the GPU: it hands inputs
 // on and draws what the router says, and decides nothing
