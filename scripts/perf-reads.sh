@@ -29,10 +29,11 @@ for test in short-lines colored long-lines; do
     echo "$test-written $written" >>"$out.part"
 done
 # The short lines again, each a write of its own, as a program that
-# prints to a terminal a line at a time hands them over.
+# prints to a terminal a line at a time hands them over. With a
+# format, or a Mac's `seq` prints `1e+06` past 999,999.
 best=''
 for _ in 1 2 3; do
-    read -r took _ < <("$here/perf-timed.pl" seq 1 2000000)
+    read -r took _ < <("$here/perf-timed.pl" seq -f %.0f 1 2000000)
     if [ -z "$best" ] || [ "$took" -lt "$best" ]; then best=$took; fi
 done
 echo "line-writes $best" >>"$out.part"

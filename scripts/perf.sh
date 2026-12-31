@@ -56,7 +56,7 @@ flood() {
     cat >"$run/shell.sh" <<EOF
 #!/bin/sh
 sleep $settle_seconds
-"$PWD/scripts/perf-timed.pl" seq 1 $flood_lines >"$run/took.part" 2>"$run/took.err" && mv "$run/took.part" "$run/took"
+"$PWD/scripts/perf-timed.pl" seq -f %.0f 1 $flood_lines >"$run/took.part" 2>"$run/took.err" && mv "$run/took.part" "$run/took"
 exec sleep $((flood_wait_seconds * 2))
 EOF
     chmod +x "$run/shell.sh"

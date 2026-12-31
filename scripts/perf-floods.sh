@@ -12,7 +12,10 @@ set -euo pipefail
 
 to=${1:?"perf-floods: name the folder to write to"}
 
-seq 1 2000000 >"$to/short-lines"
+# Not `seq 1 2000000`: a Mac's prints `1e+06` for each number past
+# 999,999, so half the flood would be one short line a million
+# times over.
+perl -e 'print "$_\n" for 1 .. 2000000' >"$to/short-lines"
 perl -e 'for my $n (1 .. 200000) { print map({ sprintf "\e[%d;38;5;%dmword%d ", $_ % 2, ($n * 7 + $_ * 31) % 256, $_ } 1 .. 8), "\e[0m\n" }' >"$to/colored"
 perl -e 'for my $n (1 .. 5000) { print substr("$n the quick brown fox " x 250, 0, 5000), "\n" }' >"$to/long-lines"
 perl -e 'for my $n (1 .. 5000) { print "\e[?2026h\e[H", map({ sprintf("%05d row %02d ", $n, $_) x 8 . "\n" } 1 .. 30), "\e[?2026l" } print "\e[999B"' >"$to/batches"

@@ -156,7 +156,7 @@ run_scene() {
             printing redraw 1 "perl '$work/redraw.pl'"
             ;;
         blink) waiting blink 1 "$blink_seconds" $'[cursor]\nblink = true' ;;
-        soak) printing soak 10 "seq 1 2000000" ;;
+        soak) printing soak 10 "seq -f %.0f 1 2000000" ;;
         rest) waiting rest "$rest_minutes" 60 "" ;;
         *) fail "there is no scene \`$1\`: $quick soak rest" ;;
     esac
