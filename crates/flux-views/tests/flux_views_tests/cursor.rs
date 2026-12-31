@@ -405,11 +405,12 @@ fn a_block_is_over_what_is_behind_its_cell_and_its_character_is_not_in_the_cell_
     );
 }
 
-// Three cells underlined in red, the middle one a gap under the
-// block, and a letter struck through: a line is one fill of its
-// cells, over the text and a point thick in this cell, in the
-// text's color; under the block it is in the color that shows on
-// the block, as the letter there is.
+// Three cells underlined in red, each with its own kind of line,
+// the middle one a gap under the block, and a letter struck
+// through: a line is one fill of its cells, over the text and a
+// point thick in this cell, in the text's color; under the block
+// it is in the color that shows on the block, as the letter there
+// is.
 #[test]
 fn a_program_s_lines_under_its_text_and_through_it_are_fills_over_the_text_in_its_color() {
     let asked = Ansi::Red.color();
@@ -443,7 +444,7 @@ fn a_program_s_lines_under_its_text_and_through_it_are_fills_over_the_text_in_it
         fills(&given),
         [
             under(0..1, red, LineStyle::Solid),
-            under(1..2, on_the_block, LineStyle::Solid),
+            under(1..2, on_the_block, LineStyle::Curly),
             under(2..3, red, LineStyle::Double),
             through,
             block(&given, 1, 0),

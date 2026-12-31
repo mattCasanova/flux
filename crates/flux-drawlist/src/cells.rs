@@ -135,6 +135,8 @@ pub enum LineStyle {
     Dotted,
     // A piece to a cell, over its first half.
     Dashed,
+    // A wave, one crest and one trough to a cell.
+    Curly,
 }
 
 // A color on some cells of one row: a cell's background, a

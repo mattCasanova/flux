@@ -143,11 +143,10 @@ impl<'a> Looks<'a> {
     }
 }
 
-// A curly line is drawn straight until the renderer can draw a wave
-// (Flux issue 91).
 const fn line_style(kind: Underline) -> LineStyle {
     match kind {
-        Underline::Single | Underline::Curly => LineStyle::Solid,
+        Underline::Single => LineStyle::Solid,
+        Underline::Curly => LineStyle::Curly,
         Underline::Double => LineStyle::Double,
         Underline::Dotted => LineStyle::Dotted,
         Underline::Dashed => LineStyle::Dashed,
@@ -474,19 +473,19 @@ mod tests {
             .with_underline(Underline::Curly));
         assert_eq!(
             (hidden.text, hidden.under),
-            (None, Some((LineStyle::Solid, TEXT)))
+            (None, Some((LineStyle::Curly, TEXT)))
         );
     }
 
     #[test]
-    fn each_kind_of_line_is_drawn_as_its_own_but_the_curly_one_which_is_straight() {
+    fn each_kind_of_line_is_drawn_as_its_own() {
         let drawn = |kind| {
             look(Written::new('a').with_underline(kind), true, TERMINAL_FONT)
                 .under
                 .map(|(style, _)| style)
         };
         assert_eq!(drawn(Underline::Single), Some(LineStyle::Solid));
-        assert_eq!(drawn(Underline::Curly), Some(LineStyle::Solid));
+        assert_eq!(drawn(Underline::Curly), Some(LineStyle::Curly));
         assert_eq!(drawn(Underline::Double), Some(LineStyle::Double));
         assert_eq!(drawn(Underline::Dotted), Some(LineStyle::Dotted));
         assert_eq!(drawn(Underline::Dashed), Some(LineStyle::Dashed));

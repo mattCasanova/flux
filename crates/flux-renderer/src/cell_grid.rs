@@ -10,7 +10,7 @@ use crate::atlas::Uv;
 use crate::cell_fill::{TextIn, areas};
 use crate::cell_glyphs::Look;
 use crate::clip::Clipped;
-use crate::quad::{PixelRect, Quad, Shape};
+use crate::quad::{Paint, PixelRect, Quad, Shape};
 use crate::ruled::{self, Drawn, Parts};
 use crate::to_quads::{ToQuads, glyph_quad, whole_pixel};
 
@@ -96,9 +96,13 @@ pub(crate) fn add(grid: &CellGrid, to: &mut ToQuads<'_>, out: &mut Clipped<'_>) 
     let quads = |fill: &Fill| {
         let (kind, color) = (fill.kind, fill.color);
         let span = cells.span(fill.row, &fill.columns);
-        span.into_iter()
-            .flat_map(move |span| areas(span, kind, text, scale))
-            .map(move |area| solid(area, color, white))
+        span.into_iter().flat_map(move |span| {
+            let (areas, paint) = areas(span, kind, text, scale);
+            areas.map(move |area| Quad {
+                paint,
+                ..solid(area, color, white)
+            })
+        })
     };
     let under = grid.fills.iter().filter(|fill| !fill.over_text);
     out.extend(under.flat_map(quads));
@@ -173,7 +177,7 @@ const fn solid(area: PixelRect, color: Color, white: Uv) -> Quad {
         area,
         uv: white,
         color,
-        own_colors: false,
+        paint: Paint::Tinted,
         shape: Shape::SQUARE,
         clip: PixelRect::EVERYWHERE,
     }

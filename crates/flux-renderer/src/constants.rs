@@ -59,6 +59,12 @@ pub(crate) const CELLS_KEPT: usize = 4;
 // share of the font's size: the middle of the small letters, which
 // are about half the font's size tall and a little more.
 pub(crate) const THROUGH_ABOVE_THE_BASELINE: f32 = 0.28;
+// How tall a wavy line under text is from its crest's top to its
+// trough's foot, in thicknesses of its line: the line's own, and one
+// up and one down. Taller, and at one pixel to a point it would not
+// fit under Menlo's letters; flatter, and it reads as a straight
+// line there.
+pub(crate) const WAVE_IN_LINES_TALL: f32 = 3.0;
 // The most parts one character drawn by rule is made of: `╬`, two
 // strokes on each of its four arms.
 pub(crate) const MOST_RULED_PARTS: usize = 8;

@@ -245,7 +245,7 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
             bottom: v_bottom,
         } = quad.uv;
         let Color { r, g, b, a } = quad.color;
-        let kind = if quad.own_colors { 1.0 } else { 0.0 };
+        let (kind, [first, second]) = quad.paint.for_the_shader();
         let Shape {
             radius,
             border,
@@ -273,8 +273,8 @@ fn instance_bytes(quads: &[Quad], width: u32, height: u32) -> Vec<u8> {
             blur,
             quad_width,
             quad_height,
-            0.0,
-            0.0,
+            first,
+            second,
             border_color.r,
             border_color.g,
             border_color.b,
@@ -306,7 +306,7 @@ mod tests {
     use super::{Quads, Writes, clip_corners, instance_bytes};
     use crate::atlas::{Atlas, Uv};
     use crate::constants::WRITTEN_IN_PLACE;
-    use crate::quad::{PixelRect, Quad, Shape};
+    use crate::quad::{Paint, PixelRect, Quad, Shape};
     use crate::{gpu, surface};
 
     const WHOLE: PixelRect = PixelRect {
@@ -342,7 +342,7 @@ mod tests {
                 bottom: 0.5,
             },
             color: Color::new(0.25, 0.5, 0.75, 1.0),
-            own_colors: true,
+            paint: Paint::Own,
             shape: Shape {
                 radius: 4.0,
                 border: 1.5,
@@ -370,6 +370,41 @@ mod tests {
         assert_eq!(floats, [one, one].concat());
     }
 
+    // What a quad is goes as the first of its four numbers of kind,
+    // and its two measures after its width and its height.
+    #[test]
+    fn a_line_that_is_not_whole_goes_as_its_number_and_its_two_measures() {
+        let floats = |paint| -> Vec<f32> {
+            let quad = Quad {
+                area: WHOLE,
+                uv: Uv::default(),
+                color: Color::WHITE,
+                paint,
+                shape: Shape::SQUARE,
+                clip: PixelRect::EVERYWHERE,
+            };
+            let bytes = instance_bytes(&[quad], 800, 600);
+            let (chunks, _) = bytes.as_chunks::<4>();
+            [12, 18, 19]
+                .into_iter()
+                .filter_map(|at: usize| chunks.get(at))
+                .map(|chunk| f32::from_le_bytes(*chunk))
+                .collect()
+        };
+        assert_eq!(floats(Paint::Tinted), [0.0, 0.0, 0.0]);
+        assert_eq!(floats(Paint::Own), [1.0, 0.0, 0.0]);
+        let wave = Paint::Wave {
+            period: 16.0,
+            thick: 2.0,
+        };
+        assert_eq!(floats(wave), [2.0, 16.0, 2.0]);
+        let pieces = Paint::Pieces {
+            beat: 4.0,
+            from: 3.0,
+        };
+        assert_eq!(floats(pieces), [3.0, 4.0, 3.0]);
+    }
+
     // A frame is the one call `draw` makes, of as many instances as
     // `prepare` counted: quads with a clip, with another and with
     // none are counted together, in one buffer.
@@ -385,7 +420,7 @@ mod tests {
             area: WHOLE,
             uv: atlas.white(),
             color: Color::WHITE,
-            own_colors: false,
+            paint: Paint::Tinted,
             shape: Shape::SQUARE,
             clip: PixelRect::EVERYWHERE,
         };

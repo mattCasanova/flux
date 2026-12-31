@@ -120,7 +120,7 @@ pub(crate) fn shadow_quad(
         },
         uv,
         color: shadow.color,
-        own_colors: false,
+        paint: Paint::Tinted,
         shape: Shape {
             radius: scale.pixels(radius).max(0.0),
             blur,
@@ -130,9 +130,43 @@ pub(crate) fn shadow_quad(
     })
 }
 
+// How a quad's pixels take their color, which the shader tells
+// apart by one number. A line under text that is not whole is one
+// quad however many cells it runs under, and the shader leaves out
+// what is between its pieces or off its wave: drawn as a quad to a
+// piece, a screen of dotted lines took twice as long as a screen of
+// whole ones (`examples/line_time.rs`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Paint {
+    // The quad's color, as much of it as the atlas has there: a rect,
+    // which samples a white pixel, or a glyph.
+    Tinted,
+    // The atlas's own colors: an emoji.
+    Own,
+    // The quad's color along a wave from side to side, one crest and
+    // one trough every `period` pixels from the quad's left edge, the
+    // line `thick` pixels and the wave as tall as the quad.
+    Wave { period: f32, thick: f32 },
+    // The quad's color over the first half of every `beat` pixels,
+    // the quad's left edge being `from` pixels into one.
+    Pieces { beat: f32, from: f32 },
+}
+
+impl Paint {
+    // The number `quad.wgsl` knows each by, and its two measures.
+    pub(crate) const fn for_the_shader(self) -> (f32, [f32; 2]) {
+        match self {
+            Self::Tinted => (0.0, [0.0, 0.0]),
+            Self::Own => (1.0, [0.0, 0.0]),
+            Self::Wave { period, thick } => (2.0, [period, thick]),
+            Self::Pieces { beat, from } => (3.0, [beat, from]),
+        }
+    }
+}
+
 // A rect, a glyph or an icon, as the GPU draws it: an area of the
-// frame, where it samples the atlas, its color, its shape if it is a
-// box, and the area it shows inside. The clip is each quad's own, and
+// frame, where it samples the atlas, its color and how its pixels
+// take it, its shape if it is a box, and the area it shows inside. The clip is each quad's own, and
 // the shader tests it, so quads of every clip and of none are one
 // buffer and one draw call, in the draw list's order.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,7 +174,7 @@ pub(crate) struct Quad {
     pub(crate) area: PixelRect,
     pub(crate) uv: Uv,
     pub(crate) color: Color,
-    pub(crate) own_colors: bool,
+    pub(crate) paint: Paint,
     pub(crate) shape: Shape,
     pub(crate) clip: PixelRect,
 }

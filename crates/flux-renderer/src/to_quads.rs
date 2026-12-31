@@ -9,7 +9,7 @@ use crate::cell_grid;
 use crate::clip::Clipped;
 use crate::glyphs::{Glyph, Glyphs, Line};
 use crate::icons::Icons;
-use crate::quad::{PixelRect, Quad, Shape, shadow_quad};
+use crate::quad::{Paint, PixelRect, Quad, Shape, shadow_quad};
 
 // A draw list's items as the quads that draw them, in the list's
 // order. It borrows what of the renderer that takes for the length of
@@ -39,7 +39,7 @@ impl ToQuads<'_> {
                     area: PixelRect::from_points(*rect, self.scale),
                     uv: self.atlas.white(),
                     color: *color,
-                    own_colors: false,
+                    paint: Paint::Tinted,
                     shape: Shape::from_points(*radius, *outline, self.scale),
                     clip: PixelRect::EVERYWHERE,
                 }),
@@ -95,7 +95,7 @@ impl ToQuads<'_> {
             },
             uv,
             color,
-            own_colors: false,
+            paint: Paint::Tinted,
             shape: Shape::SQUARE,
             clip: PixelRect::EVERYWHERE,
         })
@@ -120,7 +120,11 @@ pub(crate) fn glyph_quad((left, top): (f32, f32), glyph: Glyph, color: Color) ->
         },
         uv: glyph.uv,
         color,
-        own_colors: glyph.own_colors,
+        paint: if glyph.own_colors {
+            Paint::Own
+        } else {
+            Paint::Tinted
+        },
         shape: Shape::SQUARE,
         clip: PixelRect::EVERYWHERE,
     }

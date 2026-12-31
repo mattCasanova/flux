@@ -431,6 +431,98 @@ fn a_double_a_dotted_and_a_dashed_line_are_each_their_own_pixels() {
     }
 }
 
+// The first and the last row with any ink in a column of pixels.
+fn inked_rows(frame: &Frame, x: u32) -> Option<(u32, u32)> {
+    let inked = |y: &u32| frame.pixel(x, *y).is_some_and(|pixel| pixel != WHITE);
+    let first = (0..frame.height()).find(inked)?;
+    let last = (0..frame.height()).rev().find(inked)?;
+    Some((first, last))
+}
+
+// A wavy line under two cells: the frame, the first cell and how
+// many pixels wide a cell is. None where there is no GPU to draw on.
+fn a_wave_under_two_cells(scale: Scale) -> Option<(Frame, CellPixels, u32)> {
+    let (_, pixels) = whole_cell(scale)?;
+    let curly = FillKind::UnderText {
+        thickness: HAIRLINE,
+        style: LineStyle::Curly,
+    };
+    let fill = Fill::new(ROW, COLUMN..COLUMN + 2, RED_INK).of_kind(curly);
+    let mut list = DrawList::new();
+    list.cell_grid(grid_of(scale, vec![fill], Vec::new()));
+    let frame = capture_at(scale, frame_size(pixels), &list)?;
+    Some((frame, cell_pixels(pixels), pixels.width))
+}
+
+// Ink in every column from side to side of its cells and in no
+// other, three thicknesses of rows and inside its cells, and each
+// column's ink touching the next one's, so the line is not broken.
+#[test]
+fn a_wavy_line_is_unbroken_from_side_to_side_and_inside_its_cells() {
+    for scale in SCALES {
+        let Some((frame, cell, wide)) = a_wave_under_two_cells(scale) else {
+            return;
+        };
+        let (left, right) = (cell.left, cell.left + 2 * wide);
+        let of = |x: u32| inked_rows(&frame, x);
+        for x in 0..frame.width() {
+            let under_the_cells = (left..right).contains(&x);
+            assert_eq!(of(x).is_some(), under_the_cells, "{scale:?}: column {x}");
+        }
+        let tall = pixels_thick(HAIRLINE, scale) * 3;
+        let highest = (left..right).filter_map(of).map(|(top, _)| top).min();
+        let lowest = (left..right).filter_map(of).map(|(_, foot)| foot).max();
+        let (Some(highest), Some(lowest)) = (highest, lowest) else {
+            panic!("{scale:?}: no wave was drawn");
+        };
+        assert_eq!(lowest - highest + 1, tall, "{scale:?}: {highest}, {lowest}");
+        assert!(
+            cell.top < highest && lowest < cell.bottom,
+            "{scale:?}: {cell:?}"
+        );
+        for x in left..right - 1 {
+            let (Some((top, foot)), Some((next_top, next_foot))) = (of(x), of(x + 1)) else {
+                panic!("{scale:?}: no ink at column {x}");
+            };
+            assert!(
+                top <= next_foot + 1 && next_top <= foot + 1,
+                "{scale:?}: the line breaks after column {x}"
+            );
+        }
+    }
+}
+
+// Up a quarter of the way into a cell and down three quarters in,
+// and the second cell's wave the first's again, pixel for pixel: one
+// cell's wave goes on into the next.
+#[test]
+fn a_wavy_line_goes_up_and_down_once_a_cell_and_each_cell_s_wave_is_the_same() {
+    for scale in SCALES {
+        let Some((frame, cell, wide)) = a_wave_under_two_cells(scale) else {
+            return;
+        };
+        let left = cell.left;
+        let up = inked_rows(&frame, left + wide / 4);
+        let down = inked_rows(&frame, left + 3 * wide / 4);
+        let (Some((crest, crest_foot)), Some((trough, trough_foot))) = (up, down) else {
+            panic!("{scale:?}: no ink a quarter or three quarters into the cell");
+        };
+        assert!(
+            crest < trough && crest_foot < trough_foot,
+            "{scale:?}: {up:?} and {down:?}"
+        );
+        for x in left..left + wide {
+            for y in 0..frame.height() {
+                assert_eq!(
+                    frame.pixel(x, y),
+                    frame.pixel(x + wide, y),
+                    "{scale:?}: the second cell's wave is another at {x}, {y}"
+                );
+            }
+        }
+    }
+}
+
 // Across the letter and near its middle: an `x` is as tall as the
 // small letters are, and the line is no more than a fifth of its
 // height from half way up it.

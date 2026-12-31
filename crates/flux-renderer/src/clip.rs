@@ -48,7 +48,7 @@ mod tests {
 
     use super::Clipped;
     use crate::atlas::Uv;
-    use crate::quad::{PixelRect, Quad, Shape};
+    use crate::quad::{Paint, PixelRect, Quad, Shape};
 
     const fn quad(left: f32, top: f32, right: f32, bottom: f32) -> Quad {
         Quad {
@@ -65,7 +65,7 @@ mod tests {
                 bottom: 0.0,
             },
             color: Color::WHITE,
-            own_colors: false,
+            paint: Paint::Tinted,
             shape: Shape::SQUARE,
             clip: PixelRect::EVERYWHERE,
         }

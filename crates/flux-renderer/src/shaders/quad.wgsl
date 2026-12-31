@@ -3,11 +3,18 @@ struct Quad {
     @location(0) corners: vec4<f32>, // left, top, right, bottom
     @location(1) uv: vec4<f32>,      // left, top, right, bottom, in the atlas
     @location(2) color: vec4<f32>,
-    // x: 1 for a glyph with colors of its own. For a box, in pixels:
-    // y its corner radius, z the width of its border. w, in pixels, is
-    // how far a shadow spreads: the quad is then no box but its shadow.
+    // x: how the quad's pixels take their color (`Paint` in
+    // `quad.rs`). 0 the quad's color, as much as the atlas has there;
+    // 1 a glyph with colors of its own; 2 a wavy line; 3 a line in
+    // pieces. For a box, in pixels: y its corner radius, z the width
+    // of its border. w, in pixels, is how far a shadow spreads: the
+    // quad is then no box but its shadow.
     @location(3) kind: vec4<f32>,
-    @location(4) size: vec4<f32>,    // width, height, in pixels
+    // Width, height, in pixels. Then two measures of a line that is
+    // not whole, in pixels. A wavy one: how long one wave is, and how
+    // thick its line. One in pieces: how long a piece and its gap are
+    // together, and how far into one the quad's left edge is.
+    @location(4) size: vec4<f32>,
     @location(5) border_color: vec4<f32>,
     // Left, top, right, bottom, in pixels from the frame's top left:
     // the quad shows only inside it.
@@ -23,7 +30,11 @@ struct Vertex {
     @location(4) @interpolate(flat) size: vec2<f32>,
     @location(5) @interpolate(flat) border_color: vec4<f32>,
     @location(6) @interpolate(flat) clip: vec4<f32>,
+    @location(7) @interpolate(flat) line: vec2<f32>,
 };
+
+// Once round a circle.
+const TURN: f32 = 6.283185307;
 
 @group(0) @binding(0) var atlas: texture_2d<f32>;
 @group(0) @binding(1) var atlas_sampler: sampler;
@@ -46,6 +57,7 @@ fn vs_main(@builtin(vertex_index) corner: u32, quad: Quad) -> Vertex {
     out.kind = quad.kind;
     out.local = vec2<f32>(select(0.0, quad.size.x, right), select(0.0, quad.size.y, bottom));
     out.size = quad.size.xy;
+    out.line = quad.size.zw;
     out.border_color = quad.border_color;
     out.clip = quad.clip;
     return out;
@@ -76,7 +88,36 @@ fn fs_main(vertex: Vertex) -> @location(0) vec4<f32> {
     if (at.x < clip.x || at.y < clip.y || at.x >= clip.z || at.y >= clip.w) {
         discard;
     }
-    if (vertex.kind.x > 0.5) {
+    let paint = vertex.kind.x;
+    if (paint > 2.5) {
+        // A line in pieces: the first half of each beat is line, half
+        // a pixel going to the line, and the rest stays clear. A
+        // pixel's place is its middle, so a beat of whole pixels is
+        // cut between two of them. `!(a < b)` and not `a >= b`: a
+        // beat that is no number draws nothing.
+        let beat = vertex.line.x;
+        let along = vertex.local.x + vertex.line.y;
+        let into = along - beat * floor(along / beat);
+        if (!(into < floor(beat * 0.5 + 0.5))) {
+            discard;
+        }
+    } else if (paint > 1.5) {
+        // A wavy line: its middle goes up and down by a sine, as far
+        // as leaves the line inside the quad at a crest and a trough.
+        // How far a pixel is from the line is how far it is above or
+        // below the middle, less as the wave is steeper there, and
+        // the line's edge fades across one pixel.
+        let period = vertex.line.x;
+        let thick = vertex.line.y;
+        let high = max((vertex.size.y - thick) * 0.5, 0.0);
+        let turn = TURN * vertex.local.x / period;
+        let middle = vertex.size.y * 0.5 - high * sin(turn);
+        let slope = high * TURN / period * cos(turn);
+        let away = abs(vertex.local.y - middle) / sqrt(1.0 + slope * slope);
+        let cover = clamp((thick + 1.0) * 0.5 - away, 0.0, 1.0);
+        let alpha = vertex.color.a * cover;
+        return vec4<f32>(vertex.color.rgb * alpha, alpha);
+    } else if (paint > 0.5) {
         return texel * vertex.color.a;
     }
     let radius = vertex.kind.y;
