@@ -3,25 +3,25 @@ use std::fmt;
 use alacritty_terminal::Term;
 use alacritty_terminal::grid::Dimensions as _;
 use alacritty_terminal::term::TermMode;
-use alacritty_terminal::vte::ansi::Processor;
 use flux_cells::{Cursor, Lifted, Row};
+use flux_core_parser::{Parser, Step, Unapplied};
 use flux_math::GridSize;
 
 use crate::bound::Bound;
 use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
-use crate::finder::{Finder, Found};
+use crate::found::{Found, found};
 use crate::happened::{Cleared, Screen};
 use crate::held::{Counted, Waiting};
 use crate::lift::{above, lift, past_the_bound};
 use crate::listener::{Answers, Listener, TitleNow, Titles, listener};
-use crate::modes::{Modes, Mouse};
-use crate::never_holds::NeverHolds;
+use crate::modes::Modes;
 use crate::on_screen::{DownTo, lift_on_screen};
 use crate::prompt::{InLine, Prompt};
 use crate::room::Limits;
 use crate::rows::rows_from;
 use crate::settings::settings;
+use crate::sink::ToLibrary;
 use crate::size::{Lines, held};
 use crate::style::Unasked;
 
@@ -31,8 +31,7 @@ use crate::style::Unasked;
 // and starts no thread: the same bytes give the same screen.
 pub struct ScreenBuffer {
     term: Term<Listener>,
-    processor: Processor<NeverHolds>,
-    finder: Finder,
+    parser: Parser,
     answers: Answers,
     titles: Titles,
     size: GridSize,
@@ -69,8 +68,7 @@ impl ScreenBuffer {
         let bound = Bound::new(settings(), counted.limits(size).bound);
         Self {
             term: Term::new(bound.at_the_start(), &Lines(size), listener),
-            processor: Processor::new(),
-            finder: Finder::default(),
+            parser: Parser::new(),
             answers,
             titles,
             size,
@@ -310,36 +308,49 @@ impl ScreenBuffer {
 
     #[must_use]
     pub fn modes(&self) -> Modes {
-        let mode = self.term.mode();
-        Modes {
-            app_cursor: mode.contains(TermMode::APP_CURSOR),
-            in_front: self.in_front(),
-            mouse: mouse_asked(*mode),
-            mouse_sgr: mode.contains(TermMode::SGR_MOUSE),
-            alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
-            bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
-            focus_reports: mode.contains(TermMode::FOCUS_IN_OUT),
-        }
-    }
-
-    pub(crate) fn find(&mut self, bytes: &[u8], found: &mut Vec<Found>) -> usize {
-        self.finder.read(bytes, found)
+        Modes::of(*self.term.mode(), self.in_front())
     }
 
     // How many times a program has rung the bell here: a number that only
     // grows, the same however the bytes were split. A reset leaves it.
     #[must_use]
     pub const fn rang(&self) -> u64 {
-        self.finder.rang()
+        self.parser.rang()
     }
 
+    // The parser reads `bytes` as far as the last byte of the first
+    // sequence in them that something is found in, else all of them,
+    // and the library's screen has all it read but what that sequence
+    // does: that waits for `apply`. What was found is added to
+    // `found`.
+    //
     // The title is given back where these bytes set one, or put one back.
     // The library sends it at each new bound too (`bound.rs`), and what it
     // sent before these is no doing of theirs.
-    pub(crate) fn show(&mut self, bytes: &[u8]) -> Option<TitleNow> {
+    pub(crate) fn read(
+        &mut self,
+        bytes: &[u8],
+        into: &mut Vec<Found>,
+    ) -> (Result<Step, Unapplied>, Option<TitleNow>) {
+        let (step, title) = self.fed(|parser, library| parser.next(bytes, library));
+        if step.is_ok_and(|step| step.stopped) {
+            found(&self.parser, into);
+        }
+        (step, title)
+    }
+
+    // The sequence the parser stopped at, done.
+    pub(crate) fn apply(&mut self) -> Option<TitleNow> {
+        self.fed(|parser, library| parser.apply(library)).1
+    }
+
+    fn fed<T>(
+        &mut self,
+        read: impl FnOnce(&mut Parser, &mut ToLibrary<'_>) -> T,
+    ) -> (T, Option<TitleNow>) {
         let before = self.waiting();
         self.titles.forget();
-        self.processor.advance(&mut self.term, bytes);
+        let given = read(&mut self.parser, &mut ToLibrary(&mut self.term));
         if let (Some(before), Some(after)) = (before, self.waiting()) {
             self.oldest_went(before.saturating_sub(after));
         } else {
@@ -347,10 +358,10 @@ impl ScreenBuffer {
             // of sight, whatever is done to them.
             self.counted.forget();
         }
-        self.titles.read(&mut self.term)
+        (given, self.titles.read(&mut self.term))
     }
 
-    // Before the last byte of a sequence, which is what was found.
+    // Before the sequence that was found in is done.
     pub(crate) fn about_to(&mut self, found: &[Found]) {
         let draw = found.iter().find_map(|one| match one {
             Found::ErasedBelow(draw) => Some(*draw),
@@ -467,23 +478,8 @@ impl ScreenBuffer {
         past_the_bound(&mut self.term, &self.bound, &self.unasked)
     }
 }
-
 // Its size and which screen is in front, and nothing a program
 // wrote.
-// The library keeps the way asked for last and no other: the order here
-// matters only if it comes to keep more than one.
-const fn mouse_asked(mode: TermMode) -> Mouse {
-    if mode.contains(TermMode::MOUSE_MOTION) {
-        Mouse::Moves
-    } else if mode.contains(TermMode::MOUSE_DRAG) {
-        Mouse::Drags
-    } else if mode.contains(TermMode::MOUSE_REPORT_CLICK) {
-        Mouse::Presses
-    } else {
-        Mouse::NotAsked
-    }
-}
-
 impl fmt::Debug for ScreenBuffer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ScreenBuffer")

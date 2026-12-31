@@ -1,3 +1,5 @@
+use alacritty_terminal::term::TermMode;
+
 use crate::happened::Screen;
 
 // What a program has asked of the terminal that outlasts the bytes
@@ -62,4 +64,32 @@ pub enum Mouse {
     Drags,
     // And every move (1003).
     Moves,
+}
+
+impl Modes {
+    pub(crate) const fn of(mode: TermMode, in_front: Screen) -> Self {
+        Self {
+            app_cursor: mode.contains(TermMode::APP_CURSOR),
+            in_front,
+            mouse: mouse_asked(mode),
+            mouse_sgr: mode.contains(TermMode::SGR_MOUSE),
+            alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
+            bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
+            focus_reports: mode.contains(TermMode::FOCUS_IN_OUT),
+        }
+    }
+}
+
+// The library keeps the way asked for last and no other: the order here
+// matters only if it comes to keep more than one.
+const fn mouse_asked(mode: TermMode) -> Mouse {
+    if mode.contains(TermMode::MOUSE_MOTION) {
+        Mouse::Moves
+    } else if mode.contains(TermMode::MOUSE_DRAG) {
+        Mouse::Drags
+    } else if mode.contains(TermMode::MOUSE_REPORT_CLICK) {
+        Mouse::Presses
+    } else {
+        Mouse::NotAsked
+    }
 }

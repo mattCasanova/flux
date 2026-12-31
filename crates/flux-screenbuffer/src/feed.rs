@@ -3,7 +3,7 @@ use std::fmt;
 
 use flux_cells::{Lifted, Row};
 
-use crate::finder::Found;
+use crate::found::Found;
 use crate::happened::{Cleared, Happened};
 use crate::held::Waiting;
 use crate::listener::TitleNow;
@@ -51,12 +51,12 @@ use crate::tell::{Said, tell};
 #[must_use = "the bytes reach the screen as the feed is stepped"]
 pub struct Feed<'a> {
     screen: &'a mut ScreenBuffer,
-    // Not yet read by Flux's own parser.
+    // Not yet read by the parser.
     rest: &'a [u8],
-    // Read by it, as far as the last byte of the next thing found,
-    // and not yet shown the library: what was found is told once
-    // the library has the last of these.
-    unshown: &'a [u8],
+    // The parser stopped at the last byte it read, and what that
+    // byte's sequence does is not yet done: all before it is. What
+    // was found is told once it is done.
+    stopped: bool,
     found: Vec<Found>,
     told: VecDeque<Happened>,
     // The title the library has read and nobody is told of yet.
@@ -72,7 +72,7 @@ impl<'a> Feed<'a> {
         Self {
             screen,
             rest: bytes,
-            unshown: &[],
+            stopped: false,
             found: Vec::new(),
             told: VecDeque::new(),
             title: None,
@@ -193,8 +193,8 @@ impl<'a> Feed<'a> {
         self.screen.prompt_is_left();
     }
 
-    const fn unfed(&self) -> usize {
-        self.rest.len() + self.unshown.len()
+    fn unfed(&self) -> usize {
+        self.rest.len() + usize::from(self.stopped)
     }
 
     fn advance(&mut self) {
@@ -205,24 +205,27 @@ impl<'a> Feed<'a> {
             return;
         }
         self.screen.settle();
-        if self.unshown.is_empty() {
-            let read = self.screen.find(self.rest, &mut self.found);
-            (self.unshown, self.rest) = cut(self.rest, read);
+        if self.stopped {
+            self.at_the_stop();
+        } else {
+            self.read();
         }
-        if self.takes_what_waits() && !self.forewarned {
-            self.forewarned = true;
-            self.told.push_back(Happened::RowsGoNext);
-            return;
-        }
-        let piece = self.piece();
-        // Nothing fed to the alternate screen moves a row off the
-        // main one.
-        let next = self
-            .screen
-            .waiting()
-            .map_or(Next::Show(self.unshown.len()), |waiting| {
-                next(piece, waiting, self.asked, self.screen.limits())
-            });
+    }
+
+    // The parser is handed no more bytes than there is room for the
+    // rows they could push: it stops by itself at the next thing
+    // found. Nothing fed to the alternate screen moves a row off the
+    // main one.
+    fn read(&mut self) {
+        let unread = self.rest.len();
+        let next = self.screen.waiting().map_or(Next::Show(unread), |waiting| {
+            next(
+                Piece::Bytes(unread),
+                waiting,
+                self.asked,
+                self.screen.limits(),
+            )
+        });
         match next {
             Next::Ask => self.ask(),
             Next::Show(bytes) => self.show(bytes),
@@ -237,61 +240,85 @@ impl<'a> Feed<'a> {
         }
     }
 
-    // Whether the byte shown next is the last of a sequence that
-    // takes the rows above the main screen, where any wait: it
-    // erases them, or may put the screen they are above behind the
-    // other.
+    fn show(&mut self, bytes: usize) {
+        let (shown, _) = self.rest.split_at(bytes.min(self.rest.len()));
+        let (step, title) = self.screen.read(shown, &mut self.found);
+        if let Some(title) = title {
+            self.title = Some(title);
+        }
+        if let Ok(step) = step {
+            self.rest = left(self.rest, step.read);
+            self.stopped = step.stopped;
+        } else {
+            log::error!(
+                "the parser was handed bytes with a stop not yet done: it is done now, and what it found is told to nobody"
+            );
+            drop(self.screen.apply());
+        }
+        self.after_bytes();
+    }
+
+    // The sequence the parser stopped at is what was found, and is
+    // done only once what must come before it has: a word that it
+    // takes the rows above the screen, and room for the rows it may
+    // push, which may be more than it has bytes.
+    fn at_the_stop(&mut self) {
+        if self.takes_what_waits() && !self.forewarned {
+            self.forewarned = true;
+            self.told.push_back(Happened::RowsGoNext);
+            return;
+        }
+        let piece = self.pushed().map_or(Piece::Bytes(1), Piece::Pusher);
+        let next = self.screen.waiting().map_or(Next::Show(1), |waiting| {
+            next(piece, waiting, self.asked, self.screen.limits())
+        });
+        match next {
+            Next::Ask => self.ask(),
+            Next::Show(_) => self.apply(),
+            Next::ShowUnbounded | Next::ShowAndLose(_) => {
+                self.screen.unbind();
+                self.apply();
+            }
+        }
+    }
+
+    // Whether the sequence done next takes the rows above the main
+    // screen, where any wait: it erases them, or may put the screen
+    // they are above behind the other.
     fn takes_what_waits(&self) -> bool {
-        self.unshown.len() == 1
-            && self.found.iter().any(takes_the_rows_above)
+        self.found.iter().any(takes_the_rows_above)
             && self.screen.waiting().is_some_and(|rows| rows > 0)
     }
 
-    // What is shown next of the bytes read. A sequence that may
-    // push more rows than it has bytes does so at its last byte,
-    // which is the last read: that byte is a piece by itself, and
-    // all before it one. So is one the screen must be as it is just
-    // before: an erase that may be done elsewhere, and one that
-    // takes the rows above the screen, which are lifted first.
-    fn piece(&self) -> Piece {
-        let pusher = self.found.iter().find_map(|one| match one {
+    fn pushed(&self) -> Option<usize> {
+        self.found.iter().find_map(|one| match one {
             Found::MayPush(pushes) => Some(most(*pushes, self.screen.size())),
             _ => None,
-        });
-        let alone = pusher.is_some()
-            || self
-                .found
-                .iter()
-                .any(|one| matches!(one, Found::ErasedBelow(_)) || takes_the_rows_above(one));
-        match (pusher, self.unshown.len()) {
-            (Some(rows), 1) => Piece::Pusher(rows),
-            (_, bytes @ 2..) if alone => Piece::Bytes(bytes - 1),
-            (_, bytes) => Piece::Bytes(bytes),
-        }
+        })
     }
 
-    fn show(&mut self, bytes: usize) {
-        let (shown, unshown) = self.unshown.split_at(bytes.min(self.unshown.len()));
-        // The screens switch at the last byte read and at no other.
+    fn apply(&mut self) {
+        // The screens switch as the sequence is done and at no
+        // other byte.
         let before = self.screen.in_front();
-        if unshown.is_empty() {
-            self.screen.about_to(&self.found);
-        }
-        if let Some(title) = self.screen.show(shown) {
+        self.screen.about_to(&self.found);
+        if let Some(title) = self.screen.apply() {
             self.title = Some(title);
         }
-        self.unshown = unshown;
-        if unshown.is_empty() {
-            self.forewarned = false;
-            self.screen.has_done(&self.found);
-            let answers = self.screen.answers();
-            let after = self.screen.in_front();
-            let said = Said {
-                answers,
-                title: self.title.take(),
-            };
-            tell(&mut self.told, said, &mut self.found, before, after);
-        }
+        self.stopped = false;
+        self.forewarned = false;
+        self.screen.has_done(&self.found);
+        let answers = self.screen.answers();
+        let after = self.screen.in_front();
+        let said = Said {
+            answers,
+            title: self.title.take(),
+        };
+        tell(&mut self.told, said, &mut self.found, before, after);
+        self.after_bytes();
+    }
+
+    fn after_bytes(&mut self) {
         // Whoever was told that rows wait and has not lifted: what
         // these bytes left past the bound goes now, as it always
         // did, and the screen counts it.
@@ -319,17 +346,17 @@ const fn takes_the_rows_above(found: &Found) -> bool {
     )
 }
 
-// The bytes read, and those left. The parser reads at least one byte
-// of any it is handed and never more than it was handed.
-fn cut(bytes: &[u8], read: usize) -> (&[u8], &[u8]) {
+// The bytes the parser has not read. It reads at least one byte of
+// any it is handed and never more than it was handed.
+fn left(bytes: &[u8], read: usize) -> &[u8] {
     match bytes.split_at_checked(read) {
-        Some((shown, rest)) if !shown.is_empty() => (shown, rest),
+        Some((shown, rest)) if !shown.is_empty() => rest,
         _ => {
             log::error!(
-                "Flux's parser read {read} of {} bytes: all of them are shown, and the screen and what is told of it may no longer agree",
+                "the parser read {read} of {} bytes: the rest of them are fed to nothing, and the screen is without them",
                 bytes.len()
             );
-            (bytes, &[])
+            &[]
         }
     }
 }
@@ -368,25 +395,25 @@ mod tests {
     use flux_testlog::logged;
     use log::Level;
 
-    use super::cut;
+    use super::left;
 
     #[test]
-    fn bytes_are_cut_where_the_parser_stopped() {
-        assert_eq!(cut(b"abcd", 3), (&b"abc"[..], &b"d"[..]));
-        assert_eq!(cut(b"abcd", 4), (&b"abcd"[..], &b""[..]));
+    fn what_is_left_is_what_the_parser_did_not_read() {
+        assert_eq!(left(b"abcd", 3), b"d");
+        assert_eq!(left(b"abcd", 4), b"");
     }
 
     #[test]
-    fn a_count_no_parser_gives_shows_every_byte_and_is_an_error_in_the_log() {
+    fn a_count_no_parser_gives_leaves_nothing_and_is_an_error_in_the_log() {
         for read in [0, 5] {
-            let (cut, lines) = logged(|| cut(b"abcd", read));
-            assert_eq!(cut, (&b"abcd"[..], &b""[..]), "{read}");
+            let (left, lines) = logged(|| left(b"abcd", read));
+            assert_eq!(left, b"", "{read}");
             assert_eq!(
                 lines,
                 [(
                     Level::Error,
                     format!(
-                        "Flux's parser read {read} of 4 bytes: all of them are shown, and the screen and what is told of it may no longer agree"
+                        "the parser read {read} of 4 bytes: the rest of them are fed to nothing, and the screen is without them"
                     )
                 )]
             );

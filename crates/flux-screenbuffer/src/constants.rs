@@ -60,67 +60,15 @@ pub(crate) const CELLS_HELD: usize = ROWS_HELD * 133;
 // screen's rows to the bound (`shrink_columns`, `grid/resize.rs`).
 pub(crate) const NO_BOUND: usize = 1 << 30;
 
-// The longest OSC handed on whole, in bytes. The largest thing Flux
-// reads from one is text for the clipboard, which the old Flux took
-// up to a mebibyte of, a third longer as it is sent.
-pub(crate) const OSC_MOST: usize = 2 * 1024 * 1024;
-
 // The most of a program's title handed on, in bytes: as much as a row makes
 // a line of (500 characters, `flux-views`), were each as long as one can
 // be. More is cut, between two characters.
 pub(crate) const TITLE_MOST: usize = 2_048;
 
-// The parser keeps this many parts of an OSC (`MAX_OSC_PARAMS`,
-// `vte/src/lib.rs`). What follows is in no part: it is dropped, its
-// `;` with it, and no word said, so one that comes with this many
-// may have lost its end.
-pub(crate) const OSC_PARTS_KEPT: usize = 16;
-
 // What the parts of an OSC are joined by in the payload told. It is
 // public, so whoever takes a payload apart splits it by what it was
 // joined by here, and the two cannot come to disagree.
 pub const OSC_BETWEEN_PARTS: u8 = b';';
-
-// The last byte of each control sequence read here, and what marks
-// one as private.
-pub(crate) const ERASE_IN_DISPLAY: char = 'J';
-pub(crate) const CURSOR_UP: char = 'A';
-pub(crate) const LOOK: char = 'm';
-pub(crate) const SCROLL_UP: char = 'S';
-pub(crate) const DELETE_LINES: char = 'M';
-pub(crate) const REPEAT: char = 'b';
-pub(crate) const SET_MODE: char = 'h';
-pub(crate) const RESET_MODE: char = 'l';
-pub(crate) const PRIVATE: u8 = b'?';
-pub(crate) const FULL_RESET: u8 = b'c';
-// The end of an OSC, which moves no cursor.
-pub(crate) const ST_LAST_BYTE: u8 = b'\\';
-pub(crate) const LINE_FEED: u8 = b'\n';
-pub(crate) const CARRIAGE_RETURN: u8 = b'\r';
-pub(crate) const BELL: u8 = 0x07;
-pub(crate) const IDENTIFY: u8 = b'Z';
-
-// What an erase in display erases, by its first number.
-pub(crate) const ERASE_BELOW: u16 = 0;
-// The looks zsh turns off, a sequence each, straight before it erases
-// and draws its prompt: all of them, then inverse, then underline.
-pub(crate) const ZSH_DRAWS_AFTER: [u16; 3] = [0, 27, 24];
-pub(crate) const ERASE_SCREEN: u16 = 2;
-pub(crate) const ERASE_SCROLLBACK: u16 = 3;
-
-// Private modes. Any of the first three may switch screens in some
-// terminal; whether this one did is the library's to say.
-pub(crate) const ALTERNATE_SCREEN_MODES: [u16; 3] = [47, 1047, 1049];
-pub(crate) const BATCH_MODE: u16 = 2026;
-// Set or reset, the library clears the screen for it and changes no
-// width.
-pub(crate) const COLUMNS_MODE: u16 = 3;
-
-// The control sequences the library may answer end in one of these:
-// what the terminal is (`c`), a status or the cursor's place (`n`),
-// a mode's state (`p`), the screen's size (`t`), the keyboard's
-// mode (`u`).
-pub(crate) const ANSWERED: [char; 5] = ['c', 'n', 'p', 't', 'u'];
 
 // The library's flag for each mark a cell can have. `Flags::DIM`
 // alone: its `DIM_BOLD` is both bits, and would find dim text only
@@ -194,13 +142,6 @@ pub const COLORTERM: &str = "truecolor";
 pub const TERM_PROGRAM: &str = "Flux";
 pub const TERM_PROGRAM_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-// The question of the terminal's name and version, which the library
-// does not answer: its last byte, the mark before it, and the one
-// number it may come with. Without the mark, or with a space for
-// one, the same last byte sets the cursor's shape.
-pub(crate) const ASKS_THE_NAME: char = 'q';
-pub(crate) const OF_THE_TERMINAL: u8 = b'>';
-pub(crate) const THE_NAME: u16 = 0;
 // What the name and version are answered between, as xterm answers.
 pub(crate) const NAME_ANSWER_BEGINS: &str = "\x1bP>|";
 pub(crate) const NAME_ANSWER_ENDS: &str = "\x1b\\";

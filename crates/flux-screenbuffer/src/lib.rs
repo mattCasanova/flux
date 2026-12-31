@@ -1,17 +1,14 @@
-#[cfg(test)]
-mod against_the_finder;
 mod bound;
 mod constants;
 mod cursor;
 mod feed;
-mod finder;
+mod found;
 mod happened;
 mod held;
 mod laid;
 mod lift;
 mod listener;
 mod modes;
-mod never_holds;
 mod on_screen;
 mod prompt;
 mod room;
@@ -19,10 +16,11 @@ mod rows;
 mod said_once;
 mod screen_buffer;
 mod settings;
+mod sink;
+mod sink_kinds;
 mod size;
 mod style;
 mod tell;
-mod zsh_draw;
 
 pub use constants::{COLORTERM, OSC_BETWEEN_PARTS, TERM, TERM_PROGRAM, TERM_PROGRAM_VERSION};
 pub use feed::Feed;

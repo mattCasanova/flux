@@ -8,11 +8,11 @@ use flux_cells::Row;
 use flux_math::GridSize;
 
 use crate::constants::LINE_ROWS_HELD;
+use crate::found::Draw;
 use crate::listener::Listener;
 use crate::on_screen::above_the_cursor;
 use crate::rows::wraps;
 use crate::size::Lines;
-use crate::zsh_draw::Draw;
 
 // The row a shell's prompt starts on, kept so that a prompt drawn
 // again lands on the one before it.

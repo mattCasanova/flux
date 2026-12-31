@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::mem;
 
 use crate::constants::{NAME_ANSWER_BEGINS, NAME_ANSWER_ENDS, TERM_PROGRAM, TERM_PROGRAM_VERSION};
-use crate::finder::Found;
+use crate::found::Found;
 use crate::happened::{Happened, Screen, Title};
 use crate::listener::TitleNow;
 
@@ -88,7 +88,7 @@ mod tests {
     use log::Level;
 
     use super::{Said, tell};
-    use crate::finder::Found;
+    use crate::found::Found;
     use crate::happened::{Cleared, Happened, Screen};
 
     fn told(

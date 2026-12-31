@@ -1,7 +1,7 @@
 use flux_math::GridSize;
 
 use crate::constants::{HISTORY_ROWS, LINE_ROWS_HELD};
-use crate::finder::Pushes;
+use crate::found::Pushes;
 
 // The most rows a sequence the parser found can move off the main
 // screen's top, on a screen of this size. A scroll and a delete of
@@ -109,7 +109,7 @@ mod tests {
 
     use super::{Limits, Next, Piece, most, next};
     use crate::constants::ROWS_HELD;
-    use crate::finder::Pushes;
+    use crate::found::Pushes;
 
     // A screen nobody leaves rows above, and two that rows are left
     // above: the fewest, and the most.
