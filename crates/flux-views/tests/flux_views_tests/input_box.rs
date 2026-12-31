@@ -2,7 +2,7 @@ use flux_blocks::Scrollback;
 use std::time::Instant;
 
 use flux_cells::{Cell, CellKind, Cursor, CursorShape, Row};
-use flux_drawlist::{CellGrid, CellText, DrawList, Fill, FillKind, Item};
+use flux_drawlist::{CellGrid, CellText, DrawList, Fill, FillKind, Item, Part};
 use flux_history::History;
 use flux_input::{Composing, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::{GridSize, Padding, PaneHeights, Rect, RowPart, RowsTall, Size};
@@ -65,6 +65,30 @@ fn drawn(context: Context<'_>) -> DrawList {
     let mut list = DrawList::new();
     MainArea::new(Padding::NONE).draw(PANE, context, &mut list);
     list
+}
+
+// The two change apart, so whoever keeps what it made of a list keeps
+// them apart: output as a program writes, the box at a key or a blink.
+#[test]
+fn a_pane_s_output_and_its_input_box_are_a_part_each_by_the_pane_s_number() {
+    let (given, pane) = with_a_box(BoxStands::Open);
+    let runs = drawn(given.context(None)).into_runs();
+    let parts: Vec<Option<Part>> = runs.iter().map(|run| run.part).collect();
+    let number = pane.number();
+    assert_eq!(
+        parts,
+        [
+            None,
+            Some(Part::Output(number)),
+            Some(Part::InputBox(number))
+        ]
+    );
+    let has_a_grid = |part: usize| {
+        let mut items = runs[part].items.iter();
+        items.any(|item| matches!(item, Item::CellGrid(_)))
+    };
+    assert!(has_a_grid(1), "the rows are the output's");
+    assert!(has_a_grid(2), "and the typed line is the box's");
 }
 
 pub(crate) fn grids(list: &DrawList) -> Vec<(&CellGrid, Rect)> {

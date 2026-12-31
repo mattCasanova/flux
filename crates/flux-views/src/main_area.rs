@@ -236,6 +236,7 @@ fn page(context: Context<'_>) -> Option<SettingsPage<'_>> {
 fn pane_view(id: PaneId, context: Context<'_>) -> Option<PaneView<'_>> {
     let frame = context.frames.frame(id)?;
     Some(PaneView {
+        id: Some(id),
         frame,
         typed_at: context.has_keyboard == Some(id),
         running_since: context.frames.running_since(id),

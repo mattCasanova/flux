@@ -84,8 +84,8 @@ pub struct DrawList {
     // The parts that have ended, in the list's order, each with where its
     // items begin and end. None lies inside another.
     parts: Vec<(Part, usize, usize)>,
-    // The part being added to, and where its items begin.
-    open: Option<(Part, usize)>,
+    // Whether what is added now is of a part that has not ended yet.
+    in_a_part: bool,
 }
 
 impl DrawList {
@@ -96,25 +96,27 @@ impl DrawList {
             clips: Vec::new(),
             clip: None,
             parts: Vec::new(),
-            open: None,
+            in_a_part: false,
         }
     }
 
     // Whatever `draw` adds is one part, by this name. A closure as a clip
     // is, so a part ends where the closure does. One opened inside another
-    // is of the outer one: parts lie side by side.
-    pub fn part<D, R>(&mut self, part: Part, draw: D) -> R
+    // is of the outer one: parts lie side by side. With no name it is of
+    // whatever it is added in.
+    pub fn part<P, D, R>(&mut self, part: P, draw: D) -> R
     where
+        P: Into<Option<Part>>,
         D: FnOnce(&mut Self) -> R,
     {
-        if self.open.is_some() {
+        let (false, Some(named)) = (self.in_a_part, part.into()) else {
             return draw(self);
-        }
-        self.open = Some((part, self.items.len()));
+        };
+        let from = self.items.len();
+        self.in_a_part = true;
         let drawn = draw(self);
-        if let Some((opened, from)) = self.open.take() {
-            self.parts.push((opened, from, self.items.len()));
-        }
+        self.in_a_part = false;
+        self.parts.push((named, from, self.items.len()));
         drawn
     }
 
@@ -227,7 +229,7 @@ impl DrawList {
     pub fn append(&mut self, other: Self) {
         // Its parts come with it, unless a part is open here, which they
         // would lie inside.
-        if self.open.is_none() {
+        if !self.in_a_part {
             let before = self.items.len();
             self.parts.extend(
                 other

@@ -1,5 +1,5 @@
 use flux_color::Color;
-use flux_drawlist::{DrawList, Icon};
+use flux_drawlist::{DrawList, Icon, Part};
 use flux_keys::Action;
 use flux_math::{Padding, Point, Rect};
 use flux_testscene::{Given, SIDEBAR_CHORD, given};
@@ -121,6 +121,22 @@ fn with_the_pointer_on_the_button_its_tooltip_is_drawn_last_over_the_rest() {
             &SIDEBAR_CHORD.to_symbols()
         ]
     );
+}
+
+// What a renderer may keep from one frame to the next goes by these.
+#[test]
+fn the_window_is_drawn_in_named_parts_with_the_tooltip_s_last() {
+    let given = given();
+    let parts = |pointer: Option<Point>| -> Vec<Option<Part>> {
+        let mut list = DrawList::new();
+        SHOWN.draw(WINDOW, given.context(pointer), &mut list);
+        list.into_runs().iter().map(|run| run.part).collect()
+    };
+    // No pane has a frame here: the main area is its ground alone.
+    let at_rest = [Some(Part::TitleBar), None, Some(Part::Sidebar)];
+    assert_eq!(parts(None), at_rest);
+    let with_a_tooltip = [&at_rest[..], &[Some(Part::Tooltip)]].concat();
+    assert_eq!(parts(Some(Point::new(938.0, 17.0))), with_a_tooltip);
 }
 
 #[test]

@@ -8,6 +8,15 @@ use crate::constants::{HOME_TITLE, NO_FOLDER_TITLE, ROOT_TITLE};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PaneId(pub(crate) u64);
 
+impl PaneId {
+    // The pane's own number, for whoever keeps something by pane and
+    // cannot hold a `PaneId`: a draw list's parts.
+    #[must_use]
+    pub const fn number(self) -> u64 {
+        self.0
+    }
+}
+
 // A place in a tab's room, and the one fact every pane has: the
 // folder it is in. What fills it is not the mux's to know: whoever does
 // says when that is in another.

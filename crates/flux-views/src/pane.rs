@@ -9,10 +9,11 @@ pub use blocks::BlockSpot;
 use std::time::Instant;
 
 use flux_cells::Cell as Written;
-use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill};
+use flux_drawlist::{Cell as Drawn, CellGrid, CellRow, DrawList, Fill, Part};
 use flux_font::CellSize;
 use flux_math::num::floor_u16;
 use flux_math::{GridSize, PaneHeights, Point, Rect, RowPart, RowsTall, Size};
+use flux_mux::PaneId;
 use flux_paneframe::{PaneFrame, RowRun};
 use row_fills::{fills, line_thick};
 
@@ -43,6 +44,10 @@ use crate::wide::{in_view, shows_within};
 // the pane's foot as one slides out at its top.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PaneView<'a> {
+    // The pane this is, whose output and input box are each a part of
+    // the list by its number. None for rows drawn inside another's part
+    // (an input box's own).
+    pub(crate) id: Option<PaneId>,
     pub(crate) frame: &'a PaneFrame,
     // Whether a key typed now goes to this pane, of a window that
     // has the keyboard: its cursor is drawn by it.
@@ -299,21 +304,28 @@ fn drawn(column: u16, cell: Written, look: Look) -> Option<Drawn> {
 }
 
 impl View for PaneView<'_> {
+    // Its output and its box are a part each: the two change apart,
+    // output as a program writes, the box at each key and each blink.
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
         let grids = self.grids(bounds, context);
         let (rows, input_box) = self.parted(bounds, context);
-        list.clip(rows, |list| {
-            picked::draw(self.frame, rows, context, list);
-            for grid in grids {
-                list.cell_grid(grid);
-            }
-            self.headers(bounds, context, list);
-            stuck::draw(*self, bounds, context, list);
-            self.draw_button(bounds, context, list);
-            scroll_bar::draw(self.frame, rows, context, list);
+        let pane = self.id.map(PaneId::number);
+        list.part(pane.map(Part::Output), |list| {
+            list.clip(rows, |list| {
+                picked::draw(self.frame, rows, context, list);
+                for grid in grids {
+                    list.cell_grid(grid);
+                }
+                self.headers(bounds, context, list);
+                stuck::draw(*self, bounds, context, list);
+                self.draw_button(bounds, context, list);
+                scroll_bar::draw(self.frame, rows, context, list);
+            });
         });
         if let Some((view, place)) = input_box {
-            list.clip(place, |list| view.draw(place, context, list));
+            list.part(pane.map(Part::InputBox), |list| {
+                list.clip(place, |list| view.draw(place, context, list));
+            });
         }
     }
 

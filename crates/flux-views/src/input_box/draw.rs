@@ -285,6 +285,7 @@ impl View for BoxView<'_> {
         let laid = self.laid(&layout);
         let mut draw_rows = |frame: &PaneFrame, place| {
             PaneView {
+                id: None,
                 frame,
                 typed_at: self.typed_at,
                 running_since: None,

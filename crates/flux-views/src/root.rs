@@ -1,20 +1,22 @@
 use std::time::Instant;
 
-use flux_drawlist::DrawList;
+use flux_drawlist::{DrawList, Part};
 use flux_math::{Point, Rect};
 use flux_mux::PaneId;
 
 use crate::constants::{FOOT_HEIGHT, FOOT_LEAST_ABOVE, TITLE_BAR_HEIGHT};
-use crate::foot::{self, FootIs, FootStrip};
+use crate::foot::{FootIs, FootStrip};
 use crate::hit::{Hit, MenuHit};
 use crate::main_area::MainArea;
 use crate::notice_pill::NoticePill;
 use crate::pane::BlockSpot;
 use crate::pane_spot::{OutputSpot, PaneSpot};
-use crate::sidebar::{self, Sidebar, TabCard};
+use crate::sidebar::Sidebar;
 use crate::title_bar::TitleBar;
 use crate::tooltip::Tooltip;
 use crate::view::{Context, View};
+
+mod pointer;
 
 // The whole window, built for a draw or a hit and dropped: it holds
 // nothing, and lays out what does (the sidebar) and what does not.
@@ -60,7 +62,8 @@ impl Root<'_> {
         let mut own = DrawList::new();
         self.title_bar()
             .draw(bar.scaled(self.zoom), self.of_the_window(context), &mut own);
-        list.append(own.zoomed(self.zoom.recip()));
+        let own = own.zoomed(self.zoom.recip());
+        list.part(Part::TitleBar, |list| list.append(own));
     }
 
     fn title_bar_tooltip(&self, bar: Rect, context: Context<'_>) -> Option<Tooltip> {
@@ -313,43 +316,32 @@ impl View for Root<'_> {
         };
         self.main_area.draw(layout.main, panes, list);
         if let (Some(foot), Some(strip)) = (layout.foot, self.strip()) {
-            strip.draw(foot, below, list);
+            list.part(Part::Foot, |list| strip.draw(foot, below, list));
         }
         // After the main area, which a rail that is open lies over.
         if let Some(sidebar) = layout.sidebar {
-            self.sidebar.draw(sidebar, below, list);
+            list.part(Part::Sidebar, |list| {
+                self.sidebar.draw(sidebar, below, list);
+            });
         }
         if let Some(menu) = self.main_area.menu(layout.main, context) {
             let is_on_a_row = matches!(hit, Some(Hit::Menu(MenuHit::Row(_))));
-            menu.draw(layout.main, with_pointer(is_on_a_row), list);
+            list.part(Part::Menu, |list| {
+                menu.draw(layout.main, with_pointer(is_on_a_row), list);
+            });
         }
         if let Some(over) = context.over {
-            over.draw(bounds, self.below_the_title_bar(bounds), context, list);
+            list.part(Part::Over, |list| {
+                over.draw(bounds, self.below_the_title_bar(bounds), context, list);
+            });
         }
         // After that, so what a thing picked there has to say is not dimmed.
         if let Some(notice) = context.notice {
-            NoticePill { notice }.draw(layout.main, context, list);
+            list.part(Part::Notice, |list| {
+                NoticePill { notice }.draw(layout.main, context, list);
+            });
         }
-        // Last, so it lies over whatever is under its button. The
-        // pointer is on one button at most, so there is one at most.
-        let tooltip = self
-            .title_bar_tooltip(layout.title_bar, below)
-            .or_else(|| {
-                layout
-                    .sidebar
-                    .and_then(|sidebar| sidebar::tooltip(sidebar, below))
-            })
-            .or_else(|| layout.foot.and_then(|foot| foot::tooltip(foot, below)));
-        if let Some(tooltip) = tooltip {
-            tooltip.draw(bounds, context, list);
-        }
-        // Of the row under the pointer, beside it: over the panes.
-        let card = layout
-            .sidebar
-            .and_then(|sidebar| TabCard::of(self.sidebar, sidebar, bounds, below));
-        if let Some(card) = card {
-            card.draw(context, list);
-        }
+        pointer::draw(self, &layout, bounds, (below, context), list);
     }
 
     // What lies over the window is all there is to press while it does. Else
