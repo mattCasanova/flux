@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use flux_clipboard::Held;
+use flux_input::Dropped;
 use flux_notices::Notice;
 
 use super::{State, keys, refusal};
@@ -42,6 +43,21 @@ pub(super) fn paste(state: &mut State, now: Instant) {
         }
         Held::Nothing => return log::debug!("the clipboard holds nothing to paste"),
     };
+    hand(state, pasted, now);
+}
+
+// The old Flux's: a file dropped on the window is a file pasted, its path
+// typed where a key would go. The window gives a drop no place, so it is
+// the pane in focus that has it, wherever over the window it was let go.
+pub(super) fn dropped(state: &mut State, dropped: &Dropped, now: Instant) {
+    hand(
+        state,
+        Pasted::Files(std::slice::from_ref(&dropped.file)),
+        now,
+    );
+}
+
+fn hand(state: &mut State, pasted: Pasted<'_>, now: Instant) {
     match keys::paste(state, pasted).outcome {
         Outcome::Nothing | Outcome::Taken => {}
         // A paste is one send, whole or not at all. One a shell did

@@ -248,7 +248,9 @@ impl Contents {
             let on_screen = index == tabs.current();
             for pane in tab.pane_ids() {
                 if let Some(content) = self.panes.get_mut(&pane) {
-                    changed |= content.show(on_screen);
+                    // A pane a zoomed one hides is as one of a tab behind:
+                    // nobody sees it, so it wakes nobody for what it reads.
+                    changed |= content.show(on_screen && tab.shows(pane));
                 }
             }
             if !on_screen {

@@ -25,3 +25,7 @@ pub(crate) const SIDEWAYS_COST: f32 = 2.0;
 pub(crate) const HOME_TITLE: &str = "~";
 pub(crate) const ROOT_TITLE: &str = "/";
 pub(crate) const NO_FOLDER_TITLE: &str = "shell";
+// What a tab's name ends with while one of its panes hides the others.
+// The old Flux said "zoomed"; "maximize" is Matt's word for it
+// (2027-01-01).
+pub(crate) const ZOOMED_MARK: &str = " (maximized)";

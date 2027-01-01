@@ -14,7 +14,7 @@ use flux_views::{
 use crate::helpers::AsContext as _;
 
 const WINDOW: Rect = Rect::new(0.0, 0.0, 1000.0, 600.0);
-const WIDER: Rect = Rect::new(0.0, 0.0, 1200.0, 800.0);
+const WIDER: Rect = Rect::new(0.0, 0.0, 1200.0, 860.0);
 const SIDEBAR: Sidebar = Sidebar::new(SidebarForm::Full, 230.0);
 const ROOT: Root<'static> = Root {
     sidebar: &SIDEBAR,
@@ -352,13 +352,13 @@ fn the_pointer_over_a_row_marks_none_of_its_own() {
 fn the_sheet_is_in_the_window_s_middle_with_every_action_under_its_group() {
     let given = given_tabs(1, 0);
     let list = sheet_drawn(&given, WIDER);
-    // Two columns and the room between, 32 lines under the title and two for
-    // the foot, and 18 points round them, in the 766 under the title bar.
+    // Two columns and the room between, 35 lines under the title and two for
+    // the foot, and 18 points round them, in the 826 under the title bar.
     let all = Rect::new(
         267.0,
         44.0,
         2.0 * COLUMN + 36.0 + 36.0,
-        30.0 + 34.0 * 20.0 + 36.0,
+        30.0 + 37.0 * 20.0 + 36.0,
     );
     assert_eq!(card(&list, &given), Some(all));
     let title = said(&list, "Keyboard shortcuts").expect("a title");

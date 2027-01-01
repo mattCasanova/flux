@@ -18,6 +18,10 @@ pub trait EngineWindow {
     fn size(&self) -> Size;
     fn request_redraw(&self);
     fn set_pointer(&self, shape: PointerShape);
+    // What the system calls the window, among its windows.
+    fn set_title(&self, title: &str);
+    // In front of the other windows, with the keyboard.
+    fn come_forward(&self);
     // Where the text being typed is, for the system's input methods.
     fn set_caret_area(&self, area: Rect);
     // Where it is and how large, for the next start. None in full
@@ -91,6 +95,14 @@ impl EngineWindow for Window {
 
     fn set_pointer(&self, shape: PointerShape) {
         Self::set_pointer(self, shape);
+    }
+
+    fn set_title(&self, title: &str) {
+        Self::set_title(self, title);
+    }
+
+    fn come_forward(&self) {
+        Self::come_forward(self);
     }
 
     fn set_caret_area(&self, area: Rect) {

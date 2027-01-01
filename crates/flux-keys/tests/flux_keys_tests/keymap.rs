@@ -117,8 +117,53 @@ fn a_digit_goes_to_its_tab_and_the_ninth_to_the_last_on_both_platforms() {
                 "{spelled}"
             );
         }
-        assert_eq!(keymap.key_is(&press("0"), held), KeyIs::Typing);
         assert_eq!(keymap.key_is(&press("1"), NONE), KeyIs::Typing);
+    }
+    // No tab has the zero: on a Mac it puts the text's size back.
+    assert_eq!(
+        Keymap::defaults_for(false).key_is(&press("0"), ALT),
+        KeyIs::Typing
+    );
+}
+
+// The old Flux's keys. A plus is the equals key with Shift where the two
+// share a key, and a key of its own elsewhere: each grows the text.
+#[test]
+fn the_text_size_keys_are_the_old_ones_on_both_platforms() {
+    let control = Modifiers {
+        control: true,
+        ..NONE
+    };
+    for (is_mac, held, name) in [(true, CMD, "cmd"), (false, control, "ctrl")] {
+        let keymap = Keymap::defaults_for(is_mac);
+        let with_shift = Modifiers {
+            shift: true,
+            ..held
+        };
+        let shown = chord(&format!("{name}+="));
+        assert_eq!(keymap.chord_for(Action::FontBigger), Some(shown), "{name}");
+        for (typed, with, action) in [
+            ("=", held, Action::FontBigger),
+            ("+", with_shift, Action::FontBigger),
+            ("+", held, Action::FontBigger),
+            ("-", held, Action::FontSmaller),
+            ("0", held, Action::FontReset),
+        ] {
+            assert_eq!(
+                keymap.key_is(&press(typed), with),
+                KeyIs::Action(action),
+                "{name} with {typed}"
+            );
+        }
+        assert_eq!(keymap.key_is(&press("="), NONE), KeyIs::Typing);
+    }
+}
+
+#[test]
+fn a_pane_is_maximized_by_the_old_key_on_both_platforms() {
+    for (is_mac, spelled) in [(true, "cmd+shift+m"), (false, "ctrl+alt+m")] {
+        let keymap = Keymap::defaults_for(is_mac);
+        assert_eq!(keymap.chord_for(Action::ZoomPane), Some(chord(spelled)));
     }
 }
 

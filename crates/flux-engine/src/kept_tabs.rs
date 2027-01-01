@@ -161,7 +161,7 @@ impl KeptTabs {
         T: FnOnce() -> Option<Layout>,
     {
         let a_persons = match input {
-            Input::Key(_) | Input::Composed(_) | Input::QuitRequested => true,
+            Input::Key(_) | Input::Composed(_) | Input::Dropped(_) | Input::QuitRequested => true,
             Input::Button { press, .. } => *press == Press::Pressed,
             Input::Modifiers(_)
             | Input::Composing(_)
