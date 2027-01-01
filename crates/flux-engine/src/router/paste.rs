@@ -4,7 +4,7 @@ use flux_clipboard::Held;
 use flux_input::Dropped;
 use flux_notices::Notice;
 
-use super::{State, keys, refusal};
+use super::{Handed, State, keys, pointer, refusal};
 use crate::constants::{
     FILES_NOT_TAKEN, NAME_NOT_TYPED, PASTE_NOT_SENT, PASTE_TOO_LONG, PICTURE_ONLY,
 };
@@ -47,13 +47,17 @@ pub(super) fn paste(state: &mut State, now: Instant) {
 }
 
 // The old Flux's: a file dropped on the window is a file pasted, its path
-// typed where a key would go. The window gives a drop no place, so it is
-// the pane in focus that has it, wherever over the window it was let go.
-pub(super) fn dropped(state: &mut State, dropped: &Dropped, now: Instant) {
+// typed where a key would go. Let go over a pane, it is that pane's, which
+// has the keys first as for a press on it (Matt, 2027-01-01). With no place
+// said, or one that is no pane's, it is the pane in focus that has it.
+pub(super) fn dropped(state: &mut State, dropped: &Dropped, handed: Handed<'_>) {
+    if let Some(at) = dropped.at {
+        pointer::let_go_of_a_file(state, at, handed);
+    }
     hand(
         state,
         Pasted::Files(std::slice::from_ref(&dropped.file)),
-        now,
+        handed.now,
     );
 }
 

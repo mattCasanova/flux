@@ -111,6 +111,19 @@ pub(super) fn press(state: &mut State, handed: Handed<'_>) -> bool {
     changed || left_search || closed_a_menu
 }
 
+// A file let go over a pane: the pane has the keys as for a press on it,
+// and no more of a press is done, for nothing was pressed. What lies over
+// the window keeps the keys it has.
+pub(super) fn let_go_of_a_file(state: &mut State, at: Point, handed: Handed<'_>) {
+    if state.over.is_open() {
+        return;
+    }
+    if let Some(Hit::Pane(pane)) = scene::hit(state, handed, at) {
+        let _left = state.sidebar.leave_search();
+        let _focused = state.mux.focus_pane(pane);
+    }
+}
+
 // A right press: on a tab's row it opens the tab's menu where the pointer
 // is, on a block its pane has the keys and the block's menu opens there,
 // and elsewhere it does nothing at all. What lies over the window

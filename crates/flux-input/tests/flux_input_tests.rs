@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use flux_input::{Composed, Composing, Dropped, Input, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_math::Point;
 
 const SECRET: &str = "s3cret";
 
@@ -181,16 +182,29 @@ fn composing_that_has_ended_has_no_text_and_says_so() {
 // nor how long it is.
 #[test]
 fn a_dropped_file_prints_none_of_its_path() {
-    let dropped = |path: &str| {
+    let dropped = |path: &str, at: Option<Point>| {
         Input::Dropped(Dropped {
             file: PathBuf::from(path),
+            at,
         })
     };
-    let long = dropped(&format!("/Users/someone/{SECRET}/plans.txt"));
-    for printed in [format!("{long:?}"), format!("{long:#?}")] {
-        assert!(!printed.contains(SECRET), "{printed}");
-        assert!(!printed.contains("someone"), "{printed}");
+    let long = &format!("/Users/someone/{SECRET}/plans.txt");
+    let placed = Some(Point::new(40.0, 12.5));
+    for at in [None, placed] {
+        let input = dropped(long, at);
+        for printed in [format!("{input:?}"), format!("{input:#?}")] {
+            assert!(!printed.contains(SECRET), "{printed}");
+            assert!(!printed.contains("someone"), "{printed}");
+        }
+        assert_eq!(format!("{input:?}"), format!("{:?}", dropped("/a", at)));
     }
-    assert_eq!(format!("{long:?}"), "Dropped(Dropped(hidden))");
-    assert_eq!(format!("{long:?}"), format!("{:?}", dropped("/a")));
+    assert_eq!(
+        format!("{:?}", dropped(long, None)),
+        "Dropped(Dropped(hidden))"
+    );
+    // Where it was let go is no more a person's than where the pointer is.
+    assert_eq!(
+        format!("{:?}", dropped(long, placed)),
+        "Dropped(Dropped(hidden, at Point { x: 40.0, y: 12.5 }))"
+    );
 }
