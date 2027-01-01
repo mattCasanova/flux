@@ -25,12 +25,17 @@ pub(crate) fn pieces(read: &[u8], columns: u16) -> Pieces<'_> {
     Pieces {
         rest: read,
         columns: usize::from(columns).max(1),
+        line_feeds: None,
     }
 }
 
 pub(crate) struct Pieces<'a> {
     rest: &'a [u8],
     columns: usize,
+    // How many line feeds `rest` holds, once they have been counted.
+    // Counted anew for each piece, a read of 64 KB of short lines
+    // was read over thirty times.
+    line_feeds: Option<usize>,
 }
 
 impl<'a> Iterator for Pieces<'a> {
@@ -40,7 +45,7 @@ impl<'a> Iterator for Pieces<'a> {
         if self.rest.is_empty() {
             return None;
         }
-        let length = length(self.rest, self.columns);
+        let length = self.length();
         let (piece, rest) = self.rest.split_at_checked(length).unwrap_or_else(|| {
             log::error!(
                 "a piece of {length} bytes was cut of the {} left: they are fed as one",
@@ -53,27 +58,38 @@ impl<'a> Iterator for Pieces<'a> {
     }
 }
 
-// How much of `rest` is fed next: all of it, where no more rows may
-// leave than a piece's twice over, which is nearly every read. Else
-// as far as the line feed that is a piece's last, and no further than
-// as many rows' worth of bytes. Its line feeds are counted only where
-// its length alone does not settle it, so a read of any length is
-// looked at once over and not once a piece.
-fn length(rest: &[u8], columns: usize) -> usize {
-    if rest.len() <= BYTES_FED_WHOLE {
-        return rest.len();
+impl Pieces<'_> {
+    // How much of `rest` is fed next: all of it, where no more rows
+    // may leave than a piece's twice over, which is nearly every
+    // read. Else as far as the line feed that is a piece's last, and
+    // no further than as many rows' worth of bytes. Its line feeds
+    // are counted only where its length alone does not settle it,
+    // and once: those of each piece cut are taken from the count.
+    fn length(&mut self) -> usize {
+        let rest = self.rest;
+        if rest.len() <= BYTES_FED_WHOLE {
+            return rest.len();
+        }
+        let wraps = rest.len() / self.columns;
+        if wraps <= ROWS_A_PIECE * 2 {
+            let ends = *self.line_feeds.get_or_insert_with(|| line_feeds(rest));
+            if wraps + ends <= ROWS_A_PIECE * 2 {
+                return rest.len();
+            }
+        }
+        let most = rest.len().min(ROWS_A_PIECE.saturating_mul(self.columns));
+        let mut passed = 0_usize;
+        let length = rest
+            .iter()
+            .take(most)
+            .position(|byte| {
+                passed += usize::from(*byte == b'\n');
+                passed == ROWS_A_PIECE
+            })
+            .map_or(most, |at| at + 1);
+        self.line_feeds = self.line_feeds.map(|ends| ends.saturating_sub(passed));
+        length
     }
-    let wraps = rest.len() / columns;
-    if wraps <= ROWS_A_PIECE * 2 && wraps + line_feeds(rest) <= ROWS_A_PIECE * 2 {
-        return rest.len();
-    }
-    let most = rest.len().min(ROWS_A_PIECE.saturating_mul(columns));
-    rest.iter()
-        .take(most)
-        .enumerate()
-        .filter(|(_, byte)| **byte == b'\n')
-        .nth(ROWS_A_PIECE - 1)
-        .map_or(most, |(at, _)| at + 1)
 }
 
 // Counted some bytes at a time into one byte, too few to pass what
@@ -100,6 +116,60 @@ mod tests {
     use crate::constants::{BYTES_FED_WHOLE, ROWS_A_PIECE};
 
     const COLUMNS: u16 = 10;
+
+    // The cut with every line feed counted anew for each piece.
+    fn counted_each_time(mut rest: &[u8], columns: usize) -> Vec<&[u8]> {
+        let mut cut = Vec::new();
+        while !rest.is_empty() {
+            let wraps = rest.len() / columns;
+            let whole =
+                rest.len() <= BYTES_FED_WHOLE || wraps + line_feeds(rest) <= ROWS_A_PIECE * 2;
+            let most = rest.len().min(ROWS_A_PIECE * columns);
+            let length = if whole {
+                rest.len()
+            } else {
+                rest.iter()
+                    .take(most)
+                    .enumerate()
+                    .filter(|(_, byte)| **byte == b'\n')
+                    .nth(ROWS_A_PIECE - 1)
+                    .map_or(most, |(at, _)| at + 1)
+            };
+            let (piece, left) = rest.split_at(length);
+            cut.push(piece);
+            rest = left;
+        }
+        cut
+    }
+
+    #[test]
+    fn line_feeds_counted_once_cut_a_read_where_those_counted_each_time_do() {
+        let mut seed = 7_u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            usize::try_from(seed >> 16_u32).unwrap()
+        };
+        for columns in [1_u16, 3, 10, 80, 300] {
+            for _ in 0..6_u8 {
+                let mut read = Vec::new();
+                for _ in 0..next() % 12 {
+                    let line = vec![b'a'; next() % 7 * (next() % 90)];
+                    let lines = next() % 400;
+                    for _ in 0..lines {
+                        read.extend_from_slice(&line);
+                        read.push(b'\n');
+                    }
+                    read.extend(vec![b'b'; next() % 3 * (next() % 9_000)]);
+                }
+                assert_eq!(
+                    pieces(&read, columns).collect::<Vec<_>>(),
+                    counted_each_time(&read, usize::from(columns)),
+                    "{} bytes at {columns} columns",
+                    read.len()
+                );
+            }
+        }
+    }
 
     #[test]
     fn a_read_that_may_move_a_thousand_rows_is_one_piece_and_a_row_more_is_cut() {

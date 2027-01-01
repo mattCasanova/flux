@@ -2,6 +2,7 @@ mod constants;
 mod error;
 mod fair_lock;
 mod outbox;
+mod pump;
 mod reader;
 mod session;
 mod shared;

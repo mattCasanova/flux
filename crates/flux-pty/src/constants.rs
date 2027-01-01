@@ -19,3 +19,17 @@ pub(crate) const GRACE_STEP: Duration = Duration::from_millis(50);
 // other system has an error below zero.
 pub(crate) const OPEN_AGAIN: i32 = -6;
 pub(crate) const OPEN_TRIES: u32 = 8;
+
+// How many times more an empty PTY is read before its reader sleeps
+// until there is something. Each costs under a microsecond, and all
+// of them are spent once each time a program stops writing. Timed
+// on a Mac mini (M4) with 25 MB of long lines: 189 ms with none,
+// 128 ms with 10, 124 ms with 50, and no less with 1,000.
+pub(crate) const LOOKS_AGAIN: u32 = 32;
+
+// How long is waited between two of those looks, in turns of the
+// processor's own short wait (`spin_loop`). Two million lines each a write of its own (`seq`), a
+// release build: 2,280 ms with one turn between looks, 2,130 with
+// 60, 2,100 with 100. With 300 the looks come too far apart for
+// long lines, whose 25 MB go from 72 ms to 168.
+pub(crate) const PAUSE_BETWEEN_LOOKS: u32 = 60;
