@@ -28,5 +28,19 @@ pub(crate) const MOST_ANSWER_BYTES: usize = 1024 * 1024;
 // than a person takes to see that nothing moved.
 pub(crate) const BATCH_LIMIT: Duration = Duration::from_millis(150);
 
+// The most of what a program has written that waits between the
+// thread that reads its PTY and the reader that feeds the terminal
+// (`pump.rs`). Past it the PTY is read no further and the program
+// waits. Sixteen of the reader's steps: room for a burst, and small
+// against memory.
+pub(crate) const MOST_PUMPED: usize = 1024 * 1024;
+
+// How many times the reader looks for more from the pump before it
+// waits until there is some. Each is a lock taken and let go, some
+// twenty billionths of a second, and all of them are spent once
+// each time a program stops writing.
+pub(crate) const LOOKS_FOR_MORE: u32 = 2_000;
+
+pub(crate) const PUMP_THREAD: &str = "flux-shell-pump";
 pub(crate) const READER_THREAD: &str = "flux-shell-reader";
 pub(crate) const WRITER_THREAD: &str = "flux-shell-writer";

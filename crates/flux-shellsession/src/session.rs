@@ -15,12 +15,14 @@ use flux_terminal::{Terminal, TerminalSetup};
 use crate::constants::{MOST_ANSWER_BYTES, MOST_TYPED_BYTES, READER_THREAD};
 use crate::error::{ResizeError, StartError};
 use crate::outbox::{Most, Outbox, Sent};
+use crate::pump::Pumped;
 use crate::reader::read;
 use crate::shared::Shared;
 use crate::told::{Told, screen_pixels};
 
 // One running shell: a terminal behind a lock, a thread that reads
-// the shell's PTY and feeds it, and a thread that writes to the PTY.
+// the shell's PTY (`pump.rs`), a thread that feeds the terminal what
+// was read, and a thread that writes to the PTY.
 // Whoever holds one is drawing, so nothing here waits on the shell:
 // each call takes the lock for one thing, and the reader holds it
 // for one step of bytes at a time and hands it over fairly.
@@ -103,6 +105,7 @@ impl ShellSession {
             answers: MOST_ANSWER_BYTES,
         };
         let outbox = Outbox::start(writer, most).map_err(StartError::NoThread)?;
+        let reader = Pumped::start(reader).map_err(StartError::NoThread)?;
         thread::Builder::new()
             .name(READER_THREAD.to_owned())
             .spawn({
