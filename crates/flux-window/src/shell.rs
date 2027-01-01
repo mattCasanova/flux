@@ -86,6 +86,8 @@ struct Shell<A, S> {
 // The scale turns the system's pixels into the points Flux works in.
 struct Running<A> {
     app: A,
+    // winit says no place of a file dropped: the window is asked it.
+    window: Window,
     scale: Scale,
     _menu: MenuBar,
 }
@@ -122,9 +124,11 @@ where
         .create_window(attributes)
         .map_err(|error| RunError::Window(error.to_string()))?;
     let scale = window::scale(window.scale_factor());
-    let app = start(Window::new(window), waker).map_err(RunError::Start)?;
+    let window = Window::new(window);
+    let app = start(window.clone(), waker).map_err(RunError::Start)?;
     Ok(Running {
         app,
+        window,
         scale,
         _menu: menu,
     })
@@ -200,7 +204,10 @@ where
                     running.scale = window::scale(*scale_factor);
                 }
                 if let Some(input) = os_input::input(&other, running.scale) {
-                    running.app.input(input);
+                    let window = &running.window;
+                    running
+                        .app
+                        .input(os_input::dropped_at(input, || window.pointer_place()));
                 }
             }
         }

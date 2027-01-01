@@ -283,7 +283,7 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
         }
         Input::Wheel(wheel) => wheel::turned(state, wheel, handed),
         Input::Dropped(dropped) => {
-            paste::dropped(state, &dropped, handed.now);
+            paste::dropped(state, &dropped, handed);
             true
         }
         Input::Button { .. } | Input::Hidden => false,

@@ -15,6 +15,10 @@ raw-window-handle = "0.6"
 # The menu bar, on a Mac only: without its default features it leaves
 # GTK out.
 muda = { version = "0.22", default-features = false }
+# Where the pointer is as a file is dropped, on a Mac only: winit 0.30
+# gives a drop no place. muda and arboard build it already. It goes when
+# winit says the place (Matt's yes, 2027-01-01).
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSEvent"] }
 
 wgpu = "29"
 pollster = "0.4"

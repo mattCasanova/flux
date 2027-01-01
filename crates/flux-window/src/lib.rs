@@ -2,6 +2,7 @@ mod constants;
 mod menu;
 mod option_keys;
 mod os_input;
+mod pointer_place;
 mod screens;
 mod shell;
 mod waker;

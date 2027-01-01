@@ -6,6 +6,7 @@ use std::rc::Rc;
 use flux_engine::Router;
 use flux_input::{Dropped, Input};
 use flux_keys::Action;
+use flux_math::Point;
 use flux_mux::{PaneId, Tab};
 use flux_testlog::{at, logged};
 use flux_testscene::default_theme;
@@ -13,7 +14,10 @@ use flux_window::App as _;
 use log::Level;
 
 use crate::box_pane::Pane;
-use crate::drive::{Drive as _, ON_THE_SEARCH, click, handed, on_a_desk_with, said};
+use crate::drive::{
+    Drive as _, IN_THE_RIGHT_PANE, ON_THE_FIRST_ROW, ON_THE_SEARCH, click, every_pane, handed,
+    on_a_desk_with, said,
+};
 use crate::engine::running;
 use crate::fakes::{Board, Desk};
 
@@ -23,10 +27,33 @@ const FILES_NOT_TAKEN: &str = "files cannot be pasted here";
 // In no line of the log, at any level.
 const MARKER: &str = "dropped-4b1e-marker";
 
+// As where the window says no place: winit's own, and every system but a
+// Mac.
 fn dropped(path: &str) -> Input {
     Input::Dropped(Dropped {
         file: PathBuf::from(path),
+        at: None,
     })
+}
+
+fn dropped_at(path: &str, at: Point) -> Input {
+    Input::Dropped(Dropped {
+        file: PathBuf::from(path),
+        at: Some(at),
+    })
+}
+
+// A split right of the default window: the left pane ends at 608 and the
+// right begins at 622.
+const IN_THE_LEFT_PANE: Point = Point::new(400.0, 300.0);
+
+// Two panes side by side, the right one in focus.
+fn split() -> (Router, Rc<Desk>, [PaneId; 2]) {
+    let (mut router, desk, _board) = flux();
+    router.act(Action::SplitRight);
+    let panes = every_pane(&router);
+    assert_eq!(in_focus(&router), panes[1]);
+    (router, desk, [panes[0], panes[1]])
 }
 
 // A router whose one pane holds a terminal on the desk. Its clipboard
@@ -117,6 +144,72 @@ fn a_file_dropped_while_the_search_field_has_the_keys_is_refused_in_words() {
     assert!(said(&router).contains(&FILES_NOT_TAKEN.to_owned()));
 }
 
+// Matt, 2027-01-01: the pane a file is let go over is the one meant,
+// whichever had the keys.
+#[test]
+fn a_file_let_go_over_a_pane_is_that_panes_which_has_the_keys_after() {
+    let (mut router, desk, [left, right]) = split();
+    assert!(router.given(dropped_at("/tmp/one", IN_THE_LEFT_PANE)));
+    assert_eq!(as_text(desk.sent()), [(left, "/tmp/one ".to_owned())]);
+    assert_eq!(in_focus(&router), left);
+
+    let _drawn = router.given(dropped_at("/tmp/two", IN_THE_RIGHT_PANE));
+    assert_eq!(as_text(desk.sent()), [(right, "/tmp/two ".to_owned())]);
+    assert_eq!(in_focus(&router), right);
+}
+
+// Each file of one drag comes by itself, at the one place.
+#[test]
+fn the_files_of_one_drag_all_go_to_the_pane_they_were_let_go_over() {
+    let (mut router, desk, [left, _right]) = split();
+    for path in ["/tmp/one", "/tmp/two"] {
+        let _drawn = router.given(dropped_at(path, IN_THE_LEFT_PANE));
+    }
+    assert_eq!(
+        as_text(desk.sent()),
+        [
+            (left, "/tmp/one ".to_owned()),
+            (left, "/tmp/two ".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn a_file_let_go_where_no_pane_is_goes_to_the_pane_in_focus() {
+    let (mut router, desk, [_left, right]) = split();
+    for nowhere in [
+        ON_THE_FIRST_ROW,
+        Point::new(612.0, 300.0),
+        Point::new(-40.0, 9000.0),
+    ] {
+        let _drawn = router.given(dropped_at("/tmp/one", nowhere));
+        assert_eq!(as_text(desk.sent()), [(right, "/tmp/one ".to_owned())]);
+        assert_eq!(in_focus(&router), right);
+    }
+}
+
+// As a press on a pane takes the keys from the search field.
+#[test]
+fn a_file_let_go_over_a_pane_while_the_search_field_has_the_keys_is_the_panes() {
+    let (mut router, desk, [left, _right]) = split();
+    assert!(click(&mut router, ON_THE_SEARCH));
+    let _drawn = router.given(dropped_at("/tmp/one", IN_THE_LEFT_PANE));
+    assert_eq!(as_text(desk.sent()), [(left, "/tmp/one ".to_owned())]);
+    assert_eq!(router.sidebar().search().text(), "");
+    assert!(!said(&router).contains(&FILES_NOT_TAKEN.to_owned()));
+}
+
+// The palette has the keys until it is closed, and a drop closes nothing.
+#[test]
+fn a_file_let_go_over_a_pane_under_the_palette_moves_no_focus() {
+    let (mut router, desk, [_left, right]) = split();
+    router.act(Action::CommandPalette);
+    let _drawn = router.given(dropped_at("/tmp/one", IN_THE_LEFT_PANE));
+    assert_eq!(desk.sent(), []);
+    assert_eq!(in_focus(&router), right);
+    assert!(said(&router).contains(&FILES_NOT_TAKEN.to_owned()));
+}
+
 // What lies over the window has the keys, and the pane under it is sent
 // nothing.
 #[test]
@@ -172,6 +265,7 @@ fn no_line_of_the_log_holds_the_path_of_a_file_dropped() {
         let mut running = running();
         running.engine.input(dropped(&path));
         running.engine.input(dropped(&unnamed));
+        running.engine.input(dropped_at(&path, IN_THE_LEFT_PANE));
 
         let (mut router, desk, _board) = flux();
         let _sent = router.given(dropped(&path));
@@ -183,6 +277,8 @@ fn no_line_of_the_log_holds_the_path_of_a_file_dropped() {
         assert!(click(&mut router, ON_THE_SEARCH));
         let _not_taken = router.given(dropped(&path));
         assert_eq!(desk.sent(), []);
+        let _to_the_pane = router.given(dropped_at(&path, IN_THE_LEFT_PANE));
+        assert_eq!(desk.sent().len(), 1);
     });
     assert!(!lines.is_empty(), "the log was caught");
     for (level, line) in &lines {

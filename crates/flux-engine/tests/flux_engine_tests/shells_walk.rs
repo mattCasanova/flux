@@ -642,8 +642,8 @@ impl Walk {
         }
     }
 
-    // A file dropped goes where a paste would, wherever the pointer is: the
-    // pane that had the keys is sent its path, in one send, and no other
+    // A file dropped with no place said goes where a paste would, wherever
+    // the pointer is: the pane that had the keys is sent its path, in one send, and no other
     // pane anything; a box has it and sends nothing; and the search field
     // takes no file.
     fn check_the_drop(&mut self, before: &BeforeAPaste) {
@@ -1300,8 +1300,11 @@ impl Walk {
 
     fn a_drop_a_zoom_and_the_text_keys(&mut self, when: &str, step: usize) {
         if step.is_multiple_of(A_DROP_EVERY) {
+            // With no place, as on every system but a Mac: the walk's
+            // other steps go as they did. A drop with one is `file_drop.rs`'s.
             self.input(Input::Dropped(Dropped {
                 file: PathBuf::from(DROPPED),
+                at: None,
             }));
             self.check(&format!("{when}, a file dropped"));
         }

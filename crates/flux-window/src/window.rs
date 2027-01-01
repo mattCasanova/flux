@@ -9,6 +9,7 @@ use raw_window_handle::{
 
 use crate::constants::BUTTONS_WIDTH;
 use crate::os_input::{caret_area, cursor_icon};
+use crate::pointer_place;
 
 // Where a window is and how large, for a later start to open it so.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,6 +35,10 @@ impl Window {
         Self {
             inner: Arc::new(inner),
         }
+    }
+
+    pub(crate) fn pointer_place(&self) -> Option<Point> {
+        pointer_place::in_window(&self.inner)
     }
 
     // For the renderer, which draws pixels.
