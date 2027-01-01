@@ -39,7 +39,8 @@ accent      = "#e0b12a"
 divider     = "#4a2326"
 cursor      = "#e0b12a"
 cursor_text = "#13100e"
-bold_text   = "#e8c874"
+# Science blue, opposite the gold text.
+bold_text   = "#7dbdea"
 
 selection      = "#2c7fb866"
 block_selected = "#2c7fb840"

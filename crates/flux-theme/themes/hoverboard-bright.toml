@@ -39,7 +39,9 @@ accent      = "#fbdd53"
 divider     = "#d5374a"
 cursor      = "#0f672e"
 cursor_text = "#f24d70"
-bold_text   = "#2b0610"
+# White: nothing else stands apart from dark text on this pink. It
+# is 3.5 to 1 there, where plain text is 5.3.
+bold_text   = "#ffffff"
 
 selection      = "#fbdd5359"
 block_selected = "#fbdd5340"

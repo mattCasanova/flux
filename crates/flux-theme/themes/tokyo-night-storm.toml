@@ -58,7 +58,9 @@ divider = "#4d5473"
 # The block cursor, and the character drawn inside it.
 cursor      = "#c0caf5"
 cursor_text = "#24283b"
-bold_text   = "#c0caf5"
+# A program's bold text that it gave no color of its own. Here
+# Tokyo Night's orange: warm beside the text, and none of the sixteen.
+bold_text   = "#ff9e64"
 
 # Tints laid over text (see-through).
 selection      = "#7aa2f74d"

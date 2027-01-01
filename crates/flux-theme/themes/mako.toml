@@ -41,7 +41,8 @@ accent      = "#4fe39a"
 divider     = "#1d3a38"
 cursor      = "#4dffb8"
 cursor_text = "#0a1a1c"
-bold_text   = "#8ef5cf"
+# The command materia's yellow.
+bold_text   = "#f2d04a"
 
 selection      = "#4fe39a40"
 block_selected = "#4da6ff33"

@@ -40,7 +40,8 @@ accent      = "#f6c445"
 divider     = "#24405f"
 cursor      = "#f6c445"
 cursor_text = "#0f2238"
-bold_text   = "#f8dc8c"
+# The red vest, on the sea.
+bold_text   = "#ff8a80"
 
 selection      = "#4aa3e855"
 block_selected = "#4aa3e833"

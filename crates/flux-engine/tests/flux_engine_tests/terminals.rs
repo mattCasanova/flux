@@ -193,6 +193,7 @@ fn the_colors_a_program_asked_for_are_the_colors_of_the_cells_and_the_fills_its_
         .collect();
     assert_eq!(grids.len(), 1);
     let (red, blue, ink) = (theme.ansi[1], theme.ansi[4], theme.foreground);
+    let bold = theme.ui.bold_text;
     assert_eq!(
         grids[0].rows,
         [
@@ -202,9 +203,9 @@ fn the_colors_a_program_asked_for_are_the_colors_of_the_cells_and_the_fills_its_
                     Drawn::new(0, 'r', red),
                     Drawn::new(1, 'e', red),
                     Drawn::new(2, 'd', red),
-                    Drawn::new(4, 'b', ink).bold(),
-                    Drawn::new(5, 'a', ink).bold(),
-                    Drawn::new(6, 'r', ink).bold(),
+                    Drawn::new(4, 'b', bold).bold(),
+                    Drawn::new(5, 'a', bold).bold(),
+                    Drawn::new(6, 'r', bold).bold(),
                 ],
             },
             CellRow {

@@ -36,7 +36,8 @@ accent      = "#ff9900"
 divider     = "#664d66"
 cursor      = "#ff9900"
 cursor_text = "#000000"
-bold_text   = "#ffb84d"
+# The blue-violet panels, opposite the orange text.
+bold_text   = "#9999ff"
 
 selection      = "#9999ff66"
 block_selected = "#cc99cc40"

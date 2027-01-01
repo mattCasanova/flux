@@ -32,7 +32,9 @@ drawn see-through (the selection, search, the scrollbar) at the
 source's strength where it gives one, else at Flux's. Where a source
 has no color for the ground of the failed header or of the notice,
 that ground is a mix Flux made of the source's red and one of its
-backgrounds. A
+backgrounds. Bold text that a program gave no color is in one of the
+theme's own colors, picked to stand apart from its text and never its
+accent; the line above `bold_text` says which. A
 theme's first lines name each such mix, with its two
 colors and their shares; each color the source gives see-through that
 Flux lays over a surface to draw it solid; and each color Flux changed

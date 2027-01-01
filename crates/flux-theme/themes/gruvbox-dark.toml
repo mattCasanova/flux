@@ -41,7 +41,8 @@ accent  = "#8ec07c"
 divider = "#504945"
 cursor      = "#ebdbb2"
 cursor_text = "#282828"
-bold_text   = "#ebdbb2"
+# gruvbox's bright orange, which is none of the sixteen.
+bold_text   = "#fe8019"
 
 selection      = "#9283744d"
 block_selected = "#8ec07c33"

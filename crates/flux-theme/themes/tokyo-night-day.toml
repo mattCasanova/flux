@@ -37,7 +37,8 @@ accent  = "#2e7de9"
 divider = "#a8aecb"
 cursor      = "#3760bf"
 cursor_text = "#e1e2e7"
-bold_text   = "#3760bf"
+# Tokyo Night Day's orange, which is none of the sixteen.
+bold_text   = "#b15c00"
 
 selection      = "#2e7de94d"
 block_selected = "#2e7de933"

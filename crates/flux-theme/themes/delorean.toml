@@ -40,7 +40,8 @@ accent      = "#8fd3e8"
 divider     = "#3a4048"
 cursor      = "#ffb62e"
 cursor_text = "#1a1d21"
-bold_text   = "#b8e6f7"
+# The time circuits' amber, opposite the ice-blue text.
+bold_text   = "#ffb62e"
 
 selection      = "#8fd3e840"
 block_selected = "#7fb2e533"

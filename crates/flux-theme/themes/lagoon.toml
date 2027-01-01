@@ -35,7 +35,8 @@ accent  = "#5fd4c0"
 divider = "#20463f"
 cursor      = "#8ae2d3"
 cursor_text = "#0e2826"
-bold_text   = "#cde6dc"
+# Orange, opposite the teal, and none of the sixteen.
+bold_text   = "#f0a875"
 
 selection      = "#5fd4c040"
 block_selected = "#5fd4c033"

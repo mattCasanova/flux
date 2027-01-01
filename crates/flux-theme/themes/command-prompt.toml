@@ -43,7 +43,8 @@ accent      = "#3b78ff"
 divider     = "#363636"
 cursor      = "#f2f2f2"
 cursor_text = "#0c0c0c"
-bold_text   = "#cccccc"
+# Campbell's bright yellow.
+bold_text   = "#f9f1a5"
 
 selection      = "#3b78ff40"
 block_selected = "#3b78ff33"

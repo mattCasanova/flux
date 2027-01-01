@@ -529,7 +529,7 @@ fn a_test_card_shows_the_sixteen_colors_as_text_and_behind_it_and_each_mark() {
             .map(|(letter, column)| Drawn::new(column, letter, color))
             .collect()
     };
-    let bold: Vec<Drawn> = named(36, "bold", ink)
+    let bold: Vec<Drawn> = named(36, "bold", theme.ui.bold_text)
         .into_iter()
         .map(Drawn::bold)
         .collect();

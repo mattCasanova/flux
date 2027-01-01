@@ -45,7 +45,8 @@ accent  = "#ffcc66"
 divider = "#383e4c"
 cursor      = "#ffcc66"
 cursor_text = "#1f2430"
-bold_text   = "#cbc9c1"
+# Ayu's blue: cool beside the warm text and the yellow accent.
+bold_text   = "#73d0ff"
 
 selection      = "#409fff40"
 block_selected = "#ffcc6633"
