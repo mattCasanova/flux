@@ -40,7 +40,7 @@ struct Between {
 struct Waiting {
     bytes: Vec<u8>,
     // How much of `bytes` the reader has taken: they are dropped
-    // when all of them are, and not moved down at each take.
+    // some takes later (`give`), and not moved down at each.
     taken: usize,
     ended: bool,
     failed: Option<io::Error>,
@@ -62,8 +62,11 @@ impl Waiting {
             to.copy_from_slice(bytes);
         }
         self.taken += count;
-        if self.left() == 0 {
-            self.bytes.clear();
+        // What was taken is dropped once all of it is, or once it is
+        // as much as may wait: a reader that never catches up would
+        // else leave every byte of a flood here behind it.
+        if self.left() == 0 || self.taken >= MOST_PUMPED {
+            self.bytes.drain(..self.taken);
             self.taken = 0;
         }
         count
@@ -280,6 +283,32 @@ mod tests {
                 "more was taken than was ever read"
             );
         }
+    }
+
+    // A reader slower than the pump, which never takes all that
+    // waits: what it has taken is not kept behind it.
+    #[test]
+    fn what_a_slow_reader_has_taken_is_not_kept() {
+        let whole = 32 * MOST_PUMPED;
+        let read = Arc::new(AtomicUsize::new(0));
+        let mut pumped = Pumped::start(Flood {
+            left: whole,
+            read: Arc::clone(&read),
+        })
+        .expect("a thread");
+        let mut step = vec![0; 4_096];
+        let (mut taken, mut most_kept) = (0, 0);
+        while taken < whole {
+            let count = pumped.read(&mut step).expect("no failure");
+            assert!(count > 0, "the end came after {taken} bytes of {whole}");
+            taken += count;
+            let kept = pumped.between.waiting.lock().expect("no panic").bytes.len();
+            most_kept = most_kept.max(kept);
+        }
+        assert!(
+            most_kept <= 2 * MOST_PUMPED + STEP_BYTES,
+            "{most_kept} bytes were kept"
+        );
     }
 
     #[test]
