@@ -6,7 +6,7 @@ use std::{fmt, hint};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 
-use crate::constants::LOOKS_AGAIN;
+use crate::constants::{LOOKS_AGAIN, PAUSE_BETWEEN_LOOKS};
 use crate::pty::Master;
 
 // What reads a PTY: what its program writes. A read waits until
@@ -56,7 +56,13 @@ impl PtyReader {
                     if error.kind() == io::ErrorKind::WouldBlock && looked_again < LOOKS_AGAIN =>
                 {
                     looked_again += 1;
-                    hint::spin_loop();
+                    // Each look takes the PTY's lock, which the
+                    // program needs to write. Looks with nothing
+                    // between them slowed a program that writes a
+                    // line at a time.
+                    for _ in 0..PAUSE_BETWEEN_LOOKS {
+                        hint::spin_loop();
+                    }
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     let revents = match limit {
