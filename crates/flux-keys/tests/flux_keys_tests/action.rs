@@ -82,6 +82,10 @@ fn the_names_stay_as_the_old_flux_spelled_them() {
         (Action::Tab7, "tab_7"),
         (Action::Tab8, "tab_8"),
         (Action::LastTab, "last_tab"),
+        (Action::ZoomPane, "zoom_pane"),
+        (Action::FontBigger, "font_bigger"),
+        (Action::FontSmaller, "font_smaller"),
+        (Action::FontReset, "font_reset"),
     ];
     for (action, name) in names {
         assert_eq!(action.name(), name);

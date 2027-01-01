@@ -60,6 +60,8 @@ pub(crate) struct WindowRecord {
     pub(crate) size: Cell<Size>,
     pub(crate) redraws_asked: Cell<usize>,
     pub(crate) pointers_shown: RefCell<Vec<PointerShape>>,
+    pub(crate) titles: RefCell<Vec<String>>,
+    pub(crate) came_forward: Cell<usize>,
     pub(crate) caret_areas: RefCell<Vec<Rect>>,
     // None, as in full screen, until a test sets one: a quit then saves
     // nothing of the window.
@@ -75,6 +77,8 @@ impl FakeWindow {
             size: Cell::new(size),
             redraws_asked: Cell::new(0),
             pointers_shown: RefCell::new(Vec::new()),
+            titles: RefCell::new(Vec::new()),
+            came_forward: Cell::new(0),
             caret_areas: RefCell::new(Vec::new()),
             frame: Cell::new(None),
         });
@@ -93,6 +97,14 @@ impl EngineWindow for FakeWindow {
 
     fn set_pointer(&self, shape: PointerShape) {
         self.0.pointers_shown.borrow_mut().push(shape);
+    }
+
+    fn set_title(&self, title: &str) {
+        self.0.titles.borrow_mut().push(title.to_owned());
+    }
+
+    fn come_forward(&self) {
+        self.0.came_forward.set(self.0.came_forward.get() + 1);
     }
 
     fn set_caret_area(&self, area: Rect) {

@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use std::sync::Arc;
 
+use flux_config::rows::FONT_SIZE;
 use flux_config::{Config, Sidebar as SidebarSettings};
 use flux_notices::Notice;
 use flux_settings::{Change, Has};
@@ -152,6 +153,28 @@ pub(super) fn set(state: &mut State, change: &Change) {
         as_left::the_page_asked(state, &line);
         state.to_save.push(line);
     }
+}
+
+// The terminal's text so many points larger, or smaller, for this run
+// alone: a key writes no line of the settings file, which stays as the
+// person set it (the old Flux's rule). Within what the file may say.
+pub(super) fn step_text_size(state: &mut State, points: f32) {
+    let range = FONT_SIZE.kind;
+    let size = settings(state).font.size + points;
+    set_text_size(state, size.clamp(range.least, range.most));
+}
+
+// Back to the size the settings file says.
+pub(super) fn reset_text_size(state: &mut State) {
+    let said = state.live.settings(&state.face_said).font.size;
+    set_text_size(state, said);
+}
+
+fn set_text_size(state: &mut State, size: f32) {
+    let had = has(state);
+    let mut settings = settings(state);
+    settings.font.size = size;
+    put(state, had, Live::of(&settings));
 }
 
 // The window is on a theme picked from the list, in the colors the list

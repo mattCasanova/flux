@@ -6,9 +6,10 @@ use flux_paneframe::Beside;
 use flux_views::MainArea;
 
 use super::{
-    State, as_left, block_keys, editing, foot, over, page, paste, refusal, scene, scroll_keys,
-    way_out,
+    State, as_left, block_keys, editing, foot, live, over, page, paste, refusal, scene,
+    scroll_keys, way_out,
 };
+use crate::constants::TEXT_SIZE_STEP;
 use crate::handed::Handed;
 use crate::typing::Undoing;
 
@@ -61,6 +62,10 @@ pub(super) fn run(state: &mut State, action: Action, handed: Handed<'_>) {
         Action::CopyBlockOutput => block_keys::copy_output(state, handed.now),
         Action::RerunBlock => block_keys::run_again(state, handed.now),
         Action::ClearPane => block_keys::clear(state, handed.now),
+        Action::FontBigger => live::step_text_size(state, TEXT_SIZE_STEP),
+        Action::FontSmaller => live::step_text_size(state, -TEXT_SIZE_STEP),
+        Action::FontReset => live::reset_text_size(state),
+        Action::ZoomPane => zoom_pane(state),
     }
 }
 
@@ -106,6 +111,15 @@ fn split(state: &mut State, axis: Axis, handed: Handed<'_>) {
     let cell = state.contents.cell(handed.text);
     if let Err(refused) = MainArea::split(axis, room, cell, &mut state.mux) {
         refusal::refuse(state, "no split", &refused, handed.now);
+    }
+}
+
+// A gap held is let go: it is not there while one pane has the room, and
+// the same key pressed again would put it back under a hold that no move
+// had ended.
+fn zoom_pane(state: &mut State) {
+    if state.mux.toggle_zoom() {
+        state.main_area.let_go();
     }
 }
 

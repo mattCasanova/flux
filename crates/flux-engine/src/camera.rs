@@ -1,5 +1,5 @@
 use flux_font::{CellSize, Font, Measure};
-use flux_input::{Input, Wheel};
+use flux_input::{Dropped, Input, Wheel};
 use flux_math::{Rect, Size};
 
 // How Flux's points lie on the window's: `zoom` of the window's to each,
@@ -37,6 +37,10 @@ impl Camera {
     pub fn input(self, input: Input) -> Input {
         match input {
             Input::PointerMoved(at) => Input::PointerMoved(at.scaled(self.zoom.recip())),
+            Input::Dropped(dropped) => Input::Dropped(Dropped {
+                at: dropped.at.map(|at| at.scaled(self.zoom.recip())),
+                ..dropped
+            }),
             Input::Wheel(Wheel::Distance { x, y }) => Input::Wheel(Wheel::Distance {
                 x: x / self.zoom,
                 y: y / self.zoom,
@@ -118,7 +122,9 @@ impl Measure for Lens<'_> {
 #[cfg(test)]
 mod tests {
     use flux_font::{CellSize, Face, Font, Measure, Weight};
-    use flux_input::{Input, Wheel};
+    use std::path::PathBuf;
+
+    use flux_input::{Dropped, Input, Wheel};
     use flux_math::{Point, Rect, Size};
 
     use super::Camera;
@@ -176,6 +182,17 @@ mod tests {
             TWICE.input(Input::PointerMoved(Point::new(90.0, 17.0))),
             Input::PointerMoved(Point::new(45.0, 8.5))
         );
+        let dropped = |at| {
+            Input::Dropped(Dropped {
+                file: PathBuf::from("/tmp/one"),
+                at,
+            })
+        };
+        assert_eq!(
+            TWICE.input(dropped(Some(Point::new(90.0, 17.0)))),
+            dropped(Some(Point::new(45.0, 8.5)))
+        );
+        assert_eq!(TWICE.input(dropped(None)), dropped(None));
         assert_eq!(
             TWICE.input(Input::Wheel(Wheel::Distance { x: 4.0, y: -32.0 })),
             Input::Wheel(Wheel::Distance { x: 2.0, y: -16.0 })

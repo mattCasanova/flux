@@ -15,3 +15,6 @@ The window and its event loop.
   input method and an Option that is Alt was read from winit 0.30.13's
   source (`platform_impl/macos/view.rs`): read it again at an upgrade.
 - Only a Mac has a menu bar: on Linux muda would pull in GTK.
+- `pointer_place.rs` is the one file that names `objc2-app-kit`, for
+  where a file was dropped. It goes, with the crate, when winit says
+  the place: read `WindowEvent`'s drag events at an upgrade.

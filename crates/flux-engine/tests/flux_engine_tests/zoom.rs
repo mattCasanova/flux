@@ -1,9 +1,11 @@
+use std::path::PathBuf;
+
 use flux_config::rows::{FONT_SIZE, UI_FONT_SIZE};
 use flux_config::{Config, Ui, UiWeight};
 use flux_drawlist::DrawList;
 use flux_engine::{FaceNamed, News, SettingsRead, WindowShape};
 use flux_font::Weight;
-use flux_input::{Input, Modifiers, PointerShape};
+use flux_input::{Dropped, Input, Modifiers, PointerShape};
 use flux_keys::Action;
 use flux_math::{PixelSize, Point, Rect, Size};
 use flux_mux::PaneId;
@@ -178,6 +180,27 @@ fn a_press_lands_on_what_is_drawn_under_it_at_any_zoom() {
     assert!(shown, "the row says what the window has");
     let sidebar = Rect::new(0.0, 34.0, 230.0 * 18.5 / 13.0, 566.0);
     assert!(has_a_rect(&list, sidebar), "and the window has it at once");
+}
+
+// The window says a drop's place in its own points, as it says a press's.
+// At one and a half the room is 667 of Flux's points wide and the gap of a
+// split near 451: 600 of the window's is 400 of Flux's, in the left pane,
+// and 600 of Flux's would be in the right.
+#[test]
+fn a_file_dropped_lands_on_the_pane_drawn_under_it_at_any_zoom() {
+    let (mut running, shells, left) = started();
+    hears(&mut running, interface(19.5, ""));
+    let chord = chord_of(Action::SplitRight);
+    running.engine.input(Input::Modifiers(chord.modifiers));
+    running.engine.input(key_of(chord));
+    running.engine.input(Input::Modifiers(Modifiers::default()));
+    assert_eq!(shells.alive().len(), 2, "the pane was split");
+    let _the_split = shells.sent();
+    running.engine.input(Input::Dropped(Dropped {
+        file: PathBuf::from("/tmp/one"),
+        at: Some(Point::new(600.0, 300.0)),
+    }));
+    assert_eq!(shells.sent(), [(left, b"/tmp/one ".to_vec())]);
 }
 
 #[test]

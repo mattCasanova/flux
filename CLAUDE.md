@@ -43,9 +43,12 @@ These seams hold:
 - Only `flux-screenbuffer` names `alacritty_terminal`. Only
   `flux-pty` names `pty-process` or `rustix`. Only `flux-clipboard`
   names `arboard` (Matt's yes, 2026-12-22). Only `flux-file` names
-  `toml_edit`. Only `flux-window` names winit or muda. Only
-  `flux-renderer` names wgpu. Only `flux-log` names flexi_logger.
-  Only `flux-paths` reads the environment for Flux's files.
+  `toml_edit`. Only `flux-window` names winit or muda, and
+  `objc2-app-kit`, which it asks where the pointer is as a file is
+  dropped until winit says (Matt's yes, 2027-01-01; the wording is
+  Claude's). Only `flux-renderer` names wgpu. Only `flux-log` names
+  flexi_logger. Only `flux-paths` reads the environment for Flux's
+  files.
 - `flux-git` reads a folder's branch from git's own files, and asks
   `git` what is changed: the only crate that starts it, and it hands
   `git` no setting of the repository's that runs a program (Matt's
