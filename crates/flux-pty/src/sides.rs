@@ -1,11 +1,12 @@
-use std::fmt;
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
+use std::{fmt, hint};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 
+use crate::constants::LOOKS_AGAIN;
 use crate::pty::Master;
 
 // What reads a PTY: what its program writes. A read waits until
@@ -42,9 +43,21 @@ impl PtyReader {
     // None only where there is a limit and it passed.
     fn read_until(&self, buf: &mut [u8], limit: Option<Duration>) -> io::Result<Option<usize>> {
         let mut master: &Master = &self.master;
+        let mut looked_again = 0_u32;
         loop {
             match master.read(buf) {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                // A Mac hands over a PTY's bytes 1,024 at a read, and a
+                // program that writes without a stop has the next
+                // ready within microseconds. To sleep for them and be
+                // woken costs more than the bytes take to read, so the
+                // PTY is looked at a few times more first.
+                Err(error)
+                    if error.kind() == io::ErrorKind::WouldBlock && looked_again < LOOKS_AGAIN =>
+                {
+                    looked_again += 1;
+                    hint::spin_loop();
+                }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     let revents = match limit {
                         None => wait(master, PollFlags::IN)?,
