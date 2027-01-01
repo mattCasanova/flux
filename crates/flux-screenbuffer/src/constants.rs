@@ -1,6 +1,5 @@
-use alacritty_terminal::term::cell::Flags;
-use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
-use flux_cells::{CellKind, Mark, Underline};
+use flux_cells::Mark;
+use flux_core_screenbuffer::Marks;
 use flux_math::PixelSize;
 
 // The least the library can hold (its `MIN_SCREEN_LINES`, `term/mod.rs`).
@@ -52,78 +51,26 @@ pub(crate) const ROWS_HELD: usize = 18_000;
 // be 218 MB at 500. So many cells are 58 MB at any width.
 pub(crate) const CELLS_HELD: usize = ROWS_HELD * 133;
 
-// The library's bound while it is out of the way, for the one call
-// that may move more rows off the screen's top than there is room
-// for: the rows past `HISTORY_ROWS` are then there to be lifted,
-// and are not gone. More rows than a machine has room for, and a
-// number the library's own arithmetic holds: it makes an `i32` of
-// how many rows are kept (`topmost_line`, `grid/mod.rs`) and adds a
-// screen's rows to the bound (`shrink_columns`, `grid/resize.rs`).
-pub(crate) const NO_BOUND: usize = 1 << 30;
-
-// The most of a program's title handed on, in bytes: as much as a row makes
-// a line of (500 characters, `flux-views`), were each as long as one can
-// be. More is cut, between two characters.
-pub(crate) const TITLE_MOST: usize = 2_048;
-
 // What the parts of an OSC are joined by in the payload told. It is
 // public, so whoever takes a payload apart splits it by what it was
 // joined by here, and the two cannot come to disagree.
 pub const OSC_BETWEEN_PARTS: u8 = b';';
 
-// The library's flag for each mark a cell can have. `Flags::DIM`
-// alone: its `DIM_BOLD` is both bits, and would find dim text only
-// where it is bold too.
-pub(crate) const MARKS: [(Flags, Mark); 6] = [
-    (Flags::BOLD, Mark::Bold),
-    (Flags::ITALIC, Mark::Italic),
-    (Flags::DIM, Mark::Dim),
-    (Flags::INVERSE, Mark::Inverse),
-    (Flags::HIDDEN, Mark::Hidden),
-    (Flags::STRIKEOUT, Mark::Struck),
+// The core's bit for each mark a cell can have.
+pub(crate) const MARKS: [(Marks, Mark); 6] = [
+    (Marks::BOLD, Mark::Bold),
+    (Marks::ITALIC, Mark::Italic),
+    (Marks::DIM, Mark::Dim),
+    (Marks::INVERSE, Mark::Inverse),
+    (Marks::HIDDEN, Mark::Hidden),
+    (Marks::STRUCK, Mark::Struck),
 ];
 
-// The library's flag for each kind of line under a cell's text. It
-// keeps one of them at most: a program that asks for a kind takes
-// back whichever it had.
-pub(crate) const UNDERLINES: [(Flags, Underline); 5] = [
-    (Flags::UNDERLINE, Underline::Single),
-    (Flags::DOUBLE_UNDERLINE, Underline::Double),
-    (Flags::UNDERCURL, Underline::Curly),
-    (Flags::DOTTED_UNDERLINE, Underline::Dotted),
-    (Flags::DASHED_UNDERLINE, Underline::Dashed),
-];
+// How many colors a program can ask for by name: the eight and
+// their bright ones, numbered as the palette's first sixteen are.
+pub(crate) const NAMED_COLORS: u8 = 16;
 
-// Every flag of the two tables above. A cell with none of them, as
-// most cells of a screen are, is asked so once and not once a flag.
-pub(crate) const MARKED: Flags = Flags::BOLD
-    .union(Flags::ITALIC)
-    .union(Flags::DIM)
-    .union(Flags::INVERSE)
-    .union(Flags::HIDDEN)
-    .union(Flags::STRIKEOUT)
-    .union(Flags::ALL_UNDERLINES);
-
-// The library's flag for each thing a cell can be of a wide
-// character, searched from the first row. A cell with none of them
-// is an ordinary one.
-pub(crate) const KINDS: [(Flags, CellKind); 3] = [
-    (Flags::WIDE_CHAR, CellKind::Wide),
-    (Flags::WIDE_CHAR_SPACER, CellKind::WideSpacer),
-    (Flags::LEADING_WIDE_CHAR_SPACER, CellKind::EdgeSpacer),
-];
-
-// The library's cursor until a program asks for a shape. A program
-// can ask for a block, an underline or a beam and for nothing else
-// (`CSI n SP q` and OSC 50, `vte/src/ansi.rs`), so this shape found
-// says that none was asked for, or that the asking was taken back
-// (`CSI 0 SP q`, a full reset).
-pub(crate) const SHAPE_NOT_ASKED: CursorStyle = CursorStyle {
-    shape: CursorShape::HollowBlock,
-    blinking: false,
-};
-
-// The library keeps a tab in the cell it began in, for copying. It
+// The core keeps a tab in the cell it began in, for copying. It
 // draws as nothing.
 pub(crate) const TAB: char = '\t';
 
@@ -157,7 +104,3 @@ pub(crate) const PIXELS_NOT_KNOWN: PixelSize = PixelSize {
 // as xterm answers: its height, a `;`, and its width.
 pub(crate) const PIXELS_ANSWER_BEGINS: &str = "\x1b[4;";
 pub(crate) const PIXELS_ANSWER_ENDS: &str = "t";
-
-// How many cells at a row's end are looked at together for whether
-// anything was written there.
-pub(crate) const CELLS_AT_A_TIME: usize = 8;

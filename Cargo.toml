@@ -34,15 +34,13 @@ flexi_logger = "0.31"
 # Writes an error's `Display` and `source()` from the words beside
 # each variant.
 thiserror = "2"
-# The terminal's screen: its grid, its modes and its reading of what a
-# program writes. Named by `flux-screenbuffer` and no other crate.
-# Without its default feature it leaves serde out.
-alacritty_terminal = { version = "0.26.0", default-features = false }
 # Flux's own core: the parser that reads what a program writes, each
-# byte once, and stops at what Flux must act on. Named by
-# `flux-screenbuffer` and no other crate. Held at a commit of the
+# byte once, and stops at what Flux must act on; and the screen
+# buffer, the cells a program writes on and the rows that have left
+# them. Named by `flux-screenbuffer` and no other crate. Held at a commit of the
 # core whose checks passed, until a tag is cut.
-flux-core-parser = { git = "https://github.com/mattCasanova/flux-core", rev = "bd83eb32c663cba39c5a5c0d09b41442a9b7a178" }
+flux-core-parser = { git = "https://github.com/mattCasanova/flux-core", rev = "901407726b7cb2067c5876c66cab2cd4095d16f4" }
+flux-core-screenbuffer = { git = "https://github.com/mattCasanova/flux-core", rev = "901407726b7cb2067c5876c66cab2cd4095d16f4" }
 # The PTY: opens one and starts a program on it as the leader of its
 # own session, with no `unsafe` in Flux. Named by `flux-pty` and no
 # other crate. Its default features leave tokio out.
