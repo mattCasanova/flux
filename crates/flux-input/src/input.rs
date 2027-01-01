@@ -1,6 +1,7 @@
 use flux_math::{Point, Scale};
 
 use crate::compose::{Composed, Composing};
+use crate::dropped::Dropped;
 use crate::key::{KeyInput, Modifiers};
 use crate::pointer::{Button, Wheel};
 
@@ -16,6 +17,9 @@ pub enum Input {
     PointerLeft,
     Button { button: Button, press: Press },
     Wheel(Wheel),
+    // One file, let go over the window. Several dragged at once come one
+    // after another.
+    Dropped(Dropped),
     FocusGained,
     FocusLost,
     // Whether the window can be seen at all: covered, minimized, or not

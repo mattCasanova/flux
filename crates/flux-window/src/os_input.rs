@@ -1,6 +1,6 @@
 use flux_input::{
-    Button, Composed, Composing, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape, Press,
-    Wheel,
+    Button, Composed, Composing, Dropped, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape,
+    Press, Wheel,
 };
 use flux_math::num::f32_from_f64;
 use flux_math::{Point, Rect, Scale};
@@ -28,6 +28,8 @@ pub(crate) fn input(event: &WindowEvent, scale: Scale) -> Option<Input> {
             press: press_from(*state),
         },
         WindowEvent::MouseWheel { delta, .. } => Input::Wheel(wheel_from(*delta, scale)),
+        // winit gives a drop no place, and each file of a drag by itself.
+        WindowEvent::DroppedFile(file) => Input::Dropped(Dropped { file: file.clone() }),
         WindowEvent::Focused(true) => Input::FocusGained,
         WindowEvent::Focused(false) => Input::FocusLost,
         WindowEvent::Occluded(false) => Input::Shown,
@@ -55,6 +57,7 @@ pub(crate) const fn kind(event: &WindowEvent) -> &'static str {
         WindowEvent::CursorMoved { .. } => "a pointer move",
         WindowEvent::MouseInput { .. } => "a mouse button",
         WindowEvent::MouseWheel { .. } => "the wheel",
+        WindowEvent::DroppedFile(_) => "a file dropped",
         WindowEvent::Focused(_) => "a change of focus",
         WindowEvent::Resized(_) => "a resize",
         WindowEvent::RedrawRequested => "a redraw",
@@ -225,6 +228,8 @@ const fn wheel_from(delta: MouseScrollDelta, scale: Scale) -> Wheel {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
     use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
     use winit::keyboard::{
@@ -234,7 +239,8 @@ mod tests {
     use winit::window::CursorIcon;
 
     use flux_input::{
-        Button, Composed, Composing, Input, Key, Modifiers, NamedKey, PointerShape, Press, Wheel,
+        Button, Composed, Composing, Dropped, Input, Key, Modifiers, NamedKey, PointerShape, Press,
+        Wheel,
     };
     use flux_math::{Point, Rect, Scale};
     use flux_testlog::logged;
@@ -337,6 +343,17 @@ mod tests {
         assert_eq!(input(&WindowEvent::Focused(true)), Some(Input::FocusGained));
         assert_eq!(input(&WindowEvent::Focused(false)), Some(Input::FocusLost));
         assert_eq!(input(&WindowEvent::RedrawRequested), None);
+    }
+
+    #[test]
+    fn a_file_let_go_over_the_window_is_an_input_and_one_held_over_it_is_not() {
+        let file = PathBuf::from("/tmp/a file");
+        assert_eq!(
+            input(&WindowEvent::DroppedFile(file.clone())),
+            Some(Input::Dropped(Dropped { file: file.clone() }))
+        );
+        assert_eq!(input(&WindowEvent::HoveredFile(file)), None);
+        assert_eq!(input(&WindowEvent::HoveredFileCancelled), None);
     }
 
     #[test]

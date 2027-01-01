@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::mem;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,7 +17,7 @@ use flux_engine::{
 };
 use flux_font::{CellSize, Families};
 use flux_history::Entry;
-use flux_input::{Button, Composed, Composing, Input, Modifiers, NamedKey, Press, Wheel};
+use flux_input::{Button, Composed, Composing, Dropped, Input, Modifiers, NamedKey, Press, Wheel};
 use flux_keys::Action;
 use flux_lookup::Found;
 use flux_math::{
@@ -207,6 +207,19 @@ const NUMBERED: usize = 8;
 // dice: its pane has no shell, which every check after a step would take
 // for a pane left without one.
 const SETTINGS_EVERY: usize = 61;
+// One pane hides the others of its tab now and then, and the walk goes on
+// so: a split, a move of the focus, the zoomed pane's end or this key again
+// brings them back. Not by the dice, so the rest of the walk goes as it did
+// before there was a key for it.
+const ZOOM: [Action; 1] = [Action::ZoomPane];
+// At 53 and at 73 the key lands where seed 2 was about to look at a failed
+// tab, and its dot is drawn in 59 steps, one under the least. Here it is
+// drawn in 67, as it was before there was this key.
+const ZOOM_EVERY: usize = 83;
+// The keys of the terminal's text, all three now and then: the last puts
+// the size back.
+const TEXT_SIZE: [Action; 3] = [Action::FontBigger, Action::FontSmaller, Action::FontReset];
+const TEXT_SIZE_EVERY: usize = 59;
 // What a walk's clipboard holds. Every shell of a walk is a test
 // card, whose program asks for no marks round a paste: a pane is
 // sent this with a return for its line break, and the search field
@@ -214,6 +227,12 @@ const SETTINGS_EVERY: usize = 61;
 const PASTED: &str = "pasted\n";
 const PASTED_TO_A_PANE: &[u8] = b"pasted\r";
 const PASTED_IN_THE_FIELD: usize = 6;
+// A file is dropped on the window now and then, and not by the dice, so
+// the rest of the walk goes as it did before a file could be. A pane's
+// program is sent its path as a word, with a space after it.
+const DROPPED: &str = "/tmp/dropped";
+const DROPPED_TO_A_PANE: &[u8] = b"/tmp/dropped ";
+const A_DROP_EVERY: usize = 43;
 // No chord has one of these, whatever modifiers are held, so none
 // closes the last pane behind the walk's back.
 const TYPED: [&str; 4] = ["a", "x", "é", " "];
@@ -240,7 +259,7 @@ const METHODS: [&str; 9] = [
     "asked_to_save",
     "asked_of_the_themes",
 ];
-const INPUT_KINDS: usize = 14;
+const INPUT_KINDS: usize = 15;
 const NEWS_KINDS: usize = 14;
 // A walk types to its shells, keys and text an input method made,
 // each counted by the kind of input that sent it: fewer than it
@@ -334,6 +353,7 @@ const fn kind(input: &Input) -> &'static str {
         Input::PointerLeft => "PointerLeft",
         Input::Button { .. } => "Button",
         Input::Wheel(_) => "Wheel",
+        Input::Dropped(_) => "Dropped",
         Input::FocusGained => "FocusGained",
         Input::FocusLost => "FocusLost",
         Input::Shown => "Shown",
@@ -419,6 +439,7 @@ struct Walk {
     // alone asks, by the action. No shell of it takes the whole screen.
     foot: bool,
     pastes_to_a_pane: usize,
+    drops_to_a_pane: usize,
     pastes_to_the_field: usize,
     folders_gone_to: usize,
     // How many of those were first said at a take no news asked for.
@@ -481,6 +502,7 @@ impl Walk {
             foot: false,
             pastes_to_a_pane: 0,
             pastes_to_the_field: 0,
+            drops_to_a_pane: 0,
             folders_gone_to: 0,
             folders_found_by_another_take: 0,
             commands_told_of: 0,
@@ -511,6 +533,7 @@ impl Walk {
         let in_a_box = has_keys.is_some_and(|pane| self.shells.has_a_box_with_the_keys(pane));
         let wheel = matches!(input, Input::Wheel(_));
         let before = mem::take(&mut self.pasting).then(|| self.before_a_paste());
+        let a_drop = matches!(input, Input::Dropped(_)).then(|| self.before_a_paste());
         match input {
             Input::PointerMoved(at) => self.pointer = Some(at),
             Input::PointerLeft => self.pointer = None,
@@ -526,6 +549,9 @@ impl Walk {
         let _changed = self.router.input(input, handed);
         if let Some(before) = before {
             return self.check_the_paste(&before);
+        }
+        if let Some(had_the_keys) = a_drop {
+            return self.check_the_drop(&had_the_keys);
         }
         // What is typed goes to the pane that had the focus, of the
         // tab in front, and to no other.
@@ -614,6 +640,27 @@ impl Walk {
             self.pastes_to_the_field += 1;
             self.check_the_rests(&[]);
         }
+    }
+
+    // A file dropped goes where a paste would, wherever the pointer is: the
+    // pane that had the keys is sent its path, in one send, and no other
+    // pane anything; a box has it and sends nothing; and the search field
+    // takes no file.
+    fn check_the_drop(&mut self, before: &BeforeAPaste) {
+        let sent = self.shells.sent();
+        let searched = self.router.sidebar().search().text().chars().count();
+        assert_eq!(searched, before.searched, "the search field takes no file");
+        let Some(pane) = before.pane.filter(|_| !before.in_its_box) else {
+            assert_eq!(sent, [], "a box has it, or the search field had the keys");
+            return self.check_the_rests(&[]);
+        };
+        assert_eq!(
+            sent,
+            [(pane, DROPPED_TO_A_PANE.to_vec())],
+            "a file dropped goes to the pane that had the keys, and to no other"
+        );
+        self.drops_to_a_pane += 1;
+        self.check_the_rests(&[pane]);
     }
 
     // A turn of the wheel scrolls the pane under the pointer and no
@@ -1251,6 +1298,21 @@ impl Walk {
         self.runs_each(when, &[back]);
     }
 
+    fn a_drop_a_zoom_and_the_text_keys(&mut self, when: &str, step: usize) {
+        if step.is_multiple_of(A_DROP_EVERY) {
+            self.input(Input::Dropped(Dropped {
+                file: PathBuf::from(DROPPED),
+            }));
+            self.check(&format!("{when}, a file dropped"));
+        }
+        if step.is_multiple_of(ZOOM_EVERY) {
+            self.runs_each(when, &ZOOM);
+        }
+        if step.is_multiple_of(TEXT_SIZE_EVERY) {
+            self.runs_each(when, &TEXT_SIZE);
+        }
+    }
+
     fn does_what_the_dice_do_not(&mut self, when: &str, step: usize) {
         if step.is_multiple_of(A_COMMAND_EVERY) {
             self.a_command_starts_or_ends();
@@ -1285,6 +1347,7 @@ impl Walk {
             self.runs_each(when, &BLOCKS);
         }
         self.a_jump_to_a_tab_and_back(when, step);
+        self.a_drop_a_zoom_and_the_text_keys(when, step);
         if step.is_multiple_of(SETTINGS_EVERY) {
             self.the_settings_page_comes_and_goes(when);
             self.check(&format!("{when}, the settings page come and gone"));
@@ -1813,6 +1876,10 @@ impl Walk {
             "and to the search field: {}",
             self.pastes_to_the_field
         );
+        assert!(
+            self.drops_to_a_pane > 0,
+            "no file dropped went to a pane's program"
+        );
     }
 
     // What the walk came to, and then every tab closed.
@@ -1918,7 +1985,9 @@ fn through_a_long_walk_every_pane_has_its_one_shell_told_what_its_place_holds() 
                 || EDITS.contains(action)
                 || SCROLLS.contains(action)
                 || BLOCKS.contains(action)
-                || TO_A_TAB.contains(action),
+                || TO_A_TAB.contains(action)
+                || ZOOM.contains(action)
+                || TEXT_SIZE.contains(action),
             "{action:?} is not in the walk"
         );
     }

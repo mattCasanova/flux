@@ -48,6 +48,7 @@ impl Camera {
             | Input::PointerLeft
             | Input::Button { .. }
             | Input::Wheel(Wheel::Lines { .. })
+            | Input::Dropped(_)
             | Input::FocusGained
             | Input::FocusLost
             | Input::Shown

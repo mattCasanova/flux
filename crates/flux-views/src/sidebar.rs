@@ -4,7 +4,7 @@ use std::time::Instant;
 use flux_drawlist::Icon;
 use flux_input::{Composing, Key, KeyInput, Modifiers, NamedKey, Press};
 use flux_math::Rect;
-use flux_mux::Mux;
+use flux_mux::{Mux, Tab};
 
 use crate::constants::{SEARCH_PLACEHOLDER, SIDEBAR_DRAG_WIDTHS};
 use crate::frames::Frames;
@@ -63,6 +63,13 @@ impl Sidebar {
                 Hit::Sidebar(SidebarHit::Search),
             ),
         }
+    }
+
+    // What a tab is called: in its row, and on the window it is in front
+    // of.
+    #[must_use]
+    pub fn tab_name(tab: &Tab, frames: &dyn Frames, home: Option<&Path>) -> String {
+        rows::name(tab, frames, home)
     }
 
     #[must_use]

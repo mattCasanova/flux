@@ -95,6 +95,18 @@ impl Window {
         self.inner.request_redraw();
     }
 
+    // In front of the other windows, with the keyboard: what a click
+    // on it does, asked for where the system does not do it.
+    pub fn come_forward(&self) {
+        self.inner.focus_window();
+    }
+
+    // What the system calls the window: in its list of windows, and
+    // in the title bar where it draws one.
+    pub fn set_title(&self, title: &str) {
+        self.inner.set_title(title);
+    }
+
     pub fn set_pointer(&self, shape: PointerShape) {
         self.inner.set_cursor(cursor_icon(shape));
     }

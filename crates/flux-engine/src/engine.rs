@@ -38,6 +38,8 @@ pub struct Engine<W, R, C> {
     pointer_shape: PointerShape,
     // The same of the caret's area: none until there is a caret.
     caret_area: Option<Rect>,
+    // The same of its title: none where no tab has named it.
+    title: Option<String>,
     // The same of the fonts and the zoom, which the renderer and the
     // engine's own camera have.
     face: FaceNamed,
@@ -75,12 +77,19 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
     // Asks for its first frame: nothing has been drawn yet.
     pub fn new(parts: Parts<W, R, C>, router: Router, saved: Saved, inbox: Inbox) -> Self {
         parts.window.request_redraw();
+        // It opened with the settings file's title, which no tab has yet
+        // had a say in.
+        let title = router.window_title();
+        if let Some(named) = &title {
+            parts.window.set_title(named);
+        }
         Self {
             window: parts.window,
             renderer: parts.renderer,
             clock: parts.clock,
             pointer_shape: PointerShape::default(),
             caret_area: None,
+            title,
             // The renderer was made with the font the router starts on.
             face: router.face().clone(),
             pointer: None,
@@ -214,6 +223,14 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> Engine<W, R, C> {
             self.window.set_pointer(shape);
             self.pointer_shape = shape;
         }
+        // With no tab the window keeps its last name: it is closing.
+        let title = self.router.window_title();
+        if let Some(named) = &title
+            && title != self.title
+        {
+            self.window.set_title(named);
+            self.title = title;
+        }
         // With no caret the window keeps the last: an input method
         // has nothing to compose into, and a caret that comes back
         // where it was need not be told again.
@@ -264,6 +281,10 @@ impl<W: EngineWindow, R: EngineRenderer, C: Clock> App for Engine<W, R, C> {
         match input {
             Input::PointerMoved(at) => self.pointer = Some(at),
             Input::PointerLeft => self.pointer = None,
+            // The old Flux's: what is dragged comes from another program's
+            // window, which is the one in front, and the path is typed
+            // here.
+            Input::Dropped(_) => self.window.come_forward(),
             _ => {}
         }
         let now = self.clock.now();

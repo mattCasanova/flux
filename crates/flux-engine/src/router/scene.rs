@@ -1,7 +1,7 @@
 use flux_drawlist::DrawList;
 use flux_math::{Point, Rect};
 use flux_mux::PaneId;
-use flux_views::{BlockSpot, Context, Hit, OutputSpot, PaneSpot, Root, View as _};
+use flux_views::{BlockSpot, Context, Hit, OutputSpot, PaneSpot, Root, Sidebar, View as _};
 
 use super::{State, blink, foot, keys, over, pointer};
 use crate::handed::Handed;
@@ -71,6 +71,17 @@ pub(super) fn over_rows_in_view(state: &State, handed: Handed<'_>) -> Option<usi
 // How many rows the settings page shows at once.
 pub(super) fn page_rows_that_fit(state: &State, handed: Handed<'_>) -> usize {
     root(state, handed).page_rows_that_fit(bounds(state), context(state, handed))
+}
+
+// The old Flux's: the window is called as the tab in front is, in its
+// row. None with no tab, which is a window about to close.
+pub(super) fn window_title(state: &State) -> Option<String> {
+    let tab = state.mux.current_tab()?;
+    Some(Sidebar::tab_name(
+        tab,
+        &state.contents,
+        state.home.as_deref(),
+    ))
 }
 
 // Where the caret of whatever has the keys is drawn, if anything

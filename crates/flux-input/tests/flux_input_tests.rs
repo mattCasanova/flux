@@ -2,7 +2,9 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_input::{Composed, Composing, Input, Key, KeyInput, Modifiers, NamedKey, Press};
+use std::path::PathBuf;
+
+use flux_input::{Composed, Composing, Dropped, Input, Key, KeyInput, Modifiers, NamedKey, Press};
 
 const SECRET: &str = "s3cret";
 
@@ -173,4 +175,22 @@ fn composing_that_has_ended_has_no_text_and_says_so() {
         format!("{:?}", Composing::ended()),
         "Composing { text: hidden, length 0, marked: None }"
     );
+}
+
+// Where a person keeps a file is theirs: a path prints nothing of itself,
+// nor how long it is.
+#[test]
+fn a_dropped_file_prints_none_of_its_path() {
+    let dropped = |path: &str| {
+        Input::Dropped(Dropped {
+            file: PathBuf::from(path),
+        })
+    };
+    let long = dropped(&format!("/Users/someone/{SECRET}/plans.txt"));
+    for printed in [format!("{long:?}"), format!("{long:#?}")] {
+        assert!(!printed.contains(SECRET), "{printed}");
+        assert!(!printed.contains("someone"), "{printed}");
+    }
+    assert_eq!(format!("{long:?}"), "Dropped(Dropped(hidden))");
+    assert_eq!(format!("{long:?}"), format!("{:?}", dropped("/a")));
 }
