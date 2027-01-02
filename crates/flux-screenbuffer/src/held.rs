@@ -1,15 +1,10 @@
-use alacritty_terminal::Term;
-use alacritty_terminal::grid::{Dimensions as _, Grid};
-use alacritty_terminal::index::Line;
-use alacritty_terminal::term::cell::Cell as LibraryCell;
+use flux_core_screenbuffer::ScreenBuffer as Core;
 use flux_math::GridSize;
 
-use crate::bound::Bound;
 use crate::constants::{CELLS_HELD, LINE_ROWS_HELD, ROWS_HELD};
-use crate::listener::Listener;
+use crate::grid::{held, row_wraps};
 use crate::prompt::Prompt;
 use crate::room::Limits;
-use crate::rows::wraps;
 
 // The rows above the main screen, for whoever leaves them there from
 // one feed to the next and makes lines of them only when a line is
@@ -108,13 +103,8 @@ impl Counted {
     // The main screen is in front. A shell that has `drawn` a prompt
     // writes over rows that wait and ends a line among them, so what
     // was counted is no count of those.
-    pub(crate) fn waiting(
-        &mut self,
-        grid: &Grid<LibraryCell>,
-        size: GridSize,
-        drawn: bool,
-    ) -> Waiting {
-        let rows = grid.history_size();
+    pub(crate) fn waiting(&mut self, core: &Core, size: GridSize, drawn: bool) -> Waiting {
+        let rows = held(core);
         if rows < self.rows && !drawn {
             // Whatever takes a row from above the screen says so
             // (`forget`): this is one that did not.
@@ -127,12 +117,12 @@ impl Counted {
             self.forget();
         }
         let ends = (self.rows..rows)
-            .filter(|row| !wraps(&grid[nth_oldest(rows, *row)]))
+            .filter(|row| !row_wraps(core, *row))
             .count();
         self.rows = rows;
         self.ends += ends;
         let unfinished = (1..=rows)
-            .take_while(|above| wraps(&grid[Line(0) - *above]))
+            .take_while(|above| row_wraps(core, rows - *above))
             .count();
         Waiting {
             rows,
@@ -142,26 +132,24 @@ impl Counted {
         }
     }
 
-    // Has the library let go of the oldest lines that wait, `lines`
+    // Has the core let go of the oldest lines that wait, `lines`
     // of them at most and none of a prompt's that a lift would leave
     // (`Prompt::may_go`), and gives how many went. A line goes whole:
     // what is left begins a line.
     pub(crate) fn let_go(
         &mut self,
-        term: &mut Term<Listener>,
-        bound: &Bound,
+        core: &mut Core,
         lines: usize,
         prompt: Option<&mut Prompt>,
     ) -> usize {
-        let grid = term.grid();
-        let waiting = grid.history_size();
+        let waiting = held(core);
         let may = prompt.as_ref().map_or(waiting, |it| it.may_go(waiting));
         let mut gone = Gone::default();
         for row in 0..may.min(waiting) {
             if gone.lines == lines {
                 break;
             }
-            if !wraps(&grid[nth_oldest(waiting, row)]) {
+            if !row_wraps(core, row) {
                 gone = Gone {
                     rows: row + 1,
                     lines: gone.lines + 1,
@@ -171,7 +159,7 @@ impl Counted {
         if gone.rows == 0 {
             return 0;
         }
-        bound.let_go_of_the_oldest(term, gone.rows);
+        core.let_go(gone.rows);
         if let Some(prompt) = prompt {
             prompt.oldest_went(gone.rows);
         }
@@ -189,11 +177,6 @@ impl Counted {
 struct Gone {
     rows: usize,
     lines: usize,
-}
-
-// The row that many down from the oldest of `waiting`.
-fn nth_oldest(waiting: usize, nth: usize) -> Line {
-    Line(0) - (waiting - nth)
 }
 
 #[cfg(test)]

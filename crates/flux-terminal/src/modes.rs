@@ -5,7 +5,7 @@ use flux_screenbuffer::{Mouse, Screen, ScreenBuffer};
 // pane's frame in another, so that neither crate names the other: one is
 // turned into the other here, every field by name, so one the screen
 // comes to tell stops the build here and is not left unsaid.
-pub(crate) fn of(screen: &ScreenBuffer) -> Modes {
+pub(crate) const fn of(screen: &ScreenBuffer) -> Modes {
     let flux_screenbuffer::Modes {
         app_cursor,
         in_front,

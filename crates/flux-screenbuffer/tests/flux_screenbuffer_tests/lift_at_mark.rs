@@ -350,14 +350,15 @@ fn blanked_in_blue_and_widened() -> ScreenBuffer {
     screen
 }
 
-// The library's own: its blanking of such a row leaves it blue, as
-// a program that erases its screen finds.
+// A program that erases its screen with no color set finds none
+// left: the library Flux had before left such a row blue, as its
+// blanking stopped at the last cell written since the blanking
+// before.
 #[test]
-fn a_programs_erase_leaves_a_row_blanked_in_a_color_and_made_wider_in_it() {
+fn a_programs_erase_leaves_no_color_on_a_row_blanked_in_one_and_made_wider() {
     let mut screen = blanked_in_blue_and_widened();
     feed(&mut screen, "\x1b[H\x1b[J");
-    let blue = Cell::BLANK.with_background(Ansi::Blue.color());
-    assert_eq!(screen.rows()[1..], vec![Row::new(vec![blue; 4]); 2]);
+    assert_eq!(screen.rows(), vec![Row::default(); 3]);
 }
 
 // Of the rows taken none comes back so: not at once, nor when the

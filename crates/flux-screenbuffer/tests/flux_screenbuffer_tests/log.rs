@@ -62,30 +62,15 @@ fn no_line_flux_logs_holds_a_byte_that_was_fed_at_any_level() {
     }
 }
 
-// The library does log what it is fed, at debug and at trace: a
-// title, a link, and every OSC it has no use for, a shell's marks
-// among them. So whoever starts the log keeps the lines of these
-// two crates out of it below a warning (`LOG_WARNINGS_ONLY`, the
-// engine's). They are told by their target, which this holds the
-// library to: a line that told from any other name fails here.
+// Nothing in the build logs what a screen is fed, at any level and
+// under any name. The library Flux had before did, at debug and at
+// trace, and whoever started the log had to keep its lines out.
 #[test]
-fn the_library_logs_what_it_is_fed_and_only_under_its_own_names() {
+fn nothing_logs_what_a_screen_is_fed_under_any_name() {
     let lines = everything_logged();
     let telling: Vec<&Line> = lines
         .iter()
         .filter(|line| holds_what_was_said(line))
         .collect();
-    assert!(
-        telling.len() >= 4,
-        "a mark, a title, a link and a folder at the least: {}",
-        telling.len()
-    );
-    for line in telling {
-        assert!(
-            line.target.starts_with("alacritty_terminal") || line.target.starts_with("vte"),
-            "{} logged what was fed",
-            line.target
-        );
-        assert!(line.level >= log::Level::Debug, "{:?}", line.level);
-    }
+    assert!(telling.is_empty(), "{telling:?}");
 }

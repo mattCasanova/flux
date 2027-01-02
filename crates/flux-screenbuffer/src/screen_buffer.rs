@@ -1,28 +1,25 @@
 use std::fmt;
 
-use alacritty_terminal::Term;
-use alacritty_terminal::grid::Dimensions as _;
-use alacritty_terminal::term::TermMode;
 use flux_cells::{Cursor, Lifted, Row};
-use flux_core_parser::{Parser, Step, Unapplied};
+use flux_core_parser::{Parser, PrivateMode, Sink as _, Step, Unapplied};
+use flux_core_screenbuffer::{Modes as CoreModes, ScreenBuffer as Core};
 use flux_math::{GridSize, PixelSize};
 
 use crate::bound::Bound;
 use crate::cursor::{NoSuchCursor, cursor};
 use crate::feed::Feed;
 use crate::found::{Found, found};
+use crate::grid::held as rows_held;
 use crate::happened::{Cleared, Screen};
 use crate::held::{Counted, Waiting};
 use crate::lift::{above, lift, past_the_bound};
-use crate::listener::{Answers, Listener, TitleNow, Titles, listener};
+use crate::listener::{Answers, TitleNow};
 use crate::modes::Modes;
 use crate::on_screen::{DownTo, lift_on_screen};
 use crate::prompt::{InLine, Prompt};
 use crate::room::Limits;
 use crate::rows::rows_from;
-use crate::settings::settings;
-use crate::sink::ToLibrary;
-use crate::size::{Lines, held};
+use crate::size::held;
 use crate::style::Unasked;
 
 // The screen a program can reach: the grid it writes on, the modes
@@ -30,10 +27,9 @@ use crate::style::Unasked;
 // `feed` and nowhere else. It reads no clock, file or environment
 // and starts no thread: the same bytes give the same screen.
 pub struct ScreenBuffer {
-    term: Term<Listener>,
+    core: Core,
     parser: Parser,
     answers: Answers,
-    titles: Titles,
     size: GridSize,
     unasked: Unasked,
     no_such_cursor: NoSuchCursor,
@@ -63,14 +59,12 @@ impl ScreenBuffer {
 
     fn made(size: GridSize, rows_wait: bool) -> Self {
         let size = held(size);
-        let (listener, answers, titles) = listener();
         let counted = Counted::new(rows_wait);
-        let bound = Bound::new(settings(), counted.limits(size).bound);
+        let bound = Bound::new(counted.limits(size).bound);
         Self {
-            term: Term::new(bound.at_the_start(), &Lines(size), listener),
+            core: Core::new(usize::from(size.columns), usize::from(size.rows)),
             parser: Parser::new(),
-            answers,
-            titles,
+            answers: Answers::new(),
             size,
             unasked: Unasked::new(),
             no_such_cursor: NoSuchCursor::new(),
@@ -126,25 +120,25 @@ impl ScreenBuffer {
         let mut past = self.past_the_bound();
         self.counted.forget();
         let prompt_up = self.prompt_lines_up();
-        let cursor = prompt_up.map(|_| InLine::of_the_cursor(self.term.grid()));
+        let cursor = prompt_up.map(|_| InLine::of_the_cursor(&self.core));
         self.unbind();
         if size.rows != self.size.rows && size.columns != self.size.columns {
             self.size.rows = size.rows;
-            self.term.resize(Lines(self.size));
+            self.told_its_size();
             past.extend(self.past_the_bound());
         }
-        self.term.resize(Lines(size));
         self.size = size;
+        self.told_its_size();
         // A wider screen may leave fewer rows waiting: those past
         // its bound are given with the rest.
         self.bound.stands_at(self.limits().bound);
         if let Some(cursor) = cursor {
-            cursor.is_kept(&mut self.term, size, &past);
+            cursor.is_kept(&mut self.core, &past);
         }
         past.extend(self.past_the_bound());
         self.settle();
         if let Some(prompt) = &mut self.prompt {
-            prompt.is_lines_up(self.term.grid(), prompt_up);
+            prompt.is_lines_up(&self.core, prompt_up);
         }
         past
     }
@@ -174,12 +168,12 @@ impl ScreenBuffer {
         if self.in_front() == Screen::Alternate {
             return Vec::new();
         }
-        let waiting = self.term.grid().history_size();
+        let waiting = rows_held(&self.core);
         let most = self
             .prompt
             .as_ref()
             .map_or(waiting, |prompt| prompt.may_go(waiting));
-        let rows = lift(&mut self.term, &self.bound, &self.unasked, most);
+        let rows = lift(&mut self.core, &self.unasked, most);
         self.oldest_went(rows.len());
         self.settle();
         rows
@@ -193,7 +187,7 @@ impl ScreenBuffer {
     pub(crate) fn count_waiting(&mut self) -> Option<Waiting> {
         let drawn = self.prompt.is_some();
         (self.in_front() == Screen::Main)
-            .then(|| self.counted.waiting(self.term.grid(), self.size, drawn))
+            .then(|| self.counted.waiting(&self.core, self.size, drawn))
     }
 
     // `Feed::let_go`.
@@ -202,9 +196,7 @@ impl ScreenBuffer {
             return 0;
         }
         let prompt = self.prompt.as_mut();
-        let gone = self
-            .counted
-            .let_go(&mut self.term, &self.bound, lines, prompt);
+        let gone = self.counted.let_go(&mut self.core, lines, prompt);
         self.settle();
         gone
     }
@@ -231,7 +223,7 @@ impl ScreenBuffer {
         if self.in_front() == Screen::Alternate {
             return None;
         }
-        let rows = lift_on_screen(&mut self.term, &self.bound, &self.unasked, down_to);
+        let rows = lift_on_screen(&mut self.core, &self.unasked, down_to);
         self.oldest_went(rows.len());
         self.settle();
         Some(rows)
@@ -258,7 +250,7 @@ impl ScreenBuffer {
 
     #[must_use]
     pub fn rows_from(&self, first: usize) -> Vec<Row> {
-        rows_from(self.term.grid(), &self.unasked, first)
+        rows_from(&self.core, &self.unasked, first)
     }
 
     // The newest rows that wait above the main screen, so many at most,
@@ -268,7 +260,7 @@ impl ScreenBuffer {
         if self.in_front() == Screen::Alternate {
             return Vec::new();
         }
-        above(self.term.grid(), &self.unasked, most)
+        above(&self.core, &self.unasked, most)
     }
 
     // How many rows have gone past the bound on what waits above the main
@@ -284,29 +276,29 @@ impl ScreenBuffer {
     // place, and the one behind keeps its place until it is back.
     #[must_use]
     pub fn cursor(&self) -> Cursor {
-        cursor(&self.term, &self.no_such_cursor)
+        cursor(&self.core, &self.no_such_cursor)
     }
 
     // Those that wait too, so a line's number by it is the same at any size.
     #[must_use]
     pub fn lines_above_cursor(&self) -> Option<usize> {
-        (self.in_front() == Screen::Main).then(|| Prompt::lines_above_cursor(self.term.grid()))
+        (self.in_front() == Screen::Main).then(|| Prompt::lines_above_cursor(&self.core))
     }
 
     #[must_use]
     pub fn lines_above_prompt(&self) -> Option<usize> {
-        self.prompt_in_front()?.lines_above(self.term.grid())
+        self.prompt_in_front()?.lines_above(&self.core)
     }
 
     // The row of the screen its shell's prompt starts on.
     #[must_use]
     pub fn prompt_row(&self) -> Option<usize> {
-        self.prompt_in_front()?.row(self.term.grid())
+        self.prompt_in_front()?.row(&self.core)
     }
 
     #[must_use]
-    pub fn in_front(&self) -> Screen {
-        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+    pub const fn in_front(&self) -> Screen {
+        if self.core.modes().has(CoreModes::OTHER_SCREEN) {
             Screen::Alternate
         } else {
             Screen::Main
@@ -314,8 +306,8 @@ impl ScreenBuffer {
     }
 
     #[must_use]
-    pub fn modes(&self) -> Modes {
-        Modes::of(*self.term.mode(), self.in_front())
+    pub const fn modes(&self) -> Modes {
+        Modes::of(self.core.modes(), self.in_front())
     }
 
     // How many times a program has rung the bell here: a number that only
@@ -348,25 +340,24 @@ impl ScreenBuffer {
 
     // The sequence the parser stopped at, done.
     pub(crate) fn apply(&mut self) -> Option<TitleNow> {
-        self.fed(|parser, library| parser.apply(library)).1
+        self.fed(Parser::apply).1
     }
 
-    fn fed<T>(
-        &mut self,
-        read: impl FnOnce(&mut Parser, &mut ToLibrary<'_>) -> T,
-    ) -> (T, Option<TitleNow>) {
+    fn fed<T>(&mut self, read: impl FnOnce(&mut Parser, &mut Core) -> T) -> (T, Option<TitleNow>) {
         let before = self.waiting();
-        self.titles.forget();
-        let mut library = ToLibrary(&mut self.term, &self.answers);
-        let given = read(&mut self.parser, &mut library);
+        let titles = self.core.titles_set();
+        let given = read(&mut self.parser, &mut self.core);
         if let (Some(before), Some(after)) = (before, self.waiting()) {
-            self.oldest_went(before.saturating_sub(after));
+            let went = self.bound.holds(&mut self.core);
+            self.lost += went;
+            self.oldest_went(before.saturating_sub(after) + went);
         } else {
             // Behind the alternate screen the main one's rows are out
             // of sight, whatever is done to them.
             self.counted.forget();
         }
-        (given, self.titles.read(&mut self.term))
+        let title = (self.core.titles_set() != titles).then(|| TitleNow::of(&self.core));
+        (given, title)
     }
 
     // Before the sequence that was found in is done.
@@ -377,7 +368,7 @@ impl ScreenBuffer {
         });
         if let (Some(draw), Screen::Main, Some(prompt)) = (draw, self.in_front(), &mut self.prompt)
         {
-            prompt.is_erased_below(&mut self.term, self.size, draw);
+            prompt.is_erased_below(&mut self.core, draw);
         }
     }
 
@@ -388,19 +379,20 @@ impl ScreenBuffer {
         for one in found {
             match one {
                 Found::Cleared(Cleared::Screen) | Found::Reset => {
-                    prompt.starts_on_a_clear_screen(self.term.grid());
+                    prompt.starts_on_a_clear_screen(&self.core);
                 }
-                Found::Up => prompt.holds_the_cursor(self.term.grid_mut()),
+                Found::Up => prompt.holds_the_cursor(&mut self.core),
                 _ => {}
             }
         }
     }
 
-    // By the library's own switch, as mode 1049 does it.
+    // As a program's own switch does it, with mode 1049.
     pub(crate) fn main_to_front(&mut self) -> bool {
         let was_behind = self.in_front() == Screen::Alternate;
         if was_behind {
-            self.term.swap_alt();
+            self.core
+                .unset_private_mode(PrivateMode::SwapScreenAndSetRestoreCursor);
         }
         was_behind
     }
@@ -408,7 +400,7 @@ impl ScreenBuffer {
     pub(crate) fn prompt_starts(&mut self) {
         let mut prompt = Prompt::default();
         if self.in_front() == Screen::Main {
-            prompt.starts_here(self.term.grid_mut());
+            prompt.starts_here(&mut self.core);
         }
         self.prompt = Some(prompt);
         self.counted.forget();
@@ -420,7 +412,7 @@ impl ScreenBuffer {
     }
 
     fn prompt_lines_up(&self) -> Option<usize> {
-        self.prompt_in_front()?.lines_up(self.term.grid())
+        self.prompt_in_front()?.lines_up(&self.core)
     }
 
     fn prompt_in_front(&self) -> Option<&Prompt> {
@@ -440,14 +432,14 @@ impl ScreenBuffer {
         }
     }
 
-    pub(crate) fn answers(&self) -> Vec<Vec<u8>> {
-        self.answers.take()
+    pub(crate) fn answers(&mut self) -> Vec<Vec<u8>> {
+        self.answers.take(&mut self.core)
     }
 
     // How many rows wait above the main screen. None while the
     // alternate screen is in front: no byte fed moves a row there.
     pub(crate) fn waiting(&self) -> Option<usize> {
-        (self.in_front() == Screen::Main).then(|| self.term.grid().history_size())
+        (self.in_front() == Screen::Main).then(|| rows_held(&self.core))
     }
 
     // Whether rows wait that go at the next byte fed, unless they
@@ -455,13 +447,13 @@ impl ScreenBuffer {
     // it out of the way, or a new size did behind the alternate
     // screen.
     pub(crate) fn is_past_its_bound(&self) -> bool {
-        self.in_front() == Screen::Main && self.bound.rows_past(&self.term) > 0
+        self.in_front() == Screen::Main && self.bound.rows_past(&self.core) > 0
     }
 
     // Takes the library's bound on the rows above the main screen
     // out of its way, for the one call that follows.
-    pub(crate) fn unbind(&mut self) {
-        self.bound.move_out_of_the_way(&mut self.term);
+    pub(crate) const fn unbind(&mut self) {
+        self.bound.move_out_of_the_way();
     }
 
     // Puts the bound back. Not while the alternate screen is in
@@ -473,17 +465,22 @@ impl ScreenBuffer {
     // whoever was to lift them was told and did not.
     pub(crate) fn settle(&mut self) {
         if self.in_front() == Screen::Main {
-            let went = self.bound.put_back(&mut self.term);
+            let went = self.bound.put_back(&mut self.core);
             self.lost += went;
             self.oldest_went(went);
         }
+    }
+
+    fn told_its_size(&mut self) {
+        self.core
+            .resize(usize::from(self.size.columns), usize::from(self.size.rows));
     }
 
     fn past_the_bound(&mut self) -> Vec<Row> {
         if self.in_front() == Screen::Alternate {
             return Vec::new();
         }
-        past_the_bound(&mut self.term, &self.bound, &self.unasked)
+        past_the_bound(&mut self.core, &self.bound, &self.unasked)
     }
 }
 // Its size and which screen is in front, and nothing a program
@@ -501,94 +498,12 @@ impl fmt::Debug for ScreenBuffer {
 mod tests {
     use std::iter;
 
-    use alacritty_terminal::index::{Column, Line};
-    use alacritty_terminal::vte::ansi::{Color, NamedColor};
-    use flux_cells::{CellColor, Row};
+    use flux_cells::Row;
     use flux_math::GridSize;
-    use flux_testlog::{at, logged};
-    use log::Level;
 
     use super::ScreenBuffer;
-    use crate::constants::{HISTORY_ROWS, TITLE_MOST};
+    use crate::constants::HISTORY_ROWS;
     use crate::happened::{Happened, Screen};
-
-    const UNASKED: &str = "a cell's color is the library's DimRed, which no program can ask for: \
-                           such cells are in the default color, and this screen says so no more";
-
-    // No sequence leaves such a cell, so only cells colored by hand
-    // have one: the first two of the screen's first row.
-    fn with_colors_no_program_can_ask_for() -> ScreenBuffer {
-        let mut screen = ScreenBuffer::new(GridSize {
-            columns: 10,
-            rows: 2,
-        });
-        let mut feed = screen.feed(b"abc");
-        while feed.step().is_some() {}
-        drop(feed);
-        let row = &mut screen.term.grid_mut()[Line(0)];
-        row[Column(0)].fg = Color::Named(NamedColor::DimRed);
-        row[Column(1)].bg = Color::Named(NamedColor::DimRed);
-        screen
-    }
-
-    #[test]
-    fn a_color_no_program_can_ask_for_is_the_default_and_an_error_in_the_log() {
-        let screen = with_colors_no_program_can_ask_for();
-        let (rows, lines) = logged(|| screen.rows());
-        let cells = rows.first().map_or_default(Row::cells);
-        let colors: Vec<(CellColor, CellColor)> = cells
-            .iter()
-            .map(|cell| (cell.foreground(), cell.background()))
-            .collect();
-        assert_eq!(colors, [(CellColor::Default, CellColor::Default); 3]);
-        assert_eq!(at(&lines, Level::Error), [UNASKED]);
-    }
-
-    // The rows are read at every frame.
-    #[test]
-    fn a_second_such_cell_and_a_second_reading_of_the_rows_add_no_line() {
-        let screen = with_colors_no_program_can_ask_for();
-        let ((), lines) = logged(|| {
-            for _ in 0_u8..3 {
-                let _rows = screen.rows();
-            }
-        });
-        assert_eq!(at(&lines, Level::Error), [UNASKED]);
-        let ((), later) = logged(|| drop(screen.rows()));
-        assert!(later.is_empty(), "nor a reading after that: {later:?}");
-    }
-
-    #[test]
-    fn each_screen_says_it_for_itself() {
-        let (first, second) = (
-            with_colors_no_program_can_ask_for(),
-            with_colors_no_program_can_ask_for(),
-        );
-        let ((), lines) = logged(|| {
-            drop(first.rows());
-            drop(second.rows());
-        });
-        assert_eq!(at(&lines, Level::Error), [UNASKED, UNASKED]);
-    }
-
-    // The library says its own title again at any new bound.
-    #[test]
-    fn a_title_too_long_is_kept_by_the_library_as_it_was_cut_and_so_are_those_set_aside() {
-        let mut screen = ScreenBuffer::new(GridSize {
-            columns: 10,
-            rows: 1,
-        });
-        let cut = "x".repeat(TITLE_MOST);
-        let long = format!("\x1b]2;{cut}{cut}\x07");
-        let aside = [&long, "\x1b[22t"].concat();
-        for bytes in [&*aside, &long, "\x1b]2;y\x07", "\x1b[23t"] {
-            let _told = told(&mut screen, bytes.as_bytes());
-        }
-        screen.unbind();
-        let kept = screen.titles.read(&mut screen.term).expect("it is said");
-        assert!(!kept.was_cut, "the library has no more to cut");
-        assert_eq!(kept.title, Some(cut));
-    }
 
     // Ten more lines than the bound and the screen's one row hold,
     // each on a row of its own, on a screen then made tall enough

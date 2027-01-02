@@ -263,7 +263,7 @@ impl Output {
         self.screen.pixels_are(screen);
     }
 
-    pub(crate) fn modes(&self) -> Modes {
+    pub(crate) const fn modes(&self) -> Modes {
         modes::of(&self.screen)
     }
 
