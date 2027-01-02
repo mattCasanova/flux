@@ -77,7 +77,8 @@ popup_selected_bg = "#bcc0cc"
 popup_selected_text = "#4c4f69"
 popup_directory   = "#1e66f5"
 popup_file        = "#4c4f69"
-popup_symlink     = "#ea76cb"
+# Maroon: pink, the other flavors' color here, is too faint on mantle.
+popup_symlink     = "#e64553"
 
 sticky_bg   = "#ccd0daf5"
 sticky_failed_bg   = "#cea0b2f5"
@@ -96,4 +97,9 @@ input_prompt = "#8839ef"
 footer_button = "#be7919"
 
 # An icon button that is on or under the pointer: its icon and its mark.
-icon_button = "#179299"
+# Blue: teal is too faint on its own mark.
+icon_button = "#1e66f5"
+
+# The quiet second line of the tab in front.
+# Quiet text (#7c7f93), darkened to be read there.
+tab_focused_dim = "#636676"

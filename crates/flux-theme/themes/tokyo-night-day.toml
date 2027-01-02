@@ -75,9 +75,11 @@ input_dim  = "#68709a"
 popup_bg          = "#d0d5e3"
 popup_selected_bg = "#c4c8da"
 popup_selected_text = "#3760bf"
-popup_directory   = "#2e7de9"
+# Its blue (#2e7de9), darkened to be read on the menu's ground.
+popup_directory   = "#2970d2"
 popup_file        = "#3760bf"
-popup_symlink     = "#9854f1"
+# Its purple: its magenta (#9854f1) is too faint on the menu's ground.
+popup_symlink     = "#7847bd"
 
 notice_bg   = "#e5c1d0"
 notice_text = "#a01c43"
@@ -97,3 +99,7 @@ footer_button = "#8c6c3e"
 
 # An icon button that is on or under the pointer: its icon and its mark.
 icon_button = "#007197"
+
+# The quiet second line of the tab in front.
+# Quiet text (#68709a), darkened to be read there.
+tab_focused_dim = "#585f83"

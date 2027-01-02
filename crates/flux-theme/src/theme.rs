@@ -182,6 +182,12 @@ mod tests {
             for (text, surface, least, what) in [
                 (ui.tab_text, ui.tab_bg, 3.0, "sidebar text"),
                 (ui.tab_focused_text, ui.tab_focused_bg, 3.0, "focused tab"),
+                (
+                    ui.tab_focused_dim,
+                    ui.tab_focused_bg,
+                    3.0,
+                    "focused tab, dim",
+                ),
                 (ui.input_dim, theme.background, 3.0, "dim input text"),
                 (ui.input_text, theme.background, body, "input text"),
                 (ui.popup_file, ui.popup_bg, body, "menu text"),

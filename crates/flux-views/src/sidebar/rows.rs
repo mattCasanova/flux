@@ -83,7 +83,7 @@ pub(super) fn draw(
         let words = Words::of(&says, &name, room, context.text);
         let inks = Inks {
             first: faded(look.ink, shown),
-            second: faded(context.theme.ui.input_dim, shown),
+            second: faded(look.quiet, shown),
         };
         // As a rail opens, its words stop where the row's room does.
         list.clip(words_room(row), |list| {
@@ -194,6 +194,7 @@ struct Look {
     // What the row's icon stands on.
     ground: Color,
     ink: Color,
+    quiet: Color,
 }
 
 impl Look {
@@ -211,6 +212,11 @@ impl Look {
                 ui.tab_focused_text
             } else {
                 ui.tab_text
+            },
+            quiet: if in_front {
+                ui.tab_focused_dim
+            } else {
+                ui.input_dim
             },
         }
     }

@@ -133,10 +133,11 @@ pub(crate) const CYAN: usize = 6;
 // A `[ui]` color a theme leaves out takes another it does set: a theme
 // that sets only `divider` gets its input box's rules in that color too.
 // (left out, the one it takes)
-pub(crate) const FOLLOWS: [(&str, &str); 3] = [
+pub(crate) const FOLLOWS: [(&str, &str); 4] = [
     ("input_rule", "divider"),
     ("input_prompt", "accent"),
     ("popup_selected_text", "input_text"),
+    ("tab_focused_dim", "tab_focused_text"),
 ];
 
 // The most characters of text from a theme file that are shown: its

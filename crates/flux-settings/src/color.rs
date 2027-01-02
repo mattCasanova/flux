@@ -56,6 +56,7 @@ pub(crate) fn detail(slot: Slot) -> &'static str {
         "input_prompt" => "The input box's \u{276f}",
         "footer_button" => "The footer's folder, branch and count",
         "icon_button" => "An icon button that is on, or under the pointer",
+        "tab_focused_dim" => "The second line of the tab in front",
         "sidebar_running" | "sidebar_finished" | "sidebar_failed" | "sidebar_bell" => {
             "A tab's status dot"
         }

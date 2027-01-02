@@ -91,6 +91,8 @@ ui_colors! {
     footer_button,
     // An icon button that is on or under the pointer: its icon and its mark.
     icon_button,
+    // The quiet second line of the tab in front.
+    tab_focused_dim,
 }
 
 // Every chrome color worked out from a theme's own: what a theme file
@@ -109,6 +111,7 @@ pub(crate) fn from_palette(
     let notice_bg = blend(background, red, NOTICE_SHARE);
     let sticky_bg = with_alpha(toward_text(STICKY_SHARE), STICKY_ALPHA);
     let sticky_failed_bg = with_alpha(blend(sticky_bg, red, STICKY_FAILED_SHARE), STICKY_ALPHA);
+    let input_dim = readable(toward_text(INPUT_DIM_SHARE), background, DIM_CONTRAST);
     UiColors {
         accent,
         divider: toward_text(DIVIDER_SHARE),
@@ -132,7 +135,7 @@ pub(crate) fn from_palette(
         sidebar_blocked: ansi[MAGENTA],
         titlebar_bg: background,
         input_text: foreground,
-        input_dim: readable(toward_text(INPUT_DIM_SHARE), background, DIM_CONTRAST),
+        input_dim,
         popup_bg,
         popup_selected_bg: toward_text(POPUP_SELECTED_SHARE),
         popup_selected_text: foreground,
@@ -150,6 +153,7 @@ pub(crate) fn from_palette(
         input_prompt: accent,
         footer_button: readable(ansi[YELLOW], background, DIM_CONTRAST),
         icon_button: readable(ansi[CYAN], background, DIM_CONTRAST),
+        tab_focused_dim: readable(input_dim, tab_focused_bg, DIM_CONTRAST),
     }
 }
 
@@ -199,7 +203,7 @@ mod tests {
                 .collect();
             assert_eq!(found, [*name]);
         }
-        assert_eq!(UiColors::NAMES.len(), 40);
+        assert_eq!(UiColors::NAMES.len(), 41);
     }
 
     #[test]
