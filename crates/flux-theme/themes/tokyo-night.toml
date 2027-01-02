@@ -37,7 +37,8 @@ accent  = "#7aa2f7"
 divider = "#3b4261"
 cursor      = "#c0caf5"
 cursor_text = "#1a1b26"
-bold_text   = "#c0caf5"
+# Tokyo Night's orange: warm beside the text, and none of the sixteen.
+bold_text   = "#ff9e64"
 
 selection      = "#7aa2f74d"
 block_selected = "#7aa2f733"
@@ -84,3 +85,6 @@ input_prompt = "#7aa2f7"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#e0af68"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#7dcfff"

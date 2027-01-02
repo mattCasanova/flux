@@ -40,7 +40,8 @@ accent      = "#ff8a1f"
 divider     = "#544062"
 cursor      = "#ffd319"
 cursor_text = "#241046"
-bold_text   = "#ffe9c7"
+# Hot pink: the sky over the orange.
+bold_text   = "#ff4fae"
 
 selection      = "#ff8a1f40"
 block_selected = "#ff8a1f33"
@@ -87,3 +88,6 @@ input_prompt = "#ff8a1f"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#ffd319"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#2ee6f0"

@@ -40,7 +40,8 @@ accent  = "#7e9cd8"
 divider = "#54546d"
 cursor      = "#c8c093"
 cursor_text = "#1f1f28"
-bold_text   = "#dcd7ba"
+# surimiOrange, which is none of the sixteen.
+bold_text   = "#ffa066"
 
 selection      = "#2d4f67"
 block_selected = "#7e9cd833"
@@ -87,3 +88,6 @@ input_prompt = "#7e9cd8"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#c0a36e"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#7fb4ca"

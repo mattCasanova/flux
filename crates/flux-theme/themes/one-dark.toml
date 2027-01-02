@@ -54,7 +54,8 @@ accent  = "#61afef"
 divider = "#3e4452"
 cursor      = "#5c6370"
 cursor_text = "#2c323c"
-bold_text   = "#abb2bf"
+# One Dark's dark yellow, its orange: none of the sixteen.
+bold_text   = "#d19a66"
 
 selection      = "#3e4452"
 block_selected = "#61afef33"
@@ -101,3 +102,6 @@ input_prompt = "#61afef"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#e5c07b"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#56b6c2"

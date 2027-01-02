@@ -37,8 +37,8 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             ),
             (Rect::new(0.0, 33.0, 1000.0, 1.0), given.theme.ui.divider),
             (
-                Rect::new(924.0, 3.0, 28.0, 28.0),
-                given.theme.ui.tab_text.with_alpha(0.18)
+                Rect::new(926.0, 5.0, 24.0, 24.0),
+                given.theme.ui.icon_button.with_alpha(0.18)
             ),
             (Rect::new(230.0, 34.0, 770.0, 566.0), given.theme.background),
             (Rect::new(0.0, 34.0, 230.0, 566.0), given.theme.ui.tab_bg),
@@ -58,7 +58,7 @@ fn the_title_bar_then_the_main_area_then_the_sidebar_are_drawn() {
             (
                 Icon::PanelLeft,
                 Rect::new(930.0, 9.0, 16.0, 16.0),
-                given.theme.ui.tab_text
+                given.theme.ui.icon_button
             ),
             (
                 Icon::PanelBottom,
@@ -256,7 +256,7 @@ fn the_title_bar_keeps_its_size_on_screen_and_the_rest_starts_below_it() {
         [
             Rect::new(0.0, 0.0, 500.0, 17.0),
             Rect::new(0.0, 16.5, 500.0, 0.5),
-            Rect::new(462.0, 1.5, 14.0, 14.0),
+            Rect::new(463.0, 2.5, 12.0, 12.0),
             Rect::new(230.0, 17.0, 270.0, 283.0),
             Rect::new(0.0, 17.0, 230.0, 283.0),
         ],
@@ -305,7 +305,7 @@ fn the_title_bars_button_is_pressed_and_marked_where_it_is_drawn() {
         let mut list = DrawList::new();
         root.draw(HALF_THE_WINDOW, given.context(Some(at)), &mut list);
         list.shaped()
-            .any(|(rect, _, _)| rect == Rect::new(462.0, 1.5, 14.0, 14.0))
+            .any(|(rect, _, _)| rect == Rect::new(463.0, 2.5, 12.0, 12.0))
     };
     let hidden = Root {
         zoom: 2.0,

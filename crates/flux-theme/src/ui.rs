@@ -1,8 +1,8 @@
 use flux_color::Color;
 
 use crate::constants::{
-    BLOCK_SELECTED_ALPHA, BLUE, DIM_CONTRAST, DIVIDER_SHARE, FOCUSED_TAB_SHARE, FOLLOWS, GREEN,
-    INPUT_DIM_SHARE, MAGENTA, NOTICE_SHARE, PANE_ACCENT_ALPHA, PLAIN_CONTRAST, POPUP_DEPTH,
+    BLOCK_SELECTED_ALPHA, BLUE, CYAN, DIM_CONTRAST, DIVIDER_SHARE, FOCUSED_TAB_SHARE, FOLLOWS,
+    GREEN, INPUT_DIM_SHARE, MAGENTA, NOTICE_SHARE, PANE_ACCENT_ALPHA, PLAIN_CONTRAST, POPUP_DEPTH,
     POPUP_SELECTED_SHARE, RED, SCROLLBAR_THUMB_ALPHA, SCROLLBAR_TRACK_ALPHA, SEARCH_FOCUS_ALPHA,
     SEARCH_MATCH_ALPHA, SELECTION_ALPHA, SIDEBAR_DEPTH, STICKY_ALPHA, STICKY_FAILED_SHARE,
     STICKY_SHARE, TAB_TEXT_SHARE, YELLOW,
@@ -89,6 +89,8 @@ ui_colors! {
     input_prompt,
     // The buttons at the window's foot: their words, icons and outlines.
     footer_button,
+    // An icon button that is on or under the pointer: its icon and its mark.
+    icon_button,
 }
 
 // Every chrome color worked out from a theme's own: what a theme file
@@ -147,6 +149,7 @@ pub(crate) fn from_palette(
         input_rule: toward_text(DIVIDER_SHARE),
         input_prompt: accent,
         footer_button: readable(ansi[YELLOW], background, DIM_CONTRAST),
+        icon_button: readable(ansi[CYAN], background, DIM_CONTRAST),
     }
 }
 
@@ -196,7 +199,7 @@ mod tests {
                 .collect();
             assert_eq!(found, [*name]);
         }
-        assert_eq!(UiColors::NAMES.len(), 39);
+        assert_eq!(UiColors::NAMES.len(), 40);
     }
 
     #[test]

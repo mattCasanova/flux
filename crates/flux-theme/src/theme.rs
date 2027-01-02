@@ -92,7 +92,7 @@ mod tests {
             assert_eq!(loaded.problems, [], "{name}");
             assert_ne!(loaded.title, name, "{name} has a title to show");
         }
-        assert_eq!(BUILT_IN.len(), 35);
+        assert_eq!(BUILT_IN.len(), 34);
         assert!(BUILT_IN.iter().any(|(name, _)| *name == DEFAULT_THEME));
     }
 

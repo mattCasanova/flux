@@ -35,7 +35,8 @@ accent  = "#6fb3e8"
 divider = "#283a4f"
 cursor      = "#e6c88a"
 cursor_text = "#172230"
-bold_text   = "#c8d4e0"
+# Orange: warm beside the blue-grey text, and none of the sixteen.
+bold_text   = "#eda27a"
 
 selection      = "#6fb3e840"
 block_selected = "#6fb3e833"
@@ -82,3 +83,6 @@ input_prompt = "#6fb3e8"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#e6c88a"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#72c7cc"

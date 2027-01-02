@@ -1,0 +1,88 @@
+# Mako Soldier (dark).
+# Flux's own, after Final Fantasy VII: the uniform's indigo for the
+# ground, the sword's steel for the text, blond for the accent, and
+# the glow of mako in the cursor and in bold text. The five materia
+# colors (green, yellow, red, blue, purple) are the text colors.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and the colors
+# at the foot of [ui].
+name = "Mako Soldier"
+
+background = "#1d1936"
+foreground = "#c9ced9"
+cursor     = "#4dffb8"
+
+black   = "#2a2650"
+red     = "#f0566a"
+green   = "#39d37a"
+yellow  = "#f2d04a"
+blue    = "#4da6ff"
+magenta = "#c77dff"
+cyan    = "#3fd8d0"
+white   = "#aeb4c4"
+
+bright_black   = "#6a68a0"
+bright_red     = "#ff8a98"
+bright_green   = "#7eea9f"
+bright_yellow  = "#ffe17d"
+bright_blue    = "#85c4ff"
+bright_magenta = "#dba8ff"
+bright_cyan    = "#7deee6"
+bright_white   = "#eef1f7"
+
+# Tint behind a finished command's prompt line.
+block_header = "#2b2743"
+
+[ui]
+accent      = "#f2d04a"
+cursor      = "#4dffb8"
+cursor_text = "#1d1936"
+# The glow of mako: green beside the steel text, and not the accent.
+bold_text   = "#4dffb8"
+
+selection      = "#4da6ff4d"
+block_selected = "#4da6ff33"
+
+tab_focused_text = "#f2d04a"
+sidebar_running  = "#4dffb8"
+sidebar_finished = "#4da6ff"
+sidebar_failed   = "#f0566a"
+sidebar_bell     = "#f2d04a"
+sidebar_blocked  = "#c77dff"
+
+popup_directory = "#4da6ff"
+
+pane_accent = "#f2d04ae6"
+
+input_prompt = "#f2d04a"
+
+# The buttons at the window's foot: their words, icons and outlines.
+footer_button = "#f2d04a"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#4da6ff"
+
+# Worked out by Flux from the colors above.
+divider = "#43415a"
+search_match = "#f2d04a59"
+search_focus = "#f2d04ab3"
+scrollbar_thumb = "#c9ced973"
+scrollbar_track = "#c9ced91a"
+tab_bg = "#151227"
+tab_text = "#848698"
+tab_focused_bg = "#2e2b46"
+titlebar_bg = "#1d1936"
+input_text = "#c9ced9"
+input_dim = "#6a6a7f"
+popup_bg = "#24203c"
+popup_selected_bg = "#3f3d57"
+popup_selected_text = "#c9ced9"
+popup_file = "#c9ced9"
+popup_symlink = "#c77dff"
+notice_bg = "#43243f"
+notice_text = "#f26f80"
+sticky_bg = "#2e2b46f5"
+sticky_failed_bg = "#59354ef5"
+sticky_text = "#c9ced9"
+sticky_failed_text = "#f5919e"
+input_rule = "#43415a"

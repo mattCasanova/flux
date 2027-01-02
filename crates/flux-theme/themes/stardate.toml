@@ -1,10 +1,11 @@
-# DS9 LCARS (dark).
-# Flux's own: the Starfleet console: black glass, orange, peach, lilac
-# and blue-violet panels; the tab in front is a solid orange panel.
+# Stardate (dark).
+# Flux's own, after Star Trek: a starship's console: black glass,
+# orange, peach, lilac and blue-violet panels; the tab in front is a
+# solid orange panel.
 # Worked out from the palette by the rules Flux uses for a color a
 # theme leaves out, and written here: under [ui], search_match,
 # search_focus and input_text.
-name = "DS9 LCARS"
+name = "Stardate"
 
 background = "#000000"
 foreground = "#ffb84d"
@@ -36,7 +37,8 @@ accent      = "#ff9900"
 divider     = "#664d66"
 cursor      = "#ff9900"
 cursor_text = "#000000"
-bold_text   = "#ffb84d"
+# The blue-violet panels, opposite the orange text.
+bold_text   = "#9999ff"
 
 selection      = "#9999ff66"
 block_selected = "#cc99cc40"
@@ -83,3 +85,6 @@ input_prompt = "#ff9900"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#ffe28a"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#99ccff"

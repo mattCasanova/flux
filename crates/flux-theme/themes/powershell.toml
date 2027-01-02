@@ -45,7 +45,8 @@ accent      = "#f9f1a5"
 divider     = "#355078"
 cursor      = "#f9f1a5"
 cursor_text = "#012456"
-bold_text   = "#eeedf0"
+# The console's green, bright on the blue.
+bold_text   = "#3fd63a"
 
 selection      = "#f9f1a540"
 block_selected = "#f9f1a533"
@@ -92,3 +93,6 @@ input_prompt = "#eeedf0"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#f9f1a5"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#61d6d6"

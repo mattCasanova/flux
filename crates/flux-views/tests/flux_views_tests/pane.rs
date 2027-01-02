@@ -417,7 +417,7 @@ fn a_bold_or_an_italic_cell_is_drawn_so_whatever_the_terminals_font_is() {
     given
         .frames
         .insert(pane, PaneFrame::new(size, vec![Row::new(row)]));
-    let ink = given.theme.foreground;
+    let (ink, bold) = (given.theme.foreground, given.theme.ui.bold_text);
     let cells_in = |font: Font| {
         let list = drawn_with(Context {
             terminal: TerminalStyle::new(font).with_bold_is_bright(false),
@@ -429,9 +429,9 @@ fn a_bold_or_an_italic_cell_is_drawn_so_whatever_the_terminals_font_is() {
         cells_in(TERMINAL_FONT),
         [
             Drawn::new(0, 'a', ink),
-            Drawn::new(1, 'b', ink).bold(),
+            Drawn::new(1, 'b', bold).bold(),
             Drawn::new(2, 'c', ink).italic(),
-            Drawn::new(3, 'd', ink).bold().italic(),
+            Drawn::new(3, 'd', bold).bold().italic(),
         ]
     );
     let italic = Font {
@@ -442,9 +442,9 @@ fn a_bold_or_an_italic_cell_is_drawn_so_whatever_the_terminals_font_is() {
         cells_in(italic),
         [
             Drawn::new(0, 'a', ink).italic(),
-            Drawn::new(1, 'b', ink).bold(),
+            Drawn::new(1, 'b', bold).bold(),
             Drawn::new(2, 'c', ink).italic(),
-            Drawn::new(3, 'd', ink).bold().italic(),
+            Drawn::new(3, 'd', bold).bold().italic(),
         ],
         "a program's bold is upright on a screen of italics"
     );

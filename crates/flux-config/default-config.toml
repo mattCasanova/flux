@@ -79,16 +79,15 @@ confirm_quit = "running"
 #   miami-sunset
 #   hoverboard
 #   hoverboard-bright
-#   delorean
-#   ds9
-#   ds9-lcars
-#   ds9-terok-nor
-#   mako
+#   stardate
+#   obsidian-order
+#   mako-soldier
 #   grand-line
 #   bebop
 #   matrix
 #   command-prompt
 #   powershell
+#   aubergine
 #
 # Your own: put <name>.toml in the `themes` folder beside this file
 # and name it here. Give it a name no built-in theme has: a built-in

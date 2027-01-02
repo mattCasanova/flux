@@ -133,7 +133,7 @@ fn the_plus_over_the_icons_is_hit_marked_and_has_its_tooltip() {
         .map(|(rect, ..)| rect)
         .collect();
     // After it, the mark behind the tab in front.
-    assert_eq!(washes.first(), Some(&Rect::new(10.0, 37.0, 28.0, 28.0)));
+    assert_eq!(washes.first(), Some(&Rect::new(12.0, 39.0, 24.0, 24.0)));
     let mut window = DrawList::new();
     Root {
         sidebar: &RAIL,

@@ -38,7 +38,8 @@ accent      = "#fbdd53"
 divider     = "#f24d70"
 cursor      = "#5fe07f"
 cursor_text = "#c42f4f"
-bold_text   = "#fff5f6"
+# The board's lime. 4.3 to 1 on the pink, where plain text is 5.1.
+bold_text   = "#d4f26a"
 
 selection      = "#fbdd5359"
 block_selected = "#fbdd5340"
@@ -85,3 +86,6 @@ input_prompt = "#fbdd53"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#fbdd53"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#a2f7e2"

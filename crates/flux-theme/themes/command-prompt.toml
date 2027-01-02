@@ -43,7 +43,8 @@ accent      = "#3b78ff"
 divider     = "#363636"
 cursor      = "#f2f2f2"
 cursor_text = "#0c0c0c"
-bold_text   = "#cccccc"
+# Campbell's bright yellow.
+bold_text   = "#f9f1a5"
 
 selection      = "#3b78ff40"
 block_selected = "#3b78ff33"
@@ -90,3 +91,6 @@ input_prompt = "#cccccc"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#c19c00"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#61d6d6"

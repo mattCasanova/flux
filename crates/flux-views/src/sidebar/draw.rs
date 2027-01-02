@@ -345,7 +345,7 @@ mod tests {
         let list = drawn_under(&given, Some(ON_THE_PLUS));
         // After it, the mark behind the tab in front.
         let washes: Vec<Rect> = list.shaped().map(|(rect, ..)| rect).collect();
-        assert_eq!(washes.first(), Some(&Rect::new(10.0, 37.0, 28.0, 28.0)));
+        assert_eq!(washes.first(), Some(&Rect::new(12.0, 39.0, 24.0, 24.0)));
         let tip = tooltip(BOUNDS, given.context(Some(ON_THE_PLUS)));
         assert_eq!(
             tip.map(|tip| tip.tells),

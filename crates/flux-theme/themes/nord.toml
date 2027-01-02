@@ -49,7 +49,8 @@ accent  = "#88c0d0"
 divider = "#434c5e"
 cursor      = "#d8dee9"
 cursor_text = "#2e3440"
-bold_text   = "#d8dee9"
+# nord12, the aurora's orange, which is none of the sixteen.
+bold_text   = "#d08770"
 
 selection      = "#4c566a"
 block_selected = "#88c0d033"
@@ -96,3 +97,6 @@ input_prompt = "#88c0d0"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#ebcb8b"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#81a1c1"

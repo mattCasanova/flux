@@ -49,7 +49,8 @@ accent  = "#c4a7e7"
 divider = "#403d52"
 cursor      = "#524f67"
 cursor_text = "#e0def4"
-bold_text   = "#e0def4"
+# Gold.
+bold_text   = "#f6c177"
 
 selection      = "#403d52"
 block_selected = "#c4a7e733"
@@ -96,3 +97,6 @@ input_prompt = "#c4a7e7"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#f6c177"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#9ccfd8"

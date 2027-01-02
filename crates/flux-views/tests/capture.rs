@@ -649,13 +649,13 @@ mod tests {
             let Some(frame) = capture(sidebar, pointer) else {
                 return;
             };
-            assert!(washed(&frame, 327, 16), "left of the icon: {shown}");
-            assert!(washed(&frame, 338, 5), "above the icon: {shown}");
-            assert_eq!(frame.pixel(324, 3), Some(TITLE_BAR), "a round corner");
-            assert_eq!(frame.pixel(323, 16), Some(TITLE_BAR), "left of the wash");
-            assert_eq!(frame.pixel(352, 16), Some(TITLE_BAR), "right of it");
+            assert!(washed(&frame, 328, 16), "left of the icon: {shown}");
+            assert!(washed(&frame, 338, 7), "above the icon: {shown}");
+            assert_eq!(frame.pixel(326, 5), Some(TITLE_BAR), "a round corner");
+            assert_eq!(frame.pixel(325, 16), Some(TITLE_BAR), "left of the wash");
+            assert_eq!(frame.pixel(350, 16), Some(TITLE_BAR), "right of it");
             assert_eq!(frame.pixel(355, 16), Some(TITLE_BAR), "before the foot's");
-            assert_eq!(frame.pixel(338, 2), Some(TITLE_BAR), "above it");
+            assert_eq!(frame.pixel(338, 4), Some(TITLE_BAR), "above it");
             assert!(icon_drawn(&frame));
         }
     }
@@ -834,7 +834,7 @@ mod tests {
         assert_eq!(lettered(&frame, 114, 222), 0, "no placeholder behind them");
     }
 
-    // The icon's light color at 18 in 100 over the title bar: a little
+    // The lit button's color at 18 in 100 over the title bar: a little
     // lighter in every channel, and far from the icon's own color.
     fn washed(frame: &Frame, x: u32, y: u32) -> bool {
         frame.pixel(x, y).is_some_and(|pixel| {

@@ -37,7 +37,8 @@ accent  = "#ca9ee6"
 divider = "#51576d"
 cursor      = "#f2d5cf"
 cursor_text = "#303446"
-bold_text   = "#c6d0f5"
+# Peach: warm beside the lavender text, and none of the sixteen.
+bold_text   = "#ef9f76"
 
 selection      = "#949cbb4d"
 block_selected = "#ca9ee633"
@@ -84,3 +85,6 @@ input_prompt = "#ca9ee6"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#e5c890"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#99d1db"

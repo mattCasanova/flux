@@ -17,6 +17,10 @@ pub(crate) const ICON_PADDING: f32 = 6.0;
 // this thin, with corners this round.
 pub(crate) const WASH_ALPHA: f32 = 0.18;
 pub(crate) const WASH_RADIUS: f32 = 4.0;
+// The mark behind an `IconButton` is smaller than the button, so the
+// title bar shows above and below it, and it has no edge (Matt,
+// 2027-01-01; the number is to tune).
+pub(crate) const WASH_PADDING: f32 = 4.0;
 // How near a floating card comes to the edges of what it floats over, and a
 // menu to what it is for.
 pub(crate) const CARD_MARGIN: f32 = 4.0;
