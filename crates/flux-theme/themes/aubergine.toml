@@ -83,3 +83,6 @@ sticky_text = "#ffffff"
 sticky_failed_text = "#e88c8c"
 input_rule = "#5e4054"
 footer_button = "#c4a000"
+
+# The quiet second line of the tab in front.
+tab_focused_dim = "#8d7887"

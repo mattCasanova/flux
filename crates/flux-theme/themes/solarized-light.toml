@@ -9,7 +9,9 @@
 # Changed for Flux: Solarized has no grey between its text (base00)
 # and base0, which is too faint for quiet text on base3 (2.93); here
 # quiet text is the least step from base0 toward base00 that can be
-# read (#819295). No terminal color changed.
+# read (#819295). Its yellow (#b58900) falls just short of 3 to 1
+# on base3: the footer's buttons are yellow a step darker (#ac8200).
+# No terminal color changed.
 # Made for Flux, as Solarized has no color for it: behind a failed
 # header, red (#dc322f) mixed 25% into base2 (#eee8d5), giving
 # #eabaac.
@@ -95,5 +97,8 @@ input_prompt = "#268bd2"
 footer_button = "#ac8200"
 
 # An icon button that is on or under the pointer: its icon and its mark.
-# Solarized's cyan (#2aa198) a step darker, to be seen on base3.
-icon_button = "#289990"
+# Violet: cyan is too faint on its own mark.
+icon_button = "#6c71c4"
+
+# The quiet second line of the tab in front.
+tab_focused_dim = "#819295"

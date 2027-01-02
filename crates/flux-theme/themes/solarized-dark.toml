@@ -75,7 +75,8 @@ popup_selected_bg = "#586e75"
 popup_selected_text = "#eee8d5"
 popup_directory   = "#268bd2"
 popup_file        = "#839496"
-popup_symlink     = "#d33682"
+# Cyan: magenta is too faint on base02.
+popup_symlink     = "#2aa198"
 
 sticky_bg   = "#073642f5"
 sticky_failed_bg   = "#3c353df5"
@@ -95,3 +96,7 @@ footer_button = "#b58900"
 
 # An icon button that is on or under the pointer: its icon and its mark.
 icon_button = "#2aa198"
+
+# The quiet second line of the tab in front.
+# Quiet text (#657b83), lightened to be read there.
+tab_focused_dim = "#74888f"

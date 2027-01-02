@@ -5,6 +5,14 @@
 # the rest, used as the Catppuccin style guide gives them roles
 # (mantle for side panels, surfaces for what is raised, mauve for the
 # accent). The license text is beside this file.
+# Made for Flux, as Catppuccin has no color for them: the tint behind
+# a finished command's prompt line, text mixed 6% into base (#393d50);
+# the notice's ground, red mixed 18% into base (#514251); behind a
+# failed header, red mixed 25% into surface0, giving #6a5464.
+# Changed for Flux: on those two grounds Frappé's red and text fall
+# short of 4.5 to 1. The notice's text is red lightened until it reads
+# there (#eda3a5), and a failed header's text is text lightened the
+# same way (#ccd5f6).
 name = "Catppuccin Frappé"
 
 background = "#303446"
@@ -88,3 +96,7 @@ footer_button = "#e5c890"
 
 # An icon button that is on or under the pointer: its icon and its mark.
 icon_button = "#99d1db"
+
+# The quiet second line of the tab in front.
+# Quiet text (#838ba7), lightened to be read there.
+tab_focused_dim = "#9ca2b9"

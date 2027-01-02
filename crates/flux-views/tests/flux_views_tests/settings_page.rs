@@ -464,7 +464,7 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
         );
     }
     assert!(!names.contains(&"Text size"));
-    assert!(said(&list, DETAIL).contains(&"52 more below"));
+    assert!(said(&list, DETAIL).contains(&"53 more below"));
 
     assert_eq!(on_the_page(&kept, 300.0, 66.0), PageHit::Section(0));
     assert_eq!(on_the_page(&kept, 300.0, 96.0), PageHit::Section(1));

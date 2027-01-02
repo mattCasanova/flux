@@ -170,6 +170,25 @@ fn the_dots_are_ordered_failed_running_finished_none() {
 }
 
 #[test]
+fn the_line_under_the_name_has_a_color_for_the_tab_in_front_and_one_for_the_rest() {
+    let row = || says(Some("cargo build"), None, None);
+    let tabs = tabs([row(), row()]);
+    let ui = &tabs.0.theme.ui;
+    assert_ne!(ui.tab_focused_dim, ui.input_dim);
+    let list = drawn(FULL, &tabs);
+    let colors: Vec<Color> = words(&list).iter().map(|text| text.color).collect();
+    assert_eq!(
+        colors,
+        [
+            ui.tab_focused_text,
+            ui.tab_focused_dim,
+            ui.tab_text,
+            ui.input_dim
+        ]
+    );
+}
+
+#[test]
 fn a_command_that_runs_and_the_branch_stand_dim_under_the_name() {
     let row = says(Some("cargo build"), Some("main"), Some(Dot::Running));
     let tabs = tabs([row]);
@@ -180,7 +199,7 @@ fn a_command_that_runs_and_the_branch_stand_dim_under_the_name() {
     };
     let ui = &tabs.0.theme.ui;
     assert_eq!((name.font.size, name.color), (13.0, ui.tab_focused_text));
-    assert_eq!((under.font.size, under.color), (11.5, ui.input_dim));
+    assert_eq!((under.font.size, under.color), (11.5, ui.tab_focused_dim));
     assert_eq!((name.origin.x, under.origin.x), (42.0, 42.0));
     // 16.9 and 14.95 points, the two in the middle of 44.
     let top = 74.0 + (44.0 - 16.9 - 14.95) / 2.0;
@@ -197,12 +216,12 @@ fn a_command_that_runs_and_the_branch_stand_dim_under_the_name() {
         Some((
             Icon::GitBranch,
             Rect::new(after.round(), middle, 11.0, 11.0),
-            ui.input_dim
+            ui.tab_focused_dim
         ))
     );
     assert_eq!(
         (branch.content.as_str(), branch.color),
-        ("main", ui.input_dim)
+        ("main", ui.tab_focused_dim)
     );
     assert_eq!(branch.origin, Point::new(after + 14.0, under.origin.y));
 }
@@ -524,7 +543,10 @@ fn a_programs_title_is_first_and_the_folder_stands_where_the_command_did() {
     assert_eq!(said(&list), ["Fix the parser", "orbit \u{b7} main"]);
     let ui = &tabs.0.theme.ui;
     let colors: Vec<Color> = words(&list).iter().map(|text| text.color).collect();
-    assert_eq!(colors, [ui.tab_focused_text, ui.input_dim, ui.input_dim]);
+    assert_eq!(
+        colors,
+        [ui.tab_focused_text, ui.tab_focused_dim, ui.tab_focused_dim]
+    );
     let alone = named("orbit", titled("Fix the parser", typed, None));
     assert_eq!(said(&drawn(FULL, &alone)), ["Fix the parser", "orbit"]);
 }

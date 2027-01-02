@@ -73,7 +73,7 @@ tab_text = "#848698"
 tab_focused_bg = "#2e2b46"
 titlebar_bg = "#1d1936"
 input_text = "#c9ced9"
-input_dim = "#6a6a7f"
+input_dim = "#747488"
 popup_bg = "#24203c"
 popup_selected_bg = "#3f3d57"
 popup_selected_text = "#c9ced9"
@@ -86,3 +86,7 @@ sticky_failed_bg = "#59354ef5"
 sticky_text = "#c9ced9"
 sticky_failed_text = "#f5919e"
 input_rule = "#43415a"
+
+# The quiet second line of the tab in front.
+# Quiet text (#747488), lightened to be read there.
+tab_focused_dim = "#828294"

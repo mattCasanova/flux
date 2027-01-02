@@ -5,6 +5,15 @@
 # the rest, used as the Catppuccin style guide gives them roles
 # (mantle for side panels, surfaces for what is raised, mauve for the
 # accent). The license text is beside this file.
+# Made for Flux, as Catppuccin has no color for them: the tint behind
+# a finished command's prompt line, text mixed 6% into base (#e5e7ed);
+# the notice's ground, red mixed 18% into base (#eac8d3); behind a
+# failed header, red mixed 25% into surface0, giving #cea0b2.
+# Changed for Flux: on those two grounds Latte's red and text fall
+# short of 4.5 to 1, and its yellow is 2.3 to 1 on base. The notice's
+# text is red darkened until it reads there (#aa0d2e), a failed
+# header's text is text darkened the same way (#373a4c), and the
+# footer's buttons are yellow darkened to 3 to 1 (#be7919).
 name = "Catppuccin Latte"
 
 background = "#eff1f5"
@@ -68,7 +77,8 @@ popup_selected_bg = "#bcc0cc"
 popup_selected_text = "#4c4f69"
 popup_directory   = "#1e66f5"
 popup_file        = "#4c4f69"
-popup_symlink     = "#ea76cb"
+# Maroon: pink, the other flavors' color here, is too faint on mantle.
+popup_symlink     = "#e64553"
 
 sticky_bg   = "#ccd0daf5"
 sticky_failed_bg   = "#cea0b2f5"
@@ -87,4 +97,9 @@ input_prompt = "#8839ef"
 footer_button = "#be7919"
 
 # An icon button that is on or under the pointer: its icon and its mark.
-icon_button = "#179299"
+# Blue: teal is too faint on its own mark.
+icon_button = "#1e66f5"
+
+# The quiet second line of the tab in front.
+# Quiet text (#7c7f93), darkened to be read there.
+tab_focused_dim = "#636676"

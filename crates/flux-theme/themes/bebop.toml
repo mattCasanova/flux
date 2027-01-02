@@ -89,3 +89,7 @@ sticky_bg = "#262831f5"
 sticky_failed_bg = "#513237f5"
 sticky_text = "#ece6d6"
 sticky_failed_text = "#ef8980"
+
+# The quiet second line of the tab in front.
+# Quiet text (#737271), darkened to be read there.
+tab_focused_dim = "#5c5b5a"

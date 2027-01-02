@@ -91,3 +91,6 @@ footer_button = "#3f2c00"
 
 # An icon button that is on or under the pointer: its icon and its mark.
 icon_button = "#03373d"
+
+# The quiet second line of the tab in front.
+tab_focused_dim = "#6b1a2c"
