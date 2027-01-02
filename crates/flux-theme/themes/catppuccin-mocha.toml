@@ -5,6 +5,10 @@
 # the rest, used as the Catppuccin style guide gives them roles
 # (mantle for side panels, surfaces for what is raised, mauve for the
 # accent). The license text is beside this file.
+# Made for Flux, as Catppuccin has no color for them: the tint behind
+# a finished command's prompt line, text mixed 6% into base (#28293a);
+# the notice's ground, red mixed 18% into base (#443244); behind a
+# failed header, red mixed 25% into surface0, giving #62485d.
 name = "Catppuccin Mocha"
 
 background = "#1e1e2e"

@@ -3,6 +3,11 @@
 # github.com/folke/tokyonight.nvim, after Tokyo Night by Enkia (MIT).
 # Changed for Flux: rewritten from that project's Alacritty file into
 # Flux's theme format. License texts are beside this file.
+# Made for Flux, as Tokyo Night has no color for them: the tint behind
+# a finished command's prompt line, the text mixed 6% into the
+# background (#242632); the notice's ground, red mixed 18% into the
+# background (#422b39); behind a failed header, red mixed 25% into its
+# highlight (#292e42), giving #5c4055.
 name = "Tokyo Night"
 
 background = "#1a1b26"
