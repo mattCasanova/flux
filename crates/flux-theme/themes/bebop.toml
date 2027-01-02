@@ -1,18 +1,16 @@
 # Bebop (dark).
 # Flux's own: after Cowboy Bebop: the title card's yellow, red and
-# blue on deep space, old-paper text; the tab in front is a yellow
+# blue on deep space, paper-white text; the tab in front is a yellow
 # block.
 # Worked out from the palette by the rules Flux uses for a color a
 # theme leaves out, and written here: block_header, and under [ui]
-# block_selected, search_match, search_focus, scrollbar_thumb,
-# scrollbar_track, tab_bg, tab_text, titlebar_bg, input_text,
-# input_dim, popup_bg, popup_directory, popup_file, popup_symlink,
-# notice_bg, notice_text, sticky_bg, sticky_failed_bg, sticky_text,
-# sticky_failed_text and input_rule.
+# block_selected, search_match, search_focus, tab_bg, titlebar_bg,
+# popup_bg, popup_directory, popup_symlink, notice_bg, notice_text,
+# input_rule, and the colors at its foot.
 name = "Bebop"
 
 background = "#10131f"
-foreground = "#f0d890"
+foreground = "#ece6d6"
 cursor     = "#f2c230"
 
 black   = "#1e2233"
@@ -34,14 +32,14 @@ bright_cyan    = "#8cd6ce"
 bright_white   = "#fff7e3"
 
 # Tint behind a finished command's prompt line.
-block_header = "#222328"
+block_header = "#22242e"
 
 [ui]
 accent      = "#f2c230"
 divider     = "#2a3047"
 cursor      = "#f2c230"
 cursor_text = "#10131f"
-# The title card's blue, opposite the yellow text.
+# The title card's blue: cool beside the paper text and the yellow.
 bold_text   = "#98b0f0"
 
 selection      = "#6f8fe055"
@@ -49,11 +47,7 @@ block_selected = "#6f8fe033"
 search_match   = "#f2c23059"
 search_focus   = "#f2c230b3"
 
-scrollbar_thumb = "#f0d89073"
-scrollbar_track = "#f0d8901a"
-
 tab_bg           = "#171a26"
-tab_text         = "#968963"
 tab_focused_bg   = "#f2c230"
 tab_focused_text = "#10131f"
 sidebar_running  = "#6f8fe0"
@@ -64,20 +58,11 @@ sidebar_blocked  = "#c47ab6"
 
 titlebar_bg = "#10131f"
 
-input_text = "#f0d890"
-input_dim  = "#756c52"
-
 popup_bg            = "#171a26"
 popup_selected_bg   = "#3f5cb0"
 popup_selected_text = "#ffffff"
 popup_directory     = "#6f8fe0"
-popup_file          = "#f0d890"
 popup_symlink       = "#c47ab6"
-
-sticky_bg          = "#26272af5"
-sticky_failed_bg   = "#513131f5"
-sticky_failed_text = "#ef8980"
-sticky_text        = "#f0d890"
 
 notice_bg   = "#371f27"
 notice_text = "#ea685c"
@@ -89,3 +74,18 @@ input_prompt = "#e8574a"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#f2c230"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#5fb8b0"
+
+# Worked out by Flux from the colors above.
+scrollbar_thumb = "#ece6d673"
+scrollbar_track = "#ece6d61a"
+tab_text = "#94928d"
+input_text = "#ece6d6"
+input_dim = "#737271"
+popup_file = "#ece6d6"
+sticky_bg = "#262831f5"
+sticky_failed_bg = "#513237f5"
+sticky_text = "#ece6d6"
+sticky_failed_text = "#ef8980"

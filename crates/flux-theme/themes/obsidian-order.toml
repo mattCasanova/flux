@@ -1,0 +1,88 @@
+# Obsidian Order (dark).
+# Flux's own, after Star Trek: Deep Space Nine: the station's
+# displays, colors taken from a picture of them: aqua, yellow, mauve
+# and lilac panels on black. Aqua is the text, yellow the accent, the
+# tab in front a mauve panel.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and the colors
+# at the foot of [ui].
+name = "Obsidian Order"
+
+background = "#000000"
+foreground = "#2ce8c8"
+cursor     = "#e7f150"
+
+black   = "#161a1a"
+red     = "#ee5d57"
+green   = "#35c090"
+yellow  = "#e7f150"
+blue    = "#ad99d1"
+magenta = "#b67186"
+cyan    = "#2fc4c9"
+white   = "#bfe0d8"
+
+bright_black   = "#6f8782"
+bright_red     = "#f58a85"
+bright_green   = "#6fdcb4"
+bright_yellow  = "#f1f78e"
+bright_blue    = "#c4b5e2"
+bright_magenta = "#c895a4"
+bright_cyan    = "#7fe0e4"
+bright_white   = "#f0fffb"
+
+# Tint behind a finished command's prompt line.
+block_header = "#041310"
+
+[ui]
+accent      = "#e7f150"
+cursor      = "#e7f150"
+cursor_text = "#000000"
+# The mauve, brighter: opposite the aqua text, and not the accent.
+bold_text   = "#d96a8c"
+
+selection      = "#a44e6880"
+block_selected = "#a44e6855"
+
+tab_focused_bg   = "#a44e68"
+tab_focused_text = "#f0fffb"
+sidebar_running  = "#35c090"
+sidebar_finished = "#ad99d1"
+sidebar_failed   = "#ee5d57"
+sidebar_bell     = "#e7f150"
+sidebar_blocked  = "#d96a8c"
+
+popup_selected_bg   = "#a44e68"
+popup_selected_text = "#f0fffb"
+popup_directory     = "#ad99d1"
+popup_symlink       = "#d96a8c"
+
+pane_accent = "#e7f150e6"
+
+input_prompt = "#e7f150"
+
+# The buttons at the window's foot: their words, icons and outlines.
+footer_button = "#e7f150"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#ad99d1"
+
+# Worked out by Flux from the colors above.
+divider = "#0a332c"
+search_match = "#e7f15059"
+search_focus = "#e7f150b3"
+scrollbar_thumb = "#2ce8c873"
+scrollbar_track = "#2ce8c81a"
+tab_bg = "#0a0a0a"
+tab_text = "#1a8b78"
+titlebar_bg = "#000000"
+input_text = "#2ce8c8"
+input_dim = "#14685a"
+popup_bg = "#0a0a0a"
+popup_file = "#2ce8c8"
+notice_bg = "#2b1110"
+notice_text = "#ee5d57"
+sticky_bg = "#041714f5"
+sticky_failed_bg = "#382723f5"
+sticky_text = "#2ce8c8"
+sticky_failed_text = "#ef655f"
+input_rule = "#0a332c"

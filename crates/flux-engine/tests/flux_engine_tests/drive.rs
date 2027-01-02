@@ -97,7 +97,7 @@ pub(crate) const ON_THE_WINDOWS_BUTTONS: Point = Point::new(20.0, 17.0);
 // The sidebar's, left of the foot's at the title bar's far end.
 pub(crate) const ON_THE_BUTTON: Point = Point::new(938.0, 17.0);
 pub(crate) const IN_THE_MAIN_AREA: Point = Point::new(600.0, 300.0);
-pub(crate) const WASH: Rect = Rect::new(924.0, 3.0, 28.0, 28.0);
+pub(crate) const WASH: Rect = Rect::new(926.0, 5.0, 24.0, 24.0);
 
 pub(crate) fn said(router: &Router) -> Vec<String> {
     router
@@ -292,9 +292,9 @@ pub(crate) fn hidden() -> Router {
 }
 
 // The marks behind icon buttons, told from a tooltip's box by
-// their color: the icon's own, thin.
+// their color: the theme's for a lit icon button, thin.
 pub(crate) fn washes(router: &Router) -> Vec<Rect> {
-    let wash = router.theme().ui.tab_text.with_alpha(0.18);
+    let wash = router.theme().ui.icon_button.with_alpha(0.18);
     router
         .drawn()
         .rects()

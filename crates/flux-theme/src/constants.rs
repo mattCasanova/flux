@@ -9,7 +9,7 @@ pub(crate) const LIGHT_STOCK: &str = "catppuccin-latte";
 // Built into Flux, in the order a list shows them. A built-in name
 // always means the built-in theme: a person's file of that name is not
 // used, so "Tokyo Night" means the same thing everywhere.
-pub(crate) const BUILT_IN: [(&str, &str); 35] = [
+pub(crate) const BUILT_IN: [(&str, &str); 34] = [
     (
         "tokyo-night-storm",
         include_str!("../themes/tokyo-night-storm.toml"),
@@ -68,14 +68,12 @@ pub(crate) const BUILT_IN: [(&str, &str); 35] = [
         "hoverboard-bright",
         include_str!("../themes/hoverboard-bright.toml"),
     ),
-    ("delorean", include_str!("../themes/delorean.toml")),
-    ("ds9", include_str!("../themes/ds9.toml")),
-    ("ds9-lcars", include_str!("../themes/ds9-lcars.toml")),
+    ("stardate", include_str!("../themes/stardate.toml")),
     (
-        "ds9-terok-nor",
-        include_str!("../themes/ds9-terok-nor.toml"),
+        "obsidian-order",
+        include_str!("../themes/obsidian-order.toml"),
     ),
-    ("mako", include_str!("../themes/mako.toml")),
+    ("mako-soldier", include_str!("../themes/mako-soldier.toml")),
     ("grand-line", include_str!("../themes/grand-line.toml")),
     ("bebop", include_str!("../themes/bebop.toml")),
     ("matrix", include_str!("../themes/matrix.toml")),
@@ -84,6 +82,7 @@ pub(crate) const BUILT_IN: [(&str, &str); 35] = [
         include_str!("../themes/command-prompt.toml"),
     ),
     ("powershell", include_str!("../themes/powershell.toml")),
+    ("aubergine", include_str!("../themes/aubergine.toml")),
 ];
 
 // The keys at the top of a theme file. `ui` is the table of Flux's own
@@ -129,6 +128,7 @@ pub(crate) const GREEN: usize = 2;
 pub(crate) const YELLOW: usize = 3;
 pub(crate) const BLUE: usize = 4;
 pub(crate) const MAGENTA: usize = 5;
+pub(crate) const CYAN: usize = 6;
 
 // A `[ui]` color a theme leaves out takes another it does set: a theme
 // that sets only `divider` gets its input box's rules in that color too.

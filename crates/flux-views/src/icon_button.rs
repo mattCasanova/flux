@@ -2,14 +2,14 @@ use flux_drawlist::{DrawList, Icon};
 use flux_keys::Action;
 use flux_math::{Point, Rect};
 
-use crate::constants::{ICON_PADDING, ICON_SIZE, WASH_ALPHA, WASH_RADIUS};
+use crate::constants::{ICON_SIZE, WASH_ALPHA, WASH_PADDING, WASH_RADIUS};
 use crate::hit::Hit;
 use crate::tooltip::{Tells, Tooltip};
 use crate::view::{Context, View};
 
-// Every button that is an icon is one of these, so each is marked
-// the same way: while the pointer is on it, and while what it shows
-// is open (`on`).
+// Every button that is an icon is one of these, so each is lit the
+// same way, in the theme's color for it: while the pointer is on it,
+// and while what it shows is open (`on`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct IconButton {
     pub(crate) icon: Icon,
@@ -34,11 +34,14 @@ impl IconButton {
 
 impl View for IconButton {
     fn draw(&self, bounds: Rect, context: Context<'_>, list: &mut DrawList) {
-        let color = context.theme.ui.tab_text;
-        if self.marked(bounds, context) {
-            list.rounded(wash_rect(bounds), WASH_RADIUS, color.with_alpha(WASH_ALPHA));
+        let ui = &context.theme.ui;
+        if !self.marked(bounds, context) {
+            list.icon(self.icon, icon_rect(bounds), ui.tab_text);
+            return;
         }
-        list.icon(self.icon, icon_rect(bounds), color);
+        let glow = ui.icon_button;
+        list.rounded(wash_rect(bounds), WASH_RADIUS, glow.with_alpha(WASH_ALPHA));
+        list.icon(self.icon, icon_rect(bounds), glow);
     }
 
     fn hit(&self, bounds: Rect, _context: Context<'_>, at: Point) -> Option<Hit> {
@@ -55,7 +58,7 @@ fn icon_rect(bounds: Rect) -> Rect {
 }
 
 fn wash_rect(bounds: Rect) -> Rect {
-    centered(bounds, ICON_SIZE + 2.0 * ICON_PADDING)
+    centered(bounds, ICON_SIZE + 2.0 * WASH_PADDING)
 }
 
 fn centered(bounds: Rect, side: f32) -> Rect {
@@ -103,8 +106,8 @@ mod tests {
     }
 
     #[test]
-    fn the_wash_is_a_square_around_the_icon() {
-        assert_eq!(wash_rect(BOUNDS), Rect::new(78.0, 3.0, 28.0, 28.0));
+    fn the_wash_is_a_square_around_the_icon_smaller_than_the_button() {
+        assert_eq!(wash_rect(BOUNDS), Rect::new(80.0, 5.0, 24.0, 24.0));
     }
 
     #[test]
@@ -125,21 +128,21 @@ mod tests {
     }
 
     #[test]
-    fn under_the_pointer_the_icon_has_a_thin_round_wash_of_its_own_color_behind_it() {
+    fn under_the_pointer_the_icon_is_in_the_themes_color_with_a_thin_round_wash_of_it() {
         let given = given();
+        let glow = given.theme.ui.icon_button;
+        assert_ne!(glow, given.theme.ui.tab_text);
         let list = drawn(OFF, &given, Some(ON_IT));
+        let wash = Rect::new(80.0, 5.0, 24.0, 24.0);
         assert_eq!(
             list.rects().collect::<Vec<_>>(),
-            [(
-                Rect::new(78.0, 3.0, 28.0, 28.0),
-                given.theme.ui.tab_text.with_alpha(0.18)
-            )]
+            [(wash, glow.with_alpha(0.18))]
         );
+        assert_eq!(list.shaped().collect::<Vec<_>>(), [(wash, 4.0, None)]);
         assert_eq!(
-            list.shaped().collect::<Vec<_>>(),
-            [(Rect::new(78.0, 3.0, 28.0, 28.0), 4.0, None)]
+            list.icons().collect::<Vec<_>>(),
+            [(Icon::PanelLeft, Rect::new(84.0, 9.0, 16.0, 16.0), glow)]
         );
-        assert_eq!(list.icons().count(), 1);
     }
 
     #[test]

@@ -105,7 +105,7 @@ mod tests {
         window_buttons_width: 0.0,
         ..ON_A_MAC
     };
-    const WASH: Rect = Rect::new(924.0, 3.0, 28.0, 28.0);
+    const WASH: Rect = Rect::new(926.0, 5.0, 24.0, 24.0);
     const ON_THE_SIDEBARS: Point = Point::new(938.0, 17.0);
 
     fn shaped(bar: TitleBar, given: &Given, pointer: Option<Point>) -> Vec<Rect> {
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(icons(ON_A_MAC, BOUNDS), both);
     }
 
-    // The marks behind the two are 6 points apart.
+    // The marks behind the two are 10 points apart.
     #[test]
     fn the_marks_behind_the_two_buttons_do_not_touch() {
         let given = given();
@@ -203,7 +203,7 @@ mod tests {
             ..ON_A_MAC
         };
         let washes = shaped(both, &given, None);
-        assert_eq!(washes, [WASH, Rect::new(958.0, 3.0, 28.0, 28.0)]);
+        assert_eq!(washes, [WASH, Rect::new(960.0, 5.0, 24.0, 24.0)]);
         assert!(washes[0].right() < washes[1].origin.x);
     }
 
@@ -230,7 +230,7 @@ mod tests {
             foot_shown: true,
             ..ON_A_MAC
         };
-        let wash = Rect::new(958.0, 3.0, 28.0, 28.0);
+        let wash = Rect::new(960.0, 5.0, 24.0, 24.0);
         assert_eq!(shaped(shown, &given, None), [wash]);
         assert_eq!(
             ON_A_MAC.tooltip(BOUNDS, given.context(Some(Point::new(972.0, 17.0)))),

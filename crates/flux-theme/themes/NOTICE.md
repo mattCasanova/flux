@@ -41,18 +41,17 @@ Flux lays over a surface to draw it solid; and each color Flux changed
 so that it can be seen, and why.
 
 `harbor.toml`, `lagoon.toml` and `outatime.toml` are Flux's own. So
-are these thirteen, each after what its line says:
+are these twelve, each after what its line says:
 
 - `miami.toml`: dusk over the beach: a plum and magenta sky, hot pink for the accent, a yellow sun, palm green, sky blue and pool aqua.
 - `miami-sunset.toml`: the sun going down behind the grid: a deep purple sky, orange for the accent, sun yellow, cream text.
 - `hoverboard.toml`: the board, colors taken from a photo of it: its pink a step deeper so white reads, its yellow, its lime, and the green of the foot pad.
 - `hoverboard-bright.toml`: the board at full strength: its true pink for the ground, dark text on it, yellow and green for the chrome; its cursor a step darker than the foot pad's green, to be seen on the pink.
-- `delorean.toml`: brushed steel, with the time circuits' three displays as red, green and amber and the flux capacitor's glow as the accent.
-- `ds9.toml`: the uniforms of Star Trek: Deep Space Nine: command red, operations gold and science blue on dark warm metal.
-- `ds9-lcars.toml`: the Starfleet console: black glass, orange, peach, lilac and blue-violet panels.
-- `ds9-terok-nor.toml`: the Cardassian station displays, colors taken from pictures of them: aqua and dusty rose on black, rust beside them.
-- `mako.toml`: Lagoon reworked after Final Fantasy VII: the reactor glow on dark green, and the five materia colors as the text colors.
+- `stardate.toml`: after Star Trek: a starship's console: black glass, orange, peach, lilac and blue-violet panels.
+- `obsidian-order.toml`: after Star Trek: Deep Space Nine: the station's displays, colors taken from a picture of them: aqua, yellow, mauve and lilac panels on black.
+- `mako-soldier.toml`: after Final Fantasy VII: the uniform's indigo, the sword's steel for the text, blond for the accent, the glow of mako in the cursor and in bold text, and the five materia colors as the text colors.
 - `grand-line.toml`: Harbor reworked after One Piece: deep sea, a sail-cream text, the straw hat's yellow and the red vest.
-- `bebop.toml`: after Cowboy Bebop: the title card's yellow, red and blue on deep space, old-paper text.
+- `bebop.toml`: after Cowboy Bebop: the title card's yellow, red and blue on deep space, paper-white text.
 - `matrix.toml`: green phosphor on black; every color leans green but red, kept for what failed.
 - `powershell.toml`: the blue Windows PowerShell console: near-white text on its deep blue, yellow for the accent as its commands are. Five of its colors are from Windows Terminal's Campbell Powershell scheme, <https://github.com/microsoft/terminal> (MIT, Copyright (c) Microsoft Corporation): the background `#012456`, black `#0c0c0c` and white `#cccccc`, in the same places, and `#f9f1a5` and `#61d6d6`, in others. The rest are Flux's.
+- `aubergine.toml`: the Linux desktop terminal of the 2010s: white on deep aubergine, the sixteen colors of the Tango Desktop Project's palette, orange for the accent.

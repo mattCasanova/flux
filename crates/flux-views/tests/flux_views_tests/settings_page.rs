@@ -464,7 +464,7 @@ fn the_section_shown_is_marked_in_the_list_and_named_over_its_rows() {
         );
     }
     assert!(!names.contains(&"Text size"));
-    assert!(said(&list, DETAIL).contains(&"51 more below"));
+    assert!(said(&list, DETAIL).contains(&"52 more below"));
 
     assert_eq!(on_the_page(&kept, 300.0, 66.0), PageHit::Section(0));
     assert_eq!(on_the_page(&kept, 300.0, 96.0), PageHit::Section(1));
@@ -702,7 +702,7 @@ fn a_rows_list_hangs_under_its_control_and_is_the_menus_to_hit() {
         .filter(|text| text.content == "Tokyo Night Storm")
         .map(|text| text.color);
     assert!(in_use.into_iter().any(|color| color == ui.accent));
-    assert!(named("3 of 35").is_some());
+    assert!(named("3 of 34").is_some());
     assert!(named("Everforest Dark").is_none(), "the thirteenth");
     assert_eq!(
         ROOT.menu_rows_in_view(WINDOW, context(&given, &kept, None)),
@@ -753,7 +753,7 @@ fn a_list_that_is_searched_has_a_field_over_its_rows_and_is_one_width_with_any_r
     assert!((card.right() - THEME_BOX.right()).abs() < f32::EPSILON);
     let says = |drawn: &DrawList, words: &str| drawn.texts().any(|text| text.content == words);
     assert!(says(&every, "type to search"));
-    assert!(says(&every, "1 of 35"), "how many, at the field's right");
+    assert!(says(&every, "1 of 34"), "how many, at the field's right");
     assert!(says(&every, "the keys"));
     assert_eq!(
         ROOT.menu_rows_in_view(WINDOW, context(&given, &all, None)),

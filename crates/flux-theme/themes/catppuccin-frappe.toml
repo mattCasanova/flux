@@ -85,3 +85,6 @@ input_prompt = "#ca9ee6"
 
 # The buttons at the window's foot: their words, icons and outlines.
 footer_button = "#e5c890"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#99d1db"

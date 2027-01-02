@@ -1,0 +1,85 @@
+# Aubergine (dark).
+# The Linux desktop terminal of the 2010s: white on deep aubergine,
+# the sixteen colors of the Tango Desktop Project's palette, orange
+# for the accent.
+# Worked out from the palette by the rules Flux uses for a color a
+# theme leaves out, and written here: block_header, and the colors
+# at the foot of [ui].
+name = "Aubergine"
+
+background = "#300a24"
+foreground = "#ffffff"
+cursor     = "#ffffff"
+
+black   = "#2e3436"
+red     = "#cc0000"
+green   = "#4e9a06"
+yellow  = "#c4a000"
+blue    = "#3465a4"
+magenta = "#75507b"
+cyan    = "#06989a"
+white   = "#d3d7cf"
+
+bright_black   = "#555753"
+bright_red     = "#ef2929"
+bright_green   = "#8ae234"
+bright_yellow  = "#fce94f"
+bright_blue    = "#729fcf"
+bright_magenta = "#ad7fa8"
+bright_cyan    = "#34e2e2"
+bright_white   = "#eeeeec"
+
+# Tint behind a finished command's prompt line.
+block_header = "#411e36"
+
+[ui]
+accent      = "#e95420"
+cursor      = "#ffffff"
+cursor_text = "#300a24"
+# Tango's butter: yellow is opposite the aubergine, and not the accent.
+bold_text   = "#fce94f"
+
+selection      = "#e9542040"
+block_selected = "#e9542033"
+
+tab_focused_text = "#e95420"
+sidebar_running  = "#8ae234"
+sidebar_finished = "#34e2e2"
+sidebar_failed   = "#ef2929"
+sidebar_bell     = "#fce94f"
+sidebar_blocked  = "#ad7fa8"
+
+popup_selected_bg   = "#e95420"
+popup_selected_text = "#300a24"
+
+pane_accent = "#e95420e6"
+
+input_prompt = "#8ae234"
+
+# An icon button that is on or under the pointer: its icon and its mark.
+icon_button = "#34e2e2"
+
+# Worked out by Flux from the colors above.
+divider = "#5e4054"
+search_match = "#c4a00059"
+search_focus = "#c4a000b3"
+scrollbar_thumb = "#ffffff73"
+scrollbar_track = "#ffffff1a"
+tab_bg = "#23071a"
+tab_text = "#ac9da7"
+tab_focused_bg = "#45233a"
+titlebar_bg = "#300a24"
+input_text = "#ffffff"
+input_dim = "#8d7887"
+popup_bg = "#36112b"
+popup_directory = "#3e6da9"
+popup_file = "#ffffff"
+popup_symlink = "#836288"
+notice_bg = "#4c081e"
+notice_text = "#e06666"
+sticky_bg = "#45233af5"
+sticky_failed_bg = "#621b2df5"
+sticky_text = "#ffffff"
+sticky_failed_text = "#e88c8c"
+input_rule = "#5e4054"
+footer_button = "#c4a000"
