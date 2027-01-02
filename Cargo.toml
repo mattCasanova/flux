@@ -43,8 +43,8 @@ thiserror = "2"
 # buffer, the cells a program writes on and the rows that have left
 # them. Named by `flux-screenbuffer` and no other crate. Held at a commit of the
 # core whose checks passed, until a tag is cut.
-flux-core-parser = { git = "https://github.com/mattCasanova/flux-core", rev = "901407726b7cb2067c5876c66cab2cd4095d16f4" }
-flux-core-screenbuffer = { git = "https://github.com/mattCasanova/flux-core", rev = "901407726b7cb2067c5876c66cab2cd4095d16f4" }
+flux-core-parser = { git = "https://github.com/mattCasanova/flux-core", rev = "64e6cfa801fc32778426edf826aa79ac4534baad" }
+flux-core-screenbuffer = { git = "https://github.com/mattCasanova/flux-core", rev = "64e6cfa801fc32778426edf826aa79ac4534baad" }
 # The PTY: opens one and starts a program on it as the leader of its
 # own session, with no `unsafe` in Flux. Named by `flux-pty` and no
 # other crate. Its default features leave tokio out.
