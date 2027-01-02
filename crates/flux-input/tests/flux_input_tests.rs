@@ -2,7 +2,10 @@
 // without it, it refuses these tests and the panics they use.
 #![cfg(test)]
 
-use flux_input::{Composed, Composing, Input, Key, KeyInput, Modifiers, NamedKey, Press};
+use std::path::PathBuf;
+
+use flux_input::{Composed, Composing, Dropped, Input, Key, KeyInput, Modifiers, NamedKey, Press};
+use flux_math::Point;
 
 const SECRET: &str = "s3cret";
 
@@ -172,5 +175,36 @@ fn composing_that_has_ended_has_no_text_and_says_so() {
     assert_eq!(
         format!("{:?}", Composing::ended()),
         "Composing { text: hidden, length 0, marked: None }"
+    );
+}
+
+// Where a person keeps a file is theirs: a path prints nothing of itself,
+// nor how long it is.
+#[test]
+fn a_dropped_file_prints_none_of_its_path() {
+    let dropped = |path: &str, at: Option<Point>| {
+        Input::Dropped(Dropped {
+            file: PathBuf::from(path),
+            at,
+        })
+    };
+    let long = &format!("/Users/someone/{SECRET}/plans.txt");
+    let placed = Some(Point::new(40.0, 12.5));
+    for at in [None, placed] {
+        let input = dropped(long, at);
+        for printed in [format!("{input:?}"), format!("{input:#?}")] {
+            assert!(!printed.contains(SECRET), "{printed}");
+            assert!(!printed.contains("someone"), "{printed}");
+        }
+        assert_eq!(format!("{input:?}"), format!("{:?}", dropped("/a", at)));
+    }
+    assert_eq!(
+        format!("{:?}", dropped(long, None)),
+        "Dropped(Dropped(hidden))"
+    );
+    // Where it was let go is no more a person's than where the pointer is.
+    assert_eq!(
+        format!("{:?}", dropped(long, placed)),
+        "Dropped(Dropped(hidden, at Point { x: 40.0, y: 12.5 }))"
     );
 }

@@ -1,6 +1,6 @@
 use flux_input::{
-    Button, Composed, Composing, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape, Press,
-    Wheel,
+    Button, Composed, Composing, Dropped, Input, Key, KeyInput, Modifiers, NamedKey, PointerShape,
+    Press, Wheel,
 };
 use flux_math::num::f32_from_f64;
 use flux_math::{Point, Rect, Scale};
@@ -28,6 +28,12 @@ pub(crate) fn input(event: &WindowEvent, scale: Scale) -> Option<Input> {
             press: press_from(*state),
         },
         WindowEvent::MouseWheel { delta, .. } => Input::Wheel(wheel_from(*delta, scale)),
+        // winit gives each file of a drag by itself, and a drop no place:
+        // the window is asked for it (`dropped_at`).
+        WindowEvent::DroppedFile(file) => Input::Dropped(Dropped {
+            file: file.clone(),
+            at: None,
+        }),
         WindowEvent::Focused(true) => Input::FocusGained,
         WindowEvent::Focused(false) => Input::FocusLost,
         WindowEvent::Occluded(false) => Input::Shown,
@@ -38,6 +44,17 @@ pub(crate) fn input(event: &WindowEvent, scale: Scale) -> Option<Input> {
         }
         _ => return None,
     })
+}
+
+// The asking is a call into the system, so it is made of a drop alone.
+pub(crate) fn dropped_at(input: Input, pointer: impl FnOnce() -> Option<Point>) -> Input {
+    match input {
+        Input::Dropped(dropped) => Input::Dropped(Dropped {
+            at: pointer(),
+            ..dropped
+        }),
+        other => other,
+    }
 }
 
 // What a log line may say of an event: its kind, and nothing it
@@ -55,6 +72,7 @@ pub(crate) const fn kind(event: &WindowEvent) -> &'static str {
         WindowEvent::CursorMoved { .. } => "a pointer move",
         WindowEvent::MouseInput { .. } => "a mouse button",
         WindowEvent::MouseWheel { .. } => "the wheel",
+        WindowEvent::DroppedFile(_) => "a file dropped",
         WindowEvent::Focused(_) => "a change of focus",
         WindowEvent::Resized(_) => "a resize",
         WindowEvent::RedrawRequested => "a redraw",
@@ -225,6 +243,9 @@ const fn wheel_from(delta: MouseScrollDelta, scale: Scale) -> Wheel {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::path::PathBuf;
+
     use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
     use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
     use winit::keyboard::{
@@ -234,14 +255,15 @@ mod tests {
     use winit::window::CursorIcon;
 
     use flux_input::{
-        Button, Composed, Composing, Input, Key, Modifiers, NamedKey, PointerShape, Press, Wheel,
+        Button, Composed, Composing, Dropped, Input, Key, Modifiers, NamedKey, PointerShape, Press,
+        Wheel,
     };
     use flux_math::{Point, Rect, Scale};
     use flux_testlog::logged;
 
     use super::{
-        button_from, caret_area, cursor_icon, key_from, kind, modifiers_from, named_key, point,
-        press_from, wheel_from,
+        button_from, caret_area, cursor_icon, dropped_at, key_from, kind, modifiers_from,
+        named_key, point, press_from, wheel_from,
     };
     use crate::window;
 
@@ -337,6 +359,44 @@ mod tests {
         assert_eq!(input(&WindowEvent::Focused(true)), Some(Input::FocusGained));
         assert_eq!(input(&WindowEvent::Focused(false)), Some(Input::FocusLost));
         assert_eq!(input(&WindowEvent::RedrawRequested), None);
+    }
+
+    #[test]
+    fn a_file_let_go_over_the_window_is_an_input_and_one_held_over_it_is_not() {
+        let file = PathBuf::from("/tmp/a file");
+        assert_eq!(
+            input(&WindowEvent::DroppedFile(file.clone())),
+            Some(Input::Dropped(Dropped {
+                file: file.clone(),
+                at: None
+            }))
+        );
+        assert_eq!(input(&WindowEvent::HoveredFile(file)), None);
+        assert_eq!(input(&WindowEvent::HoveredFileCancelled), None);
+    }
+
+    // The window is asked where the pointer is of a drop and of nothing
+    // else: the asking is a call into the system.
+    #[test]
+    fn a_drop_is_given_the_place_the_window_says_and_no_other_input_asks_for_one() {
+        let file = PathBuf::from("/tmp/a file");
+        let at = Point::new(40.0, 12.5);
+        let bare = Input::Dropped(Dropped {
+            file: file.clone(),
+            at: None,
+        });
+        assert_eq!(
+            dropped_at(bare.clone(), || Some(at)),
+            Input::Dropped(Dropped { file, at: Some(at) })
+        );
+        assert_eq!(dropped_at(bare.clone(), || None), bare);
+        let asked = Cell::new(false);
+        let moved = dropped_at(Input::PointerMoved(at), || {
+            asked.set(true);
+            Some(Point::new(0.0, 0.0))
+        });
+        assert_eq!(moved, Input::PointerMoved(at));
+        assert!(!asked.get());
     }
 
     #[test]

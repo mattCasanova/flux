@@ -2,7 +2,7 @@ use std::path::Path;
 
 use flux_math::{Point, Rect, Size};
 
-use crate::constants::{EVEN, NO_FOLDER_TITLE};
+use crate::constants::{EVEN, NO_FOLDER_TITLE, ZOOMED_MARK};
 use crate::divider::{Divider, DividerMove, Pull, divider_at, pull_in};
 use crate::pane::{Pane, PaneId};
 use crate::toward::{Toward, nearest};
@@ -23,6 +23,9 @@ pub struct Tab {
     panes: Vec<Pane>,
     tree: Node,
     focus: PaneId,
+    // The pane that has the tab's whole room, the others hidden behind
+    // it. Read through `zoomed`, which checks it against the tree.
+    zoomed: Option<PaneId>,
 }
 
 impl Tab {
@@ -33,6 +36,7 @@ impl Tab {
             panes: vec![pane],
             tree: Node::Pane(focus),
             focus,
+            zoomed: None,
         }
     }
 
@@ -43,6 +47,7 @@ impl Tab {
             panes,
             tree,
             focus,
+            zoomed: None,
         }
     }
 
@@ -98,11 +103,56 @@ impl Tab {
     }
 
     // Until a person can name a tab, it is called by the pane that
-    // has its focus.
+    // has its focus. A zoomed tab says so, as the old Flux's did: its
+    // other panes are nowhere else to be seen.
     #[must_use]
     pub fn title(&self, home: Option<&Path>) -> String {
-        self.focused()
-            .map_or_else(|| NO_FOLDER_TITLE.to_owned(), |pane| pane.title(home))
+        let name = self
+            .focused()
+            .map_or_else(|| NO_FOLDER_TITLE.to_owned(), |pane| pane.title(home));
+        if self.is_zoomed() {
+            format!("{name}{ZOOMED_MARK}")
+        } else {
+            name
+        }
+    }
+
+    #[must_use]
+    pub fn is_zoomed(&self) -> bool {
+        self.zoomed().is_some()
+    }
+
+    // Whether a pane of the tab's has a place in its room: all do, but
+    // those a zoomed pane hides.
+    #[must_use]
+    pub fn shows(&self, pane: PaneId) -> bool {
+        self.zoomed().is_none_or(|alone| alone == pane)
+    }
+
+    fn zoomed(&self) -> Option<PaneId> {
+        let id = self.zoomed?;
+        if self.tree.holds(id) {
+            return Some(id);
+        }
+        log::error!(
+            "tab {:?} is zoomed on {id:?}, which is none of its panes: it is taken as not zoomed",
+            self.id
+        );
+        None
+    }
+
+    // The old Flux's: the pane in focus has the tab's whole room, and
+    // the same again puts the others back. False in a tab of one pane,
+    // which has nothing to hide.
+    pub(crate) fn toggle_zoom(&mut self) -> bool {
+        if self.zoomed.take().is_some() {
+            return true;
+        }
+        if self.panes.len() < 2 {
+            return false;
+        }
+        self.zoomed = Some(self.focus());
+        true
     }
 
     // Its panes, left to right and top to bottom, for whoever keeps
@@ -112,20 +162,31 @@ impl Tab {
         self.tree.ids()
     }
 
-    // Where each pane is in `room`, left to right and top to bottom.
+    // Where each pane that is shown is in `room`, left to right and top
+    // to bottom: a zoomed pane alone, with all of it. A hidden pane has
+    // no place, so its shell is told no new size for a room nobody sees.
     #[must_use]
     pub fn places(&self, room: Rect) -> Vec<(PaneId, Rect)> {
-        self.tree.places(room)
+        match self.zoomed() {
+            Some(alone) => vec![(alone, room)],
+            None => self.tree.places(room),
+        }
     }
 
     #[must_use]
     pub fn gaps(&self, room: Rect) -> Vec<Gap> {
+        if self.is_zoomed() {
+            return Vec::new();
+        }
         self.tree.gaps(room)
     }
 
     // The gap at `at`, for a press there to take hold of.
     #[must_use]
     pub fn divider_at(&self, at: Point, room: Rect) -> Option<Divider> {
+        if self.is_zoomed() {
+            return None;
+        }
         divider_at(&self.tree, room, at)
     }
 
@@ -137,24 +198,24 @@ impl Tab {
         room: Rect,
         floor: Size,
     ) -> DividerMove {
+        if self.is_zoomed() {
+            return DividerMove::Gone;
+        }
         pull_in(&mut self.tree, room, &Pull { held, to, floor })
     }
 
-    // Where the pane in focus is in `room`.
+    // Where the pane in focus is in `room`, as it is shown.
     #[must_use]
     pub fn focus_place(&self, room: Rect) -> Option<Rect> {
-        let focus = self.focus();
-        self.tree
-            .places(room)
-            .into_iter()
-            .find(|(id, _)| *id == focus)
-            .map(|(_, place)| place)
+        place_of(self.focus(), self.places(room))
     }
 
     // Whether the pane in focus, cut in half along `axis`, leaves
     // each half `floor` along it. Across it a split changes nothing.
+    // Asked of the room the pane has among the others, zoomed or not:
+    // a split ends a zoom.
     pub(crate) fn has_room_to_split(&self, axis: Axis, room: Rect, floor: Size) -> bool {
-        self.focus_place(room).is_some_and(|place| {
+        place_of(self.focus(), self.tree.places(room)).is_some_and(|place| {
             let (first, second) = halves(place, axis, EVEN);
             let least = axis.extent(floor);
             axis.extent(first.size) >= least && axis.extent(second.size) >= least
@@ -162,8 +223,10 @@ impl Tab {
     }
 
     // The old Flux's: the pane in focus gives half its room to the
-    // new one, which takes the focus.
+    // new one, which takes the focus. A zoom ends: what is new must
+    // be seen.
     pub(crate) fn split(&mut self, axis: Axis, new: Pane) {
+        self.zoomed = None;
         let target = self.focus();
         self.tree.split(target, axis, new.id());
         self.focus = new.id();
@@ -171,22 +234,27 @@ impl Tab {
     }
 
     // The focus goes to the nearest pane that way, as the panes lie
-    // in `room`. False when none lies that way.
+    // in `room`. The old Flux's: a zoom ends first, so the others come
+    // back and the focus moves among them, and it ends toward an edge
+    // too. False when nothing changed.
     pub(crate) fn focus_toward(&mut self, toward: Toward, room: Rect) -> bool {
+        let was_zoomed = self.zoomed.take().is_some();
         let Some(next) = nearest(&self.tree.places(room), self.focus(), toward) else {
-            return false;
+            return was_zoomed;
         };
         self.focus = next;
         true
     }
 
     // False when the pane has the focus already, or is not this
-    // tab's.
+    // tab's. A zoom on another pane ends: the focus is never on a pane
+    // that is hidden.
     pub(crate) fn focus_on(&mut self, id: PaneId) -> bool {
         if id == self.focus || !self.tree.holds(id) {
             return false;
         }
         self.focus = id;
+        self.zoomed = None;
         true
     }
 
@@ -213,8 +281,20 @@ impl Tab {
         if had_the_focus {
             self.focus = heir;
         }
+        // A hidden pane going leaves a zoom as it is, but for the last
+        // of them, which leaves nothing to zoom over.
+        if self.zoomed == Some(leaving) || self.panes.len() < 2 {
+            self.zoomed = None;
+        }
         true
     }
+}
+
+fn place_of(pane: PaneId, places: Vec<(PaneId, Rect)>) -> Option<Rect> {
+    places
+        .into_iter()
+        .find(|(id, _)| *id == pane)
+        .map(|(_, place)| place)
 }
 
 #[cfg(test)]
@@ -442,12 +522,29 @@ mod tests {
             panes: Vec::new(),
             tree: Node::Pane(PaneId(1)),
             focus: PaneId(1),
+            zoomed: None,
         };
         let (title, said) = logged(|| tab.title(None));
         assert_eq!(title, "shell");
         assert_eq!(
             at(&said, Level::Error),
             ["tab TabId(0) has PaneId(1) in its room and knows nothing of it"]
+        );
+    }
+
+    // Should not happen: the pane zoomed on closing ends the zoom.
+    #[test]
+    fn a_zoom_on_a_pane_that_is_not_the_tabs_is_logged_and_all_its_panes_are_shown() {
+        let mut tab = tab();
+        tab.split(Axis::Across, pane(2, "/tmp"));
+        tab.zoomed = Some(PaneId(9));
+        let (shown, said) = logged(|| tab.places(ROOM).len());
+        assert_eq!(shown, 2);
+        assert_eq!(
+            at(&said, Level::Error),
+            [
+                "tab TabId(0) is zoomed on PaneId(9), which is none of its panes: it is taken as not zoomed"
+            ]
         );
     }
 }

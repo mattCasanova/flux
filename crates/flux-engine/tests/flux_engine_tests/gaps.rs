@@ -87,6 +87,22 @@ fn the_window_losing_the_keyboard_lets_a_gap_go() {
     assert_eq!(outline_sides(&router)[0].origin.x, 614.0);
 }
 
+// The key pressed twice puts the gap back where it was: a hold that
+// outlived both would drag it at the next move.
+#[test]
+fn a_pane_given_the_whole_room_while_its_gap_is_held_ends_the_drag() {
+    let mut router = holding_the_gap();
+    router.act(Action::ZoomPane);
+    assert_eq!(router.shape(), PointerShape::Arrow, "no gap is held");
+    router.act(Action::ZoomPane);
+    assert!(!moved_to(&mut router, Point::new(712.0, 300.0)));
+    assert_eq!(outline_sides(&router)[0].origin.x, 614.0);
+    assert!(
+        click(&mut router, ON_THE_SEARCH),
+        "the pointer is free again"
+    );
+}
+
 #[test]
 fn a_pane_closed_by_a_key_while_its_gap_is_held_ends_the_drag() {
     let mut router = holding_the_gap();

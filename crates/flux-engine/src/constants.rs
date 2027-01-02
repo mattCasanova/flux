@@ -54,6 +54,9 @@ pub(crate) const SESSION_FOLDER: &str = if cfg!(debug_assertions) {
 };
 // The old Flux's: the longest a change to the tabs waits to be on disk.
 pub(crate) const TABS_SAVE_DELAY: Duration = Duration::from_secs(1);
+// How far a key moves the size of the terminal's text, in points: the
+// old Flux's, and the settings page's own step.
+pub(crate) const TEXT_SIZE_STEP: f32 = 1.0;
 pub(crate) const BRANCHES_THREAD: &str = "flux-branches";
 pub(crate) const CHANGES_THREAD: &str = "flux-changes";
 // What a press on the strip's folder and on its branch types at the prompt.

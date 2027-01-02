@@ -197,6 +197,13 @@ impl Router {
         pointer::shape(self.door.state(), handed)
     }
 
+    // What the window is to be called: as the tab in front is. None
+    // with no tab.
+    #[must_use]
+    pub fn window_title(&self) -> Option<String> {
+        scene::window_title(self.door.state())
+    }
+
     // Where the caret of whatever has the keys is, for the system's
     // input methods. None while nothing has them.
     pub fn caret_area(&self, handed: Handed<'_>) -> Option<Rect> {
@@ -283,6 +290,10 @@ fn switch(state: &mut State, input: Input, handed: Handed<'_>) -> bool {
             false
         }
         Input::Wheel(wheel) => wheel::turned(state, wheel, handed),
+        Input::Dropped(dropped) => {
+            paste::dropped(state, &dropped, handed);
+            true
+        }
         Input::Button { .. } => false,
     }
 }

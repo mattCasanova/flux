@@ -1,6 +1,9 @@
+use std::path::Path;
+
 use flux_color::Color;
 use flux_drawlist::{DrawList, Icon, Text};
 use flux_math::{Padding, Point, Rect};
+use flux_mux::Tab;
 use flux_theme::Theme;
 
 use super::buttons::Floating;
@@ -12,6 +15,7 @@ use crate::constants::{
     SIDEBAR_TOP_PADDING, WORDS_SHOW_FROM,
 };
 use crate::fit;
+use crate::frames::Frames;
 use crate::row_says::Dot;
 use crate::view::Context;
 
@@ -20,6 +24,15 @@ use crate::view::Context;
 // The tab in front is marked, and so, fainter, is the row under the
 // pointer. A closed rail has the icons and their dots alone; the words
 // fade in as it opens.
+
+// A tab that holds the settings page says so, and no folder.
+pub(super) fn name(tab: &Tab, frames: &dyn Frames, home: Option<&Path>) -> String {
+    if frames.page(tab.focus()).is_some() {
+        PAGE_NAME.to_owned()
+    } else {
+        tab.title(home)
+    }
+}
 
 // `bounds` are what is drawn of the sidebar and `open` what it is laid out
 // in: a line is cut for that, so a rail that opens uncovers its words and
@@ -47,13 +60,13 @@ pub(super) fn draw(
         }
         let says = context.frames.row(tab);
         let icon = icon_place(row);
-        // A tab that holds the settings page says so, and no folder.
         let is_the_page = context.frames.page(tab.focus()).is_some();
-        let (drawn, name) = if is_the_page {
-            (Icon::Settings, PAGE_NAME.to_owned())
+        let drawn = if is_the_page {
+            Icon::Settings
         } else {
-            (Icon::SquareTerminal, tab.title(context.home))
+            Icon::SquareTerminal
         };
+        let name = name(tab, context.frames, context.home);
         list.icon(drawn, icon, look.ink);
         if let Some(dot) = says.dot {
             draw_dot(dot, icon, look.ground, context.theme, list);

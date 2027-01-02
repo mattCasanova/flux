@@ -174,6 +174,15 @@ impl Mux {
         self.close_tab(index)
     }
 
+    // In the tab in front: the pane in focus has the whole room and the
+    // others are hidden, or they are put back. True when it changed:
+    // a tab of one pane has nothing to hide.
+    pub fn toggle_zoom(&mut self) -> bool {
+        self.tabs
+            .get_mut(self.current)
+            .is_some_and(Tab::toggle_zoom)
+    }
+
     // Whether one pane is all there is: the only pane of the only
     // tab, whose closing leaves no tab.
     #[must_use]
@@ -197,7 +206,8 @@ impl Mux {
     }
 
     // In the tab in front, whose panes lie in `room`: the focus goes
-    // to the nearest pane that way. True when it moved.
+    // to the nearest pane that way, and a zoom ends. True when either
+    // changed.
     pub fn focus_toward(&mut self, toward: Toward, room: Rect) -> bool {
         self.tabs
             .get_mut(self.current)

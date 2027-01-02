@@ -287,7 +287,7 @@ enabled = true
 # split_right      = "cmd+enter"
 # split_down       = "cmd+shift+enter" # Linux: ctrl+alt+enter
 # close_pane       = "cmd+w"           # closes the tab when it is the last pane
-# zoom_pane        = "cmd+shift+m"     # show one pane alone; again to restore. Linux: ctrl+alt+m
+# zoom_pane        = "cmd+shift+m"     # maximize: one pane has the whole tab; again to restore. Linux: ctrl+alt+m
 # show_changes     = "cmd+shift+d"     # the changes column at the right edge: open, focus, close. Linux: ctrl+alt+d
 # focus_pane_left  = "cmd+left"        # …_right, _up, _down
 #

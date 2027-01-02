@@ -1096,6 +1096,7 @@ dependencies = [
  "flux-testlog",
  "log",
  "muda",
+ "objc2-app-kit 0.3.2",
  "raw-window-handle",
  "thiserror 2.0.18",
  "winit",

@@ -8,3 +8,4 @@ mod mux;
 mod others;
 mod pane;
 mod seam;
+mod zoom;
