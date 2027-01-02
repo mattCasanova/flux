@@ -77,40 +77,47 @@ fn the_screen_reads_no_clock_file_or_environment_and_starts_no_thread() {
     }
 }
 
+// The terminal's core is Flux's own, and one crate names it. The
+// library and the parser Flux had before are named by none.
 #[test]
-fn only_the_screen_names_the_terminal_library() {
+fn only_the_screen_names_the_terminal_core() {
     let crates = workspace().join("crates");
     let manifests = files_under(&crates, "Cargo.toml");
     assert!(manifests.len() >= 25, "{manifests:?}");
-    let mut naming: Vec<String> = manifests
-        .iter()
-        .filter(|manifest| {
-            let text = fs::read_to_string(manifest).expect("a manifest");
-            text.contains("alacritty") || text.contains("vte")
-        })
-        .map(|manifest| manifest.display().to_string())
-        .collect();
-    naming.sort();
-    assert_eq!(naming.len(), 1, "{naming:?}");
+    let naming = |words: &[&str]| -> Vec<String> {
+        let mut naming: Vec<String> = manifests
+            .iter()
+            .filter(|manifest| {
+                let text = fs::read_to_string(manifest).expect("a manifest");
+                words.iter().any(|word| text.contains(word))
+            })
+            .map(|manifest| manifest.display().to_string())
+            .collect();
+        naming.sort();
+        naming
+    };
+    assert_eq!(naming(&["alacritty", "vte"]), Vec::<String>::new());
+    let core = naming(&["flux-core-"]);
+    assert_eq!(core.len(), 1, "{core:?}");
     assert!(
-        naming[0].ends_with("flux-screenbuffer/Cargo.toml"),
-        "{naming:?}"
-    );
-    let own = include_str!("../../Cargo.toml");
-    assert!(
-        !own.contains("vte"),
-        "the parser comes through the library, never by its own name"
+        core[0].ends_with("flux-screenbuffer/Cargo.toml"),
+        "{core:?}"
     );
 }
 
-// The names a source file takes from the library, as it imports
-// them.
-fn taken_from_the_library(source: &str) -> Vec<String> {
+// The names a source file takes from the core, as it calls them: a
+// name taken as another is the other.
+fn taken_from_the_core(source: &str) -> Vec<String> {
     source
         .split(';')
-        .filter(|item| item.trim_start().starts_with("use alacritty_terminal"))
+        .filter(|item| item.trim_start().starts_with("use flux_core_"))
         .flat_map(|item| {
-            item.split(|character: char| !character.is_alphanumeric() && character != '_')
+            item.split([',', '{', '}'])
+                .filter_map(|piece| {
+                    piece
+                        .split(|character: char| !character.is_alphanumeric() && character != '_')
+                        .rfind(|word| !word.is_empty())
+                })
                 .filter(|word| word.chars().next().is_some_and(char::is_uppercase))
                 .map(str::to_owned)
                 .collect::<Vec<String>>()
@@ -118,16 +125,16 @@ fn taken_from_the_library(source: &str) -> Vec<String> {
         .collect()
 }
 
-// No type of the library is in what this crate makes public: no
-// line that opens a public item names one its file imports.
+// No type of the core is in what this crate makes public: no line
+// that opens a public item names one its file imports.
 #[test]
-fn no_public_item_is_written_with_a_type_of_the_library() {
+fn no_public_item_is_written_with_a_type_of_the_core() {
     let sources = files_under(&workspace().join("crates/flux-screenbuffer/src"), ".rs");
-    let mut library_names = 0;
+    let mut core_names = 0;
     for source in sources {
         let text = fs::read_to_string(&source).expect("a source file");
-        let taken = taken_from_the_library(&text);
-        library_names += taken.len();
+        let taken = taken_from_the_core(&text);
+        core_names += taken.len();
         for line in text
             .lines()
             .filter(|line| line.trim_start().starts_with("pub "))
@@ -137,15 +144,12 @@ fn no_public_item_is_written_with_a_type_of_the_library() {
                 .collect();
             for name in &taken {
                 assert!(
-                    !words.contains(&name.as_str()) && !line.contains("alacritty"),
-                    "{}: `{line}` names the library's {name}",
+                    !words.contains(&name.as_str()) && !line.contains("flux_core_"),
+                    "{}: `{line}` names the core's {name}",
                     source.display()
                 );
             }
         }
     }
-    assert!(
-        library_names >= 10,
-        "the imports were read: {library_names}"
-    );
+    assert!(core_names >= 10, "the imports were read: {core_names}");
 }

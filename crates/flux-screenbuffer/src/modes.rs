@@ -1,4 +1,4 @@
-use alacritty_terminal::term::TermMode;
+use flux_core_screenbuffer::Modes as CoreModes;
 
 use crate::happened::Screen;
 
@@ -67,27 +67,27 @@ pub enum Mouse {
 }
 
 impl Modes {
-    pub(crate) const fn of(mode: TermMode, in_front: Screen) -> Self {
+    pub(crate) const fn of(mode: CoreModes, in_front: Screen) -> Self {
         Self {
-            app_cursor: mode.contains(TermMode::APP_CURSOR),
+            app_cursor: mode.has(CoreModes::APP_CURSOR),
             in_front,
             mouse: mouse_asked(mode),
-            mouse_sgr: mode.contains(TermMode::SGR_MOUSE),
-            alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
-            bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
-            focus_reports: mode.contains(TermMode::FOCUS_IN_OUT),
+            mouse_sgr: mode.has(CoreModes::SGR_MOUSE),
+            alternate_scroll: mode.has(CoreModes::ALTERNATE_SCROLL),
+            bracketed_paste: mode.has(CoreModes::BRACKETED_PASTE),
+            focus_reports: mode.has(CoreModes::FOCUS_IN_OUT),
         }
     }
 }
 
 // The library keeps the way asked for last and no other: the order here
 // matters only if it comes to keep more than one.
-const fn mouse_asked(mode: TermMode) -> Mouse {
-    if mode.contains(TermMode::MOUSE_MOTION) {
+const fn mouse_asked(mode: CoreModes) -> Mouse {
+    if mode.has(CoreModes::MOUSE_MOTION) {
         Mouse::Moves
-    } else if mode.contains(TermMode::MOUSE_DRAG) {
+    } else if mode.has(CoreModes::MOUSE_DRAG) {
         Mouse::Drags
-    } else if mode.contains(TermMode::MOUSE_REPORT_CLICK) {
+    } else if mode.has(CoreModes::MOUSE_CLICKS) {
         Mouse::Presses
     } else {
         Mouse::NotAsked

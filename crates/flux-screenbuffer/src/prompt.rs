@@ -1,18 +1,10 @@
-use alacritty_terminal::Term;
-use alacritty_terminal::grid::{Dimensions as _, Grid};
-use alacritty_terminal::index::{Column, Line, Point};
-use alacritty_terminal::term::TermMode;
-use alacritty_terminal::term::cell::{Cell as LibraryCell, Flags};
-use alacritty_terminal::vte::ansi::{ClearMode, Handler as _};
 use flux_cells::Row;
-use flux_math::GridSize;
+use flux_core_parser::{ScreenErase, Sink as _};
+use flux_core_screenbuffer::{Modes, ScreenBuffer as Core};
 
 use crate::constants::LINE_ROWS_HELD;
 use crate::found::Draw;
-use crate::listener::Listener;
-use crate::on_screen::above_the_cursor;
-use crate::rows::wraps;
-use crate::size::Lines;
+use crate::grid::{columns, cursor_row, held, line_ends, line_start, row_wraps, total};
 
 // The row a shell's prompt starts on, kept so that a prompt drawn
 // again lands on the one before it.
@@ -44,19 +36,15 @@ pub(crate) struct Prompt {
 
 impl Prompt {
     // The cursor is where a prompt starts, which is a line's start.
-    pub(crate) fn starts_here(&mut self, grid: &mut Grid<LibraryCell>) {
-        let top = cursor(grid);
-        if let Some(above) = top.checked_sub(1) {
-            let last = Column(grid.columns() - 1);
-            let above = line(grid, above);
-            grid[above][last].flags.remove(Flags::WRAPLINE);
-        }
+    pub(crate) fn starts_here(&mut self, core: &mut Core) {
+        let top = cursor_row(core);
+        core.line_starts_at(core.cursor().row);
         self.is_on(top);
     }
 
     // The screen was erased: a prompt drawn next is on it.
-    pub(crate) fn starts_on_a_clear_screen(&mut self, grid: &Grid<LibraryCell>) {
-        self.is_on(grid.history_size());
+    pub(crate) fn starts_on_a_clear_screen(&mut self, core: &Core) {
+        self.is_on(held(core));
     }
 
     const fn is_on(&mut self, row: usize) {
@@ -70,9 +58,9 @@ impl Prompt {
     // A shell that has drawn for a narrower screen than there is goes
     // back up more rows than it wrote, onto what is above its prompt,
     // and may write there.
-    pub(crate) fn holds_the_cursor(&self, grid: &mut Grid<LibraryCell>) {
-        if let Some(top) = self.top.filter(|top| *top > cursor(grid)) {
-            grid.cursor.point.line = line(grid, top);
+    pub(crate) fn holds_the_cursor(&self, core: &mut Core) {
+        if let Some(top) = self.top.filter(|top| *top > cursor_row(core)) {
+            core.cursor_to_row(top.saturating_sub(held(core)));
         }
     }
 
@@ -92,40 +80,40 @@ impl Prompt {
     }
 
     // How many lines end above where it began, of all the library holds.
-    pub(crate) fn lines_above(&self, grid: &Grid<LibraryCell>) -> Option<usize> {
+    pub(crate) fn lines_above(&self, core: &Core) -> Option<usize> {
         let top = self.top.filter(|_| !self.went)?;
-        line_ends(grid, 0, top).checked_sub(self.lines_before)
+        line_ends(core, 0, top).checked_sub(self.lines_before)
     }
 
     // The screen's row it starts on. None where it starts above the screen.
-    pub(crate) fn row(&self, grid: &Grid<LibraryCell>) -> Option<usize> {
+    pub(crate) fn row(&self, core: &Core) -> Option<usize> {
         let top = self.top.filter(|_| !self.went)?;
-        top.checked_sub(grid.history_size())
+        top.checked_sub(held(core))
     }
 
     // The rest of its line is asked for here.
-    fn goes_on_here(&mut self, grid: &mut Grid<LibraryCell>) {
+    fn goes_on_here(&mut self, core: &mut Core) {
         let before = self.top.map_or(0, |top| {
-            line_ends(grid, top, cursor(grid)) + self.lines_before
+            line_ends(core, top, cursor_row(core)) + self.lines_before
         });
-        self.starts_here(grid);
+        self.starts_here(core);
         self.lines_before = before;
     }
 
-    pub(crate) fn lines_above_cursor(grid: &Grid<LibraryCell>) -> usize {
-        line_ends(grid, 0, cursor(grid))
+    pub(crate) fn lines_above_cursor(core: &Core) -> usize {
+        line_ends(core, 0, cursor_row(core))
     }
 
     // How many lines the prompt starts above the cursor's. A line is
     // one at any width, so this is what outlives a new size.
-    pub(crate) fn lines_up(&self, grid: &Grid<LibraryCell>) -> Option<usize> {
-        self.top.map(|top| line_ends(grid, top, cursor(grid)))
+    pub(crate) fn lines_up(&self, core: &Core) -> Option<usize> {
+        self.top.map(|top| line_ends(core, top, cursor_row(core)))
     }
 
-    pub(crate) fn is_lines_up(&mut self, grid: &Grid<LibraryCell>, lines: Option<usize>) {
+    pub(crate) fn is_lines_up(&mut self, core: &Core, lines: Option<usize>) {
         self.top = lines.map(|lines| {
-            (0..lines).fold(line_start(grid, cursor(grid)), |start, _| {
-                start.checked_sub(1).map_or(0, |end| line_start(grid, end))
+            (0..lines).fold(line_start(core, cursor_row(core)), |start, _| {
+                start.checked_sub(1).map_or(0, |end| line_start(core, end))
             })
         });
     }
@@ -139,39 +127,34 @@ impl Prompt {
     // An erase from above the prompt takes the prompt with it, as a
     // clear of the screen by its two halves does (`CSI H`, `CSI J`): it
     // is drawn next where that began.
-    pub(crate) fn is_erased_below(
-        &mut self,
-        term: &mut Term<Listener>,
-        size: GridSize,
-        draw: Option<Draw>,
-    ) {
+    pub(crate) fn is_erased_below(&mut self, core: &mut Core, draw: Option<Draw>) {
         // The line editor has bracketed paste on while it reads a line,
         // and draws a job's notice in the middle of one: off, it was left,
         // and is asked for a line's rest.
-        let was_left = !term.mode().contains(TermMode::BRACKETED_PASTE);
-        let grid = term.grid_mut();
-        if self.top.is_some_and(|top| cursor(grid) < top) {
-            self.starts_here(grid);
+        let was_left = !core.modes().has(Modes::BRACKETED_PASTE);
+        if self.top.is_some_and(|top| cursor_row(core) < top) {
+            self.starts_here(core);
             return;
         }
-        let Some(draw) = draw.filter(|_| grid.cursor.point.column == Column(0)) else {
+        let Some(draw) = draw.filter(|_| core.cursor().column == 0) else {
             return;
         };
-        let Some(top) = self.place_of(grid, draw) else {
+        let Some(top) = self.place_of(core, draw) else {
             if was_left || self.lines_before > 0 {
-                self.goes_on_here(grid);
+                self.goes_on_here(core);
             } else {
-                self.starts_here(grid);
+                self.starts_here(core);
             }
             return;
         };
-        let above = term.grid().history_size().saturating_sub(top);
-        with_rows_brought_down(term, size, above, |taller| {
-            go_to(taller.grid_mut(), top);
-            if above > 0 {
-                taller.clear_screen(ClearMode::Below);
-            }
-        });
+        let above = held(core).saturating_sub(top);
+        if !brought_down(core, above) {
+            return;
+        }
+        core.put_cursor(top.saturating_sub(held(core)), 0);
+        if above > 0 {
+            core.erase_screen(ScreenErase::Below);
+        }
     }
 
     // The row its prompt was on, for a draw that is to go there. The
@@ -181,20 +164,20 @@ impl Prompt {
     // more lines end between its prompt and its cursor than it went up
     // rows, others have written there, and what they did is not the
     // shell's to erase: a row holds no more than one line's end.
-    fn place_of(&self, grid: &Grid<LibraryCell>, draw: Draw) -> Option<usize> {
+    fn place_of(&self, core: &Core, draw: Draw) -> Option<usize> {
         let top = self.top?;
         if draw.under_a_line && draw.up == 0 {
             return None;
         }
-        let from = (cursor(grid) + draw.up).min(grid.total_lines() - 1);
-        (line_ends(grid, top, from) <= draw.up).then_some(top)
+        let from = (cursor_row(core) + draw.up).min(total(core) - 1);
+        (line_ends(core, top, from) <= draw.up).then_some(top)
     }
 }
 
 // Where the cursor is at a prompt, told by its line and how many cells
 // into that it is, as neither changes with the width.
 //
-// The library loses it at a narrower width where rows under it wrap: it
+// The core, as the library before it, loses it at a narrower width where rows under it wrap: it
 // moves the cursor up with the rows those push off the screen's top, and
 // never above the screen's first row. A prompt of one row is most often
 // on that row, with a menu under it.
@@ -205,12 +188,12 @@ pub(crate) struct InLine {
 }
 
 impl InLine {
-    pub(crate) fn of_the_cursor(grid: &Grid<LibraryCell>) -> Self {
-        let row = cursor(grid);
-        let into = row - line_start(grid, row);
+    pub(crate) fn of_the_cursor(core: &Core) -> Self {
+        let row = cursor_row(core);
+        let into = row - line_start(core, row);
         Self {
-            line: line_ends(grid, 0, row),
-            cells: into * grid.columns() + grid.cursor.point.column.0,
+            line: line_ends(core, 0, row),
+            cells: into * columns(core) + core.cursor().column,
         }
     }
 
@@ -218,75 +201,37 @@ impl InLine {
     // down as there is room for under the cursor, and it is put back in
     // its line where it was left in another. `gone` are the oldest rows
     // there were, taken out since.
-    pub(crate) fn is_kept(self, term: &mut Term<Listener>, size: GridSize, gone: &[Row]) {
-        let grid = term.grid();
+    pub(crate) fn is_kept(self, core: &mut Core, gone: &[Row]) {
         let ended = gone.iter().filter(|row| !row.wraps()).count();
-        let row = self.row(grid, self.line.saturating_sub(ended));
-        let under = grid.total_lines() - 1 - row;
-        let is_lost = row != cursor(grid);
-        with_rows_brought_down(term, size, under.min(grid.history_size()), |taller| {
-            if is_lost {
-                let columns = taller.columns();
-                go_to(taller.grid_mut(), row);
-                taller.grid_mut().cursor.point.column = Column(self.cells % columns);
-            }
-        });
+        let row = self.row(core, self.line.saturating_sub(ended));
+        let under = total(core) - 1 - row;
+        let is_lost = row != cursor_row(core);
+        if brought_down(core, under.min(held(core))) && is_lost {
+            core.put_cursor(row.saturating_sub(held(core)), self.cells % columns(core));
+        }
     }
 
-    fn row(self, grid: &Grid<LibraryCell>, lines_above: usize) -> usize {
-        let last = grid.total_lines() - 1;
-        let mut ends = (0..last).filter(|row| !wraps(&grid[line(grid, *row)]));
+    fn row(self, core: &Core, lines_above: usize) -> usize {
+        let last = total(core) - 1;
+        let mut ends = (0..last).filter(|row| !row_wraps(core, *row));
         let end_above = lines_above.checked_sub(1).and_then(|nth| ends.nth(nth));
         let start = end_above.map_or(0, |end| end + 1);
         let rows = (start..last)
-            .take_while(|row| wraps(&grid[line(grid, *row)]))
+            .take_while(|row| row_wraps(core, *row))
             .count();
-        start + rows.min(self.cells / grid.columns())
+        start + rows.min(self.cells / columns(core))
     }
 }
 
-// The newest rows above the main screen on a screen so many rows
-// taller, which the library brings down for it. Then the size is what
-// it was, and rows at the foot are cut: whoever calls leaves the
-// cursor far enough up that none of those goes back.
-fn with_rows_brought_down(
-    term: &mut Term<Listener>,
-    size: GridSize,
-    rows: usize,
-    change: impl FnOnce(&mut Term<Listener>),
-) {
-    let Ok(more) = u16::try_from(rows) else {
+// The newest rows above the main screen are brought down onto it,
+// so many, and as many rows at its foot are cut: whoever calls puts
+// the cursor far enough up that none of those it wants goes. Not
+// where they are more than a screen can be tall, which is said.
+fn brought_down(core: &mut Core, rows: usize) -> bool {
+    if u16::try_from(rows).is_err() {
         log::error!("{rows} rows are too many to bring down onto a screen: none is");
-        return;
-    };
-    term.resize(Lines(GridSize {
-        rows: size.rows.saturating_add(more),
-        ..size
-    }));
-    change(term);
-    term.resize(Lines(size));
-}
-
-fn go_to(grid: &mut Grid<LibraryCell>, row: usize) {
-    grid.cursor.point = Point::new(line(grid, row), Column(0));
-    grid.cursor.input_needs_wrap = false;
-}
-
-fn cursor(grid: &Grid<LibraryCell>) -> usize {
-    grid.history_size() + above_the_cursor(grid)
-}
-
-fn line(grid: &Grid<LibraryCell>, row: usize) -> Line {
-    grid.topmost_line() + row
-}
-
-fn line_ends(grid: &Grid<LibraryCell>, from: usize, to: usize) -> usize {
-    (from..to)
-        .filter(|row| !wraps(&grid[line(grid, *row)]))
-        .count()
-}
-
-fn line_start(grid: &Grid<LibraryCell>, row: usize) -> usize {
-    let goes_on = |above: &usize| wraps(&grid[line(grid, *above)]);
-    row - (0..row).rev().take_while(goes_on).count()
+        return false;
+    }
+    core.bring_down(rows);
+    true
 }
