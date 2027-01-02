@@ -697,12 +697,12 @@ dependencies = [
 [[package]]
 name = "flux-core-parser"
 version = "0.1.0"
-source = "git+https://github.com/mattCasanova/flux-core?rev=64e6cfa801fc32778426edf826aa79ac4534baad#64e6cfa801fc32778426edf826aa79ac4534baad"
+source = "git+https://github.com/mattCasanova/flux-core?tag=v0.1.0#0bffaa8d48f5c855feb157646ded4ce87304eb92"
 
 [[package]]
 name = "flux-core-screenbuffer"
 version = "0.1.0"
-source = "git+https://github.com/mattCasanova/flux-core?rev=64e6cfa801fc32778426edf826aa79ac4534baad#64e6cfa801fc32778426edf826aa79ac4534baad"
+source = "git+https://github.com/mattCasanova/flux-core?tag=v0.1.0#0bffaa8d48f5c855feb157646ded4ce87304eb92"
 dependencies = [
  "flux-core-parser",
 ]
